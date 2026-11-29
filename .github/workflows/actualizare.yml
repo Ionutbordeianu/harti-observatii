@@ -1,8 +1,8 @@
-name: Radar și observații ANM
+name: Radar, drumuri și observații ANM
 
 on:
   schedule:
-    - cron: '*/5 * * * *'       # la 5 minute (GitHub poate întârzia pornirea câteva minute; nimic nu se pierde)
+    - cron: '*/5 * * * *'       # rezervă; pornirea la timp vine din cron-job.org (GitHub întârzie programările proprii)
   workflow_dispatch:
 
 concurrency:
@@ -17,13 +17,13 @@ permissions:
 jobs:
   actualizare:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
-      - run: pip install --quiet numpy h5py zstandard
+      - run: pip install --quiet numpy scipy h5py zstandard
       - name: Starea rulărilor anterioare
         uses: actions/cache/restore@v4
         with:
@@ -37,12 +37,17 @@ jobs:
             arhiva_orara.json
             github_publicat.txt
             _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
             _stare_ok.txt
+            drumuri_date
+            drumuri
           key: stare-${{ github.run_id }}
           restore-keys: stare-
-      - name: Radar și observații
+      - name: Drumuri, radar și observații
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: python cloud_obs.py
       - name: Păstrarea stării
         if: always()
@@ -58,7 +63,11 @@ jobs:
             arhiva_orara.json
             github_publicat.txt
             _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
             _stare_ok.txt
+            drumuri_date
+            drumuri
           key: stare-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Ștergerea memoriilor vechi (păstrează ultimele 3)
         if: always()

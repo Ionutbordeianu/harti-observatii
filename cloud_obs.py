@@ -1,53 +1,87 @@
-"""Rularea în cloud (GitHub Actions): radarul la fiecare rulare, observațiile ANM o dată pe oră.
-   Starea (compozite, cumule orare, arhiva stațiilor, cadrele paginii) vine din memoria rulărilor anterioare;
-   la prima rulare, din ramura „stare-initiala” (copia de pe calculator)."""
-import os, subprocess, sys, tarfile, time
+"""Rularea în cloud (GitHub Actions), la fiecare 5 minute, unul după altul:
+   1. drumurile (la cel mult 14 minute; ies pe pagină la publicarea radarului),
+   2. radarul (care publică pagina radar și pagina de drumuri),
+   3. observațiile ANM, când radarul a găsit la stații o oră nouă (sau cel puțin o dată pe oră).
+   Starea (compozite, cumule orare, arhiva stațiilor, cadrele paginii, starea drumurilor) vine din memoria
+   rulărilor anterioare; la prima rulare, din ramura „stare-initiala” (copia de pe calculator)."""
+import io, os, subprocess, sys, tarfile, time
 from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.chdir(HERE)
 repo, token = os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"]
-with open("github.txt", "w", encoding="utf-8") as fh:
+with open("github.txt", "w", encoding="utf-8") as fh:            # doar în mașina rulării, nu se publică
     fh.write("repo=%s\ntoken=%s\n" % (repo, token))
+os.environ["HARTI_CLOUD"] = "1"
 
 
 def log(msg):
     print(datetime.now(timezone.utc).strftime("%H:%M:%S"), msg, flush=True)
 
 
-# 1. starea inițială (copia de pe calculator), o singură dată: dacă memoria rulărilor nu o conține încă
 if not os.path.exists("_stare_ok.txt"):
     url = "https://x-access-token:%s@github.com/%s.git" % (token, repo)
     if subprocess.call(["git", "clone", "-q", "--depth", "1", "-b", "stare-initiala", url, "_stare"]) != 0:
-        # fără starea de pe calculator NU se publică nimic (s-ar înlocui datele bune cu unele incomplete)
         log("ramura stare-initiala lipsește: nu rulez și nu public nimic până nu e urcată")
         sys.exit(0)
     parts = sorted(f for f in os.listdir("_stare") if f.startswith("stare.tar.gz"))
     buf = b"".join(open(os.path.join("_stare", f), "rb").read() for f in parts)
-    import io
     with tarfile.open(fileobj=io.BytesIO(buf), mode="r:gz") as tf:
         tf.extractall(HERE, filter="data")
     open("_stare_ok.txt", "w").write(datetime.now(timezone.utc).isoformat())
     log("starea inițială refăcută din ramura stare-initiala (%d părți)" % len(parts))
 
-# fiecare script rulează ca pe calculator, cu publicarea pe GitHub făcută robustă (cloud_patch)
+# memoria rulărilor trebuie să rămână mică: câmpurile de model descărcate (se pot lua din nou) mai vechi de 36 h se șterg
+_lim = time.time() - 36 * 3600
+for _n in os.listdir("radar_cache") if os.path.isdir("radar_cache") else []:
+    if _n.startswith(("nwpd_", "nwp_")):
+        _p = os.path.join("radar_cache", _n)
+        try:
+            if os.path.getmtime(_p) < _lim:
+                os.remove(_p)
+        except OSError:
+            pass
+
 RUN = "import sys, runpy, cloud_patch; sys.argv = [%r]; runpy.run_path(sys.argv[0], run_name='__main__')"
+
+
+def run(name, limit_s):
+    t0 = time.time()
+    try:
+        r = subprocess.call([sys.executable, "-c", RUN % name], timeout=limit_s)
+    except subprocess.TimeoutExpired:
+        r = -9
+        log("%s: oprit după %d s" % (name, limit_s))
+    log("%s: gata în %.0f s (cod %d)" % (name, time.time() - t0, r))
+    return r
+
+
+def due(mark, minutes):
+    try:
+        return time.time() - float(open(mark).read()) >= minutes * 60
+    except Exception:
+        return True
+
+
 rc = 0
-# 2. radarul (are propriul paznic de 9,5 minute)
-log("radar")
-r = subprocess.call([sys.executable, "-c", RUN % "radar_galati.py"])
+# 1. drumurile
+if os.path.exists("drumuri.py") and due("_ultima_drum.txt", 14):
+    if run("drumuri.py", 8 * 60) == 0:
+        open("_ultima_drum.txt", "w").write(str(time.time()))
+# 2. radarul (publică)
+r = run("radar_galati.py", 9 * 60)
 if r != 0:
-    log("radar: cod de ieșire %d" % r); rc = r
-# 3. observațiile: o dată pe oră, după minutul 50 (ca pe calculator), sau dacă au trecut peste 70 de minute
-mark = "_ultima_obs.txt"
-last = float(open(mark).read()) if os.path.exists(mark) else 0.0
-now = time.time()
+    rc = r
+# 3. observațiile ANM: imediat ce stațiile au o oră nouă; altfel o dată pe oră
 minute = datetime.now(timezone.utc).minute
-if (minute >= 50 and now - last >= 45 * 60) or now - last >= 70 * 60:
-    log("observații ANM")
-    r = subprocess.call([sys.executable, "-c", RUN % "obs_harti.py"])
+if os.path.exists("_obs_cerere.txt") or (minute >= 50 and due("_ultima_obs.txt", 45)) or due("_ultima_obs.txt", 70):
+    try:
+        os.remove("_obs_cerere.txt")
+    except OSError:
+        pass
+    r = run("obs_harti.py", 12 * 60)
     if r == 0:
-        open(mark, "w").write(str(now))
+        open("_ultima_obs.txt", "w").write(str(time.time()))
     else:
-        log("observații: cod de ieșire %d" % r); rc = rc or r
+        rc = rc or r
 sys.exit(rc)

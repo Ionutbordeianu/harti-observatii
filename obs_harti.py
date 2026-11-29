@@ -33,6 +33,10 @@ import sys
 import time
 import urllib.error
 import urllib.request
+try:
+    import cloud_patch  # noqa: F401  publicare robustă pe GitHub: arbori mari pe bucăți, reîncercări (vezi cloud_patch.py)
+except ImportError:
+    pass
 import zlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
@@ -213,25 +217,58 @@ def edr_station(wsi):
         j = json.loads(http(EDR + "/locations/" + wsi, tries=3, timeout=60))
     except Exception as e:
         return wsi, None, str(e)
-    cov = (j.get("coverages") or [j])[0]
-    tv = cov.get("domain", {}).get("axes", {}).get("t", {}).get("values", [])
-    rg = cov.get("ranges", {})
+    # răspunsul are mai multe „coverages” (fiecare cu propria axă de timp: parametrii orari, cei la 10 minute,
+    # precipitațiile pe 1/3/6/12/24 h) — se citesc toate, nu doar prima
+    ser = {}
+    for cov in (j.get("coverages") or [j]):
+        tv = cov.get("domain", {}).get("axes", {}).get("t", {}).get("values", [])
+        for k, r in cov.get("ranges", {}).items():
+            vv = r.get("values", [])
+            d = ser.setdefault(k, {})
+            for i, t in enumerate(tv):
+                if i < len(vv) and vv[i] is not None:
+                    d[t[:13]] = vv[i]
+    times = sorted({t for d in ser.values() for t in d})
 
-    def vals(prefix):
-        for k, r in rg.items():
-            if k.startswith(prefix):
-                yield r.get("values", [])
+    def vals(prefix, t):
+        return [d[t] for k, d in ser.items() if k.startswith(prefix) and t in d]
+
+    def vals_sum(period, t):
+        # precipitațiile vin cu înălțimea pluviometrului în cheie (ANM: 1,4 m), deci nu se caută o înălțime anume
+        return [d[t] for k, d in ser.items() if k.startswith("precipitation_amount:") and k.endswith(":sum:" + period) and t in d]
     rows = {}
-    for i, t in enumerate(tv):
-        ws = [v[i] for v in vals("wind_speed:10.0") if i < len(v) and v[i] is not None]
-        gs = [v[i] for v in vals("wind_speed_of_gust:10.0") if i < len(v) and v[i] is not None]
-        ta = [v[i] for v in vals("air_temperature:") if i < len(v) and v[i] is not None]
-        td = [v[i] for v in vals("dew_point_temperature:") if i < len(v) and v[i] is not None]
-        wd = [v[i] for v in vals("wind_from_direction:10.0") if i < len(v) and v[i] is not None]
-        pr = [v[i] for v in vals("precipitation_amount:1.5:sum:PT1H") if i < len(v) and v[i] is not None]
-        if ws or gs or ta or pr:
-            rows[t[:13]] = [max(ws) if ws else None, max(gs) if gs else None, ta[0] if ta else None,
-                            wd[0] if wd else None, max(0.0, pr[0]) if pr else None, td[0] if td else None]
+    p3 = {}
+    for t in times:
+        ws = vals("wind_speed:10.0", t)
+        # rafala orei = rafala maximă pe ultima oră (PT1H); dacă lipsește, cea pe ultimele 10 minute (PT10M).
+        # La orele sinoptice ANM raportează și maximele pe 3 / 6 ore (PT3H, PT6H): ele NU sunt rafala orei
+        # (ar umfla valoarea orară), dar intră în rafala maximă a zilei (coloana 6)
+        g1 = vals("wind_speed_of_gust:10.0:point:PT1H", t)
+        gs = g1 or vals("wind_speed_of_gust:10.0:point:PT10M", t)
+        gp = [v for per in ("PT10M", "PT1H", "PT3H", "PT6H") for v in vals("wind_speed_of_gust:10.0:point:" + per, t)]
+        ta = vals("air_temperature:", t)
+        td = vals("dew_point_temperature:", t)
+        wd = vals("wind_from_direction:10.0", t)
+        pr = vals_sum("PT1H", t)
+        q3 = vals_sum("PT3H", t)
+        if q3:
+            p3[t] = max(0.0, q3[0])
+        if ws or gs or gp or ta or pr or q3:
+            rows[t] = [max(ws) if ws else None, max(gs) if gs else None, ta[0] if ta else None,
+                       wd[0] if wd else None, max(0.0, pr[0]) if pr else None, td[0] if td else None,
+                       max(gp) if gp else None]
+    # la orele sinoptice (00, 03, … UTC) stațiile ANM raportează cantitatea pe 3 ore în locul celei orare:
+    # ora lipsă = cantitatea pe 3 ore − cele două ore anterioare (cunoscute); 0 pe 3 ore = 0 în fiecare oră
+    for k3, v3 in p3.items():
+        t3 = datetime.strptime(k3, "%Y-%m-%dT%H")
+        prev = [(t3 - timedelta(hours=h)).strftime("%Y-%m-%dT%H") for h in (1, 2)]
+        r = rows.get(k3)
+        if r is None or r[4] is not None:
+            continue
+        if v3 == 0.0:
+            r[4] = 0.0
+        elif all(p in rows and rows[p][4] is not None for p in prev):
+            r[4] = max(0.0, round(v3 - sum(rows[p][4] for p in prev), 1))
     return wsi, rows, None
 
 
@@ -240,6 +277,17 @@ def update_store():
         store = json.load(open(STORE, encoding="utf-8"))
     except Exception:
         store = {}
+    # arhiva veche (6 coloane): rafala orei putea fi maxima pe 3 / 6 ore la orele sinoptice — se mută în coloana
+    # „maxima perioadei” (folosită doar la rafala maximă a zilei), iar rafala orei rămâne necunoscută la acele ore
+    nmig = 0
+    for rows_ in store.values():
+        for t_, r_ in rows_.items():
+            if len(r_) == 6:
+                r_.append(r_[1])
+                if int(t_[11:13]) % 3 == 0 and r_[1] is not None:
+                    r_[1] = None; nmig += 1
+    if nmig:
+        log.info("arhiva: %d rafale orare de la orele sinoptice (posibil maxime pe 3/6 ore) mutate la rafala maximă a zilei", nmig)
     ids = edr_ids()
     ok = 0
     with ThreadPoolExecutor(max_workers=8) as ex:
@@ -265,7 +313,8 @@ def wind_daily(store, d):
     res = {}
     for wsi, rows in store.items():
         ws = [rows[k][0] for k in keys if k in rows and rows[k][0] is not None]
-        gs = [rows[k][1] for k in keys if k in rows and rows[k][1] is not None]
+        gs = [max(v for v in (rows[k][1], rows[k][6] if len(rows[k]) > 6 else None) if v is not None)
+              for k in keys if k in rows and (rows[k][1] is not None or (len(rows[k]) > 6 and rows[k][6] is not None))]
         nh = sum(1 for k in keys if k in rows)
         if nh:
             res[wsi] = (max(ws) * 3.6 if ws else None, max(max(gs), max(ws) if ws else 0) * 3.6 if gs else None, nh)
@@ -676,7 +725,7 @@ def source_factors(R, src, slon, slat, G):
     return out
 
 
-def merge_cm(R, src, slon, slat, G, ds=""):
+def merge_cm(R, src, slon, slat, G, ds="", lab="p24", verbose=True):
     """îmbinare radar–pluviometre: 1) factorul mediu pe fiecare sursă radar; 2) „conditional merging”
        (Ehret 2002; Sinclair & Pegram 2005): câmp = kriging(pluviometre) + [radar − kriging(radar în punctele
        pluviometrelor)] — pluviometrele dau nivelul, radarul structura dintre ele; unde nu e radar: kriging(pluviometre)"""
@@ -704,11 +753,13 @@ def merge_cm(R, src, slon, slat, G, ds=""):
         Rk = KR.predict(gx, gy)[0].reshape(GLON.shape)
         out = np.where(np.isfinite(Ra), np.maximum(Gk + (Ra - Rk), 0.0), np.maximum(Gk, 0.0))
         # validare „lasă una afară” în punctele pluviometrelor cu radar (Dubrule 1983 pentru ambele kriginguri)
+        if not verbose:
+            return out.astype(np.float32), f, n
         try:
             KG2 = Kriging(xr, yr, G[okr])
             cm = np.maximum(KG2.loo() + Rs[okr] - KR.loo(), 0.0)
-            log.info("p24 %s — validare încrucișată la %d pluviometre: îmbinare radar+stații %s | doar stații (kriging) %s | doar radar %s; factori pluviometre/radar %s",
-                     ds, n, stats(cm, G[okr]), stats(np.maximum(KG2.loo(), 0), G[okr]), stats(Rs[okr], G[okr]),
+            log.info("%s %s — validare încrucișată la %d pluviometre: îmbinare radar+stații %s | doar stații (kriging) %s | doar radar %s; factori pluviometre/radar %s",
+                     lab, ds, n, stats(cm, G[okr]), stats(np.maximum(KG2.loo(), 0), G[okr]), stats(Rs[okr], G[okr]),
                      ", ".join("%s %.2f" % ({1: "polarimetric", 2: "compozit ANM"}[s], v) for s, v in f.items()) or "–")
         except Exception as e:
             log.info("validarea încrucișată nu a putut fi făcută (%s)", e)
@@ -778,6 +829,99 @@ def r1(x, n=1):
 RES_DIR = os.path.join(HERE, "rezultate_precipitatii")
 
 
+# ---------------- precipitațiile orare: radar + pluviometre orare ANM ----------------
+#   ca INCA (Haiden et al. 2011) și RADOLAN (DWD), radarul e corectat la fiecare oră cu pluviometrele. Metoda nu e
+#   fixă: pentru fiecare oră se compară, prin validare încrucișată „lasă una afară” la pluviometre, metodele standard
+#   din literatură (Goudenhoofdt & Delobbe 2009, HESS 13; Sideris et al. 2014, QJRMS 140):
+#     radar singur · radar × factorul mediu (mean field bias) · „conditional merging” (Ehret 2002) ·
+#     kriging cu derivă externă radar (regresie pe radar + kriging pe reziduuri) · kriging doar din pluviometre;
+#   se păstrează cea cu eroarea medie absolută cea mai mică. Rezultatul (și componentele lui netede, ca pagina radar
+#   să aplice aceeași corecție pe grila de 1 km) se salvează în rezultate_precipitatii/ora_AAAALLZZHH.npz.
+HQ_METHODS = ("radar", "factor", "cm", "ked", "kedm", "kriging", "krigingm")
+HQ_NAMES = {"radar": "doar radar", "factor": "radar × factor mediu", "cm": "conditional merging",
+            "ked": "kriging cu derivă radar", "kedm": "kriging cu derivă radar + masca uscată a radarului",
+            "kriging": "doar pluviometre (kriging)", "krigingm": "kriging + masca uscată a radarului"}
+HQ_DRY = 0.05                    # mm/h: sub acest prag radarul spune „fără precipitații” (masca ploaie/fără ploaie)
+HQ_WET_MM = 0.1                  # masca uscată a radarului nu se aplică la mai puțin de HQ_WET_KM de un pluviometru care
+HQ_WET_KM = 3.0                  # a măsurat precipitații (≥ 0,1 mm): radarul poate să nu vadă ninsoarea / ploaia joasă
+                                 # de departe (fasciculul trece pe deasupra), iar în punctul pluviometrului acesta are
+                                 # întâietate. Raza e mică intenționat: verificat pe 28.11 (13 ore, 1 930 de pluviometre),
+                                 # o rază de 10 km sau krigingul indicatorului (Haberlandt 2007) răspândesc precipitații
+                                 # false peste pluviometrele uscate vecine (eroarea la cele uscate de 6 ori mai mare)
+
+
+def hourly_qpe(R, slon, slat, G, key, verbose=False):
+    """R = radarul orar (mm) pe grila comună, G = pluviometrele (mm, NaN = lipsă) → (câmp, metodă) sau None"""
+    G = np.asarray(G, dtype=np.float64)
+    p = os.path.join(RES_DIR, "ora_%s.npz" % key.replace("-", "").replace("T", ""))
+    j, i = gauge_cells(slon, slat)
+    Rs = R[j, i].astype(np.float64)
+    ok = np.isfinite(G) & np.isfinite(Rs)
+    n = int(ok.sum())
+    if n < 12:
+        return None
+    sig = "v2 %d %.1f %.1f" % (n, float(G[ok].sum()), float(Rs[ok].sum()))
+    try:
+        with np.load(p) as d:
+            if str(d["sig"]) == sig:
+                return d["P"].astype(np.float32), str(d["method"])
+    except Exception:
+        pass
+    g, r = G[ok], Rs[ok]
+    x, y = _km(np.asarray(slon)[ok], np.asarray(slat)[ok])
+    KG = Kriging(x, y, g); KR = Kriging(x, y, r)
+    loo = {"radar": r}
+    tg, tr = g.sum(), r.sum()
+    f_all = float(np.clip(tg / tr, 0.0, 5.0)) if tr > 0.05 else 1.0
+    loo["factor"] = r * np.clip(np.where(tr - r > 0.05, (tg - g) / np.maximum(tr - r, 1e-9), 1.0), 0.0, 5.0)
+    loo["cm"] = np.maximum(KG.loo() + r - KR.loo(), 0.0)
+    if r.std() > 1e-6:
+        b, a = np.polyfit(r, g, 1)
+        b = max(float(b), 0.0); a = float(g.mean() - b * r.mean()) if b == 0.0 else float(a)
+    else:
+        b, a = 0.0, float(g.mean())
+    KE = Kriging(x, y, g - (a + b * r))
+    loo["ked"] = np.maximum(a + b * r + KE.loo(), 0.0)
+    loo["kriging"] = np.maximum(KG.loo(), 0.0)
+    # variantele cu masca „ploaie / fără ploaie” a radarului (radarul decide unde nu plouă, pluviometrele cât plouă;
+    # ca indicatorul de ploaie din Haberlandt 2007, J. Hydrol. 332, și Sideris et al. 2014)
+    wetg = g >= HQ_WET_MM
+    dry = r < HQ_DRY            # alegerea metodei: neschimbată (excepția din jurul pluviometrelor e doar pe harta finală)
+    loo["kedm"] = np.where(dry, 0.0, loo["ked"]); loo["krigingm"] = np.where(dry, 0.0, loo["kriging"])
+    mae = {m: float(np.mean(np.abs(loo[m] - g))) for m in HQ_METHODS}
+    best = min(HQ_METHODS, key=lambda m: (mae[m], HQ_METHODS.index(m)))
+    gx, gy = _km(GLON, GLAT)
+    Gk = KG.predict(gx, gy)[0].reshape(GLON.shape)
+    Rk = KR.predict(gx, gy)[0].reshape(GLON.shape)
+    Ek = KE.predict(gx, gy)[0].reshape(GLON.shape)
+    fin = np.isfinite(R)
+    wz = np.zeros(GLON.shape, bool)                               # în jurul pluviometrelor cu precipitații
+    for xw, yw in zip(x[wetg], y[wetg]):
+        wz |= np.hypot(gx - xw, gy - yw) <= HQ_WET_KM
+    drym = (R < HQ_DRY) & ~wz
+    P = {"radar": np.where(fin, R, np.nan),
+         "factor": np.where(fin, R * f_all, np.nan),
+         "cm": np.where(fin, np.maximum(Gk + R - Rk, 0.0), np.maximum(Gk, 0.0)),
+         "ked": np.where(fin, np.maximum(a + b * R + Ek, 0.0), np.maximum(Gk, 0.0)),
+         "kedm": np.where(fin, np.where(drym, 0.0, np.maximum(a + b * R + Ek, 0.0)), np.maximum(Gk, 0.0)),
+         "kriging": np.maximum(Gk, 0.0),
+         "krigingm": np.where(fin & drym, 0.0, np.maximum(Gk, 0.0))}[best].astype(np.float32)
+    if verbose:
+        log.info("p1h %s — validare încrucișată la %d pluviometre: %s; aleasă: %s", key, n,
+                 " | ".join("%s %s" % (HQ_NAMES[m], stats(loo[m], g)) for m in HQ_METHODS), HQ_NAMES[best])
+    try:
+        os.makedirs(RES_DIR, exist_ok=True)
+        np.savez_compressed(p + ".tmp.npz", P=P, method=np.array(best), sig=np.array(sig), f=np.array(f_all),
+                            a=np.array(a), b=np.array(b), Gk=Gk.astype(np.float32), Dk=(Gk - Rk).astype(np.float32),
+                            Ek=Ek.astype(np.float32), mae=np.array([mae[m] for m in HQ_METHODS]), wz=wz,
+                            lon0=LON0, lat0=LAT0, dlon=DLON, dlat=DLAT)
+        os.replace(p + ".tmp.npz", p)
+    except Exception as e:
+        log.info("ora %s: rezultatul nu a putut fi salvat (%s)", key, e)
+    return P, best
+
+
+
 def disaggregate(P, R24, RH):
     """totalul zilei P împărțit pe cele 24 de ore după ponderile radar RH/R24 (Lewis et al. 2018); unde radarul
        nu are precipitații dar P > 0: uniform; unde nu e radar: necunoscut"""
@@ -831,14 +975,98 @@ def cleanup_results(days):
             m = re.match(r"zi_(\d{4}-\d{2}-\d{2})\.npz$", nm)
             if m and m.group(1) not in keep and m.group(1) < min(keep):
                 os.remove(os.path.join(RES_DIR, nm))
-    # nicio oră radar mai veche de 48 h nu se păstrează
+    # nicio oră radar mai veche de 48 h nu se păstrează; analizele orare radar+pluviometre: 4 zile
     lim = (datetime.now(timezone.utc) - timedelta(hours=48)).strftime("%Y%m%d%H")
+    lim4 = (datetime.now(timezone.utc) - timedelta(hours=96)).strftime("%Y%m%d%H")
+    if os.path.isdir(RES_DIR):
+        for nm in os.listdir(RES_DIR):
+            m = re.match(r"ora_(\d{10})\.npz$", nm)
+            if m and m.group(1) < lim4:
+                os.remove(os.path.join(RES_DIR, nm))
     for d_, pre in ((QPE_DIR, "ro_"), (RCACHE, "")):
         if os.path.isdir(d_):
             for nm in os.listdir(d_):
                 m = re.match(pre + r"(\d{10})\.np[yz]$", nm)
                 if m and m.group(1) < lim:
                     os.remove(os.path.join(d_, nm))
+
+
+def quick_hours(store, st, zf):
+    """Ora nouă de la stații se publică imediat (temperatura, vântul, rafala și valorile stațiilor), fără să aștepte
+       calculele lungi (radarul, precipitațiile, zilele). Rularea completă de după o refăcută oricum, cu precipitațiile."""
+    try:
+        meta = json.loads(open(os.path.join(DATA, "meta.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";\n"))
+        sjs = open(os.path.join(DATA, "stations.js"), encoding="utf-8").read()
+        sobj = json.loads(sjs.split("=", 1)[1].rstrip().rstrip(";\n"))
+    except Exception as e:
+        log.info("publicarea rapidă a orei noi: datele existente nu pot fi citite (%s)", e)
+        return False
+    if [x[0] for x in sobj["st"]] != [s["id"] for s in st]:
+        return False                                   # lista stațiilor s-a schimbat: doar rularea completă
+    run0 = datetime.strptime(meta["run"], "%Y%m%d%H").replace(tzinfo=timezone.utc)
+    sth = sobj["h"]
+    last = max(sth) if sth else ""
+    now = datetime.now(timezone.utc)
+    slon = [s["lon"] for s in st]; slat = [s["lat"] for s in st]; sz = [s["z"] for s in st]
+    added = []
+    for k in range(3, -1, -1):
+        T = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=k)
+        key = T.strftime("%Y-%m-%dT%H")
+        if key <= last:
+            continue
+        rows = [store.get(s["id"], {}).get(key) for s in st]
+        if sum(1 for x in rows if x and len(x) > 2 and x[2] is not None) < 20:
+            continue
+        col = lambda n: [(x[n] if x and len(x) > n and x[n] is not None else np.nan) for x in rows]
+        ta, ws, gs, wd = col(2), col(0), col(1), col(3)
+        h = int((T - run0).total_seconds() // 3600)
+        e = {"h": h, "time": key, "f": {}, "src": {}}
+        m = rk_fit(slon, slat, sz, ta)
+        if m is not None:
+            try:
+                pi, ob = idw_loo(slon, slat, ta, sz, LAPSE)
+                use_rk = np.mean(np.abs(rk_loo(m) - m["v"])) <= np.mean(np.abs(pi - ob))
+            except Exception:
+                use_rk = True
+            g = rk_grid(m, zf) if use_rk else idw(slon, slat, ta, zf, sz, LAPSE, maxd=1e9)
+            e["f"]["t"] = clip_ro(g); e["src"]["t"] = "statii"
+        kmh = [v * 3.6 for v in ws]
+        if sum(1 for v in kmh if np.isfinite(v)) >= MIN_ST:
+            e["f"]["w"] = clip_ro(idw(slon, slat, kmh, maxd=60.0)); e["src"]["w"] = "statii"
+            uu = [(-s_ * np.sin(np.radians(d_)) if np.isfinite(s_) and np.isfinite(d_) else np.nan) for s_, d_ in zip(ws, wd)]
+            vv = [(-s_ * np.cos(np.radians(d_)) if np.isfinite(s_) and np.isfinite(d_) else np.nan) for s_, d_ in zip(ws, wd)]
+            if sum(1 for v in uu if np.isfinite(v)) >= MIN_ST:
+                e["f"]["u"] = clip_ro(idw(slon, slat, uu, maxd=60.0)); e["f"]["v"] = clip_ro(idw(slon, slat, vv, maxd=60.0))
+        gk = [v * 3.6 for v in gs]
+        if sum(1 for v in gk if np.isfinite(v)) >= MIN_ST:
+            e["f"]["g"] = clip_ro(idw(slon, slat, gk, maxd=60.0)); e["src"]["g"] = "statii"
+        if not e["f"]:
+            continue
+        out = {"h": h, "day": None, "time": key, "src": e["src"], "f": {}}
+        for fk, arr in e["f"].items():
+            k0, stp, dd = enc_field(arr, STEP[fk])
+            out["f"][fk] = {"k0": k0, "st": stp, "d": dd}
+        write_js(os.path.join(DATA, "h%02d.js" % h), "ALARO_DATA", h, out)
+        gp = col(4)
+        sth[key] = {"t": [r1(v) for v in ta], "w": [r1(v * 3.6, 0) for v in ws], "g": [r1(v * 3.6, 0) for v in gs],
+                    "wd": [r1(v, 0) for v in wd], "pr": [r1(v) for v in gp]}
+        if h not in meta["hours"]:
+            meta["hours"] = sorted(meta["hours"] + [h])
+            meta["pint"] = [[x - 1, x] for x in meta["hours"]]
+        added.append(key)
+    if not added:
+        return False
+    meta["updated"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    with open(os.path.join(DATA, "stations.js"), "w", encoding="utf-8") as fh:
+        fh.write("window.OBS_ST=" + json.dumps(sobj, separators=(",", ":"), ensure_ascii=False) + ";\n")
+    with open(os.path.join(DATA, "meta.js"), "w", encoding="utf-8") as fh:
+        fh.write("window.ALARO_META=" + json.dumps(meta) + ";\n")
+    log.info("ora nouă de la stații publicată imediat (fără precipitații, care vin la rularea completă): %s", ", ".join(added))
+    try:
+        publish()
+    except Exception:
+        log.exception("publicarea rapidă a eșuat (se publică la sfârșitul rulării)")
+    return True
 
 
 def update():
@@ -856,6 +1084,10 @@ def update():
             store = json.load(open(STORE, encoding="utf-8"))
         except Exception:
             store = {}
+    try:
+        quick_hours(store, st, zf)
+    except Exception:
+        log.exception("publicarea rapidă a orei noi a eșuat")
     try:
         radar_update()
     except Exception as e:
@@ -994,7 +1226,9 @@ def update():
         rows = [store.get(s["id"], {}).get(key) for s in st]
         own, anm = radar_pair(T)
         D = (T - timedelta(hours=6, minutes=1)).date().isoformat()
-        if sum(1 for x in rows if x) < 20 and own is None and anm is None and D not in dayP:
+        # ora apare pe hartă doar după ce ANM a publicat măsurătorile ei (cel puțin 20 de stații cu temperatură);
+        # altfel ultima oră ar apărea goală („Nu există observații orare…”) până la rularea următoare
+        if sum(1 for x in rows if x and len(x) > 2 and x[2] is not None) < 20 and D not in dayP:
             continue
         col = lambda n: [(x[n] if x and len(x) > n and x[n] is not None else np.nan) for x in rows]
         ta, ws, gs, wd = col(2), col(0), col(1), col(3)
@@ -1011,9 +1245,27 @@ def update():
             e["f"]["t"] = clip_ro(g); e["src"]["t"] = "statii"
         # precipitații 1 h: ziua încheiată și îmbinată cu pluviometrele → împărțită pe ore după radar (Lewis et al. 2018,
         # CEH-GEAR1hr); altfel radar × factorul pluviometre/radar al ultimei zile (provizoriu)
+        gp = col(4)                                                   # pluviometrele, ora încheiată la T
         if D in dayP:
             hi = int(round((T - datetime.fromisoformat(D).replace(tzinfo=timezone.utc) - timedelta(hours=6)).total_seconds() / 3600)) - 1
             e["f"]["pr"] = clip_ro(dayP[D][1][hi]); e["src"]["pr"] = "radar+statii-zi"
+        elif (own is not None or anm is not None) and sum(1 for v in gp if np.isfinite(v)) >= 12:
+            # ca INCA (Haiden et al. 2011) / RADOLAN: radarul corectat orar cu pluviometrele, metoda aleasă prin
+            # validare încrucișată (vezi hourly_qpe)
+            nan = np.full(GLON.shape, np.nan, np.float32)
+            o = own if own is not None else nan; a = anm if anm is not None else nan
+            srcm = np.where(np.isfinite(o), 1, np.where(np.isfinite(a), 2, 0)).astype(np.uint8)
+            R = np.where(srcm == 1, o, np.where(srcm == 2, a, np.nan)).astype(np.float32)
+            try:
+                hq = hourly_qpe(R, slon, slat, gp, key, verbose=k <= 3)
+            except Exception as ex_:
+                log.warning("ora %s: îmbinarea cu pluviometrele a eșuat (%s)", key, ex_)
+                hq = None
+            Pm = hq[0] if hq else None
+            if Pm is not None:
+                e["f"]["pr"] = clip_ro(Pm); e["src"]["pr"] = "radar+statii-ora"
+            else:
+                e["f"]["pr"] = clip_ro(np.where(srcm == 1, o * last_f.get(1, 1.0), a * last_f.get(2, 1.0))); e["src"]["pr"] = "radar-provizoriu"
         elif own is not None or anm is not None:
             nan = np.full(GLON.shape, np.nan, np.float32)
             o = own if own is not None else nan; a = anm if anm is not None else nan
@@ -1031,7 +1283,7 @@ def update():
             e["f"]["g"] = clip_ro(idw(slon, slat, gk, maxd=60.0)); e["src"]["g"] = "statii"
         e["time"] = key
         sth[key] = {"t": [r1(v) for v in ta], "w": [r1(v * 3.6, 0) for v in ws], "g": [r1(v * 3.6, 0) for v in gs],
-                    "wd": [r1(v, 0) for v in wd], "pr": [None] * len(st)}
+                    "wd": [r1(v, 0) for v in wd], "pr": [r1(v) for v in gp]}
     # verificare: suma orelor = totalul zilnic, pentru zilele împărțite pe ore
     for D, (P, _H) in dayP.items():
         hs = []
@@ -1069,6 +1321,8 @@ def update():
     sig = json.dumps([meta["days"], srcs, stv, sth], sort_keys=True)
     with open(os.path.join(tmp, "meta.js"), "w", encoding="utf-8") as fh:
         fh.write("window.ALARO_META=" + json.dumps(meta) + ";\n")
+    with open(os.path.join(tmp, "runs.js"), "w", encoding="utf-8") as fh:   # pagina comună o cere; observațiile n-au rulări
+        fh.write("window.ALARO_RUNS=[];\n")
     old = None
     try:
         old = open(os.path.join(DATA, "semnatura.txt"), encoding="utf-8").read()
@@ -1157,43 +1411,65 @@ def publish(force=False):
                 files.append(("data/" + os.path.relpath(full, DATA).replace(os.sep, "/"), full))
     stamp = hashlib.md5(b"".join(open(p, "rb").read() for _n, p in files)).hexdigest()
     if not force and os.path.exists(GH_MARK) and open(GH_MARK, encoding="utf-8").read().strip() == stamp:
-        return
+        # publicat deja — dar se verifică pe GitHub că fișierul stațiilor publicat e chiar acesta
+        # (o publicare simultană a radarului l-ar fi putut înlocui cu unul vechi)
+        try:
+            ref = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
+            com = gh(conf, "GET", "/git/commits/" + ref["object"]["sha"])
+            t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
+            pub = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob"}
+            ok_all = True
+            for n_, p_ in files:
+                if n_ in ("data/stations.js", "data/meta.js"):
+                    d_ = open(p_, "rb").read()
+                    ok_all &= pub.get(n_) == hashlib.sha1(b"blob %d\0" % len(d_) + d_).hexdigest()
+            if ok_all:
+                return
+            log.info("pe GitHub sunt fișiere de observații mai vechi decât cele locale: republic")
+        except Exception as e:
+            log.warning("nu pot verifica ce e publicat (%s)", e)
+            return
     log.info("public pe GitHub (%s)...", conf["repo"])
     first = gh(conf, "POST", "/git/blobs", {"content": "", "encoding": "utf-8"}, ok404=True)
     if first.get("_status") == 409:
         gh(conf, "PUT", "/contents/README.md", {"message": "init", "content": base64.b64encode(
             "Valori înregistrate ANM (CC BY 4.0) pentru compararea cu modelele\n".encode()).decode()})
-    existing = {}
-    try:
-        ref = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
-        if not ref.get("_status") and "object" in ref:
-            com = gh(conf, "GET", "/git/commits/" + ref["object"]["sha"])
-            t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
-            existing = {e["sha"]: True for e in t.get("tree", []) if e.get("type") == "blob"}
-    except Exception as e:
-        log.warning("nu pot citi ce e publicat (%s)", e)
-    radar_keep = {}
-    try:
-        if ref.get("object"):
-            radar_keep = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob" and e["path"].startswith("radar")}
-    except Exception:
-        radar_keep = {}
-    tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s_} for p, s_ in radar_keep.items()]
-    tree += [{"path": ".nojekyll", "mode": "100644", "type": "blob",
-             "sha": gh(conf, "POST", "/git/blobs", {"content": "", "encoding": "utf-8"})["sha"]}]
+    # gh-pages e scris și de radar_galati.py: ramura se mută doar dacă e încă la versiunea citită la început
+    # (altfel cele două publicări simultane s-ar suprascrie reciproc cu fișiere vechi); la conflict se reia
     sent = 0
-    for path, local in files:
-        data = open(local, "rb").read()
-        sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
-        if sha not in existing:
-            sha = gh(conf, "POST", "/git/blobs", {"content": base64.b64encode(data).decode(), "encoding": "base64"})["sha"]
-            sent += 1
-        tree.append({"path": path, "mode": "100644", "type": "blob", "sha": sha})
-    tsha = gh(conf, "POST", "/git/trees", {"tree": tree})["sha"]
-    csha = gh(conf, "POST", "/git/commits", {"message": "observatii " + stamp[:10], "tree": tsha, "parents": []})["sha"]
-    r = gh(conf, "PATCH", "/git/refs/heads/gh-pages", {"sha": csha, "force": True}, ok404=True)
-    if r.get("_status"):
-        gh(conf, "POST", "/git/refs", {"ref": "refs/heads/gh-pages", "sha": csha})
+    nojk = gh(conf, "POST", "/git/blobs", {"content": "", "encoding": "utf-8"})["sha"]
+    for attempt in range(5):
+        existing = {}; radar_keep = {}; ref = {}
+        try:
+            ref = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
+            if not ref.get("_status") and "object" in ref:
+                com = gh(conf, "GET", "/git/commits/" + ref["object"]["sha"])
+                t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
+                existing = {e["sha"]: True for e in t.get("tree", []) if e.get("type") == "blob"}
+                radar_keep = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob" and e["path"].startswith(("radar", "drumuri"))}
+        except Exception as e:
+            log.warning("nu pot citi ce e publicat (%s)", e)
+        tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s_} for p, s_ in radar_keep.items()]
+        tree += [{"path": ".nojekyll", "mode": "100644", "type": "blob", "sha": nojk}]
+        for path, local in files:
+            data = open(local, "rb").read()
+            sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+            if sha not in existing:
+                sha = gh(conf, "POST", "/git/blobs", {"content": base64.b64encode(data).decode(), "encoding": "base64"})["sha"]
+                sent += 1; existing[sha] = True
+            tree.append({"path": path, "mode": "100644", "type": "blob", "sha": sha})
+        tsha = gh(conf, "POST", "/git/trees", {"tree": tree})["sha"]
+        csha = gh(conf, "POST", "/git/commits", {"message": "observatii " + stamp[:10], "tree": tsha, "parents": []})["sha"]
+        if ref.get("object"):
+            cur = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
+            if (cur.get("object") or {}).get("sha") != ref["object"]["sha"]:
+                log.info("publicare: între timp s-a publicat radarul; reiau cu versiunea nouă")
+                time.sleep(2)
+                continue
+        r = gh(conf, "PATCH", "/git/refs/heads/gh-pages", {"sha": csha, "force": True}, ok404=True)
+        if r.get("_status"):
+            gh(conf, "POST", "/git/refs", {"ref": "refs/heads/gh-pages", "sha": csha})
+        break
     pg = gh(conf, "GET", "/pages", ok404=True)
     if pg.get("_status") in (403, 404):
         r = gh(conf, "POST", "/pages", {"source": {"branch": "gh-pages", "path": "/"}}, ok404=True)
@@ -1206,6 +1482,15 @@ def publish(force=False):
 
 
 def main():
+    # o singură rulare odată: pagina e pornită și de radar_galati.py când apare o oră nouă de la stații
+    lock = os.path.join(HERE, "obs_ruleaza.txt")
+    try:
+        if os.path.exists(lock) and time.time() - os.path.getmtime(lock) < 20 * 60:
+            log.info("o altă actualizare rulează deja; ies")
+            return
+        open(lock, "w").write(str(os.getpid()))
+    except Exception:
+        pass
     try:
         update()
     finally:
@@ -1213,6 +1498,10 @@ def main():
             publish("--publica" in sys.argv)
         except Exception:
             log.exception("publicarea pe GitHub a eșuat (se reîncearcă la următoarea rulare)")
+        try:
+            os.remove(lock)
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":
