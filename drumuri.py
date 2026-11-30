@@ -23,11 +23,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import radar_galati as rg          # noqa: E402
 import drumuri_model as dm         # noqa: E402
+import drumuri_troiene as dtr       # noqa: E402
 
 log = logging.getLogger("drumuri")
 DD = os.path.join(HERE, "drumuri_date")
 OUTD = os.path.join(HERE, "drumuri")
 STATE = os.path.join(DD, "stare_drum.npz")
+STATE_TR = os.path.join(DD, "stare_troiene.npz")
 DT_S = 600.0                                   # pasul modelului (s)
 SPIN_H = 30                                    # pornirea de la zero: 30 h de analize în urmă
 GAL_MARGIN_KM = 40                             # zona calculată: municipiul + 40 km în jur (cerința utilizatorului)
@@ -611,6 +613,26 @@ def main():
         log.info("pornire de la zero: %s UTC, %d celule cu drumuri (%d cu poduri)", ts.strftime("%d.%m %H"), idx.size, idx_b.size)
     else:
         Fa = analysis_hour(ts)
+    # zăpada spulberată / troienele: stratul de zăpadă din modele și starea pe celulele drumurilor
+    snowc = dtr.SnowCover(os.path.join(DD, "zapada_sol.json"), lat_a, lon_a)
+    try:
+        snowc.load(now)
+    except Exception as e:
+        log.warning("troiene: stratul de zăpadă nu a putut fi citit (%s)", e)
+    drift = dtr.Drift(idx.size)
+    try:
+        S1 = np.load(STATE_TR)
+        if str(S1["t"]) == ts.strftime("%Y-%m-%dT%H") and S1["idx"].shape == idx.shape and (S1["idx"] == idx).all():
+            drift.load({k: S1[k] for k in drift.state_dict()})
+    except Exception:
+        pass
+    WMk = rg.water_mask()
+    WMk = WMk[rg.PSL] if WMk is not None else None
+
+    def drift_step(F, dt_h):
+        g = {k: np.asarray(F[k]).ravel()[idx] for k in ("T", "U", "snow", "rain")}
+        uw = dtr.upwind_water_mask(WMk, idx, NX, F.get("wu"), F.get("wv"))
+        drift.step(dt_h, g["T"], g["U"], g["snow"], g["rain"], snowc.at(F["t"]), uw)
     # 1. analizele orare până la ultima oră a stațiilor
     H = ts
     nh = 0
@@ -620,10 +642,16 @@ def main():
             break
         sub = {"teren": roads["teren"], "pod": roads["pod"]}
         integrate_pair(sub, idx, pos_b, Fa, Fb, lat_a, lon_a)
+        try:
+            drift_step(Fb, 1.0)
+        except Exception as e:
+            log.warning("troiene: pasul orar a eșuat (%s)", e)
         Fa = Fb; H = H + timedelta(hours=1); nh += 1
     np.savez_compressed(STATE + ".tmp.npz", t=H.strftime("%Y-%m-%dT%H"), idx=idx, idx_b=idx_b,
                         **{k + "_" + k2: v for k, r in roads.items() for k2, v in r.state_dict().items()})
     put(STATE + ".tmp.npz", STATE)
+    np.savez_compressed(STATE_TR + ".tmp.npz", t=H.strftime("%Y-%m-%dT%H"), idx=idx, **drift.state_dict())
+    put(STATE_TR + ".tmp.npz", STATE_TR)
     log.info("analize orare integrate: %d (până la %s UTC; stații %d; precipitații %s)", nh, H.strftime("%d.%m %H"), Fa["n"], Fa["src"])
     # 2. prognoza: de la ultima analiză la acum și 12 h înainte
     try:
@@ -641,8 +669,14 @@ def main():
     for F in FC:
         if F["t"] > prev["t"]:
             integrate_pair(roads, idx, pos_b, prev, F, lat_a, lon_a)
+            try:
+                drift_step(F, (F["t"] - prev["t"]).total_seconds() / 3600.0)
+            except Exception as e:
+                log.warning("troiene: pasul de prognoză a eșuat (%s)", e)
             prev = F
-        snaps.append((F, snapshot_pair(roads, F, idx, pos_b))); Ls.append(F["L"])
+        sn = snapshot_pair(roads, F, idx, pos_b)
+        sn["tro"] = {"D": drift.D.copy(), "P": drift.P.copy(), "rate": drift.rate.copy(), "zs": snowc.at(F["t"])}
+        snaps.append((F, sn)); Ls.append(F["L"])
     rec_t = recommend([s[1]["teren"] for s in snaps], Ls)
     rec_p = recommend([s[1]["pod"] for s in snaps], Ls)
     # 3. ieșiri pe fereastră
@@ -657,6 +691,8 @@ def main():
                   ("stp", full(p_["st"], idx_b), 1), ("rsp", full(p_["Ts"], idx_b), 10), ("snp", full(p_["S"], idx_b), 10),
                   ("wp", full(p_["W"], idx_b), 100), ("icep", full(p_["I"], idx_b), 100), ("frp", full(p_["frost"], idx_b), 100),
                   ("recp", full(rec_p[L], idx_b), 1),
+                  ("tro", full(np.round(sn["tro"]["D"] * 100.0)), 1), ("pbs", full(np.round(sn["tro"]["P"] * 100.0)), 1),
+                  ("zs", full(np.round(sn["tro"]["zs"] * 100.0)), 1),
                   ("ta", F["T"], 10), ("td", F["Td"], 10), ("u", F["U"], 10), ("g", F["G"] * 3.6, 10), ("cl", F["CL"], 100),
                   ("rain", F["rain"], 100), ("snow", F["snow"], 100), ("frz", F["frz"].astype(np.float32), 1)]
         if F.get("wu") is not None and F.get("wv") is not None:
@@ -673,7 +709,10 @@ def main():
     meta = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "frame": tf.strftime("%Y-%m-%dT%H:%MZ"), "an": H.strftime("%Y-%m-%dT%H:00Z"),
             "leads": files, "stari": dm.STARI, "stari_col": dm.STARI_COL, "recom": dm.RECOM, "recom_col": dm.RECOM_COL,
             "bounds": rg.BOUNDS, "center": rg.CENTER, "kx": rg.KX, "ky": rg.KY, "half": rg.HALF, "galati": gal,
-            "verif_modele": ver}
+            "verif_modele": ver,
+            "troiene": {"zapada_sursa": snowc.src or [], "zapada_ok": snowc.data is not None, "fetch_m": dtr.FETCH_M,
+                        "zona_max_cm": [int(round(float(sn["tro"]["D"].max() * 100))) if sn["tro"]["D"].size else 0
+                                        for (F, sn) in snaps]}}
     with open(os.path.join(OUTD, "index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.DRUM=" + json.dumps(meta, ensure_ascii=False) + ";\n")
     put(os.path.join(OUTD, "index.js.tmp"), os.path.join(OUTD, "index.js"))
@@ -745,6 +784,11 @@ def alert(gal, now):
             ("; zăpadă până la %s mm apă" % str(r0["sn_max"]).replace(".", ",")) if r0.get("sn_max", 0) >= 0.5 else ""))
         tmin = min(r["ts_min"] for r in rows if r["ts_min"] is not None)
         lines.append("În 12 h: carosabil minim %s °C." % str(tmin).replace(".", ","))
+        trm = max((r.get("tro_max") or 0) for r in rows)
+        if trm >= 10:
+            first = next(r for r in rows if (r.get("tro_max") or 0) >= 10)
+            lines.append("Zăpadă spulberată: troiene posibile la obstacole până la %d cm (de la %s)." % (
+                trm, "acum" if first is rows[0] else local_hm(first["t"])))
     body = json.dumps({"topic": topic, "title": title, "message": "\n".join(lines), "priority": 4 if lvl >= 3 else 3,
                        "tags": ["snowflake"] if lvl >= 2 else ["white_check_mark"], "click": PAGE}).encode("utf-8")
     import urllib.request
@@ -830,6 +874,8 @@ def summary_galati(snaps, Ls, rec_t, rec_p, idx, idx_b):
                      "stp_max": int(stb.max()) if stb.size else 0,
                      "rec": int(max(rec_t[L][sel].max() if sel.any() else 0, rec_p[L][selb].max() if selb.any() else 0)),
                      "sn_max": round(float(sn["teren"]["S"][sel].max()), 1) if sel.any() else 0,
+                     "tro_max": int(round(float(sn["tro"]["D"][sel].max()) * 100)) if sel.any() and "tro" in sn else 0,
+                     "pbs_max": int(round(float(sn["tro"]["P"][sel].max()) * 100)) if sel.any() and "tro" in sn else 0,
                      "g_max": int(round(float(np.nanmax(np.asarray(F["G"]).ravel()[G]) * 3.6))) if G.size else None})
     r0 = rows[0]
     worst = max(rows, key=lambda r: r["rec"])

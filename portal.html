@@ -48,6 +48,7 @@ nav a{color:var(--muted);font-size:13px}
   <button data-v="radar">Radar Galați</button>
   <button data-v="obs">Observații ANM</button>
   <button data-v="drum">Drumuri</button>
+  <button data-v="inund">Inundații</button>
   <span class="sp"></span>
   <a id="newtab" href="#" target="_blank" rel="noopener" title="Deschide pagina curentă separat">↗ fereastră nouă</a>
 </nav>
@@ -69,8 +70,11 @@ nav a{color:var(--muted);font-size:13px}
       <p>Valori măsurate: temperatură, vânt, rafale, precipitații orare (radar + pluviometre), maxime/minime și precipitații pe 24 h, ultimele 10 zile.</p>
       <div class="st" id="st-obs">Se verifică datele…</div></button>
     <button class="card" data-v="drum"><h2><span class="ic">🛣</span>Drumuri</h2>
-      <p>Starea carosabilului pentru deszăpezire: Municipiul Galați și 40 km în jur (1 km, podurile separat), cu vântul animat (direcția și rafala) — uscat, umed, gheață, brumă, polei, zăpadă; temperatura carosabilului și recomandarea (sare preventiv, sare, plug + sare); acum și prognoză 0–12 h.</p>
+      <p>Starea carosabilului pentru deszăpezire: Municipiul Galați și 40 km în jur (1 km, podurile separat), cu vântul animat (direcția și rafala) — uscat, umed, gheață, brumă, polei, zăpadă, troiene din zăpada spulberată; temperatura carosabilului și recomandarea (sare preventiv, sare, plug + sare); acum și prognoză 0–12 h.</p>
       <div class="st" id="st-drum">Se citește starea…</div></button>
+    <button class="card" data-v="inund"><h2><span class="ic">🌊</span>Inundații</h2>
+      <p>Dunărea: cotele măsurate și prognoza AFDJ pe 7 zile, cu cotele de atenție, inundație și pericol; Siret, Prut, Bârlad și Dunărea: prognoza debitelor pe 30 de zile (GloFAS, Copernicus); avertizările și buletinul hidrologic INHGA.</p>
+      <div class="st">Se actualizează la o oră.</div></button>
   </div>
   <div class="help"><b>Sfaturi:</b> în hărți, mouse-ul arată valoarea, click dreapta toate valorile din punct, click meteograma. Săgeata ⯇ ascunde panourile pentru hartă pe tot ecranul. Linkul „↗ fereastră nouă” deschide pagina curentă separat (util pe telefon). Date: ANM, ČHMÚ, DWD, ECMWF (licențe deschise), prin Open-Meteo și portalul de date deschise ANM.</div>
 </main>
@@ -86,7 +90,8 @@ const URLS={
  cmp:LOCAL?'../HartiAladin4/comparare.html':W+'harti-aladin/comparare.html',
  radar:LOCAL?'radar.html':W+'harti-observatii/radar.html',
  obs:LOCAL?'index.html':W+'harti-observatii/',
- drum:LOCAL?'drumuri.html':W+'harti-observatii/drumuri.html'};
+ drum:LOCAL?'drumuri.html':W+'harti-observatii/drumuri.html',
+ inund:LOCAL?'inundatii.html':W+'harti-observatii/inundatii.html'};
 const home=document.getElementById('home'),frame=document.getElementById('frame'),msel=document.getElementById('model'),nt=document.getElementById('newtab');
 try{const m=localStorage.getItem('portalModel');if(m&&URLS[m])msel.value=m}catch(e){}
 function go(v,push){if(!v||!(v==='home'||v==='prog'||URLS[v]))v='home';

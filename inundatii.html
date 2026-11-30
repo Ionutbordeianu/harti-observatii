@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Inundații · Dunărea și râurile din zona Galați</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<style>
+:root{color-scheme:light;--bg:#fff;--panel:#f6f8fa;--line:#d9dee3;--ink:#111417;--muted:#566370;--accent:#0b7f8f;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace;
+ --g:#e8b800;--o:#ff7a1a;--r:#d0302a;--p:#7a1fa2}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--body)}
+header{display:flex;align-items:baseline;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;position:sticky;top:0;background:#fff;z-index:10}
+h1{font:600 18px var(--body);margin:0}.sub{color:var(--muted);font-size:13px}
+.wrap{max-width:1250px;margin:0 auto;padding:12px 16px 40px}
+h2{font:600 13px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:22px 0 8px}
+#map{height:420px;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:12px}
+.note{font-size:12px;color:var(--muted)}
+.tag{display:inline-block;padding:1px 7px;border-radius:10px;font-size:12px;font-weight:600;color:#111;white-space:nowrap}
+.t0{background:#e3efe6;color:#1d5b2c}.t1{background:#fff1b8}.t2{background:#ffd2b0}.t3{background:#f6b4b0}.t4{background:#e2c6f0}
+.card{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0;background:#fff}
+.card.act{border-color:#d0302a;box-shadow:0 0 0 1px #d0302a33}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(370px,1fr));gap:12px}
+.err{color:#b3261e;font-size:12px}
+.cod{font-weight:700;padding:1px 6px;border-radius:4px}.GALBEN{background:#ffe14d}.PORTOCALIU{background:#ff9a3c}.ROȘU{background:#e53935;color:#fff}
+svg text{font:11px var(--body);fill:#56636e}
+.lg span{margin-right:12px;white-space:nowrap}.lg i{display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:-1px;border:1px solid #0002}
+details summary{cursor:pointer;color:var(--accent)}
+</style>
+</head>
+<body>
+<header><h1>Inundații · zona Galați</h1><span class="sub" id="upd">se încarcă…</span><span class="sub">Dunărea (AFDJ), râurile (GloFAS / Copernicus), avertizările INHGA · raza radarului Galați, 250 km</span></header>
+<div class="wrap">
+ <div id="map"></div>
+ <div class="note lg" style="margin-top:6px"><span><i style="background:#2e7d4f"></i>sub cota de atenție / sub debitul de 2 ani</span><span><i style="background:#e8b800"></i>cota de atenție / 2 ani</span><span><i style="background:#ff7a1a"></i>cota de inundație / 5 ani</span><span><i style="background:#d0302a"></i>cota de pericol / 20 de ani</span><span><i style="background:#8a96a3"></i>fără praguri publicate</span> · cercul plin = acum, inelul = cel mai mult în prognoză</div>
+
+ <h2>Avertizări hidrologice INHGA</h2>
+ <div id="av"></div>
+
+ <h2>Dunărea · cotele măsurate și prognoza pe 7 zile (AFDJ Galați)</h2>
+ <div id="du"></div>
+
+ <h2>Râurile · prognoza debitelor pe 30 de zile (GloFAS, ansamblul de prognoze ECMWF)</h2>
+ <div class="note" id="ra-note"></div>
+ <div class="grid" id="ra"></div>
+
+ <h2>Buletinul hidrologic INHGA (zilnic, ora 07)</h2>
+ <div id="bu"></div>
+
+ <h2>Surse și cum se citește</h2>
+ <div class="note" id="about"></div>
+</div>
+<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+<script>document.write('<script src="inundatii/index.js?t='+Date.now()+'"><\/script>')</script>
+<script>
+const S=window.INUND||{};
+const fmt=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const fmtD=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',weekday:'short',day:'numeric',month:'short'});
+const nf=(v,d)=>{const k=10**d;let x=Math.round(v*k)/k;if(x===0)x=0;return x.toLocaleString('ro-RO',{minimumFractionDigits:d,maximumFractionDigits:d})};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const COL=['#2e7d4f','#e8b800','#ff7a1a','#d0302a'],GREY='#8a96a3';
+const LVL=['sub cota de atenție','peste cota de atenție','peste cota de inundație','peste cota de pericol'];
+const LVLQ=['sub debitul de 2 ani','peste debitul de 2 ani','peste debitul de 5 ani','peste debitul de 20 de ani'];
+function lvlH(v,p){if(!p||v==null)return null;if(p.cp!=null&&v>=p.cp)return 3;if(p.ci!=null&&v>=p.ci)return 2;if(p.ca!=null&&v>=p.ca)return 1;return 0}
+function lvlQ(v,rp){if(!rp||v==null)return null;if(v>=rp['20'])return 3;if(v>=rp['5'])return 2;if(v>=rp['2'])return 1;return 0}
+const ago=t=>t?fmt.format(new Date(t)):'–';
+function stale(k){return S.erori&&S.erori[k]?`<div class="err">ultima încercare de citire a eșuat (${esc(S.erori[k])}); se arată datele din ${ago(S[k+'_t'])}</div>`:''}
+// ---------- avertizări ----------
+function avert(){const el=document.getElementById('av');const A=S.avertizari||[];
+ if(!A.length){el.innerHTML='<div class="note">indisponibil</div>'+stale('avertizari');return}
+ const act=A.filter(a=>a.activa);
+ let h=act.length?'':'<div class="note" style="margin-bottom:6px"><b>Nicio avertizare hidrologică în vigoare acum</b> (intervalul celor mai recente s-a încheiat). Ultimele emise:</div>';
+ h+=A.slice(0,4).map(a=>`<div class="card${a.activa?' act':''}"><div><b>${esc(a.titlu)}</b> <span class="note">· ${esc(a.tip)}</span> ${a.activa?'<span class="tag t3">în vigoare</span>':'<span class="tag t0">încheiată</span>'} ${a.coduri.map(c=>`<span class="cod ${c}">COD ${c}</span>`).join(' ')} ${a.zona.length?'<span class="tag t2">privește zona: '+esc(a.zona.join(', '))+'</span>':'<span class="note">nu privește zona Galați</span>'}</div>
+  <div class="note">Interval: ${esc(a.interval)} · Bazine: ${esc(a.bazine)}</div>
+  ${a.detalii.length?`<details${a.activa&&a.zona.length?' open':''}><summary>detalii</summary><div style="font-size:13px">${a.detalii.map(esc).join('<br>')}</div></details>`:''}
+  <div class="note"><a href="${esc(a.url)}" target="_blank" rel="noopener">textul complet pe hidro.ro</a>${a.harta?` · <a href="${esc(a.harta)}" target="_blank" rel="noopener">harta codurilor</a>`:''}</div></div>`).join('');
+ el.innerHTML=h+stale('avertizari')}
+// ---------- Dunărea ----------
+function spark(r){const P=r.prog;if(!P)return '<span class="note">fără prognoză</span>';const p=r.praguri;
+ const vals=[r.cota,...P].concat(p?[p.ca]:[]);let lo=Math.min(...vals),hi=Math.max(...vals);if(hi-lo<40){const m=(hi+lo)/2;lo=m-20;hi=m+20}
+ const W=170,H=46,x=i=>6+i*(W-12)/7,y=v=>H-6-(v-lo)/(hi-lo)*(H-12);
+ let s=`<svg width="${W}" height="${H}">`;
+ if(p)for(const [k,c] of [['ca',COL[1]],['ci',COL[2]],['cp',COL[3]]])if(p[k]!=null&&p[k]>=lo&&p[k]<=hi)s+=`<line x1="0" x2="${W}" y1="${y(p[k])}" y2="${y(p[k])}" stroke="${c}" stroke-dasharray="3 2"/>`;
+ const pts=[r.cota,...P].map((v,i)=>`${x(i)},${y(v)}`).join(' ');
+ s+=`<polyline points="${pts}" fill="none" stroke="#0b5f8f" stroke-width="2"/><circle cx="${x(0)}" cy="${y(r.cota)}" r="3" fill="#0b5f8f"/></svg>`;return s}
+function dunare(){const el=document.getElementById('du');const D=S.dunare||[];if(!D.length){el.innerHTML='<div class="note">indisponibil</div>'+stale('dunare');return}
+ const d0=D.find(r=>r.data)?.data;const dp=D.find(r=>r.data_prog)?.data_prog;
+ const days=dp?[1,2,3,4,5,6,7].map(k=>new Date(new Date(dp).getTime()+k*86400000)):[];
+ let h=`<div class="note" style="margin-bottom:6px">Cote (cm) la mira stației, măsurate în ${d0?fmtD.format(new Date(d0)):'–'}; prognoza AFDJ emisă în ${dp?fmtD.format(new Date(dp)):'–'}, pentru zilele: ${days.map(d=>fmtD.format(d)).join(', ')}.</div>`;
+ h+='<div style="overflow-x:auto"><table><tr><th>Stația (km)</th><th>Cota azi</th><th>Variația 24 h</th><th>Temp. apei</th><th>Praguri CA / CI / CP</th><th>Starea</th><th>Prognoza 7 zile</th><th></th><th>Maxim prognozat</th></tr>';
+ for(const r of D){const p=r.praguri;const l=lvlH(r.cota,p);const mx=r.prog?Math.max(...r.prog):null;const lm=lvlH(mx,p);
+  h+=`<tr><td><b>${esc(r.nume)}</b> <span class="note">(km ${r.km??'–'}, ${r.dist_km} km de Galați)</span></td><td><b>${r.cota}</b></td><td>${r.var==null?'–':(r.var>0?'+':'')+r.var}</td><td>${r.temp==null?'–':esc(r.temp)+' °C'}</td>
+   <td>${p?`${p.ca??'–'} / ${p.ci??'–'} / ${p.cp??'–'}<br><span class="note">${esc(p.sursa)}</span>`:'<span class="note">nepublicate oficial online</span>'}</td>
+   <td>${l==null?'<span class="note">–</span>':`<span class="tag t${l}">${LVL[l]}</span>`+(p&&p.ca!=null?`<br><span class="note">${r.cota<p.ca?'cu '+(p.ca-r.cota)+' cm sub CA':'cu '+(r.cota-p.ca)+' cm peste CA'}</span>`:'')}</td>
+   <td style="font-family:var(--mono);font-size:12px">${r.prog?r.prog.join(' · '):'–'}</td><td>${spark(r)}</td>
+   <td>${mx==null?'–':mx+(lm!=null?` <span class="tag t${lm}">${LVL[lm]}</span>`:'')}</td></tr>`}
+ el.innerHTML=h+'</table></div>'+stale('dunare')}
+// ---------- râurile (GloFAS) ----------
+function chart(r){const W=370,H=190,L=46,R=8,T=10,B=24;const n=r.t.length;
+ const all=[...(r.q_max||[]),...(r.q||[])].filter(v=>v!=null);const rp=r.rp;
+ let hi=Math.max(...all,rp?rp['2']*0.6:0),lo=0;if(rp&&hi>rp['2']*0.75)hi=Math.max(hi,rp['20']*1.05);hi*=1.08;
+ const x=i=>L+i*(W-L-R)/(n-1),y=v=>T+(1-(v-lo)/(hi-lo))*(H-T-B);
+ const today=new Date().toISOString().slice(0,10);const it=r.t.indexOf(today);
+ let s=`<svg viewBox="0 0 ${W} ${H}" width="100%">`;
+ for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4;s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#eef1f4"/><text x="${L-4}" y="${y(v)+4}" text-anchor="end">${nf(v,v<10?1:0)}</text>`}
+ const band=(a,b,c)=>{const up=[],dn=[];for(let i=0;i<n;i++){if(a[i]==null||b[i]==null)continue;up.push(`${x(i)},${y(b[i])}`);dn.unshift(`${x(i)},${y(a[i])}`)}return up.length?`<polygon points="${up.concat(dn).join(' ')}" fill="${c}"/>`:''};
+ if(r.q_min&&r.q_max)s+=band(r.q_min,r.q_max,'#cfe3f5');if(r.q_p25&&r.q_p75)s+=band(r.q_p25,r.q_p75,'#8fbde6');
+ if(rp)for(const [k,c] of [['2',COL[1]],['5',COL[2]],['20',COL[3]]])if(rp[k]<=hi)s+=`<line x1="${L}" x2="${W-R}" y1="${y(rp[k])}" y2="${y(rp[k])}" stroke="${c}" stroke-width="1.5" stroke-dasharray="5 3"/><text x="${W-R-2}" y="${y(rp[k])-3}" text-anchor="end" style="fill:${c}">${k} ani</text>`;
+ const line=(a,c,w)=>{const p=[];for(let i=0;i<n;i++)if(a[i]!=null)p.push(`${x(i)},${y(a[i])}`);return `<polyline points="${p.join(' ')}" fill="none" stroke="${c}" stroke-width="${w}"/>`};
+ if(r.q_median)s+=line(r.q_median,'#0b4f8f',2);
+ if(it>=0)s+=`<line x1="${x(it)}" x2="${x(it)}" y1="${T}" y2="${H-B}" stroke="#111" stroke-dasharray="2 2"/><text x="${x(it)+3}" y="${T+10}">azi</text>`;
+ for(let i=0;i<n;i+=7)s+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${r.t[i].slice(8,10)}.${r.t[i].slice(5,7)}</text>`;
+ return s+'</svg>'}
+function rauri(){const el=document.getElementById('ra');const Rr=S.rauri||[];
+ document.getElementById('ra-note').innerHTML='Banda deschisă: minimul–maximul prognozelor din ansamblu; banda închisă: cvartilele (50% din prognoze); linia: mediana. Liniile întrerupte: debitul care, în seria istorică GloFAS, e atins sau depășit în medie o dată la 2, 5 și 20 de ani (ca la EFAS / GloFAS). Debitele GloFAS diferă de cele măsurate la stații (mai ales la viituri pe Siret și Prut), de aceea se compară doar cu pragurile din același model.'+stale('rauri');
+ if(!Rr.length){el.innerHTML='<div class="note">indisponibil</div>';return}
+ el.innerHTML=Rr.map(r=>{const it=r.t.indexOf(new Date().toISOString().slice(0,10));const fut=k=>(r[k]||[]).slice(Math.max(it,0)).filter(v=>v!=null);
+  const now=it>=0&&r.q_median?r.q_median[it]:null;const mxMed=Math.max(...fut('q_median'));const mxMax=Math.max(...fut('q_max'));
+  const lm=lvlQ(mxMed,r.rp),lx=lvlQ(mxMax,r.rp);
+  return `<div class="card"><div><b>${esc(r.rau)} la ${esc(r.statie)}</b> <span class="note">celula GloFAS ${r.lat}, ${r.lon}</span></div>
+   <div class="note">Acum (mediana): <b>${now==null?'–':nf(now,now<10?1:0)} m³/s</b>${r.medie?` · media multianuală a modelului ${nf(r.medie,r.medie<10?1:0)} m³/s`:''}${r.rp?` · 2 / 5 / 20 ani: ${nf(r.rp['2'],0)} / ${nf(r.rp['5'],0)} / ${nf(r.rp['20'],0)} m³/s (${r.n_ani} ani, ${esc(r.ani)})`:' · pragurile se calculează (prima descărcare a seriei istorice)'}</div>
+   ${chart(r)}
+   <div>${lm==null?'':`În 30 de zile, mediana: <span class="tag t${lm}">${LVLQ[lm]}</span>`} ${lx==null?'':` · cea mai mare dintre prognoze: <span class="tag t${lx}">${LVLQ[lx]}</span>`}</div></div>`}).join('')}
+// ---------- buletin ----------
+function bul(){const el=document.getElementById('bu');const b=S.buletin;if(!b){el.innerHTML='<div class="note">indisponibil</div>'+stale('buletin');return}
+ el.innerHTML=`<div class="card"><b>${esc(b.titlu)}</b>${b.peste_cote.length?'<div style="margin:6px 0"><b>Stații peste cotele de apărare:</b><br>'+b.peste_cote.map(esc).join('<br>')+'</div>':'<div class="note" style="margin:6px 0">Nicio stație peste cotele de apărare în buletin.</div>'}
+  <details><summary>tot buletinul</summary><div style="font-size:13px">${b.text.map(l=>/^(RÂURI|DUNĂRE|Prognoza|Situa)/.test(l)?'<b>'+esc(l)+'</b>':esc(l)).join('<br>')}</div></details>
+  <div class="note"><a href="${esc(b.url)}" target="_blank" rel="noopener">pe hidro.ro</a></div></div>`+stale('buletin')}
+// ---------- hartă ----------
+async function getStyle(){try{return await fetch('https://tiles.openfreemap.org/styles/liberty').then(r=>r.json())}catch(e){return {version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#eef0ec'}}]}}}
+async function mapInit(){const map=new maplibregl.Map({container:'map',style:await getStyle(),center:[28.0,45.45],zoom:7,attributionControl:{compact:true,customAttribution:'AFDJ · INHGA · Copernicus GloFAS (Open-Meteo)'}});
+ map.addControl(new maplibregl.NavigationControl({showCompass:false}));
+ const feats=[];
+ for(const r of S.dunare||[]){if(r.lat==null)continue;const p=r.praguri;const l=lvlH(r.cota,p),lm=lvlH(r.prog?Math.max(...r.prog):null,p);
+  feats.push({type:'Feature',properties:{c:l==null?GREY:COL[l],cm:lm==null?GREY:COL[lm],n:r.nume+' '+r.cota+' cm',h:`<b>Dunărea la ${esc(r.nume)}</b><br>cota ${r.cota} cm (${r.var>0?'+':''}${r.var} cm în 24 h)`+(p?`<br>CA ${p.ca} · CI ${p.ci}${p.cp!=null?' · CP '+p.cp:''}`:'')+(r.prog?`<br>prognoză 7 zile: ${r.prog.join(', ')}`:'')},geometry:{type:'Point',coordinates:[r.lon,r.lat]}})}
+ for(const r of S.rauri||[]){if(r.rau==='Dunărea')continue;const it=r.t.indexOf(new Date().toISOString().slice(0,10));const now=it>=0&&r.q_median?r.q_median[it]:null;
+  const fut=(r.q_median||[]).slice(Math.max(it,0)).filter(v=>v!=null);const l=lvlQ(now,r.rp),lm=lvlQ(fut.length?Math.max(...fut):null,r.rp);
+  feats.push({type:'Feature',properties:{c:l==null?GREY:COL[l],cm:lm==null?GREY:COL[lm],n:r.rau+' · '+r.statie,h:`<b>${esc(r.rau)} la ${esc(r.statie)}</b> (GloFAS)<br>acum ${now==null?'–':nf(now,1)} m³/s`+(r.rp?`<br>2 / 5 / 20 ani: ${nf(r.rp['2'],0)} / ${nf(r.rp['5'],0)} / ${nf(r.rp['20'],0)} m³/s`:'')},geometry:{type:'Point',coordinates:[r.lon,r.lat]}})}
+ map.on('load',()=>{map.addSource('st',{type:'geojson',data:{type:'FeatureCollection',features:feats}});
+  map.addLayer({id:'st-r',type:'circle',source:'st',paint:{'circle-radius':11,'circle-color':'rgba(0,0,0,0)','circle-stroke-color':['get','cm'],'circle-stroke-width':3}});
+  map.addLayer({id:'st',type:'circle',source:'st',paint:{'circle-radius':6,'circle-color':['get','c'],'circle-stroke-color':'#fff','circle-stroke-width':1.5}});
+  map.addLayer({id:'st-t',type:'symbol',source:'st',layout:{'text-field':['get','n'],'text-font':['Noto Sans Regular'],'text-size':12,'text-offset':[0,1.3],'text-anchor':'top'},paint:{'text-color':'#111417','text-halo-color':'rgba(255,255,255,.95)','text-halo-width':1.5}});
+  const pop=new maplibregl.Popup({closeButton:false,closeOnClick:false});
+  map.on('mousemove','st',e=>{map.getCanvas().style.cursor='pointer';pop.setLngLat(e.features[0].geometry.coordinates).setHTML(e.features[0].properties.h).addTo(map)});
+  map.on('click','st',e=>{pop.setLngLat(e.features[0].geometry.coordinates).setHTML(e.features[0].properties.h).addTo(map)});
+  map.on('mouseleave','st',()=>{map.getCanvas().style.cursor='';pop.remove()})})}
+function about(){document.getElementById('about').innerHTML=`<b>Dunărea:</b> cotele zilnice și prognoza pe 7 zile publicate de AFDJ Galați (Administrația Fluvială a Dunării de Jos). Pragurile de apărare se arată doar unde le-am găsit publicate oficial: Galați — Planul de analiză și acoperire a riscurilor al județului (HCJ Galați 28/2014); Isaccea și Tulcea — tabelul stațiilor hidrometrice al SGA Tulcea (Prefectura Tulcea, 2022); Brăila — cota de atenție și de inundație comunicate de ISU Brăila și Căpitănia Portului (cota de pericol nu e publicată). CA = cota de atenție, CI = cota de inundație, CP = cota de pericol (definițiile din regulamentul pentru situațiile de urgență generate de inundații).<br>
+<b>Râurile:</b> EFAS (sistemul european de avertizare la inundații) dă prognozele în timp real doar autorităților hidrologice partenere; public, abia după 30 de zile. De aceea se folosește GloFAS v4 (tot Copernicus, aceeași familie de modele, rețea globală de 0,05°), prin serviciul gratuit Open-Meteo Flood: ansamblul de prognoze ECMWF, 30 de zile. Pragurile de 2, 5 și 20 de ani se calculează ca la GloFAS din seria istorică a aceluiași model (maximele anuale, distribuția Gumbel), pentru că modelul nu reproduce exact debitele măsurate — de exemplu, la viiturile din 2005 pe Siret și din 2010 pe Prut debitele modelului au fost mult sub cele măsurate. Folosiți-l ca semnal de tendință, nu ca valoare la stație. Celula fiecărei stații e aleasă pe albia râului (verificată după debit); pe brațele Deltei modelul nu împarte corect debitul, deci Tulcea apare doar cu cotele AFDJ.<br>
+<b>Avertizările și buletinul:</b> INHGA (hidro.ro), preluate automat; „privește zona” înseamnă că textul pomenește Dunărea, Siretul, Prutul, Bârladul, Buzăul, Putna, Trotușul sau județele din jur. Textul oficial e cel de pe hidro.ro.`}
+document.getElementById('upd').textContent=S.updated?'actualizat '+fmt.format(new Date(S.updated)):'date indisponibile';
+avert();dunare();rauri();bul();about();mapInit();
+</script>
+</body>
+</html>

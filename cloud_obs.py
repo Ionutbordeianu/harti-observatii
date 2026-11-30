@@ -1,6 +1,7 @@
 """Rularea în cloud (GitHub Actions), la fiecare 5 minute, unul după altul:
    1. drumurile (la cel mult 14 minute; ies pe pagină la publicarea radarului),
-   2. radarul (care publică pagina radar și pagina de drumuri),
+   1b. inundațiile (o dată pe oră),
+   2. radarul (care publică pagina radar, pagina de drumuri și pagina de inundații),
    3. observațiile ANM, când radarul a găsit la stații o oră nouă (sau cel puțin o dată pe oră).
    Starea (compozite, cumule orare, arhiva stațiilor, cadrele paginii, starea drumurilor) vine din memoria
    rulărilor anterioare; la prima rulare, din ramura „stare-initiala” (copia de pe calculator)."""
@@ -68,6 +69,10 @@ rc = 0
 if os.path.exists("drumuri.py") and due("_ultima_drum.txt", 14):
     if run("drumuri.py", 8 * 60) == 0:
         open("_ultima_drum.txt", "w").write(str(time.time()))
+# 1b. inundațiile (o dată pe oră; publicarea o face radarul)
+if os.path.exists("inundatii.py") and due("_ultima_inund.txt", 60):
+    if run("inundatii.py", 5 * 60) == 0:
+        open("_ultima_inund.txt", "w").write(str(time.time()))
 # 2. radarul (publică)
 r = run("radar_galati.py", 9 * 60)
 if r != 0:

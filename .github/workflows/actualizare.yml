@@ -42,6 +42,8 @@ jobs:
             _stare_ok.txt
             drumuri_date
             drumuri
+            inundatii
+            _ultima_inund.txt
           key: stare-${{ github.run_id }}
           restore-keys: stare-
       - name: Drumuri, radar și observații
@@ -68,6 +70,8 @@ jobs:
             _stare_ok.txt
             drumuri_date
             drumuri
+            inundatii
+            _ultima_inund.txt
           key: stare-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Ștergerea memoriilor vechi (păstrează ultimele 3)
         if: always()

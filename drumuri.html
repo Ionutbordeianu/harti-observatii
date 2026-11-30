@@ -71,7 +71,7 @@ const fmt=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',weekday:'
 const fmtH=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',hour:'2-digit',minute:'2-digit'});
 const nf=(v,d)=>{const k=10**d;let x=Math.round(v*k)/k;if(x===0)x=0;return x.toLocaleString('ro-RO',{minimumFractionDigits:d,maximumFractionDigits:d})};   // fără „−0,0”
 let view='g10',prod='st',li=0,map=null,play=null;
-const PRODS=[['st','Starea carosabilului'],['rec','Recomandare (următoarele 3 h)'],['rst','Temperatura carosabilului'],['sn','Zăpadă pe carosabil'],['ta','Temperatura aerului (2 m)'],['u','Vântul mediu (10 m)'],['g','Rafala vântului']];
+const PRODS=[['st','Starea carosabilului'],['rec','Recomandare (următoarele 3 h)'],['rst','Temperatura carosabilului'],['sn','Zăpadă pe carosabil'],['tro','Troiene (zăpadă spulberată)'],['ta','Temperatura aerului (2 m)'],['u','Vântul mediu (10 m)'],['g','Rafala vântului']];
 const ROADP=new Set(['st','rec','rst','sn']);
 const DIRS=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSV','SV','VSV','V','VNV','NV','NNV'];
 // palete
@@ -83,6 +83,8 @@ function palC(sc,v){const c=sc.c[palIdx(sc,v)];return [c[0],c[1],c[2],c[3]]}
 function palCss(c){return `rgba(${c[0]},${c[1]},${c[2]},${c[3]})`}
 function palLegend(title,sc,lo,hi,step){const ids=sc.bp.map((b,i)=>i).filter(i=>sc.bp[i]>=lo&&sc.bp[i]<=hi);
  return `<span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap">${title}<span style="display:inline-flex;flex-direction:column;min-width:260px;flex:1"><span style="display:flex;height:12px;border:1px solid #c9d3da">${ids.map(i=>`<span style="flex:1;background:${palCss(sc.c[i])}"></span>`).join('')}</span><span style="display:flex;font-size:11px;color:#56636e">${ids.map((i,k)=>`<span style="flex:1;text-align:left">${k%step===0?nf(sc.bp[i],0):''}</span>`).join('')}</span></span></span>`}
+// troienele (cm, la obstacole); sub 2 cm, doar spulberare (probabilitate ≥ 20%)
+const TB=[2,5,10,20,40,70],TC=['#bfe0ff','#7fb8f0','#ffd24d','#ff8c1a','#e0302a','#7a1fa2'];
 const SB=[0.1,0.5,1,2,5,10,20],SC=['#e8f4ff','#c6e2ff','#9cc9f5','#6fa8e8','#4a7fd1','#2d55a8','#152f70'];
 function binC(B,C,v){let k=0;while(k<B.length-1&&v>=B[k+1])k++;return C[k]}
 function hex(h){return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]}
@@ -121,13 +123,15 @@ function colorOf(p,v){if(v===null)return null;
  if(p==='rec')return v>0?hex(S.recom_col[v]):null;
  if(p==='rst'||p==='ta')return palC(PT,v);
  if(p==='u'||p==='g')return palC(PW,v);
- if(p==='sn')return v>=0.1?hex(binC(SB,SC,v)):null;return null}
+ if(p==='sn')return v>=0.1?hex(binC(SB,SC,v)):null;
+ if(p==='tro')return v>=2?hex(binC(TB,TC,v)):(v<0?[214,226,236]:null);return null}
 async function render(){const d=await load(lead().f);const op=+document.getElementById('op').value/100*255;
  const cv=document.createElement('canvas');cv.width=N;cv.height=N;const ctx=cv.getContext('2d');const im=ctx.createImageData(N,N);const px=im.data;
  for(let r=0;r<N;r++){const i=ROWMAP[r];for(let j=0;j<N;j++){let v=null;
    if(ROADP.has(prod)){const c=cell(d,i,j,false);if(c.Ts===null)continue;
     if(prod==='st')v=stateOf(c.Ts,c.W,c.I,c.S,c.fr,c.frz>0);else if(prod==='rec'){const cb=cell(d,i,j,true);v=Math.max(c.rec,cb.bridge?cb.rec:0)}
     else if(prod==='rst')v=c.Ts;else v=snowCm(c.S,g1(d,'ta',i,j)??0)}
+   else if(prod==='tro'){const t=g1(d,'tro',i,j);if(t===null)continue;v=t>=2?t:((g1(d,'pbs',i,j)??0)>=20?-1:null)}
    else if(prod==='ta')v=g1(d,'ta',i,j);else if(prod==='u'){const u=g1(d,'u',i,j);v=u===null?null:u*3.6}else if(prod==='g')v=g1(d,'g',i,j);
    const c=colorOf(prod,v);if(!c)continue;const o=4*(r*N+j);px[o]=c[0];px[o+1]=c[1];px[o+2]=c[2];px[o+3]=c.length>3?Math.round(op*c[3]):op}}
  ctx.putImageData(im,0,0);return [cv.toDataURL(),C1]}
@@ -145,6 +149,7 @@ function legend(){const el=document.getElementById('leg');let h='';
  else if(prod==='rec')h=S.recom.map((n,k)=>k?`<span><span class="sw" style="background:${S.recom_col[k]}"></span>${n}</span>`:'').join(' ');
  else if(prod==='rst'||prod==='ta')h=palLegend(prod==='rst'?'Temperatura carosabilului (°C)':'Temperatura aerului (°C)',PT,-25,25,5);
  else if(prod==='u'||prod==='g')h=palLegend(prod==='g'?'Rafala (km/h)':'Vânt mediu (km/h)',PW,0,144,2);
+ else if(prod==='tro')h='Troiene posibile la obstacole (cm; drum perpendicular pe vânt): <span><span class="sw" style="background:#d6e2ec"></span>doar spulberare</span> '+TB.map((b,k)=>`<span><span class="sw" style="background:${TC[k]}"></span>${k===TB.length-1?'≥ '+b:b+'–'+TB[k+1]}</span>`).join(' ')+(S.troiene&&!S.troiene.zapada_ok?' <b>· stratul de zăpadă din modele e indisponibil acum: se calculează doar zăpada care cade</b>':'');
  else h='Zăpadă pe carosabil (cm, aprox.): '+SB.map((b,k)=>`<span><span class="sw" style="background:${SC[k]}"></span>${k===SB.length-1?'≥ '+b:b+'–'+SB[k+1]}</span>`).join(' ');
  if(document.getElementById('wani').checked)h+=' <span style="margin-left:10px">· Vânt animat, rafala (km/h): </span>'+WB.map((b,k)=>`<span><span class="sw" style="background:${WC[k]}"></span>${k===WB.length-1?'≥ '+b:b+'–'+WB[k+1]}</span>`).join(' ');
  el.innerHTML=h}
@@ -160,14 +165,17 @@ async function hover(e){lastE=e;const ll=e.lngLat;const d=await load(lead().f);i
   if(ta!==null)rows.push(`Aer: <b>${nf(ta,1)} °C</b>, rouă ${nf(td,1)} °C`);
   const wd=g1(d,'wd',i,j);
   if(u!==null)rows.push(`Vânt: <b>${nf(u*3.6,0)} km/h</b>`+(gu!==null?`, rafale <b>${nf(gu,0)} km/h</b>`:'')+(wd!==null?`, din <b>${DIRS[Math.round(wd/22.5)%16]}</b> (${nf(wd,0)}°)`:''));
+  const tro=g1(d,'tro',i,j),pbs=g1(d,'pbs',i,j),zs=g1(d,'zs',i,j);
+  if(tro!==null&&(zs>0||pbs>0||tro>0))rows.push(`Zăpadă pe câmp (modele): ${nf(zs??0,0)} cm · spulberare: ${nf(pbs??0,0)}%`+(tro>=2?` · <b>troiene până la ${nf(tro,0)} cm</b> (la obstacole)`:''));
   if(ra||sn)rows.push(`Precipitații: ${ra?nf(ra,1)+' mm/h ploaie':''}${ra&&sn?', ':''}${sn?nf(sn,1)+' mm/h zăpadă':''}${g1(d,'frz',i,j)>0?' — <b>ploaie care îngheață</b>':''}`)}
  rows.push(`<span class="m">${lead().L===0?'acum':'prognoză'} · ${fmtH.format(new Date(lead().t))}</span>`);
  hov.innerHTML=rows.join('<br>');hov.style.display='block';const W=document.getElementById('wrap').getBoundingClientRect();
  hov.style.left=Math.min(e.point.x+14,W.width-290)+'px';hov.style.top=Math.max(e.point.y-10,0)+'px'}
 // ---------- rezumatul Galați ----------
 function summary(){const g=S.galati||{};const el=document.getElementById('sum');if(!g.rows){el.textContent='indisponibil';return}
- el.innerHTML='<table><tr><th>Ora</th><th>Stare (cea mai rea)</th><th>Carosabil min</th><th>Poduri min</th><th>Rafală max</th><th>Ce trebuie</th></tr>'+
-  g.rows.filter(r=>r.L%60===0).map(r=>`<tr><td>${fmtH.format(new Date(r.t))}</td><td>${S.stari[Math.max(r.st_max,r.stp_max)]}</td><td>${r.ts_min===null?'–':nf(r.ts_min,1)+' °C'}</td><td>${r.tsp_min===null?'–':nf(r.tsp_min,1)+' °C'}</td><td>${r.g_max==null?'–':r.g_max+' km/h'}</td><td class="rec${r.rec}">${S.recom[r.rec]}</td></tr>`).join('')+'</table>'}
+ const TRO=g.rows.some(r=>(r.tro_max||0)>=2);
+ el.innerHTML='<table><tr><th>Ora</th><th>Stare (cea mai rea)</th><th>Carosabil min</th><th>Poduri min</th><th>Rafală max</th>'+(TRO?'<th>Troiene</th>':'')+'<th>Ce trebuie</th></tr>'+
+  g.rows.filter(r=>r.L%60===0).map(r=>`<tr><td>${fmtH.format(new Date(r.t))}</td><td>${S.stari[Math.max(r.st_max,r.stp_max)]}</td><td>${r.ts_min===null?'–':nf(r.ts_min,1)+' °C'}</td><td>${r.tsp_min===null?'–':nf(r.tsp_min,1)+' °C'}</td><td>${r.g_max==null?'–':r.g_max+' km/h'}</td>${TRO?'<td>'+(r.tro_max>=2?r.tro_max+' cm':'–')+'</td>':''}<td class="rec${r.rec}">${S.recom[r.rec]}</td></tr>`).join('')+'</table>'}
 function bridges(){const P=(S.galati||{}).poduri||[];const el=document.getElementById('pod');if(!P.length){el.textContent='indisponibil';return}
  const hrs=P[0].rows.map((r,k)=>[r,k]).filter(([r])=>r.L%180===0).map(([r,k])=>k);
  el.innerHTML='<table><tr><th>Pod</th>'+hrs.map(k=>'<th>'+fmtH.format(new Date(S.leads[k].t))+'</th>').join('')+'</tr>'+
@@ -252,7 +260,7 @@ async function init(){const pb=document.getElementById('prods');
  document.getElementById('wani').onchange=()=>{windOn();legend()};
  splitter();
  document.getElementById('upd').textContent='actualizat '+fmt.format(new Date(S.updated))+' · analiza stațiilor '+fmtH.format(new Date(S.an));
- document.getElementById('about').innerHTML='Temperatura carosabilului e <b>calculată</b> cu un model de bilanț energetic al drumului (ca METRo, Canada): radiație solară și infraroșie, vânt, căldura din straturile drumului, apă / gheață / zăpadă pe carosabil; podurile separat (răcesc din ambele părți). Aerul, punctul de rouă și vântul: modelele ALADIN, ALARO, ICON, ECMWF (ultimele două rulări ale fiecăruia), combinate cu ponderi după eroarea fiecăruia la stațiile ANM din jurul Galațiului în ultimele 7 zile (Bates &amp; Granger; ponderi egale până se strâng 3 zile de comparații), apoi corectate cu stațiile ANM (ca INCA); precipitațiile: radarul corectat cu pluviometrele, tipul lor după temperatura umedă și stratul cald din ICON; prognoza 0–6 h din prognoza radar, apoi modelele.<span id="vermod"></span><b>Rezoluție:</b> 1 km — cea a radarului, cea mai fină sursă reală; temperatura și vântul vin din stații (în Galați, o stație) și modele, deci detaliul lor real e de câțiva km. Podurile se calculează separat.<br><b>Limite:</b> drum netratat (fără sare); traficul intră ca în modelul finlandez RoadSurf (căldură 10 W/m² ziua, 5 W/m² noaptea; zăpada bătătorită trece în gheață), deci pe străzile lăturalnice zăpada rămâne mai mult. Temperatura carosabilului nu poate fi verificată aici (nu există senzori publici de carosabil în zonă); pe 163 421 de măsurători de la 61 de stații rutiere finlandeze (decembrie 2022) eroarea modelului e 1,59 °C (RoadSurf, care se corectează cu senzorii: 1,48 °C).<br><b>Rouă, brumă, ceață:</b> vaporii din aer se depun pe carosabilul mai rece decât punctul de rouă și pe vânt calm (ca în RoadSurf); dacă e ceață probabilă (temperatura aerului cel mult 0,5 °C peste punctul de rouă, vânt ≤ 4 m/s) și carosabilul e la 0 °C sau sub, recomandarea devine cel puțin „sare preventiv”, pentru că picăturile de ceață care îngheață pe asfalt nu sunt calculate de modelele de drum.<br><b>Vântul animat:</b> particulele merg în direcția în care bate vântul (modelele corectate cu direcția măsurată la stații), culoarea și viteza lor arată rafala.';
+ document.getElementById('about').innerHTML='Temperatura carosabilului e <b>calculată</b> cu un model de bilanț energetic al drumului (ca METRo, Canada): radiație solară și infraroșie, vânt, căldura din straturile drumului, apă / gheață / zăpadă pe carosabil; podurile separat (răcesc din ambele părți). Aerul, punctul de rouă și vântul: modelele ALADIN, ALARO, ICON, ECMWF (ultimele două rulări ale fiecăruia), combinate cu ponderi după eroarea fiecăruia la stațiile ANM din jurul Galațiului în ultimele 7 zile (Bates &amp; Granger; ponderi egale până se strâng 3 zile de comparații), apoi corectate cu stațiile ANM (ca INCA); precipitațiile: radarul corectat cu pluviometrele, tipul lor după temperatura umedă și stratul cald din ICON; prognoza 0–6 h din prognoza radar, apoi modelele.<span id="vermod"></span><b>Rezoluție:</b> 1 km — cea a radarului, cea mai fină sursă reală; temperatura și vântul vin din stații (în Galați, o stație) și modele, deci detaliul lor real e de câțiva km. Podurile se calculează separat.<br><b>Limite:</b> drum netratat (fără sare); traficul intră ca în modelul finlandez RoadSurf (căldură 10 W/m² ziua, 5 W/m² noaptea; zăpada bătătorită trece în gheață), deci pe străzile lăturalnice zăpada rămâne mai mult. Temperatura carosabilului nu poate fi verificată aici (nu există senzori publici de carosabil în zonă); pe 163 421 de măsurători de la 61 de stații rutiere finlandeze (decembrie 2022) eroarea modelului e 1,59 °C (RoadSurf, care se corectează cu senzorii: 1,48 °C).<br><b>Rouă, brumă, ceață:</b> vaporii din aer se depun pe carosabilul mai rece decât punctul de rouă și pe vânt calm (ca în RoadSurf); dacă e ceață probabilă (temperatura aerului cel mult 0,5 °C peste punctul de rouă, vânt ≤ 4 m/s) și carosabilul e la 0 °C sau sub, recomandarea devine cel puțin „sare preventiv”, pentru că picăturile de ceață care îngheață pe asfalt nu sunt calculate de modelele de drum.<br><b>Vântul animat:</b> particulele merg în direcția în care bate vântul (modelele corectate cu direcția măsurată la stații), culoarea și viteza lor arată rafala.<br><b>Troiene (zăpadă spulberată):</b> probabilitatea ca vântul să ridice zăpada după viteza vântului, temperatură și vârsta zăpezii (Li &amp; Pomeroy 1997, ca în modelul canadian CRHM; zăpada umezită de dezgheț sau ploaie se ridică abia la vânt mult mai tare); cantitatea de zăpadă cărată de vânt după Tabler (2003, ghidul NCHRP pentru parazăpezi și proiectarea drumurilor), pentru 1 km de câmp deschis în amonte și cel mult cât zăpadă există pe el; din zăpada adunată în episodul curent (se reia după 6 h fără vânt care să o ridice) rezultă înălțimea troianului cu forma troienelor măsurate de Tabler. Stratul de pe câmp: modelele ICON-EU și ECMWF (Open-Meteo). <b>Atenție:</b> înălțimea e pentru un drum perpendicular pe vânt, cu obstacol care oprește zăpada (debleu, parapet, gard, vegetație, șanț); unde drumul e la nivelul câmpului și fără obstacole, cea mai mare parte trece peste el. Nu cunoaștem obstacolele de lângă fiecare drum, deci valoarea e una de risc, nu o măsurătoare.';
  summary();bridges();verMod();
  map=new maplibregl.Map({container:'map',style:await getStyle(),center:[28.03,45.44],zoom:11,minZoom:5,maxBounds:[[S.bounds[0]-3,S.bounds[1]-2],[S.bounds[2]+3,S.bounds[3]+2]],attributionControl:{compact:true,customAttribution:'ANM · OpenStreetMap · Copernicus DEM · ESA WorldCover · OpenFreeMap'}});
  map.addControl(new maplibregl.NavigationControl(),'top-left');map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-right');

@@ -1446,7 +1446,7 @@ def publish(force=False):
                 com = gh(conf, "GET", "/git/commits/" + ref["object"]["sha"])
                 t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
                 existing = {e["sha"]: True for e in t.get("tree", []) if e.get("type") == "blob"}
-                radar_keep = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob" and e["path"].startswith(("radar", "drumuri"))}
+                radar_keep = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob" and e["path"].startswith(("radar", "drumuri", "inundatii"))}
         except Exception as e:
             log.warning("nu pot citi ce e publicat (%s)", e)
         tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s_} for p, s_ in radar_keep.items()]
