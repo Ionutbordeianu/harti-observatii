@@ -71,7 +71,7 @@ if os.path.exists("drumuri.py") and due("_ultima_drum.txt", 14):
         open("_ultima_drum.txt", "w").write(str(time.time()))
 # 1b. inundațiile (o dată pe oră; publicarea o face radarul)
 if os.path.exists("inundatii.py") and due("_ultima_inund.txt", 60):
-    if run("inundatii.py", 5 * 60) == 0:
+    if run("inundatii.py", 7 * 60) == 0:
         open("_ultima_inund.txt", "w").write(str(time.time()))
 # 2. radarul (publică)
 r = run("radar_galati.py", 9 * 60)

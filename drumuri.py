@@ -24,12 +24,15 @@ sys.path.insert(0, HERE)
 import radar_galati as rg          # noqa: E402
 import drumuri_model as dm         # noqa: E402
 import drumuri_troiene as dtr       # noqa: E402
+import drumuri_inundatii as dfl     # noqa: E402
 
 log = logging.getLogger("drumuri")
 DD = os.path.join(HERE, "drumuri_date")
 OUTD = os.path.join(HERE, "drumuri")
 STATE = os.path.join(DD, "stare_drum.npz")
 STATE_TR = os.path.join(DD, "stare_troiene.npz")
+PLOI = os.path.join(DD, "ploaie_ore.npz")          # ploaia orară analizată, ultimele 13 ore (inundații locale)
+HIDRO = os.path.join(DD, "hidro_galati.npz")      # relieful și rețeaua de scurgere (o singură dată)
 DT_S = 600.0                                   # pasul modelului (s)
 SPIN_H = 30                                    # pornirea de la zero: 30 h de analize în urmă
 GAL_MARGIN_KM = 40                             # zona calculată: municipiul + 40 km în jur (cerința utilizatorului)
@@ -561,6 +564,40 @@ def pack(fields, h, w):
     return rg.pack(fields, 0, 0, h, w)
 
 
+def rain_history(H, new):
+    """ploaia orară (mm în ora încheiată la h) pentru orele H−11 … H: din rularea curentă, din fișierul păstrat
+       și, pentru orele lipsă (prima rulare), din analizele orare refăcute"""
+    have = {}
+    try:
+        with np.load(PLOI) as d:
+            for k in d.files:
+                have[datetime.strptime(k[2:], "%Y%m%d%H").replace(tzinfo=timezone.utc)] = d[k].astype(np.float32)
+    except Exception:
+        pass
+    for h, a in new.items():
+        have[h] = np.asarray(a, np.float32)
+    want = [H - timedelta(hours=k) for k in range(11, -1, -1)]
+    for h in want:
+        if h not in have:
+            Fh = analysis_hour(h)
+            if Fh is not None:
+                have[h] = np.asarray(Fh["rain"], np.float32)
+    keep = {h: a for h, a in have.items() if H - timedelta(hours=13) < h <= H}
+    np.savez_compressed(PLOI + ".tmp.npz", **{"h_" + h.strftime("%Y%m%d%H"): np.round(np.nan_to_num(a), 2).astype(np.float16)
+                                               for h, a in keep.items()})
+    put(PLOI + ".tmp.npz", PLOI)
+    out = [(h, keep[h]) for h in want if h in keep]
+    if not out or out[-1][0] != H:
+        return []
+    # doar orele consecutive până la H (o oră lipsă ar strica acumulările)
+    seq = []
+    for h, a in reversed(out):
+        if seq and seq[-1][0] - h != timedelta(hours=1):
+            break
+        seq.append((h, a))
+    return list(reversed(seq))
+
+
 def main():
     t_start = time.time()
     os.makedirs(DD, exist_ok=True); os.makedirs(OUTD, exist_ok=True)
@@ -636,6 +673,9 @@ def main():
     # 1. analizele orare până la ultima oră a stațiilor
     H = ts
     nh = 0
+    rain_h = {}
+    if Fa is not None:
+        rain_h[ts] = Fa["rain"]
     while H < Hlast:
         Fb = analysis_hour(H + timedelta(hours=1))
         if Fb is None or Fa is None:
@@ -647,6 +687,7 @@ def main():
         except Exception as e:
             log.warning("troiene: pasul orar a eșuat (%s)", e)
         Fa = Fb; H = H + timedelta(hours=1); nh += 1
+        rain_h[H] = Fb["rain"]
     np.savez_compressed(STATE + ".tmp.npz", t=H.strftime("%Y-%m-%dT%H"), idx=idx, idx_b=idx_b,
                         **{k + "_" + k2: v for k, r in roads.items() for k2, v in r.state_dict().items()})
     put(STATE + ".tmp.npz", STATE)
@@ -663,6 +704,12 @@ def main():
         log.warning("verificarea modelelor a eșuat (%s); rămân ponderi egale", e)
         ver = None
         _W.clear()
+    # ploaia orară din ultimele 12 ore (inundații locale): ce s-a calculat acum + ce s-a păstrat de la rulările trecute
+    obs_rain = []
+    try:
+        obs_rain = rain_history(H, rain_h)
+    except Exception as e:
+        log.warning("inundații locale: ploaia orară nu a putut fi pregătită (%s)", e)
     tf, FC = forecast_series(now, Fa)
     snaps = []; Ls = []
     prev = Fa
@@ -677,11 +724,26 @@ def main():
         sn = snapshot_pair(roads, F, idx, pos_b)
         sn["tro"] = {"D": drift.D.copy(), "P": drift.P.copy(), "rate": drift.rate.copy(), "zs": snowc.at(F["t"])}
         snaps.append((F, sn)); Ls.append(F["L"])
+    # inundații locale și viituri rapide (relief + ploaie observată + prognoză)
+    flood = None
+    relief_src = None
+    try:
+        if obs_rain:
+            gi = gm.reshape(NY, NX)
+            center = (round(float(GL[gi].mean()), 3), round(float(GO[gi].mean()), 3))
+            HD = dfl.Hidro(HIDRO, GL, GO, center)
+            relief_src = HD.src
+            pts = dfl.cumulative(None, [(h, np.asarray(a, np.float64).ravel()) for h, a in obs_rain],
+                                 [(F["t"], np.asarray(F["rain"], np.float64).ravel()) for F in FC])
+            flood = [dfl.hazard(HD, pts, F["t"], area.ravel(), gm) for (F, sn) in snaps]
+    except Exception as e:
+        log.warning("inundații locale: calculul a eșuat (%s)", e)
+        flood = None
     rec_t = recommend([s[1]["teren"] for s in snaps], Ls)
     rec_p = recommend([s[1]["pod"] for s in snaps], Ls)
     # 3. ieșiri pe fereastră
     files = []
-    for (F, sn), L in zip(snaps, Ls):
+    for k_l, ((F, sn), L) in enumerate(zip(snaps, Ls)):
         def full(v, where=idx, fill=np.nan):
             a = np.full(NY * NX, fill, np.float32); a[where] = v; return a.reshape(NY, NX)
         t_ = sn["teren"]; p_ = sn["pod"]
@@ -695,6 +757,12 @@ def main():
                   ("zs", full(np.round(sn["tro"]["zs"] * 100.0)), 1),
                   ("ta", F["T"], 10), ("td", F["Td"], 10), ("u", F["U"], 10), ("g", F["G"] * 3.6, 10), ("cl", F["CL"], 100),
                   ("rain", F["rain"], 100), ("snow", F["snow"], 100), ("frz", F["frz"].astype(np.float32), 1)]
+        if flood is not None:
+            fz = flood[k_l]
+            fields += [("ff", fz["ff"].reshape(NY, NX), 1), ("ffp", fz["ffp"].reshape(NY, NX), 10),
+                       ("ffd", fz["ffd"].reshape(NY, NX), 1), ("ffa", np.round(fz["ffa"]).reshape(NY, NX), 1),
+                       ("ffr", fz["ffr"].reshape(NY, NX), 1), ("pl", fz["pl"].reshape(NY, NX), 1),
+                       ("plp", fz["plp"].reshape(NY, NX), 10), ("pl3", fz["pl3"].reshape(NY, NX), 10)]
         if F.get("wu") is not None and F.get("wv") is not None:
             # direcția din care bate vântul (grade, 0 = nord, 90 = est), pentru animația vântului pe pagină
             wd = (np.degrees(np.arctan2(-F["wu"], -F["wv"])) + 360.0) % 360.0
@@ -706,10 +774,21 @@ def main():
     # rezumat pentru Galați (celulele din municipiu) și alerte
     gal = summary_galati(snaps, Ls, rec_t, rec_p, idx, idx_b)
     gal["poduri"] = bridges_galati(snaps, Ls, rec_p, idx_b)
+    if flood is not None:
+        gm2 = gm
+        gal["inundatii"] = [{"L": L, "t": F["t"].strftime("%Y-%m-%dT%H:%MZ"),
+                             "ff_max": int(np.nanmax(np.r_[fz["ff"][np.isfinite(fz["ff"])], 0])),
+                             "ffr_max": int(np.nanmax(np.r_[fz["ffr"][np.isfinite(fz["ffr"])], 0])),
+                             "pl_max": int(np.nanmax(np.r_[fz["pl"][gm2 & np.isfinite(fz["pl"])], 0])),
+                             "plp_max": round(float(np.nanmax(np.r_[fz["plp"][gm2 & np.isfinite(fz["plp"])], 0])), 1)}
+                            for (F, sn), L, fz in zip(snaps, Ls, flood)]
     meta = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "frame": tf.strftime("%Y-%m-%dT%H:%MZ"), "an": H.strftime("%Y-%m-%dT%H:00Z"),
             "leads": files, "stari": dm.STARI, "stari_col": dm.STARI_COL, "recom": dm.RECOM, "recom_col": dm.RECOM_COL,
             "bounds": rg.BOUNDS, "center": rg.CENTER, "kx": rg.KX, "ky": rg.KY, "half": rg.HALF, "galati": gal,
             "verif_modele": ver,
+            "inundatii": {"ok": flood is not None, "ore_obs": len(obs_rain), "relief": relief_src,
+                          "idf_zona_VI": {str(T): [round(float(dfl.idf_depth(T, d)), 1) for d in dfl.DURS] for T in dfl.TS},
+                          "durate": dfl.DURS},
             "troiene": {"zapada_sursa": snowc.src or [], "zapada_ok": snowc.data is not None, "fetch_m": dtr.FETCH_M,
                         "zona_max_cm": [int(round(float(sn["tro"]["D"].max() * 100))) if sn["tro"]["D"].size else 0
                                         for (F, sn) in snaps]}}
@@ -721,6 +800,10 @@ def main():
         alert(gal, now)
     except Exception as e:
         log.warning("alerta nu a putut fi trimisă (%s)", e)
+    try:
+        alert_flood(gal, now)
+    except Exception as e:
+        log.warning("alerta de inundații nu a putut fi trimisă (%s)", e)
 
 
 # ---------------- alerte pe telefon (ntfy) ----------------
@@ -797,6 +880,58 @@ def alert(gal, now):
         r.read()
     json.dump({"lvl": lvl, "t": now.isoformat()}, open(ALERT_ST, "w", encoding="utf-8"))
     log.info("alertă trimisă (%s): %s", why, title)
+
+
+ALERT_FL = os.path.join(DD, "alerta_inundatii.json")
+NIV_FL = ["sub ploaia de 5 ani", "peste ploaia de 5 ani", "peste ploaia de 10 ani", "peste ploaia de 20 de ani",
+          "peste ploaia de 50 de ani", "peste ploaia de 100 de ani"]
+
+
+def alert_flood(gal, now):
+    """notificare separată pentru inundații locale: viituri rapide în zona de 40 km sau ploaie torențială în oraș,
+       când nivelul maxim din următoarele 12 h crește și când dispare"""
+    rows = gal.get("inundatii") or []
+    topic = (os.environ.get("NTFY_TOPIC") or "").strip()
+    p = os.path.join(DD, "ntfy_canal.txt")
+    if not topic and os.path.exists(p):
+        topic = open(p, encoding="utf-8").read().strip()
+    if not topic or not rows:
+        return
+    ff = max(r["ff_max"] for r in rows); pl = max(r["pl_max"] for r in rows)
+    lvl = max(ff, pl)
+    try:
+        last = json.load(open(ALERT_FL, encoding="utf-8"))
+    except Exception:
+        last = {"lvl": 0}
+    if lvl > last.get("lvl", 0):
+        why = "nou"
+    elif lvl == 0 and last.get("lvl", 0) > 0:
+        why = "gata"
+    else:
+        if lvl < last.get("lvl", 0):
+            json.dump({"lvl": lvl}, open(ALERT_FL, "w", encoding="utf-8"))
+        return
+    lines = []
+    if why == "gata":
+        title = "Galați: riscul de inundații locale a trecut (12 h)"
+    else:
+        title = "Galați: risc de inundații locale (%s)" % NIV_FL[lvl]
+        if ff:
+            first = next(r for r in rows if r["ff_max"] == ff)
+            lines.append("Viituri rapide pe văi (zona de 40 km): %s, la %s." % (NIV_FL[ff], "acum" if first is rows[0] else local_hm(first["t"])))
+        if pl:
+            first = next(r for r in rows if r["pl_max"] == pl)
+            lines.append("Ploaie torențială în oraș: %s (max %s mm în 1 h), la %s." % (
+                NIV_FL[pl], str(first["plp_max"]).replace(".", ","), "acum" if first is rows[0] else local_hm(first["t"])))
+    body = json.dumps({"topic": topic, "title": title, "message": "\n".join(lines) or "Fără ploi peste pragurile de 5 ani.",
+                       "priority": 4 if lvl >= 2 else 3, "tags": ["ocean"] if lvl else ["white_check_mark"],
+                       "click": PAGE}).encode("utf-8")
+    import urllib.request
+    req = urllib.request.Request("https://ntfy.sh/", data=body, headers={"Content-Type": "application/json", "User-Agent": "HartiMeteo-Drumuri/1.0"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        r.read()
+    json.dump({"lvl": lvl}, open(ALERT_FL, "w", encoding="utf-8"))
+    log.info("alertă inundații trimisă (%s): %s", why, title)
 
 
 def integrate_pair(roads, idx, pos_b, F0, F1, lat_a, lon_a):

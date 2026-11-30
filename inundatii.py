@@ -3,12 +3,10 @@
    1. Cotele Dunării măsurate și prognozate 7 zile: AFDJ Galați (Administrația Fluvială a Dunării de Jos),
       fluxul XML public https://afdj.ro/ro/tabel_cotele_dunarii/xml; pragurile de apărare (cota de atenție, de inundație,
       de pericol) doar unde sunt publicate oficial (vezi PRAGURI_DUNARE).
-   2. Prognoza debitelor pe 30 de zile pe râurile din zonă: GloFAS v4 (Copernicus, sistemul global al EFAS),
-      prin API-ul Open-Meteo Flood (statisticile ansamblului: medie, mediană, minim, maxim, cvartile). Ca la GloFAS/EFAS,
-      pragurile sunt perioade de revenire calculate din seria istorică a aceluiași model (2, 5 și 20 de ani; Gumbel, metoda
-      momentelor, din maximele anuale, inundatii/glofas_clim.json), pentru că debitele modelului diferă de cele
-      măsurate. EFAS (rețeaua europeană) dă prognozele în timp real doar partenerilor (autoritățile hidrologice);
-      public, după 30 de zile.
+   2. Prognoza oficială GloFAS (Copernicus, sistemul global al EFAS) pentru punctele de raportare fixe din zona radarului:
+      nivelul de alertă, probabilitatea maximă de depășire a debitelor de 2 / 5 / 20 de ani, tendința, vârful și
+      hidrograful oficial, exact cum le publică Copernicus (serviciul WMS public GloFAS, fără prelucrări proprii).
+      EFAS (rețeaua europeană) dă prognozele în timp real doar autorităților partenere; public, după 30 de zile.
    3. Avertizările și buletinele hidrologice INHGA (Institutul Național de Hidrologie și Gospodărire a Apelor,
       www.hidro.ro): ultimele atenționări / avertizări, cu intervalul lor, și stațiile peste cotele de apărare din
       buletinul zilnic."""
@@ -47,16 +45,22 @@ PRAGURI_DUNARE = {
 NUME = {"Galati": "Galați", "Braila": "Brăila", "Harsova": "Hârșova", "Cernavoda": "Cernavodă", "Calarasi": "Călărași",
         "Oltenita": "Oltenița", "Turnu Magurele": "Turnu Măgurele", "Bazias": "Baziaș", "Orsova": "Orșova"}
 
-# râurile: celula GloFAS (0,05°) aleasă pe albia râului lângă stația hidrometrică (verificată după debit)
-RAURI = [
-    {"id": "galati", "rau": "Dunărea", "statie": "Galați", "lat": 45.425, "lon": 28.075},
-    {"id": "braila", "rau": "Dunărea", "statie": "Brăila", "lat": 45.275, "lon": 27.925},
-    {"id": "isaccea", "rau": "Dunărea", "statie": "Isaccea", "lat": 45.275, "lon": 28.475},
-    {"id": "cosmesti", "rau": "Siret", "statie": "Cosmești", "lat": 45.875, "lon": 27.275},
-    {"id": "lungoci", "rau": "Siret", "statie": "Lungoci", "lat": 45.575, "lon": 27.575},
-    {"id": "tecuci", "rau": "Bârlad", "statie": "Tecuci", "lat": 45.825, "lon": 27.425},
-    {"id": "oancea", "rau": "Prut", "statie": "Oancea", "lat": 45.925, "lon": 28.125},
+# punctele de raportare fixe GloFAS aflate la cel mult 250 km de Galați (lista oficială din harta GloFAS, 30.11.2026):
+# id, stația, râul, țara, coordonatele stației
+PUNCTE_GLOFAS = [
+    ("SI000689", "Lungoci", "Siret", "România", 45.5559, 27.5122),
+    ("SI000634", "Drăgești", "Siret", "România", 46.7258, 26.9461),
+    ("SI000640", "fără nume (46,66° N)", "Prut", "România / R. Moldova", 46.664, 28.215),
+    ("SI000704", "Ceatal Izmail", "Dunărea", "România / Ucraina", 45.2167, 28.7167),
+    ("SI000738", "Hârșova", "Dunărea", "România", 44.6833, 27.945),
+    ("SI000751", "Silistra", "Dunărea", "România / Bulgaria", 44.13, 27.26),
+    ("SI000757", "Ruse", "Dunărea", "România / Bulgaria", 43.86, 25.95),
+    ("SI000632", "Tighina (Bender)", "Nistru", "R. Moldova", 46.8306, 29.4711),
+    ("SI000637", "fără nume (46,66° N)", "Nistru", "R. Moldova", 46.664, 29.745),
 ]
+GLOFAS_WMS = "https://ows.globalfloods.eu/glofas-ows/ows.py"
+ALERTA = {"inactive": 0, "medium": 1, "high": 2, "severe": 3}
+
 # râuri, județe și bazine din zona radarului (pentru a marca avertizările care o privesc)
 ZONA = ["Dunăre", "Dunărea", "Siret", "Prut", "Bârlad", "Buzău", "Putna", "Trotuș", "Râmnicu Sărat", "Rm. Sărat",
         "Călmățui", "Ialomița", "Dobrogea", "Galați", "Brăila", "Tulcea", "Vrancea", "Vaslui", "Buzău", "Constanța",
@@ -152,85 +156,65 @@ def dunarea():
     return out
 
 
-# ---------------- 2. GloFAS (Open-Meteo Flood API) ----------------
-def gumbel(am, T):
-    """debitul cu perioada de revenire T ani: Gumbel, metoda momentelor (Chow 1951)"""
-    x = list(am)
-    n = len(x); mu = sum(x) / n
-    sd = math.sqrt(sum((v - mu) ** 2 for v in x) / (n - 1))
-    K = -(math.sqrt(6) / math.pi) * (0.5772 + math.log(-math.log(1.0 - 1.0 / T)))
-    return mu + K * sd
+# ---------------- 2. GloFAS oficial (Copernicus) ----------------
+def _cells(tbl):
+    return [_text(c) for c in re.findall(r"(?is)<td[^>]*>(.*?)</td>", tbl)]
 
 
-CLIM = os.path.join(OUTD, "glofas_clim.json")
-
-
-def climatologie(max_new=2):
-    """maximele anuale și debitul mediu din reanaliza GloFAS (1984–anul trecut; datele încep de fapt din 1997) pentru
-       fiecare celulă din RAURI; se descarcă o singură dată (cel mult 2 stații pe rulare, din cauza limitei pe minut
-       a serviciului gratuit) și se păstrează în inundatii/glofas_clim.json"""
-    try:
-        clim = json.load(open(CLIM, encoding="utf-8"))
-    except Exception:
-        clim = {}
-    y1 = datetime.now(timezone.utc).year - 1
-    n = 0
-    for r in RAURI:
-        c = clim.get(r["id"])
-        if c and c.get("lat") == r["lat"] and c.get("lon") == r["lon"] and c.get("pana") == y1:
-            continue
-        if n >= max_new:
-            break
-        if n:
-            time.sleep(65)
-        url = ("https://flood-api.open-meteo.com/v1/flood?latitude=%s&longitude=%s&daily=river_discharge"
-               "&start_date=1984-01-01&end_date=%d-12-31" % (r["lat"], r["lon"], y1))
-        js = json.loads(get(url, timeout=120).decode("utf-8"))
-        n += 1
-        if js.get("error"):
-            log.warning("climatologia GloFAS %s: %s", r["id"], js.get("reason"))
-            break
-        am, sm, cnt = {}, {}, {}
-        for d, q in zip(js["daily"]["time"], js["daily"]["river_discharge"]):
-            if q is None:
-                continue
-            y = d[:4]
-            am[y] = max(am.get(y, 0.0), q); sm[y] = sm.get(y, 0.0) + q; cnt[y] = cnt.get(y, 0) + 1
-        full = [y for y in am if cnt[y] >= 360]                    # doar anii compleți
-        if len(full) < 15:
-            log.warning("climatologia GloFAS %s: prea puțini ani (%d)", r["id"], len(full))
-            continue
-        clim[r["id"]] = {"lat": r["lat"], "lon": r["lon"], "pana": y1, "am": {y: am[y] for y in full},
-                         "mean": sum(sm[y] / cnt[y] for y in full) / len(full)}
-        os.makedirs(OUTD, exist_ok=True)
-        json.dump(clim, open(CLIM + ".tmp", "w", encoding="utf-8")); os.replace(CLIM + ".tmp", CLIM)
-        log.info("climatologia GloFAS %s: %d ani (%s–%s)", r["id"], len(full), min(full), max(full))
-    return clim
+def glofas_punct(pid, lat, lon, day):
+    d = 0.02
+    url = ("%s?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetFeatureInfo&LAYERS=RPG_U&QUERY_LAYERS=RPG_U&STYLES=&CRS=EPSG:4326"
+           "&BBOX=%.4f,%.4f,%.4f,%.4f&WIDTH=101&HEIGHT=101&I=50&J=50&INFO_FORMAT=text/html&FEATURE_COUNT=5"
+           "&TIME=%sT00:00:00Z" % (GLOFAS_WMS, lat - d, lon - d, lat + d, lon + d, day))
+    page = get(url, timeout=60).decode("utf-8", "replace")
+    if pid not in page:
+        return None
+    m = re.search(r'(?is)<table[^>]*summary="Point Forecast".*?</table>', page)
+    if not m:
+        return None
+    tbl = m.group(0)
+    c = _cells(tbl)
+    if len(c) < 6:
+        return None
+    probs = [int(x) for x in re.findall(r"\d+", c[1])][:3]
+    mt = re.search(r'src="[^"]*/([A-Za-z]+)Arrow\.gif"', tbl)
+    tend = {"Rising": "în creștere", "Falling": "în scădere", "Stable": "staționar", "Steady": "staționar",
+            "Constant": "staționar"}.get(mt.group(1) if mt else "", None)
+    alert = c[2].strip()
+    peak = c[5].strip()
+    mp = re.match(r"in (\d+) days? \(on (\d{4})-(\d{2})-(\d{2})\)", peak)
+    if mp:
+        n = int(mp.group(1))
+        peak_ro = "peste %d %s (pe %s.%s)" % (n, "zi" if n == 1 else "zile", mp.group(4), mp.group(3))
+    elif peak.lower().startswith("as currently ongoing"):
+        peak_ro = "acum (în desfășurare)"
+    else:
+        peak_ro = peak
+    dis = re.search(r'src="(https://ows\.globalfloods\.eu/glofas-ows/\?[^"]*_Dis_[^"]*\.svg)"', page)
+    return {"data": c[0].strip(), "prob": probs if len(probs) == 3 else None, "alerta": alert,
+            "nivel": ALERTA.get(alert.lower()), "pas_max": None if c[3].strip().lower() == "no data" else c[3].strip(),
+            "tendinta": tend, "varf": peak_ro, "varf_en": peak,
+            "hidrograf": html.unescape(dis.group(1)) if dis else None}
 
 
 def glofas():
-    clim = climatologie()
-    lat = ",".join(str(r["lat"]) for r in RAURI); lon = ",".join(str(r["lon"]) for r in RAURI)
-    v = ("river_discharge,river_discharge_mean,river_discharge_median,river_discharge_max,river_discharge_min,"
-         "river_discharge_p25,river_discharge_p75")
-    url = ("https://flood-api.open-meteo.com/v1/flood?latitude=%s&longitude=%s&daily=%s&past_days=14&forecast_days=30"
-           % (lat, lon, v))
-    js = json.loads(get(url, timeout=90).decode("utf-8"))
-    if isinstance(js, dict):
-        if js.get("error"):
-            raise RuntimeError(js.get("reason"))
-        js = [js]
+    """prognoza oficială GloFAS: ziua de azi (rularea de 00 UTC apare dimineața); dacă încă nu e publicată, cea de ieri"""
+    today = datetime.now(timezone.utc).date()
     out = []
-    for r, p in zip(RAURI, js):
-        d = p["daily"]
-        rec = {**r, "t": d["time"], **{k.replace("river_discharge", "q"): d.get(k) for k in v.split(",")}}
-        c = clim.get(r["id"])
-        if c:
-            am = list(c["am"].values())
-            rec.update({"rp": {str(T): round(gumbel(am, T), 1) for T in (2, 5, 20)}, "medie": round(c["mean"], 1),
-                        "ani": "%s–%s" % (min(c["am"]), max(c["am"])), "n_ani": len(am)})
-        out.append(rec)
-    return out
+    for day in (today, today - timedelta(days=1)):
+        p0 = PUNCTE_GLOFAS[0]
+        if glofas_punct(p0[0], p0[4], p0[5], day.isoformat()) is None:
+            continue
+        for pid, st, rau, tara, lat, lon in PUNCTE_GLOFAS:
+            try:
+                info = glofas_punct(pid, lat, lon, day.isoformat())
+            except Exception as e:
+                log.info("GloFAS %s: %s", pid, e)
+                info = None
+            out.append({"id": pid, "statie": st, "rau": rau, "tara": tara, "lat": lat, "lon": lon,
+                        "dist_km": round(km_from_galati(lat, lon)), **(info or {"eroare": True})})
+        return {"zi": day.isoformat(), "puncte": out}
+    raise RuntimeError("prognoza GloFAS nu e disponibilă pentru azi sau ieri")
 
 
 # ---------------- 3. INHGA ----------------
@@ -284,7 +268,6 @@ def avertizari(now):
             except Exception as e:
                 log.info("avertizare %s: %s", url, e)
                 continue
-            full_txt = txt
             cut = re.search(r"Direc[țţ]ie emitent", txt)
             txt = txt[:cut.start()] if cut else txt            # legenda codurilor (de la sfârșit) nu intră în analiză
             title = title0 or next((l.strip() for l in txt.split("\n") if re.match(r"(?i)\s*(ATEN|AVERTIZ|INFORMARE)", l)), url.rsplit("/", 2)[-2])
@@ -337,7 +320,7 @@ def main():
     except Exception:
         old = {}
     meta = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "erori": {}}
-    for key, fn in (("dunare", dunarea), ("rauri", glofas), ("avertizari", lambda: avertizari(now)), ("buletin", buletin)):
+    for key, fn in (("dunare", dunarea), ("glofas", glofas), ("avertizari", lambda: avertizari(now)), ("buletin", buletin)):
         try:
             meta[key] = fn()
             meta[key + "_t"] = meta["updated"]
@@ -347,8 +330,8 @@ def main():
             if key in old:                                   # păstrez ultimele date bune, cu ora lor
                 meta[key] = old[key]; meta[key + "_t"] = old.get(key + "_t")
     write(meta)
-    log.info("inundații: Dunăre %d stații, râuri %d, avertizări %d, erori %s", len(meta.get("dunare") or []),
-             len(meta.get("rauri") or []), len(meta.get("avertizari") or []), list(meta["erori"]) or "—")
+    log.info("inundații: Dunăre %d stații, GloFAS %d puncte, avertizări %d, erori %s", len(meta.get("dunare") or []),
+             len((meta.get("glofas") or {}).get("puncte") or []), len(meta.get("avertizari") or []), list(meta["erori"]) or "—")
 
 
 if __name__ == "__main__":
