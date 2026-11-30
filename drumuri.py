@@ -141,8 +141,15 @@ def models_for(t):
     return ms
 
 
+# ponderile modelelor (Bates & Granger 1969: combinarea prognozelor cu ponderi invers proporționale cu eroarea pătratică
+# medie), din comparația cu stațiile ANM din jurul Galațiului; până se strâng destule date, ponderi egale
+VARMAP = {"t2m": "T", "wind": "U", "u10": "U", "v10": "U", "gust": "G"}
+_W = {}
+
+
 def ens(ms, tv, name):
     acc = None; n = None
+    wv = _W.get(VARMAP.get(name), {})
     for k in ms:
         try:
             a = m_at(k, tv, name)
@@ -150,11 +157,111 @@ def ens(ms, tv, name):
             a = None
         if a is None:
             continue
+        w = float(wv.get(rg.SM_MODELS[k[0]][0], 1.0))
         ok = np.isfinite(a)
-        acc = (0 if acc is None else acc) + np.where(ok, a, 0); n = (0 if n is None else n) + ok
+        acc = (0 if acc is None else acc) + np.where(ok, a * w, 0); n = (0 if n is None else n) + ok * w
     if acc is None:
         return None
-    return np.where(n > 0, acc / np.maximum(n, 1), np.nan).astype(np.float32)
+    return np.where(n > 0, acc / np.where(n > 0, n, 1), np.nan).astype(np.float32)
+
+
+VERIF = os.path.join(DD, "verif_modele.json")
+VER_RADIUS_KM = 100.0          # stațiile ANM până la 100 km de Galați
+VER_DAYS = 7                   # fereastra pentru ponderi
+VER_MIN_DAYS, VER_MIN_N = 3, 150
+
+
+def verify_models(H):
+    """eroarea fiecărui model (toate rulările lui, emise înainte de H) față de stațiile ANM din jurul Galațiului la ora H,
+       pentru temperatură, vânt și rafală; din ultimele 7 zile rezultă ponderile (1 / eroarea pătratică medie)"""
+    try:
+        V = json.load(open(VERIF, encoding="utf-8"))
+    except Exception:
+        V = {"seen": {}, "rec": {}}
+    key = H.strftime("%Y-%m-%dT%H")
+    st, store = stations()
+    zw = rg.relief_grid()[rg.PSL]
+    r0, c0 = GL[0, 0], GO[0, 0]; dr, dc = GL[1, 0] - GL[0, 0], GO[0, 1] - GO[0, 0]
+    pts = []
+    for s_ in st:
+        r = store.get(s_[0], {}).get(key)
+        if not r:
+            continue
+        dkm = math.hypot((s_[3] - 45.435) * 111.0, (s_[2] - 28.03) * 111.0 * math.cos(math.radians(45.435)))
+        if dkm > VER_RADIUS_KM:
+            continue
+        fr, fc = (s_[3] - r0) / dr, (s_[2] - c0) / dc
+        if not (0 <= fr <= NY - 1 and 0 <= fc <= NX - 1):
+            continue
+        zp = float(rg.bilinear(zw, np.array([fr]), np.array([fc]), edge=True)[0])
+        pts.append((fr, fc, s_[4] - zp, r))
+    if len(pts) >= 3:
+        fr = np.array([p[0] for p in pts]); fc = np.array([p[1] for p in pts]); dz = np.array([p[2] for p in pts])
+        for k in models_for(H):
+            mname = rg.SM_MODELS[k[0]][0]
+            try:
+                base = rg._SMR[k]["base"]
+            except Exception:
+                continue
+            if base >= H:                                      # doar prognoze emise înainte de oră
+                continue
+            for name, col, var in (("t2m", 2, "T"), ("wind", 0, "U"), ("gust", 1, "G")):
+                sk = "%s|%s|%s|%s" % (mname, k[1], key, var)
+                if sk in V["seen"]:
+                    continue
+                try:
+                    M = m_at(k, H, name)
+                except Exception:
+                    M = None
+                if M is None:
+                    continue
+                mv = rg.bilinear(M, fr, fc, edge=True).astype(float)
+                if var == "T":
+                    mv = np.where(np.abs(dz) > 150, mv - 0.0065 * dz, mv)
+                ob = np.array([float(p[3][col]) if len(p[3]) > col and p[3][col] is not None else np.nan for p in pts])
+                ok = np.isfinite(mv) & np.isfinite(ob)
+                if ok.sum() < 3:
+                    continue
+                e = mv[ok] - ob[ok]
+                V["seen"][sk] = 1
+                V["rec"].setdefault(mname, {}).setdefault(var, []).append([key, int(ok.sum()), float((e ** 2).sum()), float(e.sum())])
+    lim = (H - timedelta(days=VER_DAYS + 1)).strftime("%Y-%m-%dT%H")
+    V["seen"] = {a: 1 for a in V["seen"] if a.split("|")[2] >= lim}
+    for m in V["rec"]:
+        for var in V["rec"][m]:
+            V["rec"][m][var] = [x for x in V["rec"][m][var] if x[0] >= lim]
+    tmp = VERIF + ".tmp"
+    json.dump(V, open(tmp, "w", encoding="utf-8"))
+    put(tmp, VERIF)
+    # ponderile: doar când fiecare model are cel puțin 3 zile și 150 de comparații în ultimele 7 zile
+    lim7 = (H - timedelta(days=VER_DAYS)).strftime("%Y-%m-%dT%H")
+    W, info = {}, {}
+    for var in ("T", "U", "G"):
+        mse = {}
+        for m in (x[0] for x in rg.SM_MODELS):
+            rr = [x for x in V["rec"].get(m, {}).get(var, []) if x[0] >= lim7]
+            n = sum(x[1] for x in rr); days = len({x[0][:10] for x in rr})
+            info.setdefault(var, {})[m] = {"n": n, "zile": days,
+                                           "rmse": round(math.sqrt(sum(x[2] for x in rr) / n), 2) if n else None,
+                                           "bias": round(sum(x[3] for x in rr) / n, 2) if n else None}
+            if n >= VER_MIN_N and days >= VER_MIN_DAYS:
+                mse[m] = sum(x[2] for x in rr) / n
+        if len(mse) == len(rg.SM_MODELS) and all(v > 0 for v in mse.values()):
+            inv = {m: 1.0 / v for m, v in mse.items()}
+            tot = sum(inv.values())
+            W[var] = {m: len(inv) * v / tot for m, v in inv.items()}       # media ponderilor = 1
+            for m in W[var]:
+                info[var][m]["pondere"] = round(W[var][m] / len(inv), 3)
+    _W.clear()
+    for var, wv in W.items():
+        for name, v2 in VARMAP.items():
+            if v2 == var:
+                _W[name] = wv
+    log.info("verificarea modelelor la stațiile din jurul Galațiului (%s): %s", key, "; ".join(
+        "%s: %s" % (var, ", ".join("%s RMSE %s n=%d/%d zile%s" % (m, d["rmse"], d["n"], d["zile"],
+                                                                     (" pondere %.0f%%" % (100 * d["pondere"])) if "pondere" in d else "")
+                                   for m, d in info[var].items())) for var in info))
+    return info
 
 
 # ---------------- analiza la o oră (model + stații) ----------------
@@ -519,6 +626,15 @@ def main():
     put(STATE + ".tmp.npz", STATE)
     log.info("analize orare integrate: %d (până la %s UTC; stații %d; precipitații %s)", nh, H.strftime("%d.%m %H"), Fa["n"], Fa["src"])
     # 2. prognoza: de la ultima analiză la acum și 12 h înainte
+    try:
+        if not os.path.exists(VERIF):                  # prima dată: și ultimele 36 de ore, din 3 în 3 ore
+            for hb in range(36, 0, -3):
+                verify_models(H - timedelta(hours=hb))
+        ver = verify_models(H)
+    except Exception as e:
+        log.warning("verificarea modelelor a eșuat (%s); rămân ponderi egale", e)
+        ver = None
+        _W.clear()
     tf, FC = forecast_series(now, Fa)
     snaps = []; Ls = []
     prev = Fa
@@ -556,7 +672,8 @@ def main():
     gal["poduri"] = bridges_galati(snaps, Ls, rec_p, idx_b)
     meta = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "frame": tf.strftime("%Y-%m-%dT%H:%MZ"), "an": H.strftime("%Y-%m-%dT%H:00Z"),
             "leads": files, "stari": dm.STARI, "stari_col": dm.STARI_COL, "recom": dm.RECOM, "recom_col": dm.RECOM_COL,
-            "bounds": rg.BOUNDS, "center": rg.CENTER, "kx": rg.KX, "ky": rg.KY, "half": rg.HALF, "galati": gal}
+            "bounds": rg.BOUNDS, "center": rg.CENTER, "kx": rg.KX, "ky": rg.KY, "half": rg.HALF, "galati": gal,
+            "verif_modele": ver}
     with open(os.path.join(OUTD, "index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.DRUM=" + json.dumps(meta, ensure_ascii=False) + ";\n")
     put(os.path.join(OUTD, "index.js.tmp"), os.path.join(OUTD, "index.js"))
