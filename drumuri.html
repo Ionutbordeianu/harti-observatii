@@ -136,7 +136,9 @@ async function render(){const d=await load(lead().f);const op=+document.getEleme
    if(ROADP.has(prod)){const c=cell(d,i,j,false);if(c.Ts===null)continue;
     if(prod==='st')v=stateOf(c.Ts,c.W,c.I,c.S,c.fr,c.frz>0);else if(prod==='rec'){const cb=cell(d,i,j,true);v=Math.max(c.rec,cb.bridge?cb.rec:0)}
     else if(prod==='rst')v=c.Ts;else v=snowCm(c.S,g1(d,'ta',i,j)??0)}
-   else if(prod==='ff'){const a=g1(d,'ff',i,j),b=g1(d,'pl',i,j);if(a===null&&b===null)continue;v=Math.max(a??-1,b??-1)}
+   else if(prod==='ff'){let a=g1(d,'ff',i,j),b=g1(d,'pl',i,j);
+    // fără pericol se arată doar văile principale (bazin ≥ 20 km²), iar orașul doar când e peste prag: harta rămâne lizibilă
+    if(a===0&&(g1(d,'ffa',i,j)??0)<20)a=null;if(b===0)b=null;if(a===null&&b===null)continue;v=Math.max(a??-1,b??-1)}
    else if(prod==='tro'){const t=g1(d,'tro',i,j);if(t===null)continue;v=t>=2?t:((g1(d,'pbs',i,j)??0)>=20?-1:null)}
    else if(prod==='ta')v=g1(d,'ta',i,j);else if(prod==='u'){const u=g1(d,'u',i,j);v=u===null?null:u*3.6}else if(prod==='g')v=g1(d,'g',i,j);
    const c=colorOf(prod,v);if(!c)continue;const o=4*(r*N+j);px[o]=c[0];px[o+1]=c[1];px[o+2]=c[2];px[o+3]=c.length>3?Math.round(op*c[3]):op}}
@@ -155,7 +157,7 @@ function legend(){const el=document.getElementById('leg');let h='';
  else if(prod==='rec')h=S.recom.map((n,k)=>k?`<span><span class="sw" style="background:${S.recom_col[k]}"></span>${n}</span>`:'').join(' ');
  else if(prod==='rst'||prod==='ta')h=palLegend(prod==='rst'?'Temperatura carosabilului (°C)':'Temperatura aerului (°C)',PT,-25,25,5);
  else if(prod==='u'||prod==='g')h=palLegend(prod==='g'?'Rafala (km/h)':'Vânt mediu (km/h)',PW,0,144,2);
- else if(prod==='ff')h=(S.inundatii&&S.inundatii.ok?'':'<b>calculul nu e disponibil la această rulare</b> · ')+'Ploaia pe bazinul văii (pe durata în care apa ajunge la vale) sau, în oraș, ploaia din fiecare punct, față de ploaia care revine o dată la: '+FFN.map((n,k)=>`<span><span class="sw" style="background:${FFC[k]}"></span>${n}</span>`).join(' ')+' · <span class="note">gri = vale fără pericol acum</span>';
+ else if(prod==='ff')h=(S.inundatii&&S.inundatii.ok?'':'<b>calculul nu e disponibil la această rulare</b> · ')+'Ploaia pe bazinul văii (pe durata în care apa ajunge la vale) sau, în oraș, ploaia din fiecare punct, față de ploaia care revine o dată la: '+FFN.map((n,k)=>`<span><span class="sw" style="background:${FFC[k]}"></span>${n}</span>`).join(' ')+' · <span class="note">gri = vale principală (bazin peste 20 km²) fără pericol acum; văile mai mici și orașul apar doar când ploaia trece de prag</span>';
  else if(prod==='tro')h='Troiene posibile la obstacole (cm; drum perpendicular pe vânt): <span><span class="sw" style="background:#d6e2ec"></span>doar spulberare</span> '+TB.map((b,k)=>`<span><span class="sw" style="background:${TC[k]}"></span>${k===TB.length-1?'≥ '+b:b+'–'+TB[k+1]}</span>`).join(' ')+(S.troiene&&!S.troiene.zapada_ok?' <b>· stratul de zăpadă din modele e indisponibil acum: se calculează doar zăpada care cade</b>':'');
  else h='Zăpadă pe carosabil (cm, aprox.): '+SB.map((b,k)=>`<span><span class="sw" style="background:${SC[k]}"></span>${k===SB.length-1?'≥ '+b:b+'–'+SB[k+1]}</span>`).join(' ');
  if(document.getElementById('wani').checked)h+=' <span style="margin-left:10px">· Vânt animat, rafala (km/h): </span>'+WB.map((b,k)=>`<span><span class="sw" style="background:${WC[k]}"></span>${k===WB.length-1?'≥ '+b:b+'–'+WB[k+1]}</span>`).join(' ');
