@@ -50,6 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          CRONJOB_KEY: ${{ secrets.CRONJOB_KEY }}
         run: python cloud_obs.py
       - name: Păstrarea stării
         if: always()

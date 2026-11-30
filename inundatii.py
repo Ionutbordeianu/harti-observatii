@@ -90,7 +90,58 @@ BROWSER = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
            "Accept": "text/xml,application/xml,text/html;q=0.9,*/*;q=0.8", "Accept-Language": "ro-RO,ro;q=0.9,en;q=0.8"}
 
 
+CRON_TITLU_AFDJ = "AFDJ cotele Dunării (orar)"
+CRON_MAX_VARSTA = 3 * 3600          # răspunsul salvat de cron-job.org se folosește doar dacă are cel mult 3 ore
+
+
+def _is_afdj_xml(data):
+    return bool(data) and (data.lstrip()[:5] == b"<?xml" or b"<response" in data[:200])
+
+
+def get_afdj_cron():
+    """AFDJ refuză cererile din GitHub Actions; tabelul îl descarcă o programare din contul cron-job.org
+       (titlul CRON_TITLU_AFDJ, cu răspunsurile salvate), iar aici se citește ultimul răspuns reușit prin API-ul
+       cron-job.org (GET /jobs, /jobs/<id>/history, /jobs/<id>/history/<identifier>). Cheia API e secretul CRONJOB_KEY."""
+    key = os.environ.get("CRONJOB_KEY", "").strip()
+    if not key:
+        raise RuntimeError("lipsește secretul CRONJOB_KEY (programarea AFDJ din cron-job.org nu e configurată)")
+    h = {"Authorization": "Bearer " + key, "Content-Type": "application/json", "User-Agent": "HartiMeteo"}
+
+    def cj(path):
+        req = urllib.request.Request("https://api.cron-job.org" + path, headers=h)
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read().decode("utf-8"))
+    jid = next((j["jobId"] for j in cj("/jobs").get("jobs", []) if j.get("title") == CRON_TITLU_AFDJ), None)
+    if jid is None:
+        raise RuntimeError("în cron-job.org nu există programarea „%s”" % CRON_TITLU_AFDJ)
+    now = time.time()
+    hist = sorted(cj("/jobs/%s/history" % jid).get("history", []), key=lambda x: x.get("date", 0), reverse=True)
+    for it in hist:
+        if now - it.get("date", 0) > CRON_MAX_VARSTA:
+            break
+        if it.get("status") == 1 and it.get("httpStatus") == 200:
+            det = cj("/jobs/%s/history/%s" % (jid, it["identifier"])).get("jobHistoryDetails") or {}
+            body = (det.get("body") or "").encode("utf-8")
+            if _is_afdj_xml(body):
+                log.info("AFDJ: tabel citit prin cron-job.org (descărcat la %s UTC)",
+                         time.strftime("%Y-%m-%d %H:%M", time.gmtime(it["date"])))
+                return body
+            raise RuntimeError("cron-job.org a salvat un răspuns care nu e XML-ul AFDJ")
+    last = hist[0] if hist else {}
+    raise RuntimeError("cron-job.org nu are un răspuns AFDJ reușit în ultimele 3 ore (ultima stare: %s %s, HTTP %s)"
+                       % (last.get("status"), last.get("statusText"), last.get("httpStatus")))
+
+
 def get_afdj():
+    """întâi direct; dacă AFDJ refuză (Cloudflare 403 din GitHub Actions), prin răspunsul salvat de cron-job.org"""
+    try:
+        return get_afdj_direct()
+    except Exception as e:
+        log.info("AFDJ direct: %s; încerc prin cron-job.org", e)
+        return get_afdj_cron()
+
+
+def get_afdj_direct():
     """site-ul AFDJ e în spatele Cloudflare, care a refuzat (403) cererile cu identificarea scriptului; se încearcă
        cu antetele unui browser obișnuit, pe ambele adrese"""
     err = None
@@ -320,7 +371,7 @@ def main():
     except Exception:
         old = {}
     meta = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "erori": {}}
-    for key, fn in (("dunare", dunarea), ("glofas", glofas), ("avertizari", lambda: avertizari(now)), ("buletin", buletin)):
+    for key, fn in (("glofas", glofas), ("avertizari", lambda: avertizari(now)), ("buletin", buletin)):
         try:
             meta[key] = fn()
             meta[key + "_t"] = meta["updated"]
@@ -330,7 +381,7 @@ def main():
             if key in old:                                   # păstrez ultimele date bune, cu ora lor
                 meta[key] = old[key]; meta[key + "_t"] = old.get(key + "_t")
     write(meta)
-    log.info("inundații: Dunăre %d stații, GloFAS %d puncte, avertizări %d, erori %s", len(meta.get("dunare") or []),
+    log.info("inundații: GloFAS %d puncte, avertizări %d, erori %s",
              len((meta.get("glofas") or {}).get("puncte") or []), len(meta.get("avertizari") or []), list(meta["erori"]) or "—")
 
 

@@ -32,18 +32,15 @@ details summary{cursor:pointer;color:var(--accent)}
 </style>
 </head>
 <body>
-<header><h1>Inundații · zona Galați</h1><span class="sub" id="upd">se încarcă…</span><span class="sub">Dunărea (AFDJ), râurile (GloFAS / Copernicus), avertizările INHGA · raza radarului Galați, 250 km</span></header>
+<header><h1>Inundații · zona Galați</h1><span class="sub" id="upd">se încarcă…</span><span class="sub">Dunărea și râurile (GloFAS / Copernicus), avertizările și buletinul INHGA · raza radarului Galați, 250 km</span></header>
 <div class="wrap">
  <div id="map"></div>
- <div class="note lg" style="margin-top:6px"><span><i style="background:#2e7d4f"></i>sub cota de atenție / sub debitul de 2 ani</span><span><i style="background:#e8b800"></i>cota de atenție / 2 ani</span><span><i style="background:#ff7a1a"></i>cota de inundație / 5 ani</span><span><i style="background:#d0302a"></i>cota de pericol / 20 de ani</span><span><i style="background:#8a96a3"></i>fără praguri publicate</span> · cercul plin = acum, inelul = cel mai mult în prognoză</div>
+ <div class="note lg" style="margin-top:6px"><span><i style="background:#2e7d4f"></i>fără alertă</span><span><i style="background:#e8b800"></i>peste debitul de 2 ani</span><span><i style="background:#ff7a1a"></i>peste debitul de 5 ani</span><span><i style="background:#d0302a"></i>peste debitul de 20 de ani</span><span><i style="background:#8a96a3"></i>date indisponibile</span> · alerta GloFAS (Copernicus)</div>
 
  <h2>Avertizări hidrologice INHGA</h2>
  <div id="av"></div>
 
- <h2>Dunărea · cotele măsurate și prognoza pe 7 zile (AFDJ Galați)</h2>
- <div id="du"></div>
-
- <h2>Râurile · prognoza oficială GloFAS (Copernicus), puncte de raportare din zona radarului</h2>
+ <h2>Dunărea și râurile · prognoza oficială GloFAS (Copernicus), puncte de raportare din zona radarului</h2>
  <div class="note" id="gf-note"></div>
  <div class="grid" id="gf"></div>
 
@@ -81,26 +78,6 @@ function avert(){const el=document.getElementById('av');const A=S.avertizari||[]
   ${a.detalii.length?`<details${a.activa&&a.zona.length?' open':''}><summary>detalii</summary><div style="font-size:13px">${a.detalii.map(esc).join('<br>')}</div></details>`:''}
   <div class="note"><a href="${esc(a.url)}" target="_blank" rel="noopener">textul complet pe hidro.ro</a>${a.harta?` · <a href="${esc(a.harta)}" target="_blank" rel="noopener">harta codurilor</a>`:''}</div></div>`).join('');
  el.innerHTML=h+stale('avertizari')}
-// ---------- Dunărea ----------
-function spark(r){const P=r.prog;if(!P)return '<span class="note">fără prognoză</span>';const p=r.praguri;
- const vals=[r.cota,...P].concat(p?[p.ca]:[]);let lo=Math.min(...vals),hi=Math.max(...vals);if(hi-lo<40){const m=(hi+lo)/2;lo=m-20;hi=m+20}
- const W=170,H=46,x=i=>6+i*(W-12)/7,y=v=>H-6-(v-lo)/(hi-lo)*(H-12);
- let s=`<svg width="${W}" height="${H}">`;
- if(p)for(const [k,c] of [['ca',COL[1]],['ci',COL[2]],['cp',COL[3]]])if(p[k]!=null&&p[k]>=lo&&p[k]<=hi)s+=`<line x1="0" x2="${W}" y1="${y(p[k])}" y2="${y(p[k])}" stroke="${c}" stroke-dasharray="3 2"/>`;
- const pts=[r.cota,...P].map((v,i)=>`${x(i)},${y(v)}`).join(' ');
- s+=`<polyline points="${pts}" fill="none" stroke="#0b5f8f" stroke-width="2"/><circle cx="${x(0)}" cy="${y(r.cota)}" r="3" fill="#0b5f8f"/></svg>`;return s}
-function dunare(){const el=document.getElementById('du');const D=S.dunare||[];if(!D.length){el.innerHTML='<div class="note">indisponibil</div>'+stale('dunare');return}
- const d0=D.find(r=>r.data)?.data;const dp=D.find(r=>r.data_prog)?.data_prog;
- const days=dp?[1,2,3,4,5,6,7].map(k=>new Date(new Date(dp).getTime()+k*86400000)):[];
- let h=`<div class="note" style="margin-bottom:6px">Cote (cm) la mira stației, măsurate în ${d0?fmtD.format(new Date(d0)):'–'}; prognoza AFDJ emisă în ${dp?fmtD.format(new Date(dp)):'–'}, pentru zilele: ${days.map(d=>fmtD.format(d)).join(', ')}.</div>`;
- h+='<div style="overflow-x:auto"><table><tr><th>Stația (km)</th><th>Cota azi</th><th>Variația 24 h</th><th>Temp. apei</th><th>Praguri CA / CI / CP</th><th>Starea</th><th>Prognoza 7 zile</th><th></th><th>Maxim prognozat</th></tr>';
- for(const r of D){const p=r.praguri;const l=lvlH(r.cota,p);const mx=r.prog?Math.max(...r.prog):null;const lm=lvlH(mx,p);
-  h+=`<tr><td><b>${esc(r.nume)}</b> <span class="note">(km ${r.km??'–'}, ${r.dist_km} km de Galați)</span></td><td><b>${r.cota}</b></td><td>${r.var==null?'–':(r.var>0?'+':'')+r.var}</td><td>${r.temp==null?'–':esc(r.temp)+' °C'}</td>
-   <td>${p?`${p.ca??'–'} / ${p.ci??'–'} / ${p.cp??'–'}<br><span class="note">${esc(p.sursa)}</span>`:'<span class="note">nepublicate oficial online</span>'}</td>
-   <td>${l==null?'<span class="note">–</span>':`<span class="tag t${l}">${LVL[l]}</span>`+(p&&p.ca!=null?`<br><span class="note">${r.cota<p.ca?'cu '+(p.ca-r.cota)+' cm sub CA':'cu '+(r.cota-p.ca)+' cm peste CA'}</span>`:'')}</td>
-   <td style="font-family:var(--mono);font-size:12px">${r.prog?r.prog.join(' · '):'–'}</td><td>${spark(r)}</td>
-   <td>${mx==null?'–':mx+(lm!=null?` <span class="tag t${lm}">${LVL[lm]}</span>`:'')}</td></tr>`}
- el.innerHTML=h+'</table></div>'+stale('dunare')}
 // ---------- râurile: prognoza oficială GloFAS ----------
 const GFC=COL,GFN=['fără alertă','alertă medie (peste debitul de 2 ani)','alertă mare (peste debitul de 5 ani)','alertă severă (peste debitul de 20 de ani)'];
 function gfLevel(p){if(p.eroare||p.nivel==null)return null;return p.nivel}
@@ -126,11 +103,9 @@ function bul(){const el=document.getElementById('bu');const b=S.buletin;if(!b){e
   <div class="note"><a href="${esc(b.url)}" target="_blank" rel="noopener">pe hidro.ro</a></div></div>`+stale('buletin')}
 // ---------- hartă ----------
 async function getStyle(){try{return await fetch('https://tiles.openfreemap.org/styles/liberty').then(r=>r.json())}catch(e){return {version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#eef0ec'}}]}}}
-async function mapInit(){const map=new maplibregl.Map({container:'map',style:await getStyle(),center:[28.0,45.45],zoom:7,attributionControl:{compact:true,customAttribution:'AFDJ · INHGA · Copernicus GloFAS (Open-Meteo)'}});
+async function mapInit(){const map=new maplibregl.Map({container:'map',style:await getStyle(),center:[28.0,45.45],zoom:7,attributionControl:{compact:true,customAttribution:'INHGA · Copernicus GloFAS'}});
  map.addControl(new maplibregl.NavigationControl({showCompass:false}));
  const feats=[];
- for(const r of S.dunare||[]){if(r.lat==null)continue;const p=r.praguri;const l=lvlH(r.cota,p),lm=lvlH(r.prog?Math.max(...r.prog):null,p);
-  feats.push({type:'Feature',properties:{c:l==null?GREY:COL[l],cm:lm==null?GREY:COL[lm],n:r.nume+' '+r.cota+' cm',h:`<b>Dunărea la ${esc(r.nume)}</b><br>cota ${r.cota} cm (${r.var>0?'+':''}${r.var} cm în 24 h)`+(p?`<br>CA ${p.ca} · CI ${p.ci}${p.cp!=null?' · CP '+p.cp:''}`:'')+(r.prog?`<br>prognoză 7 zile: ${r.prog.join(', ')}`:'')},geometry:{type:'Point',coordinates:[r.lon,r.lat]}})}
  for(const p of (S.glofas&&S.glofas.puncte)||[]){const l=gfLevel(p);
   feats.push({type:'Feature',properties:{c:l==null?GREY:GFC[l],cm:l==null?GREY:GFC[l],n:p.rau+' · '+p.statie,h:`<b>${esc(p.rau)} · ${esc(p.statie)}</b> (GloFAS)<br>${l==null?esc(p.alerta||'–'):GFN[l]}`+(p.prob?`<br>probabilitate 2 / 5 / 20 ani: ${p.prob.join(' / ')}%`:'')},geometry:{type:'Point',coordinates:[p.lon,p.lat]}})}
  map.on('load',()=>{map.addSource('st',{type:'geojson',data:{type:'FeatureCollection',features:feats}});
@@ -141,12 +116,12 @@ async function mapInit(){const map=new maplibregl.Map({container:'map',style:awa
   map.on('mousemove','st',e=>{map.getCanvas().style.cursor='pointer';pop.setLngLat(e.features[0].geometry.coordinates).setHTML(e.features[0].properties.h).addTo(map)});
   map.on('click','st',e=>{pop.setLngLat(e.features[0].geometry.coordinates).setHTML(e.features[0].properties.h).addTo(map)});
   map.on('mouseleave','st',()=>{map.getCanvas().style.cursor='';pop.remove()})})}
-function about(){document.getElementById('about').innerHTML=`<b>Dunărea:</b> cotele zilnice și prognoza pe 7 zile publicate de AFDJ Galați (Administrația Fluvială a Dunării de Jos). Pragurile de apărare se arată doar unde le-am găsit publicate oficial: Galați — Planul de analiză și acoperire a riscurilor al județului (HCJ Galați 28/2014); Isaccea și Tulcea — tabelul stațiilor hidrometrice al SGA Tulcea (Prefectura Tulcea, 2022); Brăila — cota de atenție și de inundație comunicate de ISU Brăila și Căpitănia Portului (cota de pericol nu e publicată). CA = cota de atenție, CI = cota de inundație, CP = cota de pericol (definițiile din regulamentul pentru situațiile de urgență generate de inundații).<br>
+function about(){document.getElementById('about').innerHTML=`<b>Dunărea:</b> cotele în centimetri (la mira stațiilor) nu le dau centrele europene: EFAS și GloFAS calculează debitele (m³/s), nu nivelurile. De aceea, pentru Dunăre se folosesc aici prognoza GloFAS de mai jos (Hârșova, Ceatal Izmail, Silistra, Ruse) și buletinul hidrologic zilnic INHGA, care are și secțiunea Dunării.<br>
 <b>Râurile:</b> EFAS (sistemul european de avertizare la inundații) dă prognozele în timp real doar autorităților hidrologice partenere; public, abia după 30 de zile. De aceea se folosește GloFAS (tot Copernicus, aceeași familie de modele), exact cum îl publică Copernicus, din serviciul lui public: punctele fixe de raportare aflate la cel mult 250 km de Galați (Siret la Lungoci și Drăgești, Prut, Dunărea la Hârșova, Ceatal Izmail, Silistra și Ruse, Nistru), cu nivelul de alertă, probabilitățile, tendința, vârful și graficul oficial. GloFAS e un model: valorile lui nu sunt debitele măsurate la stații (la viiturile mari de pe Siret din 2005 și de pe Prut din 2010 a dat mult mai puțin decât s-a măsurat), de aceea Copernicus compară prognoza cu pragurile din propria lui serie istorică. Pe hartă, culoarea punctelor GloFAS: verde = fără alertă, galben / portocaliu / roșu = peste debitul de 2 / 5 / 20 de ani.<br>
 <b>Inundații locale și viituri rapide:</b> calculate pentru Galați și 40 km în jur din relief (Copernicus DEM), ploaia observată și prognozată și curbele intensitate–durată–frecvență actualizate pentru România (Sîrbu, Racovițeanu și Drobot, 2026), după metoda ERICHA folosită în EFAS pentru viituri rapide (Corral et al., 2019). Detaliile și limitele: pe pagina Drumuri, stratul „Inundații locale”.<br>
 <b>Avertizările și buletinul:</b> INHGA (hidro.ro), preluate automat; „privește zona” înseamnă că textul pomenește Dunărea, Siretul, Prutul, Bârladul, Buzăul, Putna, Trotușul sau județele din jur. Textul oficial e cel de pe hidro.ro.`}
 document.getElementById('upd').textContent=S.updated?'actualizat '+fmt.format(new Date(S.updated)):'date indisponibile';
-avert();dunare();glofas();local();bul();about();mapInit();
+avert();glofas();local();bul();about();mapInit();
 </script>
 </body>
 </html>
