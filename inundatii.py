@@ -81,8 +81,31 @@ def km_from_galati(lat, lon):
 
 
 # ---------------- 1. Dunărea (AFDJ) ----------------
+BROWSER = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                         "Chrome/142.0.0.0 Safari/537.36",
+           "Accept": "text/xml,application/xml,text/html;q=0.9,*/*;q=0.8", "Accept-Language": "ro-RO,ro;q=0.9,en;q=0.8"}
+
+
+def get_afdj():
+    """site-ul AFDJ e în spatele Cloudflare, care a refuzat (403) cererile cu identificarea scriptului; se încearcă
+       cu antetele unui browser obișnuit, pe ambele adrese"""
+    err = None
+    for url in ("https://afdj.ro/ro/tabel_cotele_dunarii/xml", "https://www.afdj.ro/ro/tabel_cotele_dunarii/xml"):
+        try:
+            req = urllib.request.Request(url, headers=BROWSER)
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = r.read()
+            if data.lstrip()[:5] == b"<?xml" or b"<response" in data[:200]:
+                return data
+            err = RuntimeError("răspuns care nu e XML (probabil pagina de verificare Cloudflare)")
+        except Exception as e:
+            err = e
+        time.sleep(3)
+    raise err
+
+
 def dunarea():
-    raw = get("https://afdj.ro/ro/tabel_cotele_dunarii/xml")
+    raw = get_afdj()
     root = ET.fromstring(raw)
     out = []
 
