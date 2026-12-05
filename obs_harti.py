@@ -791,6 +791,55 @@ def idw(st_lon, st_lat, vals, zf=None, st_z=None, lapse=0.0, maxd=70.0):
 
 
 # ---------------- scriere ----------------
+HONOR_L_KM = 5.0          # raza corecției locale din jurul stațiilor (funcție gaussiană)
+
+
+def honor_stations(F, slon, slat, vals, lo=None, hi=None, label=""):
+    """Câmpul interpolat trece exact prin valorile înregistrate la stații, în celula în care cade fiecare stație
+    (aceeași celulă pe care o citește pagina: rotunjirea la cel mai apropiat punct de grilă). Krigingul cu pepită
+    și regresia după altitudinea celulei netezesc câmpul, iar fără această corecție harta putea arăta lângă stație
+    altă valoare decât cea înregistrată (ex. Focșani: -9,6 °C pe hartă față de -8,6 °C la stație).
+    Corecția = interpolare RBF gaussiană (rază HONOR_L_KM) a diferențelor stație − câmp, exactă în celulele
+    stațiilor; dincolo de ~2,5 raze nu schimbă nimic. vals trebuie să fie exact valorile afișate (rotunjite)."""
+    if F is None:
+        return None
+    F = np.array(F, dtype=np.float64)
+    cells = {}
+    for lo_, la_, v in zip(slon, slat, vals):
+        if v is None or not np.isfinite(v):
+            continue
+        i = int(round((lo_ - LON0) / DLON)); j = int(round((la_ - LAT0) / DLAT))
+        if 0 <= i < CW and 0 <= j < CH and np.isfinite(F[j, i]):
+            cells.setdefault((j, i), []).append(float(v))
+    if not cells:
+        return F.astype(np.float32)
+    keys = list(cells)
+    tgt = np.array([np.mean(cells[k]) for k in keys])
+    shared = sum(1 for k in keys if len(cells[k]) > 1)
+    jj = np.array([k[0] for k in keys]); ii = np.array([k[1] for k in keys])
+    x, y = _km(GLON[jj, ii], GLAT[jj, ii])
+    d = tgt - F[jj, ii]
+    phi = lambda r: np.exp(-(r / HONOR_L_KM) ** 2)
+    A = phi(np.hypot(x[:, None] - x[None, :], y[:, None] - y[None, :]))
+    a = np.linalg.solve(A, d)
+    gx, gy = _km(GLON, GLAT)
+    corr = np.zeros_like(F)
+    rad = 4.0 * HONOR_L_KM
+    wi = int(np.ceil(rad / (DLON * KXC))) + 1; wj = int(np.ceil(rad / (DLAT * 110.57))) + 1
+    for n in range(len(keys)):
+        j0, j1 = max(0, jj[n] - wj), min(CH, jj[n] + wj + 1); i0, i1 = max(0, ii[n] - wi), min(CW, ii[n] + wi + 1)
+        corr[j0:j1, i0:i1] += a[n] * phi(np.hypot(gx[j0:j1, i0:i1] - x[n], gy[j0:j1, i0:i1] - y[n]))
+    out = F + corr
+    if lo is not None or hi is not None:
+        out = np.clip(out, lo, hi)
+    out[jj, ii] = tgt                                    # exact (fără erori de rotunjire)
+    if label:
+        log.info("%s: câmpul ajustat să treacă exact prin %d stații (diferență maximă înainte %.2f, medie %.2f)%s",
+                 label, len(keys), float(np.abs(d).max()), float(np.abs(d).mean()),
+                 "; %d celule cu mai multe stații (media lor)" % shared if shared else "")
+    return out.astype(np.float32)
+
+
 def med_residual(x):
     a = np.zeros_like(x); b = np.zeros_like(x); c = np.zeros_like(x)
     a[:, 1:] = x[:, :-1]; b[1:, :] = x[:-1, :]; c[1:, 1:] = x[:-1, :-1]
@@ -1029,17 +1078,20 @@ def quick_hours(store, st, zf):
             except Exception:
                 use_rk = True
             g = rk_grid(m, zf) if use_rk else idw(slon, slat, ta, zf, sz, LAPSE, maxd=1e9)
+            g = honor_stations(g, slon, slat, [r1(v) for v in ta], label="t %s" % key)
             e["f"]["t"] = clip_ro(g); e["src"]["t"] = "statii"
         kmh = [v * 3.6 for v in ws]
         if sum(1 for v in kmh if np.isfinite(v)) >= MIN_ST:
-            e["f"]["w"] = clip_ro(idw(slon, slat, kmh, maxd=60.0)); e["src"]["w"] = "statii"
+            e["f"]["w"] = clip_ro(honor_stations(idw(slon, slat, kmh, maxd=60.0), slon, slat, [r1(v, 0) for v in kmh], lo=0))
+            e["src"]["w"] = "statii"
             uu = [(-s_ * np.sin(np.radians(d_)) if np.isfinite(s_) and np.isfinite(d_) else np.nan) for s_, d_ in zip(ws, wd)]
             vv = [(-s_ * np.cos(np.radians(d_)) if np.isfinite(s_) and np.isfinite(d_) else np.nan) for s_, d_ in zip(ws, wd)]
             if sum(1 for v in uu if np.isfinite(v)) >= MIN_ST:
                 e["f"]["u"] = clip_ro(idw(slon, slat, uu, maxd=60.0)); e["f"]["v"] = clip_ro(idw(slon, slat, vv, maxd=60.0))
         gk = [v * 3.6 for v in gs]
         if sum(1 for v in gk if np.isfinite(v)) >= MIN_ST:
-            e["f"]["g"] = clip_ro(idw(slon, slat, gk, maxd=60.0)); e["src"]["g"] = "statii"
+            e["f"]["g"] = clip_ro(honor_stations(idw(slon, slat, gk, maxd=60.0), slon, slat, [r1(v, 0) for v in gk], lo=0))
+            e["src"]["g"] = "statii"
         if not e["f"]:
             continue
         out = {"h": h, "day": None, "time": key, "src": e["src"], "f": {}}
@@ -1213,6 +1265,9 @@ def update():
         e = entries.setdefault(h, {"h": h, "f": {}, "src": {}})
         e["day"] = ds; e["src"].update(src)
         for key in ("tx", "tn", "p24", "wx", "gx"):
+            if key in f:
+                f[key] = honor_stations(f[key], slon, slat, sv[{"p24": "r"}.get(key, key)],
+                                        lo=0 if key in ("p24", "wx", "gx") else None, label="%s %s" % (key, ds))
             e["f"][key] = clip_ro(f[key]) if key in f else np.full((CH, CW), np.nan, np.float32)
         srcs[ds] = src; stv[ds] = sv
         log.info("%s: %s", ds, ", ".join("%s=%s" % (k, src.get(k, "–")) for k in FIELDS))
@@ -1242,6 +1297,7 @@ def update():
             except Exception:
                 use_rk = True
             g = rk_grid(m, zf) if use_rk else idw(slon, slat, ta, zf, sz, LAPSE, maxd=1e9)
+            g = honor_stations(g, slon, slat, [r1(v) for v in ta], label="t %s" % key)
             e["f"]["t"] = clip_ro(g); e["src"]["t"] = "statii"
         # precipitații 1 h: ziua încheiată și îmbinată cu pluviometrele → împărțită pe ore după radar (Lewis et al. 2018,
         # CEH-GEAR1hr); altfel radar × factorul pluviometre/radar al ultimei zile (provizoriu)
@@ -1271,16 +1327,20 @@ def update():
             o = own if own is not None else nan; a = anm if anm is not None else nan
             R = np.where(np.isfinite(o), o * last_f.get(1, 1.0), a * last_f.get(2, 1.0))
             e["f"]["pr"] = clip_ro(R); e["src"]["pr"] = "radar-provizoriu"
+        if "pr" in e["f"]:
+            e["f"]["pr"] = clip_ro(honor_stations(e["f"]["pr"], slon, slat, [r1(v) for v in gp], lo=0))
         kmh = [v * 3.6 for v in ws]
         if sum(1 for v in kmh if np.isfinite(v)) >= MIN_ST:
-            e["f"]["w"] = clip_ro(idw(slon, slat, kmh, maxd=60.0)); e["src"]["w"] = "statii"
+            e["f"]["w"] = clip_ro(honor_stations(idw(slon, slat, kmh, maxd=60.0), slon, slat, [r1(v, 0) for v in kmh], lo=0))
+            e["src"]["w"] = "statii"
             uu = [(-s_ * np.sin(np.radians(d_)) if np.isfinite(s_) and np.isfinite(d_) else np.nan) for s_, d_ in zip(ws, wd)]
             vv = [(-s_ * np.cos(np.radians(d_)) if np.isfinite(s_) and np.isfinite(d_) else np.nan) for s_, d_ in zip(ws, wd)]
             if sum(1 for v in uu if np.isfinite(v)) >= MIN_ST:
                 e["f"]["u"] = clip_ro(idw(slon, slat, uu, maxd=60.0)); e["f"]["v"] = clip_ro(idw(slon, slat, vv, maxd=60.0))
         gk = [v * 3.6 for v in gs]
         if sum(1 for v in gk if np.isfinite(v)) >= MIN_ST:
-            e["f"]["g"] = clip_ro(idw(slon, slat, gk, maxd=60.0)); e["src"]["g"] = "statii"
+            e["f"]["g"] = clip_ro(honor_stations(idw(slon, slat, gk, maxd=60.0), slon, slat, [r1(v, 0) for v in gk], lo=0))
+            e["src"]["g"] = "statii"
         e["time"] = key
         sth[key] = {"t": [r1(v) for v in ta], "w": [r1(v * 3.6, 0) for v in ws], "g": [r1(v * 3.6, 0) for v in gs],
                     "wd": [r1(v, 0) for v in wd], "pr": [r1(v) for v in gp]}

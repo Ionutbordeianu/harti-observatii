@@ -820,6 +820,15 @@ def local_hm(iso):
         return t.strftime("%H:%M UTC")
 
 
+def fmt_c(v):
+    """temperatură cu o zecimală și virgulă, fără „-0,0” (zero negativ după rotunjire)"""
+    v = round(float(v), 1)
+    return ("%.1f" % (0.0 if v == 0 else v)).replace(".", ",")
+
+
+GATA_CONFIRM_MIN = 45      # „nu mai e nevoie” doar dacă riscul lipsește în rulări consecutive cel puțin atât timp
+
+
 def alert(gal, now):
     """notificare pe telefon (aplicația ntfy, canalul din drumuri_date/ntfy_canal.txt) pentru Municipiul Galați:
        când nivelul cel mai mare din următoarele 12 h crește (sare preventiv → sare → plug + sare), când riscul
@@ -838,35 +847,54 @@ def alert(gal, now):
     except Exception:
         last = {"lvl": 0, "t": "2000-01-01T00:00:00+00:00"}
     age_h = (now - datetime.fromisoformat(last["t"])).total_seconds() / 3600.0
-    if lvl > last["lvl"] and lvl >= 2:
-        why = "nou"
-    elif lvl <= 1 and last["lvl"] >= 2:
-        why = "gata"
-    elif lvl >= 3 and age_h >= 6:
-        why = "reamintire"
-    else:
-        if lvl < last["lvl"] and lvl >= 2:          # scade, dar rămâne risc: se ține minte fără notificare
-            json.dump({"lvl": lvl, "t": last["t"]}, open(ALERT_ST, "w", encoding="utf-8"))
+    # histerezis: rulările se repetă la ~15 minute, iar câmpurile de lângă prag (carosabil în jur de 0 °C, urme
+    # de precipitații) pot apărea și dispărea de la o rulare la alta. Fără histerezis, alertele alternau
+    # „sare acum” / „nu mai e nevoie 12 h” la fiecare 15 minute (04.12.2026, 22:55–23:39).
+    st_ = dict(last)
+    why = None
+    if lvl >= 2:
+        st_.pop("fara_risc_din", None)
+        if lvl > last["lvl"]:
+            why = "nou"
+        elif lvl >= 3 and age_h >= 6:
+            why = "reamintire"
+        elif lvl < last["lvl"]:                      # scade, dar rămâne risc: se ține minte fără notificare
+            st_["lvl"] = lvl
+    elif last["lvl"] >= 2:
+        since = st_.setdefault("fara_risc_din", now.isoformat())
+        if (now - datetime.fromisoformat(since)).total_seconds() / 60.0 >= GATA_CONFIRM_MIN:
+            why = "gata"
+    if why is None:
+        json.dump(st_, open(ALERT_ST, "w", encoding="utf-8"))
         return
     r0 = rows[0]
     lines = []
     if why == "gata":
         title = "Galați: nu mai e nevoie de sare sau plug (12 h)"
-        lines.append("Acum: %s, carosabil %s °C." % (dm.STARI[max(r0["st_max"], r0["stp_max"])], str(r0["ts_min"]).replace(".", ",")))
+        lines.append("Acum: %s, carosabil %s °C. În 12 h: carosabil minim %s °C, fără gheață, brumă sau zăpadă prevăzute." % (
+            dm.STARI[max(r0["st_max"], r0["stp_max"])], fmt_c(r0["ts_min"]),
+            fmt_c(min(r["ts_min"] for r in rows if r["ts_min"] is not None))))
     else:
         title = "Galați: %s" % dm.RECOM[lvl] + (" (reamintire)" if why == "reamintire" else "")
+        # recomandarea de la un termen privește următoarele 3 ore (intervenția se face înaintea stării periculoase),
+        # deci „acum” înseamnă „intervenție acum”, nu „gheață acum”: se spun separat starea de acum și când apare
+        # starea periculoasă
         for k in (4, 3, 2):
             first = next((r for r in rows if r["rec"] >= k), None)
             if first and k <= lvl:
-                lines.append("%s: %s" % (dm.RECOM[k].capitalize(), "acum" if first is rows[0] else "de la " + local_hm(first["t"])))
+                lines.append("%s: %s" % (dm.RECOM[k].capitalize(), "intervenție acum" if first is rows[0] else "de la " + local_hm(first["t"])))
                 if k == lvl:
                     break
+        bad = next((r for r in rows if max(r["st_max"], r["stp_max"]) >= 3), None)
+        if bad is not None:
+            lines.append("%s: %s." % ("Acum pe carosabil" if bad is r0 else "Prevăzut de la " + local_hm(bad["t"]),
+                                      dm.STARI[max(bad["st_max"], bad["stp_max"])]))
         lines.append("Acum: %s; carosabil min %s °C%s%s." % (
-            dm.STARI[max(r0["st_max"], r0["stp_max"])], str(r0["ts_min"]).replace(".", ","),
-            ("; poduri %s °C" % str(r0["tsp_min"]).replace(".", ",")) if r0.get("tsp_min") is not None else "",
-            ("; zăpadă până la %s mm apă" % str(r0["sn_max"]).replace(".", ",")) if r0.get("sn_max", 0) >= 0.5 else ""))
+            dm.STARI[max(r0["st_max"], r0["stp_max"])], fmt_c(r0["ts_min"]),
+            ("; poduri min %s °C" % fmt_c(r0["tsp_min"])) if r0.get("tsp_min") is not None else "",
+            ("; zăpadă până la %s mm apă" % fmt_c(r0["sn_max"])) if r0.get("sn_max", 0) >= 0.5 else ""))
         tmin = min(r["ts_min"] for r in rows if r["ts_min"] is not None)
-        lines.append("În 12 h: carosabil minim %s °C." % str(tmin).replace(".", ","))
+        lines.append("În 12 h: carosabil minim %s °C." % fmt_c(tmin))
         trm = max((r.get("tro_max") or 0) for r in rows)
         if trm >= 10:
             first = next(r for r in rows if (r.get("tro_max") or 0) >= 10)

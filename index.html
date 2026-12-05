@@ -597,8 +597,9 @@ function showHovAt(lon,lat){if(!map||!lastData||!lastField){hideHov();return}
  if(i<0||j<0||i>=W||j>=H){hideHov();return}
  const pt=map.project([lon,lat]),wr=wrap.getBoundingClientRect();
  if(pt.x<0||pt.y<0||pt.x>wr.width||pt.y>wr.height){hideHov();return}
- const sn=stNear(lon,lat);
- htip.innerHTML=curValue(j*W+i)+'<small>'+legTitle()+'</small>'+(sn?'<small>stația '+sn[0]+': '+fmtv(+sn[1],cur)+' înregistrat</small>':'');htip.style.display='block';
+ const sn=stNear(lon,lat),onSt=sn&&sn[2]<1.2;
+ // pe stație (sub 1,2 km): valoarea înregistrată; altfel valoarea hărții în punct + stația cea mai apropiată, cu distanța
+ htip.innerHTML=(onSt?fmtv(+sn[1],cur):curValue(j*W+i))+'<small>'+legTitle()+'</small>'+(sn?'<small>stația '+sn[0]+(onSt?'':' ('+Math.round(sn[2])+' km)')+': '+fmtv(+sn[1],cur)+' înregistrat</small>':'');htip.style.display='block';
  let x=pt.x+14,y=pt.y+14;if(x+htip.offsetWidth>wr.width)x=pt.x-htip.offsetWidth-14;if(y+htip.offsetHeight>wr.height)y=pt.y-htip.offsetHeight-14;
  htip.style.left=x+'px';htip.style.top=y+'px'}
 function hideTip(){tipAt=null;tip.style.display='none'}
