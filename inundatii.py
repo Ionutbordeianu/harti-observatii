@@ -45,18 +45,20 @@ PRAGURI_DUNARE = {
 NUME = {"Galati": "Galați", "Braila": "Brăila", "Harsova": "Hârșova", "Cernavoda": "Cernavodă", "Calarasi": "Călărași",
         "Oltenita": "Oltenița", "Turnu Magurele": "Turnu Măgurele", "Bazias": "Baziaș", "Orsova": "Orșova"}
 
-# punctele de raportare fixe GloFAS aflate la cel mult 250 km de Galați (lista oficială din harta GloFAS, 30.11.2026):
-# id, stația, râul, țara, coordonatele stației
+# punctele de raportare fixe GloFAS aflate la cel mult 250 km de Galați (lista oficială din harta GloFAS).
+# Se identifică după codul stației GloFAS (G…), care rămâne același: „Point ID” (SI…) s-a renumerotat la 01.12.2026
+# (ex. Hârșova SI000738 → SI000731), iar căutarea după vechiul Point ID a oprit actualizarea la 30.11.
+# cod stație, stația, râul, țara, coordonatele stației
 PUNCTE_GLOFAS = [
-    ("SI000689", "Lungoci", "Siret", "România", 45.5559, 27.5122),
-    ("SI000634", "Drăgești", "Siret", "România", 46.7258, 26.9461),
-    ("SI000640", "fără nume (46,66° N)", "Prut", "România / R. Moldova", 46.664, 28.215),
-    ("SI000704", "Ceatal Izmail", "Dunărea", "România / Ucraina", 45.2167, 28.7167),
-    ("SI000738", "Hârșova", "Dunărea", "România", 44.6833, 27.945),
-    ("SI000751", "Silistra", "Dunărea", "România / Bulgaria", 44.13, 27.26),
-    ("SI000757", "Ruse", "Dunărea", "România / Bulgaria", 43.86, 25.95),
-    ("SI000632", "Tighina (Bender)", "Nistru", "R. Moldova", 46.8306, 29.4711),
-    ("SI000637", "fără nume (46,66° N)", "Nistru", "R. Moldova", 46.664, 29.745),
+    ("G0578", "Lungoci", "Siret", "România", 45.5559, 27.5122),
+    ("G0529", "Drăgești", "Siret", "România", 46.7258, 26.9461),
+    ("G1835", "fără nume (46,66° N)", "Prut", "România / R. Moldova", 46.664, 28.215),
+    ("G0591", "Ceatal Izmail", "Dunărea", "România / Ucraina", 45.2167, 28.7167),
+    ("G0615", "Hârșova", "Dunărea", "România", 44.6833, 27.945),
+    ("G0627", "Silistra", "Dunărea", "România / Bulgaria", 44.13, 27.26),
+    ("G0632", "Ruse", "Dunărea", "România / Bulgaria", 43.86, 25.95),
+    ("G0525", "Tighina (Bender)", "Nistru", "R. Moldova", 46.8306, 29.4711),
+    ("G1942", "fără nume (46,66° N)", "Nistru", "R. Moldova", 46.664, 29.745),
 ]
 GLOFAS_WMS = "https://ows.globalfloods.eu/glofas-ows/ows.py"
 ALERTA = {"inactive": 0, "medium": 1, "high": 2, "severe": 3}
@@ -218,7 +220,14 @@ def glofas_punct(pid, lat, lon, day):
            "&BBOX=%.4f,%.4f,%.4f,%.4f&WIDTH=101&HEIGHT=101&I=50&J=50&INFO_FORMAT=text/html&FEATURE_COUNT=5"
            "&TIME=%sT00:00:00Z" % (GLOFAS_WMS, lat - d, lon - d, lat + d, lon + d, day))
     page = get(url, timeout=60).decode("utf-8", "replace")
-    if pid not in page:
+    mi = re.search(r'(?is)<table[^>]*summary="Point Information".*?</table>', page)
+    ci = _cells(mi.group(0)) if mi else []
+    # stația răspunsului trebuie să fie chiar punctul nostru (codul G… și coordonatele)
+    try:
+        same = len(ci) >= 9 and ci[0].strip() == pid and abs(float(ci[8]) - lat) < 0.01 and abs(float(ci[7]) - lon) < 0.01
+    except ValueError:
+        same = False
+    if not same:
         return None
     m = re.search(r'(?is)<table[^>]*summary="Point Forecast".*?</table>', page)
     if not m:
@@ -242,7 +251,7 @@ def glofas_punct(pid, lat, lon, day):
     else:
         peak_ro = peak
     dis = re.search(r'src="(https://ows\.globalfloods\.eu/glofas-ows/\?[^"]*_Dis_[^"]*\.svg)"', page)
-    return {"data": c[0].strip(), "prob": probs if len(probs) == 3 else None, "alerta": alert,
+    return {"point_id": ci[5].strip(), "data": c[0].strip(), "prob": probs if len(probs) == 3 else None, "alerta": alert,
             "nivel": ALERTA.get(alert.lower()), "pas_max": None if c[3].strip().lower() == "no data" else c[3].strip(),
             "tendinta": tend, "varf": peak_ro, "varf_en": peak,
             "hidrograf": html.unescape(dis.group(1)) if dis else None}

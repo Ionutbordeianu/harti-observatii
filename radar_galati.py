@@ -4084,6 +4084,13 @@ def publish():
     if os.path.exists(os.path.join(HERE, "inundatii.html")) and os.path.exists(os.path.join(di, "index.js")):
         mine.append(("inundatii.html", os.path.join(HERE, "inundatii.html")))
         mine.append(("inundatii/index.js", os.path.join(di, "index.js")))
+    # pagina „Evaluare” (evaluare.py scrie evaluare/index.js și arhiva zilnică evaluare/zile.json)
+    de = os.path.join(HERE, "evaluare")
+    if os.path.exists(os.path.join(HERE, "evaluare.html")) and os.path.exists(os.path.join(de, "index.js")):
+        mine.append(("evaluare.html", os.path.join(HERE, "evaluare.html")))
+        for nm in ("index.js", "zile.json"):
+            if os.path.exists(os.path.join(de, nm)):
+                mine.append(("evaluare/" + nm, os.path.join(de, nm)))
     # gh-pages e scris și de obs_harti.py: fiecare publicare pornește de la ce e publicat și înlocuiește doar fișierele ei.
     # Ca două publicări simultane să nu se suprascrie (cea mai lentă ar readuce fișierele vechi ale celeilalte),
     # ramura se mută doar dacă e încă la versiunea citită la început; altfel se reface cu versiunea nouă.
@@ -4097,7 +4104,7 @@ def publish():
         t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
         existing = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob"}
         have = set(existing.values())
-        tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in existing.items() if not p.startswith(("radar", "drumuri", "inundatii"))]
+        tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in existing.items() if not p.startswith(("radar", "drumuri", "inundatii", "evaluare"))]
         for path, local in mine:
             data = open(local, "rb").read()
             sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()

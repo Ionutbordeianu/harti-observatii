@@ -29,6 +29,7 @@ th{color:var(--muted);font-weight:600;font-size:12px}
 svg text{font:11px var(--body);fill:#56636e}
 .lg span{margin-right:12px;white-space:nowrap}.lg i{display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:-1px;border:1px solid #0002}
 details summary{cursor:pointer;color:var(--accent)}
+.hg{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:6px;border:1px solid var(--line);border-radius:4px;background:#fff}.hg img{display:block;width:800px;max-width:none;height:auto}@media(min-width:880px){.hg img{width:100%}}.hgn{font-size:12px;color:var(--muted);margin-top:3px}
 </style>
 </head>
 <body>
@@ -87,7 +88,7 @@ function glofas(){const el=document.getElementById('gf');const G=S.glofas;
  el.innerHTML=G.puncte.map(p=>{const l=gfLevel(p);return `<div class="card"><div><b>${esc(p.rau)} · ${esc(p.statie)}</b> <span class="note">${esc(p.tara)}, ${p.dist_km} km de Galați</span></div>
   ${p.eroare?'<div class="note">datele acestui punct nu au putut fi citite</div>':`<div style="margin:4px 0"><span class="tag" style="background:${GFC[l??0]};color:${l?'#fff':'#fff'}">${l==null?esc(p.alerta):GFN[l]}</span></div>
   <div class="note">Probabilitate maximă: 2 ani ${p.prob?p.prob[0]:'–'}% · 5 ani ${p.prob?p.prob[1]:'–'}% · 20 ani ${p.prob?p.prob[2]:'–'}%${p.tendinta?' · debit '+esc(p.tendinta):''} · vârf: ${esc(p.varf)}</div>
-  ${p.hidrograf?`<a href="${esc(p.hidrograf)}" target="_blank" rel="noopener"><img src="${esc(p.hidrograf)}" alt="hidrograf GloFAS" style="width:100%;margin-top:6px;border:1px solid var(--line);border-radius:4px" loading="lazy"></a>`:''}`}</div>`}).join('')}
+  ${p.hidrograf?`<div class="hg"><img src="${esc(p.hidrograf)}" alt="hidrograf GloFAS" loading="lazy"></div><div class="hgn">graficul oficial GloFAS (800 px, ca să se poată citi): glisează stânga–dreapta · <a href="${esc(p.hidrograf)}" target="_blank" rel="noopener">deschide-l mărit</a> · axa din stânga = debitul (m³/s), benzile colorate = pragurile de 1,5 / 2 / 5 / 20 de ani</div>`:''}`}</div>`}).join('')}
 // ---------- inundații locale (din pagina de drumuri) ----------
 const FFN=['sub ploaia de 5 ani','peste ploaia de 5 ani','peste ploaia de 10 ani','peste ploaia de 20 de ani','peste ploaia de 50 de ani','peste ploaia de 100 de ani'],FFC=['#e3efe6','#ffd400','#ff8c00','#e0201b','#a0129a','#4b0a5c'];
 function local(){const el=document.getElementById('loc');const D=window.DRUM||{};const R=(D.galati||{}).inundatii;

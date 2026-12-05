@@ -64,7 +64,7 @@ select{background:var(--panel);color:var(--ink);border:1px solid var(--line);bor
 .relief input{width:150px;accent-color:var(--accent)}
 .relief b{font:500 13px var(--mono);min-width:40px}
 .bottom{border-top:1px solid var(--line);padding:10px 14px;display:flex;flex-direction:column;gap:8px}
-.legend{display:flex;align-items:center;gap:10px}
+.legend{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap}
 .cmp{order:3;margin-left:auto;color:var(--accent);font-size:13px;text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:4px 10px}
 .cmp:hover{border-color:var(--accent)}
 body.slim header,body.slim aside,body.slim .chips{display:none}
@@ -77,8 +77,8 @@ body.embed main{grid-template-columns:1fr;grid-template-rows:1fr}
 body.embed .mapwrap{min-height:120px}
 body.slim main{grid-template-rows:1fr}
 body.embed .chips{padding:6px 10px}body.embed .chip{min-width:96px;padding:3px 8px}body.embed .chip b{font-size:14px}
-.legend .ttl{font-size:12px;color:var(--muted);white-space:nowrap}
-#leg{height:30px;flex:1;min-width:0}
+.legend .ttl{font-size:13px;color:var(--ink,#111);white-space:nowrap}
+#leg{height:34px;flex:1 1 300px;min-width:240px}
 .time{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .time button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;height:32px;min-width:36px;font:15px var(--body);cursor:pointer}
 .time button:hover{border-color:var(--accent)}
@@ -139,7 +139,7 @@ body.embed .chips{padding:6px 10px}body.embed .chip{min-width:96px;padding:3px 8
     </div>
     <p class="note">Zoom cu rotița sau cu + / −. Localitățile, limitele de județ și apele apar pe măsură ce mărești. Treci cu mouse-ul = valoarea parametrului ales. Click dreapta = toate valorile din punct (Esc sau click închide).</p>
     <p class="note">Treci cu mouse-ul pe hartă: valoarea din grid și a celei mai apropiate stații. Pentru comparare cu modelele: butonul „Comparare modele”, parametrii din grupul „Observații ANM”.</p>
-    <p class="note">Date: <a href="https://opendata.geo.meteoromania.ro/" target="_blank" rel="noopener">Administrația Națională de Meteorologie (ANM)</a> (CC BY 4.0): grid zilnic 1 km (Tmax, Tmin, precipitații), date zilnice la stații și observații orare prin EUMETNET MeteoGate. Ultima actualizare: <span id="upd"></span>.</p><p class="note"><b>Cum se citește:</b> temperatura maximă și minimă, precipitațiile = ziua climatologică ANM (06–06 UTC); vântul și rafala maximă = 06 UTC – 06 UTC, din observațiile orare. Gridul ANM apare cu 2–3 zile întârziere; până atunci harta e interpolată aici din stații (provizoriu), ținând cont de altitudine. Punctele colorate sunt valorile măsurate la stații.</p>
+    <p class="note">Date: <a href="https://opendata.geo.meteoromania.ro/" target="_blank" rel="noopener">Administrația Națională de Meteorologie (ANM)</a> (CC BY 4.0): grid zilnic 1 km (precipitații), date zilnice la stații (precipitații) și observații orare (temperatură, vânt, rafale, precipitații) prin EUMETNET MeteoGate. Ultima actualizare: <span id="upd"></span>.</p><p class="note"><b>Cum se citește:</b> temperatura maximă și minimă, vântul maxim și rafala maximă = ziua calendaristică 00–24 în ora standard a României (UTC+2), cum recomandă OMM (extremele pe toată ziua de 24 h, nu pe două intervale de 12 h cum raportează ANM în mesajele SYNOP, care subestimează extremele); se calculează din valorile orare ale stațiilor, doar când lipsesc cel mult 3 ore, și apar după încheierea zilei. Valorile orare sunt instantanee (ANM nu publică maxima/minima orară), deci extremele reale pot fi cu câteva zecimi de grad mai mari, respectiv mai mici. Precipitațiile 24 h = ziua climatologică ANM (06–06 UTC), ora de citire a pluviometrelor. Punctele colorate sunt valorile măsurate la stații.</p>
   </aside>
   <section class="stage">
     <div class="chips" id="chips"></div>
@@ -251,11 +251,11 @@ const VARS=[
  {id:'urh',lab:'Umezeală relativă',ua:'rh',u:'%',sc:OM.rh,dec:0,lev:700},
  {id:'uz',lab:'Geopotențial',ua:'z',u:'gpdam',dec:0,lev:500},
  {id:'thick',lab:'Grosime 500–1000 hPa',ua:'thick',u:'gpdam',sc:OM.thick,dec:1,get:d=>d.thick},
- {id:'tx',lab:'Temperatura maximă 24 h',u:'°C',sc:OM.tm,leg:[-25,40],dec:1,daily:'tx'},
- {id:'tn',lab:'Temperatura minimă 24 h',u:'°C',sc:OM.tm,leg:[-25,40],dec:1,daily:'tn'},
+ {id:'tx',lab:'Temperatura maximă a zilei',u:'°C',sc:OM.tm,leg:[-25,40],dec:1,daily:'tx'},
+ {id:'tn',lab:'Temperatura minimă a zilei',u:'°C',sc:OM.tm,leg:[-25,40],dec:1,daily:'tn'},
  {id:'p24',lab:'Precipitații 24 h',u:'mm',sc:OM.ps,dec:1,daily:'p24'},
- {id:'wx',lab:'Vânt maxim 24 h',u:'km/h',sc:OM.w,dec:0,daily:'wx'},
- {id:'gx',lab:'Rafala maximă 24 h',u:'km/h',sc:OM.w,dec:0,daily:'gx'}
+ {id:'wx',lab:'Vânt maxim al zilei',u:'km/h',sc:OM.w,dec:0,daily:'wx'},
+ {id:'gx',lab:'Rafala maximă a zilei',u:'km/h',sc:OM.w,dec:0,daily:'gx'}
 ];
 const ACC={pr:{key:'pr',lab:'Precipitații'},cv:{key:'cr',lab:'Averse'},sn:{key:'sn',lab:'Ninsoare'},pt:{key:'pr'}};
 function satField(d){const n=W*H,o=new Float32Array(n);
@@ -276,11 +276,14 @@ function stArr(){if(!OBS_ST)return null;if(cur.daily){const dd=OBS_ST.d[dayISO(d
 const LOCF=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Bucharest',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 function localMidnight(t){const p={};for(const x of LOCF.formatToParts(new Date(t)))p[x.type]=x.value;const asUTC=Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute);const off=asUTC-Math.floor(t/6e4)*6e4;
  let m=Date.UTC(+p.year,+p.month-1,+p.day)-off;const q={};for(const x of LOCF.formatToParts(new Date(m)))q[x.type]=x.value;const hr=+q.hour;if(hr)m-=(hr>12?hr-24:hr)*3600e3;return m}
-const dayStart=i=>{const t=validAt(HOURS[i]).getTime();return OBS?Math.floor((t-6*3600e3)/864e5)*864e5+6*3600e3:localMidnight(t)};
+// observații: Tmax, Tmin, vântul și rafala maximă pe ziua calendaristică 00–24 în ora standard a României (UTC+2), ca la OMM;
+// precipitațiile pe ziua climatologică ANM 06–06 UTC (orele de citire ale pluviometrelor)
+const OBSCAL=()=>OBS&&cur&&cur.daily&&cur.daily!=='p24';
+const dayStart=i=>{const t=validAt(HOURS[i]).getTime();return OBS?(OBSCAL()?Math.floor((t+2*3600e3)/864e5)*864e5-2*3600e3:Math.floor((t-6*3600e3)/864e5)*864e5+6*3600e3):localMidnight(t)};
 const dayEnd=D=>OBS?D+864e5:localMidnight(D+30*3600e3);
-const dayISO=t=>OBS?new Date(t).toISOString().slice(0,10):new Date(t+12*3600e3).toISOString().slice(0,10);
+const dayISO=t=>OBS?new Date(t+(OBSCAL()?2*3600e3:0)).toISOString().slice(0,10):new Date(t+12*3600e3).toISOString().slice(0,10);
 const fmtDayL=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',weekday:'short',day:'numeric',month:'short'});
-function dayLabel(i){const D=dayStart(i);return OBS?'ziua '+fmtDay.format(new Date(D))+' (06–06 UTC)':'ziua '+fmtDayL.format(new Date(D))+(dailyPart.get(D)?' (parțial)':'')}
+function dayLabel(i){const D=dayStart(i);return OBS?(OBSCAL()?'ziua '+fmtDay.format(new Date(D+2*3600e3))+' (00–24, ora standard a României, UTC+2)':'ziua '+fmtDay.format(new Date(D))+' (06–06 UTC)'):'ziua '+fmtDayL.format(new Date(D))+(dailyPart.get(D)?' (parțial)':'')}
 const dayCache=new Map(),dailyPart=new Map();
 async function dailyField(key,i){const a=dayStart(i),b=dayEnd(a),ck=key+a;if(dayCache.has(ck))return dayCache.get(ck);
  const T=HOURS.map(h=>validAt(h).getTime()),S=PINT.map(p=>validAt(p[0]).getTime());
@@ -327,8 +330,12 @@ function accField(h,key){const K=key+'@'+h;if(accCache.has(K))return accCache.ge
 // valorile zilnice: doar câmpul necesar (temperatura, vântul, rafala), nu toată ora
 function dayOne(h,key){const K=key+'#'+h;if(accCache.has(K))return accCache.get(K);
  const p=(async()=>{const j=await rawHour(h);const n=W*H,o=new Float32Array(n);
-  if(key==='tx'||key==='tn'){const t=await decode(j.f.t2m);for(let q=0;q<n;q++)o[q]=t[q]-273.15}
-  else{const [a,b]=key==='wx'?['u10','v10']:['ug','vg'];const u=await decode(j.f[a]),v=await decode(j.f[b]);for(let q=0;q<n;q++)o[q]=Math.hypot(u[q],v[q])*3.6}
+  // t2m e deja în °C în fișierele paginii (ca în loadHour); rafala: câmpul „gust” (ALADIN, ICON, ECMWF) sau componentele ug/vg (ALARO)
+  if(key==='tx'||key==='tn'){const t=await decode(j.f.t2m);for(let q=0;q<n;q++)o[q]=t[q]}
+  else if(key==='wx'){const u=await decode(j.f.u10),v=await decode(j.f.v10);for(let q=0;q<n;q++)o[q]=Math.hypot(u[q],v[q])*3.6}
+  else if(j.f.gust){const g=await decode(j.f.gust),u=await decode(j.f.u10),v=await decode(j.f.v10);for(let q=0;q<n;q++)o[q]=Math.max(g[q],Math.hypot(u[q],v[q]))*3.6}
+  else if(j.f.ug){const u=await decode(j.f.ug),v=await decode(j.f.vg);for(let q=0;q<n;q++)o[q]=Math.hypot(u[q],v[q])*3.6}
+  else o.fill(-1e9)
   return o})();
  accCache.set(K,p);p.catch(()=>accCache.delete(K));while(accCache.size>60)accCache.delete(accCache.keys().next().value);return p}
 function loadHour(h){ if(cache.has(h))return cache.get(h);
@@ -371,7 +378,7 @@ async function accumulate(idx,key,N){const h=HOURS[idx],first=PINT[0][0];const s
 const sumCache=new Map();function putSum(k,v){sumCache.set(k,v);while(sumCache.size>4)sumCache.delete(sumCache.keys().next().value)}
 async function fieldFor(v,idx,d){
  if(OBS&&v.obsH){await loadObsSt();const f=d[v.obsH];if(f)return {f};const hh=OBS_ST&&OBS_ST.h&&OBS_ST.h[hourISO(idx)];if(hh&&hh[v.obsH]&&hh[v.obsH].some(x=>x!=null))return {f:new Float32Array(W*H).fill(-1e9)};return {err:'Nu există observații orare ANM pentru această oră.'}}
- if(v.daily){if(OBS){const D=dayStart(idx),kd=HOURS.findIndex(h=>validAt(h).getTime()===D+6*3600e3);if(kd>=0&&kd!==idx)d=await loadHour(HOURS[kd]);const f=d[v.daily];if(!f||!f.some(x=>x>-1e8))return {err:'ANM nu a publicat încă '+v.lab.toLowerCase()+' pentru '+dayLabel(idx)+'.'};return {f}}return dailyField(v.daily,idx)}
+ if(v.daily){if(OBS){const D=dayStart(idx),kd=HOURS.findIndex(h=>validAt(h).getTime()===D+(OBSCAL()?14:6)*3600e3);if(kd>=0&&kd!==idx)d=await loadHour(HOURS[kd]);const f=d[v.daily];if(!f||!f.some(x=>x>-1e8))return {err:(OBSCAL()?'Ziua nu s-a încheiat încă (sau lipsesc prea multe ore la stații): ':'ANM nu a publicat încă ')+v.lab.toLowerCase()+' pentru '+dayLabel(idx)+'.'};return {f}}return dailyField(v.daily,idx)}
  if(v.acc){const N=intN(idx),nn=N==='tot'?(HOURS[idx]-PINT[0][0]):N;
   if(v.acc==='pt'){const a=await accumulate(idx,'pr',N);if(a.err)return a;const s=await accumulate(idx,'sn',N);const out=new Float32Array(W*H);
    for(let k=0;k<out.length;k++){const pr=a.f[k];if(pr<0.1*Math.min(nn,3)){out[k]=0;continue}const fr=Math.min(1,s.f[k]/pr);out[k]=fr>0.8?3:(fr>0.2?2:1)}return {f:out,aux:a.f}}
@@ -546,9 +553,9 @@ async function initMap(){if(!window.maplibregl)return;
 const lg=document.getElementById('leg');
 function legend(){const dpr=window.devicePixelRatio||1,r=lg.getBoundingClientRect();lg.width=r.width*dpr;lg.height=r.height*dpr;const c=lg.getContext('2d');
  const sc=curScale;let ids=sc.bp.map((_,i)=>i);const LG=effLeg(cur);if(LG)ids=ids.filter(i=>sc.bp[i]>=LG[0]&&sc.bp[i]<=LG[1]);if(cur.acc==='pt')ids=[1,2,3];
- const w=lg.width,bh=12*dpr,n=ids.length,cw=w/n;c.clearRect(0,0,w,lg.height);c.font=`${10.5*dpr}px "IBM Plex Mono",monospace`;c.textBaseline='top';
+ const w=lg.width,bh=12*dpr,n=ids.length,cw=w/n;c.clearRect(0,0,w,lg.height);c.font=`${12*dpr}px "IBM Plex Mono",monospace`;c.textBaseline='top';
  let lastX=-1e9;ids.forEach((i,k)=>{const col=sc.c[i];c.fillStyle='#22303a';c.fillRect(k*cw,0,cw,bh);c.fillStyle=`rgba(${col[0]},${col[1]},${col[2]},${Math.max(col[3],0.15)})`;c.fillRect(k*cw,0,cw-1,bh);
-  const t=cur.acc==='pt'?['','ploaie','lapoviță','ninsoare'][i]:(cur.nolegnum?({0:'mare',15:'uscat',50:'nori groși'}[i]||''):(sc.bp[i]<=-99?'':String(+sc.bp[i].toPrecision(4)))),tw=c.measureText(t).width;if(k*cw-lastX>6*dpr){c.fillStyle='#8c9aa5';c.fillText(t,k*cw,bh+4*dpr);lastX=k*cw+tw}});
+  const t=cur.acc==='pt'?['','ploaie','lapoviță','ninsoare'][i]:(cur.nolegnum?({0:'mare',15:'uscat',50:'nori groși'}[i]||''):(sc.bp[i]<=-99?'':String(+sc.bp[i].toPrecision(4)).replace('-','−'))),tw=c.measureText(t).width;if(k*cw-lastX>7*dpr){c.fillStyle='#26323b';c.fillText(t,k*cw,bh+4*dpr);lastX=k*cw+tw}});
  const u=effUnit(cur);document.getElementById('legttl').textContent=legTitle()+(u?' ('+u+')':'')}
 function legTitle(){let s=cur.lab;if(cur.daily)s+=' · '+dayLabel(idx);if(cur.acc)s+=' · '+intLabel();if(cur.ua&&cur.ua!=='thick')s+=' · '+curLev()+' hPa';return s}
 
@@ -645,7 +652,7 @@ const slider=document.getElementById('slider'),when=document.getElementById('whe
 slider.max=HOURS.length-1;
 const msgEl=document.getElementById('msg');
 async function update(){const my=++reqId;const h=HOURS[idx];slider.value=idx;
- if(OBS&&!cur.daily)when.innerHTML=fmt.format(validAt(h))+'<small>observații orare</small>';else if(OBS)when.innerHTML=fmtDay.format(new Date(dayStart(idx)))+`<small>${dayLabel(idx).replace(/^ziua [^(]*/,'')}</small>`;else when.innerHTML=fmt.format(validAt(h))+`<small>+${String(h).padStart(2,'0')}h${PARTS.length>1&&h>PARTS[0].to?' · '+partOf(h):''}</small>`;
+ if(OBS&&!cur.daily)when.innerHTML=fmt.format(validAt(h))+'<small>observații orare</small>';else if(OBS)when.innerHTML=fmtDay.format(new Date(dayStart(idx)+(OBSCAL()?2*3600e3:0)))+`<small>${dayLabel(idx).replace(/^ziua [^(]*/,'')}</small>`;else when.innerHTML=fmt.format(validAt(h))+`<small>+${String(h).padStart(2,'0')}h${PARTS.length>1&&h>PARTS[0].to?' · '+partOf(h):''}</small>`;
  loading.style.display='block';loading.textContent=(cur.acc&&intN()!==1)?'Se adună precipitațiile…':'Se încarcă…';
  const dim=setTimeout(()=>{if(my===reqId&&map&&map.getLayer('wx'))map.setPaintProperty('wx','raster-opacity',0.15)},700);
  try{const d=await loadHour(h);const r=await fieldFor(cur,idx,d);if(my!==reqId)return;

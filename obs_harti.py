@@ -3,15 +3,17 @@
 Hărți cu valorile ÎNREGISTRATE (ANM) pentru compararea cu modelele, pe grila comună ALADIN 2,3 km.
 
 Pentru fiecare zi D (ultimele 10 zile):
-  - tx  temperatura maximă a zilei D            (ANM: grid zilnic 1 km; până apare: interpolat din stații)
-  - tn  temperatura minimă a nopții care se încheie în dimineața zilei D
+  - tx  temperatura maximă a zilei D, ziua calendaristică 00–24 în ora standard a României (UTC+2), cum recomandă
+        OMM (Guide to Climatological Practices, WMO-No. 100: extremele se atribuie zilei calendaristice; DAYCLI —
+        extreme pe 24 h, nu pe două intervale de 12 h ca în SYNOP, care subestimează extremele), din valorile orare
+  - tn  temperatura minimă a aceleiași zile calendaristice (00–24, UTC+2), din valorile orare
   - p24 precipitații 24 h, ziua climatologică ANM (06–06 UTC): gridul ANM; până apare, radar + pluviometre
         (radar polarimetric propriu în est — radar_galati.py —, compozitul ANM în rest; factor mediu pe sursă +
         conditional merging, Ehret 2002); fără radar: kriging din pluviometre
   - precipitații 1 h: totalul zilei împărțit pe ore după radar (Lewis et al. 2018); ziua curentă: radar provizoriu
   - temperaturi: kriging cu regresie după altitudine, latitudine, longitudine (Hengl et al. 2007), validat zilnic
     prin validare încrucișată și față de gridul ANM (în jurnal); toate hărțile tăiate la granița României
-  - wx  vântul maxim (medie 10 min), 06 UTC D – 06 UTC D+1, din observațiile orare la stații
+  - wx  vântul maxim (medie 10 min), aceeași zi calendaristică (00–24, UTC+2), din observațiile orare la stații
   - gx  rafala maximă, același interval, din observațiile orare la stații
 
 Surse (CC BY 4.0, Administrația Națională de Meteorologie, portalul opendata.geo.meteoromania.ro):
@@ -306,9 +308,33 @@ def update_store():
     return store
 
 
+# ziua calendaristică pentru extreme (OMM): 00–24 în ora standard a României (UTC+2, fără ora de vară),
+# adică 22 UTC din ziua D−1 până la 22 UTC din ziua D; valorile orare de la 23 UTC (D−1) … 22 UTC (D) = 24 de ore
+CAL_OFFSET_H = 2
+CAL_MIN_H = 21               # ore cu temperatură cerute pentru Tmax/Tmin ale zilei (cel mult 3 lipsă)
+
+
+def cal_t0(d):
+    return datetime(d.year, d.month, d.day, tzinfo=timezone.utc) - timedelta(hours=CAL_OFFSET_H)
+
+
+def temp_daily(store, d):
+    """temperatura maximă și minimă a zilei calendaristice d (00–24, UTC+2) din valorile orare la stații, doar pentru
+       stațiile cu cel puțin CAL_MIN_H ore; valorile sunt instantanee la ora fixă, deci extremele reale pot fi puțin
+       mai mari / mai mici (ANM nu publică prin EUMETNET maxima și minima orară)"""
+    t0 = cal_t0(d)
+    keys = [(t0 + timedelta(hours=k)).strftime("%Y-%m-%dT%H") for k in range(1, 25)]
+    res = {}
+    for wsi, rows in store.items():
+        ts = [rows[k][2] for k in keys if k in rows and rows[k][2] is not None]
+        if len(ts) >= CAL_MIN_H:
+            res[wsi] = (max(ts), min(ts), len(ts))
+    return res
+
+
 def wind_daily(store, d):
-    """vânt maxim și rafală maximă (km/h) pe 06 UTC d – 06 UTC d+1; și numărul de ore acoperite"""
-    t0 = datetime(d.year, d.month, d.day, 6, tzinfo=timezone.utc)
+    """vânt maxim și rafală maximă (km/h) pe ziua calendaristică d (00–24, UTC+2); și numărul de ore acoperite"""
+    t0 = cal_t0(d)
     keys = [(t0 + timedelta(hours=k)).strftime("%Y-%m-%dT%H") for k in range(1, 25)]
     res = {}
     for wsi, rows in store.items():
@@ -1163,8 +1189,8 @@ def update():
         # gridul ANM: Tmax/Tmin poartă data zilei; precipitațiile poartă data de SFÂRȘIT a intervalului 06–06 UTC
         # (verificat: gridul din ziua D+1 = pluviometrele din ziua D, care acoperă 06 UTC D – 06 UTC D+1).
         # Gridul e folosit doar dacă se potrivește cu propriile stații ANM (control al calității).
-        for key, var, col, gd, lim in (("tx", "tmax", "tx", d, 1.5), ("tn", "tmin", "tn", d, 1.5),
-                                       ("p24", "precip", "r", d + timedelta(days=1), None)):
+        # Tmax/Tmin: ziua calendaristică (OMM), din valorile orare — gridul ANM (ziua lui ANM) nu se mai folosește
+        for key, var, col, gd, lim in (("p24", "precip", "r", d + timedelta(days=1), None),):
             try:
                 g = cog_to_grid(ODP + "/data/grid/cog/%s/%s.tif" % (var, gd.isoformat()))
             except Exception:
@@ -1218,8 +1244,12 @@ def update():
             g = ok_grid(slon, slat, g_r)
             if g is not None:
                 f["p24"] = np.maximum(g, 0); src["p24"] = "statii"
-        for key, col in (("tx", "tx"), ("tn", "tn")):
-            vals = [rec[s["id"]].get(col) if rec[s["id"]].get(col) is not None else np.nan for s in st]
+        td_ = temp_daily(store, d)
+        cal_closed = now >= cal_t0(d) + timedelta(days=1, minutes=30)
+        for key, col in (("tx", 0), ("tn", 1)):
+            if not cal_closed:
+                continue                          # ziua nu s-a încheiat: extremele nu sunt definitive
+            vals = [td_[s["id"]][col] if s["id"] in td_ else np.nan for s in st]
             if sum(1 for v in vals if np.isfinite(v)) < MIN_ST:
                 continue
             m = rk_fit(slon, slat, sz, vals)
@@ -1249,13 +1279,15 @@ def update():
             vals = [(wd[s["id"]][n] if s["id"] in wd and wd[s["id"]][n] is not None else np.nan) for s in st]
             if sum(1 for v in vals if np.isfinite(v)) >= MIN_ST:
                 f[key] = idw(slon, slat, vals, maxd=60.0)
-        closed = now >= datetime(d.year, d.month, d.day, 6, tzinfo=timezone.utc) + timedelta(days=1, hours=1)
+        closed = now >= cal_t0(d) + timedelta(days=1, hours=1)
         if wd:
             src["wx"] = src["gx"] = "statii" + ("" if closed else "-partial")
         sv = {"tx": [], "tn": [], "r": [], "wx": [], "gx": []}
         for s in st:
             r = rec[s["id"]]
-            sv["tx"].append(r1(r.get("tx"))); sv["tn"].append(r1(r.get("tn"))); sv["r"].append(r1(r.get("r")))
+            tt = td_.get(s["id"]) if cal_closed else None
+            sv["tx"].append(r1(tt[0]) if tt else None); sv["tn"].append(r1(tt[1]) if tt else None)
+            sv["r"].append(r1(r.get("r")))
             w = wd.get(s["id"])
             sv["wx"].append(r1(w[0], 0) if w and w[0] is not None else None)
             sv["gx"].append(r1(w[1], 0) if w and w[1] is not None else None)
@@ -1506,7 +1538,7 @@ def publish(force=False):
                 com = gh(conf, "GET", "/git/commits/" + ref["object"]["sha"])
                 t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
                 existing = {e["sha"]: True for e in t.get("tree", []) if e.get("type") == "blob"}
-                radar_keep = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob" and e["path"].startswith(("radar", "drumuri", "inundatii"))}
+                radar_keep = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob" and e["path"].startswith(("radar", "drumuri", "inundatii", "evaluare"))}
         except Exception as e:
             log.warning("nu pot citi ce e publicat (%s)", e)
         tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s_} for p, s_ in radar_keep.items()]
