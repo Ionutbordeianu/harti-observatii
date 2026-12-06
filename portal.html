@@ -45,6 +45,7 @@ nav a{color:var(--muted);font-size:13px}
     <option value="aladin">ALADIN 2,3 km</option><option value="alaro">ALARO-4</option><option value="icon">ICON (EU + global, 180 h)</option><option value="ecmwf">ECMWF (240 h)</option>
   </select>
   <button data-v="cmp">Comparare modele</button>
+  <button data-v="mg">Meteograme</button>
   <button data-v="radar">Radar Galați</button>
   <button data-v="obs">Observații ANM</button>
   <button data-v="drum">Drumuri</button>
@@ -64,6 +65,9 @@ nav a{color:var(--muted);font-size:13px}
     <button class="card" data-v="cmp"><h2><span class="ic">⧉</span>Comparare modele</h2>
       <p>1–4 hărți sincronizate: aceleași ore, același parametru; rulări diferite pentru a vedea cum s-a schimbat prognoza; comparare cu valorile măsurate ANM.</p>
       <div class="st">Butonul „Evoluția prognozei” arată ultimele 4 rulări ale aceluiași model.</div></button>
+    <button class="card" data-v="mg"><h2><span class="ic">📈</span>Meteograme și ansambluri</h2>
+      <p>Pentru orice localitate: ansamblurile ECMWF ENS, ECMWF AIFS, UKMO MOGREPS-G, NOAA GEFS, ICON-EPS și GEM (benzi de incertitudine, toți membrii, probabilitatea precipitațiilor), un tabel pe zile și compararea modelelor deterministe ECMWF, ICON, GFS, UKMO, ARPEGE și GEM.</p>
+      <div class="st">Ultima rulare a fiecărui model, direct de la Open-Meteo.</div></button>
     <button class="card" data-v="radar"><h2><span class="ic">📡</span>Radar Galați</h2>
       <p>Radarele Medgidia, Bârnova și București, la 5 minute, rază 250 km: reflectivitate, intensitate, cumuluri corectate cu pluviometrele ANM, tip la sol, clasificare polarimetrică, Doppler; temperatura, rafala și riscurile acum; prognoză 0–6 h (radar îmbinat cu modelele).</p>
       <div class="st" id="st-radar">Se citește ultimul buletin…</div></button>
@@ -96,7 +100,8 @@ const URLS={
  obs:LOCAL?'index.html':W+'harti-observatii/',
  drum:LOCAL?'drumuri.html':W+'harti-observatii/drumuri.html',
  inund:LOCAL?'inundatii.html':W+'harti-observatii/inundatii.html',
- eval:LOCAL?'evaluare.html':W+'harti-observatii/evaluare.html'};
+ eval:LOCAL?'evaluare.html':W+'harti-observatii/evaluare.html',
+ mg:LOCAL?'meteograme.html':W+'harti-observatii/meteograme.html'};
 const home=document.getElementById('home'),frame=document.getElementById('frame'),msel=document.getElementById('model'),nt=document.getElementById('newtab');
 try{const m=localStorage.getItem('portalModel');if(m&&URLS[m])msel.value=m}catch(e){}
 function go(v,push){if(!v||!(v==='home'||v==='prog'||URLS[v]))v='home';
