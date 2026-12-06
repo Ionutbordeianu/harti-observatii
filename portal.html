@@ -46,6 +46,7 @@ nav a{color:var(--muted);font-size:13px}
   </select>
   <button data-v="cmp">Comparare modele</button>
   <button data-v="mg">Meteograme</button>
+  <a href="https://ionutbordeianu.github.io/harti-observatii/aplicatie/" target="_blank" rel="noopener" style="color:inherit;padding:6px 10px;text-decoration:none">📱 Aplicația</a>
   <button data-v="radar">Radar Galați</button>
   <button data-v="obs">Observații ANM</button>
   <button data-v="drum">Drumuri</button>
@@ -68,6 +69,8 @@ nav a{color:var(--muted);font-size:13px}
     <button class="card" data-v="mg"><h2><span class="ic">📈</span>Meteograme și ansambluri</h2>
       <p>Pentru orice localitate: ansamblurile ECMWF ENS, ECMWF AIFS, UKMO MOGREPS-G, NOAA GEFS, ICON-EPS și GEM (benzi de incertitudine, toți membrii, probabilitatea precipitațiilor), un tabel pe zile și compararea modelelor deterministe ECMWF, ICON, GFS, UKMO, ARPEGE și GEM.</p>
       <div class="st">Ultima rulare a fiecărui model, direct de la Open-Meteo.</div></button>
+    <a class="card" href="https://ionutbordeianu.github.io/harti-observatii/aplicatie/" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><h2><span class="ic">📱</span>Aplicația de telefon</h2>
+      <p>Prognoza combinată pentru orice localitate: toate modelele (ALADIN, ALARO, ICON, ECMWF, GFS, UKMO, ARPEGE, GEM) și ansamblurile, ponderate după fiabilitatea de la stațiile ANM; acum, 48 de ore, 15 zile, meteogramă. Pe telefon: meniul browserului → „Adaugă pe ecranul de pornire”.</p></a>
     <button class="card" data-v="radar"><h2><span class="ic">📡</span>Radar Galați</h2>
       <p>Radarele Medgidia, Bârnova și București, la 5 minute, rază 250 km: reflectivitate, intensitate, cumuluri corectate cu pluviometrele ANM, tip la sol, clasificare polarimetrică, Doppler; temperatura, rafala și riscurile acum; prognoză 0–6 h (radar îmbinat cu modelele).</p>
       <div class="st" id="st-radar">Se citește ultimul buletin…</div></button>
@@ -81,7 +84,7 @@ nav a{color:var(--muted);font-size:13px}
       <p>Dunărea, Siret, Prut și Nistru: prognoza oficială a debitelor (GloFAS, Copernicus) cu alertele și graficele oficiale; inundațiile locale și viiturile rapide din ploaie (Galați și 40 km, 12 ore); avertizările și buletinul hidrologic INHGA.</p>
       <div class="st">Se actualizează la o oră.</div></button>
     <button class="card" data-v="eval"><h2><span class="ic">📊</span>Evaluarea prognozelor</h2>
-      <p>Cât de bine au prognozat cele 4 modele, radarul (0–2 h, 2–6 h) și pagina Drumuri (0–12 h), față de ce s-a măsurat la stațiile ANM: abaterea medie, abaterea pătratică medie, reușita la precipitații; pe 24 h, 7 zile, lună, trimestru, an — și care model e cel mai fiabil.</p>
+      <p>Cât de bine au prognozat modelele (ALADIN, ALARO, ICON, ECMWF, GFS, UKMO, ARPEGE, GEM), radarul (0–2 h, 2–6 h) și pagina Drumuri (0–12 h), față de ce s-a măsurat la stațiile ANM: abaterea medie, abaterea pătratică medie, reușita la precipitații; pe 24 h, 7 zile, lună, trimestru, an — și care model e cel mai fiabil.</p>
       <div class="st">Se actualizează la o oră.</div></button>
   </div>
   <div class="help"><b>Sfaturi:</b> în hărți, mouse-ul arată valoarea, click dreapta toate valorile din punct, click meteograma. Săgeata ⯇ ascunde panourile pentru hartă pe tot ecranul. Linkul „↗ fereastră nouă” deschide pagina curentă separat (util pe telefon). Date: ANM, ČHMÚ, DWD, ECMWF (licențe deschise), prin Open-Meteo și portalul de date deschise ANM.</div>

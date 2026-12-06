@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f4fa8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Meteo combinat</title>
+<style>
+:root{--bg:#eef2f7;--card:#fff;--ink:#14202e;--mut:#5f6b7a;--line:#dde3ea;--acc:#1f4fa8}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:env(safe-area-inset-bottom)}
+header{background:linear-gradient(160deg,#1f4fa8,#3b7fd6);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 14px}
+.top{display:flex;gap:8px;align-items:center}
+.top input{flex:1;font:inherit;padding:8px 10px;border-radius:10px;border:0}
+.top button{font:inherit;border:0;border-radius:10px;padding:8px 10px;background:#ffffff2e;color:#fff;cursor:pointer}
+#res{background:#fff;color:var(--ink);border-radius:10px;margin-top:6px;display:none;max-height:50vh;overflow:auto}
+#res div{padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+#favs{display:flex;gap:6px;overflow-x:auto;margin-top:8px}
+#favs button{flex:none;border:1px solid #ffffff66;background:transparent;color:#fff;border-radius:14px;padding:3px 10px;font:inherit;font-size:13px}
+#favs button.on{background:#fff;color:var(--acc)}
+.now{display:flex;align-items:center;gap:14px;margin-top:12px}
+.now .ic{font-size:54px;line-height:1}
+.now .t{font-size:48px;font-weight:300;line-height:1}
+.now .d{font-size:14px;opacity:.92}
+h2{font-size:15px;margin:16px 14px 6px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.card{background:var(--card);margin:0 10px;border-radius:14px;padding:10px;box-shadow:0 1px 3px #0001}
+.hours{display:flex;overflow-x:auto;gap:2px;padding-bottom:4px}
+.h{flex:none;width:58px;text-align:center;font-size:13px}
+.h .ic{font-size:22px}.h .t{font-weight:600;font-size:15px}
+.h .p{color:#1f6fd1;font-size:12px;min-height:16px}.h .w{color:var(--mut);font-size:11px}
+.day{display:grid;grid-template-columns:62px 34px 1fr auto;align-items:center;gap:6px;padding:7px 2px;border-bottom:1px solid var(--line)}
+.day:last-child{border-bottom:0}
+.day .ic{font-size:24px;text-align:center}
+.day .tt{white-space:nowrap}
+.bar{position:relative;height:6px;border-radius:3px;background:#e7ecf2;margin:0 4px}
+.bar i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#4aa3ff,#ffb347)}
+.day .x{font-size:12px;color:var(--mut);text-align:right;white-space:nowrap}
+canvas{width:100%;height:300px;display:block}
+.note{font-size:12px;color:var(--mut);margin:8px 14px 18px}
+details{margin:0 10px}
+summary{cursor:pointer;color:var(--acc);font-weight:600;padding:6px 4px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}
+.err{color:#b42318}
+#ld{font-size:13px;opacity:.9;margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+ <div class="top"><input id="q" placeholder="Caută localitatea…" autocomplete="off"><button id="gps" title="Locația mea">📍</button><button id="star" title="Adaugă la favorite">☆</button></div>
+ <div id="res"></div>
+ <div id="favs"></div>
+ <div class="now"><div class="ic" id="nic">…</div><div><div class="t" id="nt">–</div><div class="d" id="nd"></div></div></div>
+ <div id="nloc" style="font-size:18px;font-weight:600;margin-top:8px"></div>
+ <div id="ld">Se încarcă…</div>
+</header>
+<h2>Următoarele 48 de ore</h2><div class="card"><div class="hours" id="hours"></div><div style="font-size:12px;color:var(--mut);margin-top:4px">Albastru: precipitații în ora respectivă (combinat) și probabilitatea să cadă cel puțin 0,1 mm (din toate ansamblurile). Gri: vânt mediu / rafale, km/h.</div></div>
+<h2>Zilele următoare</h2><div class="card" id="days"></div><div class="note" style="margin-top:6px">💧 cantitatea zilei (combinat) · probabilitatea de cel puțin 1 mm în zi (din toate ansamblurile) · 💨 rafala maximă.</div>
+<h2>Meteogramă</h2><div class="card"><canvas id="cv"></canvas><div style="font-size:12px;color:var(--mut);margin-top:4px">Linia = prognoza combinată; banda = 10–90 % din toate ansamblurile; barele = precipitații pe oră (combinat); verde = rafale.</div></div>
+<h2>Surse și ponderi</h2><details class="card"><summary>Ce modele intră și cu ce pondere</summary><div id="src"></div></details>
+<p class="note">Prognoza combinată = media ponderată a centrelor de prognoză (ALADIN, ALARO, ICON, ECMWF, GFS, UKMO, ARPEGE, GEM). Pentru fiecare centru se ia rularea deterministă și media ansamblului lui (unde există), apoi centrele se mediază cu ponderi invers proporționale cu eroarea pătratică medie de la stațiile ANM (pagina Evaluare, ultimele 30 de zile); până se adună destule date, ponderile sunt egale. Probabilitățile și intervalele (10–90 %) vin din super-ansamblul tuturor ansamblurilor (ECMWF ENS și AIFS, MOGREPS-G, GEFS, ICON-EPS, GEPS), cu greutate egală pe centru. ALADIN, ALARO, ICON și ECMWF: valorile de pe paginile de hărți (punctul de grilă la ~7 km cel mai apropiat); restul prin Open-Meteo. Ora: ora României.</p>
+<script>
+"use strict";
+const SITE=location.origin+"/";
+const TZ="Europe/Bucharest";
+const $=s=>document.querySelector(s);
+// centrele de prognoză: site = modelul de pe paginile de hărți; om = determinist Open-Meteo; ens = ansambluri Open-Meteo
+const CENTERS=[
+ {k:"ALADIN",site:"harti-aladin"},
+ {k:"ALARO",site:"harti-meteo"},
+ {k:"ICON",site:"harti-icon",ens:["icon_seamless_eps"]},
+ {k:"ECMWF",site:"harti-ecmwf",ens:["ecmwf_ifs025","ecmwf_aifs025"]},
+ {k:"GFS",om:"gfs_seamless",ens:["gfs05"]},
+ {k:"UKMO",om:"ukmo_seamless",ens:["ukmo_global_ensemble_20km"]},
+ {k:"ARPEGE",om:"meteofrance_arpege_europe"},
+ {k:"GEM",om:"gem_global",ens:["gem_global_ensemble"]}];
+// metadatele Open-Meteo (ora rulării)
+const META={gfs_seamless:["api","ncep_gfs025"],ukmo_seamless:["api","ukmo_global_deterministic_10km"],meteofrance_arpege_europe:["api","meteofrance_arpege_europe"],gem_global:["api","cmc_gem_gdps_15km"],
+ icon_seamless_eps:["ensemble-api","dwd_icon_eu_eps_native"],ecmwf_ifs025:["ensemble-api","ecmwf_ifs025_ensemble"],ecmwf_aifs025:["ensemble-api","ecmwf_aifs025_ensemble"],gfs05:["ensemble-api","ncep_gefs05"],
+ ukmo_global_ensemble_20km:["ensemble-api","ukmo_global_ensemble_20km"],gem_global_ensemble:["ensemble-api","cmc_gem_geps"]};
+async function omRun(id){try{const [h,m]=META[id];const j=await fetch("https://"+h+".open-meteo.com/data/"+m+"/static/meta.json").then(r=>r.json());const t=j.last_run_initialisation_time;return t&&Date.now()/1000-t<3*86400?t:null}catch(e){return null}}
+const utcF=t=>{const d=new Date(t*1000);return String(d.getUTCDate()).padStart(2,"0")+"."+String(d.getUTCMonth()+1).padStart(2,"0")+" "+String(d.getUTCHours()).padStart(2,"0")+" UTC"};
+const ENSDAYS={icon_seamless_eps:8,ecmwf_ifs025:15,ecmwf_aifs025:15,gfs05:16,ukmo_global_ensemble_20km:8,gem_global_ensemble:16};
+const VK=["T","W","G","P","C"];          // temperatură, vânt, rafală (km/h), precipitații (mm/oră), nebulozitate (%)
+const fmt=(v,d)=>v==null||!isFinite(v)?"–":v.toFixed(d).replace(".",",").replace(/^-(0(,0*)?)$/,"$1");
+const hourF=new Intl.DateTimeFormat("en-GB",{timeZone:TZ,hour:"2-digit",hourCycle:"h23"});
+const ymdF=new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"});
+const dayF=new Intl.DateTimeFormat("ro-RO",{timeZone:TZ,weekday:"short",day:"numeric",month:"numeric"});
+const tF=new Intl.DateTimeFormat("ro-RO",{timeZone:TZ,day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+const DIRS=["N","NE","E","SE","S","SV","V","NV"];
+let LOC={n:"Galați",lat:45.4353,lon:28.008},FAV=[];
+try{const s=JSON.parse(localStorage.getItem("apLoc")||"null");if(s&&isFinite(s.lat))LOC=s;FAV=JSON.parse(localStorage.getItem("apFav")||"[]")}catch(e){}
+if(!FAV.length)FAV=[{n:"Galați",lat:45.4353,lon:28.008}];
+
+// ---------- utilitare ----------
+async function txt(u){const r=await fetch(u);if(!r.ok)throw new Error("HTTP "+r.status);return r.text()}
+const afterEq=t=>JSON.parse(t.slice(t.indexOf("=")+1).trim().replace(/;\s*$/,""));
+const afterKey=t=>JSON.parse(t.slice(t.indexOf("]=")+2).trim().replace(/;\s*$/,""));
+async function gunzipB64(s){const bin=atob(s);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+ return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())}
+// inversul codării paginilor de model (zigzag pe 2 planuri de octeți + predicție LOCO-I), identic cu paginile
+function unMED(z,off,w,h,k0,st,out){const n=w*h,x=new Int32Array(n),Z=z.length/2;
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){const q=j*w+i,zz=z[off+q]|(z[Z+off+q]<<8),r=(zz>>>1)^-(zz&1);let p;
+  if(j===0)p=i?x[q-1]:0;else if(i===0)p=x[q-w];else{const a=x[q-1],b=x[q-w],c=x[q-w-1],mx=a>b?a:b,mn=a<b?a:b;p=c>=mx?mn:(c<=mn?mx:a+b-c)}
+  x[q]=r+p;out[q]=(x[q]+k0)*st}return out}
+function median(a){const b=a.filter(x=>x!=null&&isFinite(x)).sort((x,y)=>x-y);if(!b.length)return null;const m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2}
+function wpct(x,w,p){const n=x.length;if(!n)return null;if(n===1)return x[0];let S=0;for(const v of w)S+=v;const pos=[];let c=0;for(let i=0;i<n;i++){pos.push((c+w[i]/2)/S);c+=w[i]}
+ if(p<=pos[0])return x[0];if(p>=pos[n-1])return x[n-1];let i=1;while(pos[i]<p)i++;return x[i-1]+(x[i]-x[i-1])*(p-pos[i-1])/(pos[i]-pos[i-1])}
+
+// ---------- 1. modelele de pe paginile de hărți (zonele de meteogramă mg/m_x_y.js) ----------
+async function siteModel(repo){
+ const runs=afterEq(await txt(SITE+repo+"/data/runs.js?t="+Math.floor(Date.now()/600000)));const run=runs[0].run;
+ const meta=afterEq(await txt(SITE+repo+"/data/"+run+"/meta.js"));const G=meta.grid,MG=meta.mg||{step:3,tile:16};
+ const i=Math.round((LOC.lon-G.lon0)/G.dlon),j=Math.round((LOC.lat-G.lat0)/G.dlat);if(i<0||j<0||i>=G.w||j>=G.h)throw new Error("localitatea e în afara grilei");
+ const MGW=Math.ceil(G.w/MG.step),MGH=Math.ceil(G.h/MG.step);const mi=Math.min(MGW-1,Math.round(i/MG.step)),mj=Math.min(MGH-1,Math.round(j/MG.step));
+ const tx=Math.floor(mi/MG.tile),ty=Math.floor(mj/MG.tile),key=tx+"_"+ty;
+ const T=afterKey(await txt(SITE+repo+"/data/"+run+"/mg/m_"+key+".js"));const li=mi-tx*MG.tile,lj=mj-ty*MG.tile,nh=meta.hours.length,sl=T.tw*T.th,tmp=new Float32Array(sl);
+ const S={};for(const name in T.v){const f=T.v[name];const zz=await gunzipB64(f.d);const s=[];for(let n=0;n<nh;n++){unMED(zz,n*sl,T.tw,T.th,f.k0,f.st,tmp);s.push(tmp[lj*T.tw+li])}S[name]=s}
+ const r0=Date.UTC(+run.slice(0,4),+run.slice(4,6)-1,+run.slice(6,8),+run.slice(8,10))/1000;
+ const t2=S.t2m.slice();if(median(t2)>150)for(let n=0;n<nh;n++)t2[n]-=273.15;          // ALARO: kelvin
+ const ws=S.u10.map((u,n)=>Math.hypot(u,S.v10[n])*3.6);
+ const gs=S.gust?S.gust.map((g,n)=>Math.max(g*3.6,ws[n])):(S.ug?S.ug.map((u,n)=>Math.max(Math.hypot(u,S.vg[n])*3.6,ws[n])):null);
+ // seria orară: temperatura, vântul și rafala interpolate liniar între termene; precipitațiile intervalului (a,b] împărțite egal pe ore
+ const out={run:r0,src:repo,pt:[G.lon0+mi*MG.step*G.dlon,G.lat0+mj*MG.step*G.dlat],h:{}};
+ const hrs=meta.hours,pint=meta.pint;
+ const put=(k,t,v)=>{(out.h[t]=out.h[t]||{})[k]=v};
+ for(let n=0;n<nh;n++){const [a,b]=pint[n];const pr=S.prectot?Math.max(0,S.prectot[n])/(b-a):null;for(let hh=a+1;hh<=b;hh++){if(pr!=null)put("P",r0+hh*3600,pr)}}
+ for(let n=0;n<nh;n++){const h1=hrs[n],h0=n?hrs[n-1]:h1;for(let hh=(n?h0+1:h1);hh<=h1;hh++){const f=h1===h0?1:(hh-h0)/(h1-h0),lin=a=>a?(n?a[n-1]+(a[n]-a[n-1])*f:a[n]):null;const t=r0+hh*3600;
+  put("T",t,lin(t2));put("W",t,lin(ws));if(gs)put("G",t,lin(gs));if(S.tcc)put("C",t,Math.min(100,Math.max(0,lin(S.tcc))))}}
+ return out}
+
+// ---------- 2. Open-Meteo: determinist și ansambluri ----------
+const LL=()=>"latitude="+LOC.lat.toFixed(4)+"&longitude="+LOC.lon.toFixed(4)+"&timezone=GMT&timeformat=unixtime";
+async function omDet(model){const j=await fetch("https://api.open-meteo.com/v1/forecast?"+LL()+"&forecast_days=16&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation,cloud_cover&models="+model).then(r=>r.json());
+ if(j.error)throw new Error(j.reason);const h=j.hourly,out={h:{},elev:j.elevation,run:await omRun(model)};
+ h.time.forEach((t,i)=>{const o={T:h.temperature_2m[i],W:h.wind_speed_10m[i],G:h.wind_gusts_10m[i],P:h.precipitation[i],C:h.cloud_cover[i]};if(o.G!=null&&o.W!=null)o.G=Math.max(o.G,o.W);for(const k in o)if(o[k]==null)delete o[k];if(Object.keys(o).length)out.h[t]=o});return out}
+async function omEns(model){const j=await fetch("https://ensemble-api.open-meteo.com/v1/ensemble?"+LL()+"&forecast_days="+ENSDAYS[model]+"&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation,cloud_cover&models="+model).then(r=>r.json());
+ if(j.error)throw new Error(j.reason);const h=j.hourly;const mem=k=>Object.keys(h).filter(x=>x===k||x.startsWith(k+"_member")).map(x=>h[x]);
+ const M={T:mem("temperature_2m"),W:mem("wind_speed_10m"),G:mem("wind_gusts_10m"),P:mem("precipitation"),C:mem("cloud_cover")};
+ const mean={},memb={T:{},P:{},G:{}};
+ h.time.forEach((t,i)=>{const o={};for(const k of VK){const v=M[k].map(a=>a[i]).filter(x=>x!=null);if(v.length>=M[k].length/2&&v.length)o[k]=v.reduce((s,x)=>s+x,0)/v.length}
+  if(Object.keys(o).length)mean[t]=o;for(const k of ["T","P","G"]){const v=M[k].map(a=>a[i]);if(v.filter(x=>x!=null).length>=M[k].length/2)memb[k][t]=v.filter(x=>x!=null)}});
+ return {mean,memb,run:await omRun(model)}}
+
+// ---------- 3. ponderi ----------
+let POND=null;
+async function loadPond(){try{POND=afterEq(await txt(SITE+"harti-observatii/evaluare/ponderi.js?t="+Math.floor(Date.now()/600000)))}catch(e){POND={}}}
+const VMAP={T:"T",W:"W",G:"G",P:"P"};
+function bucket(lead){return lead<=6?"1–6 h":lead<=12?"7–12 h":lead<=24?"13–24 h":lead<=48?"25–48 h":"49–72 h"}
+// ponderile centrelor disponibile pentru o variabilă și un termen; egale dacă evaluarea nu le are pe toate
+function wts(keys,v,lead){const g=POND&&POND.grupe&&POND.grupe[VMAP[v]]&&POND.grupe[VMAP[v]][bucket(lead)];const a=POND&&POND.var&&POND.var[VMAP[v]];
+ for(const P of [lead<=72?g:null,a]){if(P&&keys.every(k=>P[k]!=null))return {w:keys.map(k=>P[k]),src:"evaluare"}}return {w:keys.map(()=>1),src:"egale"}}
+
+// ---------- calculul ----------
+let LOADN=0,RES=null;
+async function load(){const my=++LOADN;$("#ld").textContent="Se încarcă prognozele…";$("#nloc").textContent=LOC.n;renderFavs();
+ await loadPond();
+ const jobs=[];
+ for(const c of CENTERS){if(c.site)jobs.push(siteModel(c.site).then(d=>({c,kind:"det",d}),e=>({c,kind:"det",err:e.message})));
+  if(c.om)jobs.push(omDet(c.om).then(d=>({c,kind:"det",d}),e=>({c,kind:"det",err:e.message})));
+  for(const m of c.ens||[])jobs.push(omEns(m).then(d=>({c,kind:"ens",m,d}),e=>({c,kind:"ens",m,err:e.message})))}
+ const R=await Promise.all(jobs);if(my!==LOADN)return;
+ const now=Math.floor(Date.now()/3600000)*3600;
+ // valoarea fiecărui centru: media dintre determinist și media ansamblurilor lui
+ const H=[];for(let t=now;t<=now+15*86400;t+=3600)H.push(t);
+ const cent={};
+ for(const c of CENTERS){const det=R.find(r=>r.c===c&&r.kind==="det"&&r.d),ens=R.filter(r=>r.c===c&&r.kind==="ens"&&r.d);const s={};
+  for(const t of H){const o={};for(const k of VK){const dv=det&&det.d.h[t]?det.d.h[t][k]:null;const ev=ens.map(e=>e.d.mean[t]?e.d.mean[t][k]:null).filter(x=>x!=null);const em=ev.length?ev.reduce((a,b)=>a+b,0)/ev.length:null;
+    const v=dv!=null&&em!=null?(dv+em)/2:(dv!=null?dv:em);if(v!=null)o[k]=v}if(Object.keys(o).length)s[t]=o}
+  cent[c.k]=s}
+ const comb=[],used={};
+ for(const t of H){const o={t};const lead=(t-now)/3600;
+  for(const k of VK){const keys=CENTERS.map(c=>c.k).filter(x=>cent[x][t]&&cent[x][t][k]!=null);if(!keys.length)continue;
+   const W=k==="C"?{w:keys.map(()=>1),src:"egale"}:wts(keys,k,lead);let s=0,ws=0;keys.forEach((x,i)=>{s+=cent[x][t][k]*W.w[i];ws+=W.w[i]});o[k]=s/ws;o["n"+k]=keys.length;if(k==="T"&&lead<=1){used.T=keys.map((x,i)=>[x,W.w[i]/ws]);used.src=W.src}}
+  // super-ansamblul: greutate egală pe centru, împărțită între membrii centrului
+  for(const k of ["T","P","G"]){const xs=[],ws=[],cs=new Set();for(const r of R){if(r.kind!=="ens"||!r.d||!r.d.memb[k][t])continue;const nE=R.filter(q=>q.c===r.c&&q.kind==="ens"&&q.d&&q.d.memb[k][t]).length;const v=r.d.memb[k][t];v.forEach(x=>{xs.push(x);ws.push(1/(v.length*nE))});cs.add(r.c.k)}
+   if(cs.size>=2){const ix=xs.map((v,i)=>i).sort((a,b)=>xs[a]-xs[b]);const x=ix.map(i=>xs[i]),w=ix.map(i=>ws[i]);o[k+"10"]=wpct(x,w,.1);o[k+"90"]=wpct(x,w,.9);
+    if(k==="P"){const W=w.reduce((a,b)=>a+b,0);o.pP=x.reduce((a,q,i)=>a+(q>=0.1?w[i]:0),0)/W*100}}}
+  if(o.T!=null)comb.push(o)}
+ RES={R,comb,used,now,cent};render()}
+
+// ---------- afișare ----------
+// pictograma: precipitații ≥ 0,1 mm/oră → ninsoare sub +1 °C, altfel ploaie; fără precipitații → după nebulozitate
+function icon(o,night){const p=o.P||0,c=o.C==null?50:o.C;if(p>=0.1){if(o.T!=null&&o.T<=1)return"🌨️";return p>=2?"🌧️":"🌦️"}
+ if(c<20)return night?"🌙":"☀️";if(c<50)return night?"☁️":"🌤️";if(c<80)return"⛅";return"☁️"}
+const isNight=t=>{const h=+hourF.format(new Date(t*1000));return h<7||h>=18};
+function render(){if(!RES)return;const {comb,R}=RES;
+ const ok=R.filter(r=>r.d).length,bad=R.filter(r=>!r.d);
+ $("#ld").textContent="Actualizat "+tF.format(new Date())+" · "+ok+" surse"+(bad.length?" ("+bad.length+" indisponibile)":"");
+ const o=comb[0];if(!o){$("#nt").textContent="–";return}
+ $("#nic").textContent=icon(o,isNight(o.t));$("#nt").textContent=fmt(o.T,0)+"°";
+ const p6=comb.slice(0,6).reduce((s,x)=>s+(x.P||0),0);
+ $("#nd").innerHTML="Vânt "+fmt(o.W,0)+" km/h, rafale "+fmt(o.G,0)+" km/h<br>Precipitații în următoarele 6 h: "+fmt(p6,1)+" mm"+(o.T10!=null?"<br>Interval probabil: "+fmt(o.T10,0)+"…"+fmt(o.T90,0)+"°":"");
+ // orele
+ let h="";comb.slice(0,48).forEach(x=>{const hh=hourF.format(new Date(x.t*1000));h+="<div class=h><div>"+(hh==="00"?"<b>"+dayF.format(new Date(x.t*1000)).split(",")[0]+"</b>":hh)+"</div><div class=ic>"+icon(x,isNight(x.t))+"</div><div class=t>"+fmt(x.T,0)+"°</div><div class=p>"+(x.P>=0.05?fmt(x.P,1)+" mm":"")+(x.pP!=null&&x.pP>=10?"<br>"+fmt(x.pP,0)+" %":"")+"</div><div class=w>"+fmt(x.W,0)+"/"+fmt(x.G,0)+"</div></div>"});
+ $("#hours").innerHTML=h;
+ // zilele: doar zile complete (24 de ore) din prognoză, plus ziua de azi cu orele rămase
+ const D={};comb.forEach(x=>{const d=ymdF.format(new Date(x.t*1000));(D[d]=D[d]||[]).push(x)});
+ const days=Object.entries(D).filter(([d,a],i)=>i===0||a.length>=24);
+ let gmin=Infinity,gmax=-Infinity;const rows=days.map(([d,a])=>{const tx=Math.max(...a.map(x=>x.T)),tn=Math.min(...a.map(x=>x.T));gmin=Math.min(gmin,tn);gmax=Math.max(gmax,tx);
+  const ps=a.reduce((s,x)=>s+(x.P||0),0);const pd=a.length>=24?dayProb(a.map(x=>x.t)):null;const gx=Math.max(...a.map(x=>x.G||0));
+  const mid=a.find(x=>+hourF.format(new Date(x.t*1000))===13)||a[Math.floor(a.length/2)];const dayIcon=icon({P:ps>=1?1:0,T:median(a.map(x=>x.T)),C:median(a.filter(x=>!isNight(x.t)).map(x=>x.C))??mid.C},false);
+  return {d,a,tx,tn,ps,pd,gx,dayIcon,part:a.length<24}});
+ $("#days").innerHTML=rows.map(r=>{const L=(r.tn-gmin)/(gmax-gmin||1)*100,Wd=(r.tx-r.tn)/(gmax-gmin||1)*100;
+  return "<div class=day><div><b>"+dayF.format(new Date(r.a[0].t*1000)).replace(",","")+"</b>"+(r.part?"<br><small>restul zilei</small>":"")+"</div><div class=ic>"+r.dayIcon+"</div><div><div class=tt>"+fmt(r.tn,0)+"° <span class=bar style='display:inline-block;width:calc(100% - 70px);vertical-align:middle'><i style='left:"+L+"%;width:"+Math.max(3,Wd)+"%'></i></span> "+fmt(r.tx,0)+"°</div></div><div class=x>"+(r.ps>=0.1?"💧 "+fmt(r.ps,1)+" mm":"")+(r.pd!=null?(r.ps>=0.1?" · ":"💧 ")+fmt(r.pd,0)+" %":"")+"<br>💨 "+fmt(r.gx,0)+" km/h</div></div>"}).join("");
+ drawChart();sources()}
+// probabilitatea ca ziua să aibă cel puțin 1 mm: suma zilei pentru fiecare membru (doar zile complete), din toate
+// ansamblurile, cu greutate egală pe centru împărțită între membri; cel puțin două centre
+function dayProb(ts){const xs=[],ws=[],cs=new Set();const E=RES.R.filter(r=>r.kind==="ens"&&r.d);
+ for(const r of E){const P=r.d.memb.P;if(!ts.every(t=>P[t]))continue;const n=P[ts[0]].length;if(ts.some(t=>P[t].length!==n))continue;
+  const nE=E.filter(q=>q.c===r.c&&ts.every(t=>q.d.memb.P[t])).length;for(let m=0;m<n;m++){xs.push(ts.reduce((s,t)=>s+P[t][m],0));ws.push(1/(n*nE))}cs.add(r.c.k)}
+ if(cs.size<2)return null;const W=ws.reduce((a,b)=>a+b,0);return xs.reduce((a,x,i)=>a+(x>=1?ws[i]:0),0)/W*100}
+function sources(){const {R,used}=RES;let h="<table><tr><th>Sursa</th><th>Rularea</th><th>Stare</th></tr>";
+ for(const r of R){const name=r.kind==="det"?r.c.k+(r.c.site?" (pagina de hărți)":" determinist"):r.c.k+" ansamblu ("+r.m+")";
+  h+="<tr><td>"+name+"</td><td>"+(r.d&&r.d.run?utcF(r.d.run):(r.d?"necunoscută":""))+"</td><td>"+(r.d?"ok":"<span class=err>"+r.err+"</span>")+"</td></tr>"}
+ h+="</table>";if(used.T)h+="<p>Ponderile pentru temperatură acum ("+(used.src==="evaluare"?"după evaluarea la stațiile ANM":"egale — evaluarea nu are încă destule date")+"): "+used.T.map(([k,w])=>k+" "+fmt(w*100,0)+" %").join(", ")+".</p>";
+ $("#src").innerHTML=h}
+function drawChart(){const cv=$("#cv"),dpr=window.devicePixelRatio||1,W=cv.clientWidth,Hh=cv.clientHeight;cv.width=W*dpr;cv.height=Hh*dpr;const g=cv.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,Hh);
+ const C=RES.comb.slice(0,24*7);if(C.length<2)return;const L=34,R=34,T1=8,H1=150,T2=T1+H1+18,H2=90,t0=C[0].t,t1=C[C.length-1].t,X=t=>L+(t-t0)/(t1-t0)*(W-L-R);
+ let lo=Infinity,hi=-Infinity;C.forEach(o=>{for(const v of [o.T,o.T10,o.T90])if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}});lo=Math.floor(lo-1);hi=Math.ceil(hi+1);const Y=v=>T1+(hi-v)/(hi-lo)*H1;
+ g.font="11px system-ui";g.fillStyle="#5f6b7a";g.textAlign="right";g.textBaseline="middle";
+ const st=hi-lo>16?5:2;for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st){g.strokeStyle=v===0?"#9aa6b5":"#e7ecf2";g.beginPath();g.moveTo(L,Y(v));g.lineTo(W-R,Y(v));g.stroke();g.fillText(v+"°",L-4,Y(v))}
+ g.textAlign="center";g.textBaseline="top";C.forEach(o=>{const hh=+hourF.format(new Date(o.t*1000));if(hh===0){g.strokeStyle="#d5dce5";g.beginPath();g.moveTo(X(o.t),T1);g.lineTo(X(o.t),T2+H2);g.stroke()}if(hh===12){g.fillStyle="#14202e";g.fillText(dayF.format(new Date(o.t*1000)).split(",")[0],X(o.t),T2+H2+3)}});
+ g.fillStyle="#ff8a3d33";g.beginPath();let f=true;C.forEach(o=>{if(o.T90!=null){f?g.moveTo(X(o.t),Y(o.T90)):g.lineTo(X(o.t),Y(o.T90));f=false}});for(let i=C.length-1;i>=0;i--)if(C[i].T10!=null)g.lineTo(X(C[i].t),Y(C[i].T10));g.closePath();g.fill();
+ g.strokeStyle="#e4572e";g.lineWidth=2.2;g.beginPath();C.forEach((o,i)=>i?g.lineTo(X(o.t),Y(o.T)):g.moveTo(X(o.t),Y(o.T)));g.stroke();g.lineWidth=1;
+ const pm=Math.max(2,...C.map(o=>o.P||0)),gm=Math.max(40,...C.map(o=>o.G||0)),Yp=v=>T2+H2-v/pm*H2,Yg=v=>T2+H2-v/gm*H2;
+ const bw=Math.max(1,(W-L-R)/C.length-0.5);g.fillStyle="#2f7fe0";C.forEach(o=>{if(o.P>0)g.fillRect(X(o.t)-bw,Yp(o.P),bw,T2+H2-Yp(o.P))});
+ g.strokeStyle="#3d8b37";g.lineWidth=1.5;g.beginPath();C.forEach((o,i)=>{if(o.G!=null)i?g.lineTo(X(o.t),Yg(o.G)):g.moveTo(X(o.t),Yg(o.G))});g.stroke();g.lineWidth=1;
+ g.textAlign="right";g.textBaseline="middle";g.fillStyle="#2f7fe0";g.fillText(fmt(pm,1)+" mm",L-2,T2+4);g.textAlign="left";g.fillStyle="#3d8b37";g.fillText(fmt(gm,0)+" km/h",W-R+2,T2+4);
+ g.strokeStyle="#cfd6df";g.strokeRect(L+.5,T1+.5,W-L-R,H1);g.strokeRect(L+.5,T2+.5,W-L-R,H2)}
+
+// ---------- localitate, favorite, GPS ----------
+function save(){try{localStorage.setItem("apLoc",JSON.stringify(LOC));localStorage.setItem("apFav",JSON.stringify(FAV))}catch(e){}}
+function renderFavs(){const b=$("#favs");b.innerHTML="";FAV.forEach(f=>{const x=document.createElement("button");x.textContent=f.n;if(Math.abs(f.lat-LOC.lat)<1e-3&&Math.abs(f.lon-LOC.lon)<1e-3)x.className="on";x.onclick=()=>setLoc(f);b.appendChild(x)});
+ $("#star").textContent=FAV.some(f=>Math.abs(f.lat-LOC.lat)<1e-3&&Math.abs(f.lon-LOC.lon)<1e-3)?"★":"☆"}
+function setLoc(l){LOC=l;save();load()}
+$("#star").onclick=()=>{const i=FAV.findIndex(f=>Math.abs(f.lat-LOC.lat)<1e-3&&Math.abs(f.lon-LOC.lon)<1e-3);if(i>=0)FAV.splice(i,1);else FAV.push({n:LOC.n,lat:LOC.lat,lon:LOC.lon});save();renderFavs()};
+$("#gps").onclick=()=>{if(!navigator.geolocation)return;$("#ld").textContent="Se caută locația…";navigator.geolocation.getCurrentPosition(p=>{const la=p.coords.latitude,lo=p.coords.longitude;let n="Locația mea";
+  setLoc({n,lat:la,lon:lo})},e=>{$("#ld").textContent="Locația nu e disponibilă ("+e.message+")"},{enableHighAccuracy:false,timeout:15000})};
+let qT=null;$("#q").addEventListener("input",e=>{clearTimeout(qT);const v=e.target.value.trim();if(v.length<2){$("#res").style.display="none";return}
+ qT=setTimeout(async()=>{try{const j=await fetch("https://geocoding-api.open-meteo.com/v1/search?count=10&language=ro&format=json&name="+encodeURIComponent(v)).then(r=>r.json());const r=$("#res");r.innerHTML="";
+  (j.results||[]).forEach(x=>{const d=document.createElement("div");d.textContent=x.name+(x.admin1?", "+x.admin1:"")+(x.country?" ("+x.country+")":"");d.onclick=()=>{r.style.display="none";$("#q").value="";setLoc({n:x.name,lat:x.latitude,lon:x.longitude})};r.appendChild(d)});
+  if(!(j.results||[]).length)r.innerHTML="<div>nicio localitate găsită</div>";r.style.display="block"}catch(err){}},300)});
+window.addEventListener("resize",()=>{if(RES)drawChart()});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&RES&&Date.now()/1000-RES.now>3600)load()});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+load();
+</script>
+</body>
+</html>

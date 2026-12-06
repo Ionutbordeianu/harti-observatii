@@ -35,11 +35,21 @@ import numpy as np
 log = logging.getLogger("evaluare")
 HERE = os.path.dirname(os.path.abspath(__file__))
 ED = os.path.join(HERE, "drumuri_date", "evaluare")   # starea (în cache-ul rulărilor: prognoze în așteptare, sume)
-OUTE = os.path.join(HERE, "evaluare")                 # ce se publică
+OUTE = os.path.join(HERE, "drumuri_date", "evaluare_pagina")   # ce se publică (în memoria rulărilor, ca pagina să nu
+                                                      # dispară de pe site între două rulări ale evaluării)
 STORE = os.path.join(HERE, "arhiva_orara.json")
 STATIONS = os.path.join(HERE, "data", "stations.js")
 SITE = "https://ionutbordeianu.github.io/"
 MODELS = (("ALADIN", "harti-aladin"), ("ALARO", "harti-meteo"), ("ICON", "harti-icon"), ("ECMWF", "harti-ecmwf"))
+# modelele luate prin Open-Meteo (pagina Meteograme): punctul cel mai apropiat, cu corecția de altitudine a Open-Meteo
+# la altitudinea stației. p_max: termenul maxim la care precipitațiile modelului au pas orar (după el, Open-Meteo
+# împarte cantitățile pe 3 / 6 ore egal pe ore, iar comparația orară n-ar fi corectă)
+OM_MODELS = (("GFS", "gfs_seamless", "ncep_gfs025", 120), ("UKMO", "ukmo_seamless", "ukmo_global_deterministic_10km", 54),
+             ("ARPEGE", "meteofrance_arpege_europe", "meteofrance_arpege_europe", 72),
+             ("GEM", "gem_global", "cmc_gem_gdps_15km", 0))
+ALL_MODELS = [m for m, _ in MODELS] + [m for m, _, _, _ in OM_MODELS]
+POND_MIN_N = 3000                                     # comparații pe model și parametru (≈ o zi și jumătate de rulări)
+POND_MIN_DAYS = 5                                     # zile distincte cu comparații, înainte de ponderile după eroare
 MAX_LEAD_H = 72                                       # termenele modelelor evaluate
 BUCKETS = {"modele": [(1, 6, "1–6 h"), (7, 12, "7–12 h"), (13, 24, "13–24 h"), (25, 48, "25–48 h"), (49, 72, "49–72 h")],
            "radar": [(1, 120, "0–2 h"), (121, 360, "2–6 h")],
@@ -100,6 +110,11 @@ def from_ep_h(e):
 def stations():
     st = js_obj(open(STATIONS, encoding="utf-8").read())["st"]       # [id, nume, lon, lat, alt]
     return [s[0] for s in st], np.array([s[2] for s in st], float), np.array([s[3] for s in st], float), [s[1] for s in st]
+
+
+def station_alt():
+    st = js_obj(open(STATIONS, encoding="utf-8").read())["st"]
+    return np.array([s[4] if len(s) > 4 and s[4] is not None else np.nan for s in st], float)
 
 
 def obs_value(rows, t, var):
@@ -251,6 +266,60 @@ def capture_models(ids, slon, slat, deadline):
     lim = (now - timedelta(days=4)).strftime("%Y%m%d%H")
     done = {k: v for k, v in done.items() if k.split("_")[1] >= lim}
     save_json(os.path.join(ED, "capturat_modele.json"), done)
+
+
+# ---------------- 1b. modelele prin Open-Meteo (GFS, UKMO, ARPEGE, GEM) ----------------
+def capture_openmeteo(ids, slon, slat, deadline):
+    """ultima rulare a fiecărui model, la toate stațiile (o cerere pe model), o singură dată pe rulare"""
+    done = load_json(os.path.join(ED, "capturat_openmeteo.json"), {})
+    alt = station_alt()
+    lat = ",".join("%.4f" % x for x in slat); lon = ",".join("%.4f" % x for x in slon)
+    elev = ",".join("%.0f" % x if np.isfinite(x) else "nan" for x in alt)
+    for name, mid, meta_id, p_max in OM_MODELS:
+        if time.time() > deadline:
+            break
+        try:
+            meta = json.loads(http("https://api.open-meteo.com/data/%s/static/meta.json" % meta_id, timeout=30))
+            run_t = int(meta["last_run_initialisation_time"])
+        except Exception as e:
+            log.info("%s: ora rulării nu poate fi citită (%s)", name, e)
+            continue
+        if time.time() - run_t > 2 * 86400:
+            log.warning("%s: metadatele Open-Meteo arată o rulare veche (%s) — nu rețin", name,
+                        datetime.fromtimestamp(run_t, timezone.utc).strftime("%d.%m %H UTC"))
+            continue
+        key = "%s_%d" % (name, run_t)
+        if done.get(key):
+            continue
+        url = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&elevation=%s&models=%s&forecast_days=4"
+               "&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation&timezone=GMT&timeformat=unixtime" % (lat, lon, elev, mid))
+        try:
+            js = json.loads(http(url, timeout=120))
+        except Exception as e:
+            log.info("%s: prognoza la stații nu poate fi citită (%s)", name, e)
+            continue
+        if isinstance(js, dict):
+            js = [js]
+        if len(js) != len(ids):
+            log.warning("%s: %d puncte primite pentru %d stații — nu rețin", name, len(js), len(ids)); continue
+        tt = np.array(js[0]["hourly"]["time"], np.int64)
+        run_h = run_t // 3600
+        sel = [k for k, t in enumerate(tt) if 1 <= t // 3600 - run_h <= MAX_LEAD_H]
+        if not sel:
+            continue
+        def col(v):
+            return np.array([[np.nan if j["hourly"][v][k] is None else j["hourly"][v][k] for j in js] for k in sel], float)
+        V = {"T": col("temperature_2m"), "W": col("wind_speed_10m"), "G": col("wind_gusts_10m"), "P": col("precipitation")}
+        lead = [int(tt[k] // 3600 - run_h) for k in sel]
+        V["P"][np.array(lead) > p_max, :] = np.nan
+        V["G"] = np.fmax(V["G"], V["W"])
+        save_pending("modele", name, "%d_%03d" % (run_h, min(lead)), ids, [int(tt[k] // 3600) for k in sel], lead, V, [1] * len(sel))
+        done[key] = True
+        log.info("%s rularea %s: %d termene reținute la %d stații (Open-Meteo)", name,
+                 datetime.fromtimestamp(run_t, timezone.utc).strftime("%d.%m %H UTC"), len(sel), len(ids))
+    lim = time.time() - 4 * 86400
+    done = {k: v for k, v in done.items() if int(k.split("_")[1]) >= lim}
+    save_json(os.path.join(ED, "capturat_openmeteo.json"), done)
 
 
 # ---------------- 2. prognoza radar ----------------
@@ -501,9 +570,9 @@ def ranking(summ):
     rank = {}
     for pid, res in summ.items():
         for _, _, lab in BUCKETS["modele"]:
-            ratios = {m: [] for m, _ in MODELS}
+            ratios = {m: [] for m in ALL_MODELS}
             for var in VARS:
-                rm = {m: res.get("modele|%s|%s|%s" % (m, var, lab)) for m, _ in MODELS}
+                rm = {m: res.get("modele|%s|%s|%s" % (m, var, lab)) for m in ALL_MODELS}
                 rm = {m: s["rmse"] for m, s in rm.items() if s and s["n"] >= 100 and s["rmse"] > 0}
                 if len(rm) >= 2:
                     mean = sum(rm.values()) / len(rm)
@@ -513,6 +582,41 @@ def ranking(summ):
             if sc:
                 rank.setdefault(pid, {})[lab] = sorted(sc.items(), key=lambda x: x[1])
     return rank
+
+
+def weights(days):
+    """ponderile pentru prognoza combinată (pagina Meteograme, aplicația): invers proporționale cu eroarea pătratică
+       medie (MSE) a fiecărui model, pe parametru — combinația liniară cu eroare minimă pentru erori independente
+       (Bates și Granger, 1969; folosită la medierea multi-model, de ex. Krishnamurti et al., 1999). Din ultimele 30 de
+       zile; global (toate termenele 1–72 h) și pe grupe de termene. Doar dacă fiecare model are cel puțin POND_MIN_N
+       comparații pe parametru și există cel puțin POND_MIN_DAYS zile; altfel parametrul lipsește și se folosesc ponderi
+       egale."""
+    lim = (datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%d")
+    sel = {k: v for k, v in days.items() if k > lim}
+    out = {"var": {}, "grupe": {}, "zile": len(sel), "metoda": "1/MSE, ultimele 30 de zile"}
+    if len(sel) < POND_MIN_DAYS:
+        return out
+    for var in VARS:
+        tot, grp = {}, {}
+        for v in sel.values():
+            for kk, a in v.items():
+                src, m, vv, lab = kk.split("|")
+                if src != "modele" or vv != var:
+                    continue
+                t = tot.setdefault(m, [0, 0.0]); t[0] += a[0]; t[1] += a[2]
+                g = grp.setdefault(lab, {}).setdefault(m, [0, 0.0]); g[0] += a[0]; g[1] += a[2]
+        ok = {m: n_se for m, n_se in tot.items() if n_se[0] >= POND_MIN_N and n_se[1] > 0}
+        if len(ok) >= 2:
+            inv = {m: n / se for m, (n, se) in ok.items()}
+            S = sum(inv.values())
+            out["var"][var] = {m: round(x / S, 4) for m, x in inv.items()}
+        for lab, gm in grp.items():
+            okg = {m: n_se for m, n_se in gm.items() if n_se[0] >= POND_MIN_N / 5 and n_se[1] > 0}
+            if len(okg) >= 2:
+                inv = {m: n / se for m, (n, se) in okg.items()}
+                S = sum(inv.values())
+                out["grupe"].setdefault(var, {})[lab] = {m: round(x / S, 4) for m, x in inv.items()}
+    return out
 
 
 def load_json(p, default):
@@ -548,7 +652,7 @@ def main():
     store = load_json(STORE, {})
     deadline = t_start + BUDGET_S
     for fn, args in ((capture_radar, (ids, slon, slat)), (capture_drumuri, (ids, slon, slat)),
-                     (capture_models, (ids, slon, slat, deadline))):
+                     (capture_openmeteo, (ids, slon, slat, deadline)), (capture_models, (ids, slon, slat, deadline))):
         try:
             fn(*args)
         except Exception:
@@ -559,13 +663,20 @@ def main():
     first = min(days) if days else None
     meta = {"updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "inceput": first,
             "zile_cu_date": len(days), "perioade": [[p, lab] for p, lab, _ in PERIODS],
-            "grupe": {k: [lab for _, _, lab in v] for k, v in BUCKETS.items()}, "modele": [m for m, _ in MODELS],
+            "grupe": {k: [lab for _, _, lab in v] for k, v in BUCKETS.items()}, "modele": ALL_MODELS,
             "praguri": THR, "scoruri": summ, "clasament": ranking(summ),
             "asteptare": len([x for x in os.listdir(ED) if x.startswith("p_")])}
     with open(os.path.join(OUTE, "index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.EVAL=" + json.dumps(meta, ensure_ascii=False) + ";\n")
     os.replace(os.path.join(OUTE, "index.js.tmp"), os.path.join(OUTE, "index.js"))
     save_json(os.path.join(OUTE, "zile.json"), days)
+    pond = weights(days)
+    pond["updated"] = meta["updated"]
+    with open(os.path.join(OUTE, "ponderi.js.tmp"), "w", encoding="utf-8") as fh:
+        fh.write("window.PONDERI=" + json.dumps(pond, ensure_ascii=False) + ";\n")
+    os.replace(os.path.join(OUTE, "ponderi.js.tmp"), os.path.join(OUTE, "ponderi.js"))
+    log.info("ponderi: %s", ", ".join("%s %s" % (v, " ".join("%s=%.2f" % x for x in sorted(w.items()))) for v, w in pond["var"].items()) or
+             "egale (prea puține date: %d zile)" % pond["zile"])
     log.info("evaluare: %d comparații noi; arhiva are %d zile (de la %s); %d prognoze în așteptare; %.0f s",
              n, len(days), first, meta["asteptare"], time.time() - t_start)
 
