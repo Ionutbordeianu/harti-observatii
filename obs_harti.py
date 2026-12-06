@@ -290,6 +290,22 @@ def update_store():
                     r_[1] = None; nmig += 1
     if nmig:
         log.info("arhiva: %d rafale orare de la orele sinoptice (posibil maxime pe 3/6 ore) mutate la rafala maximă a zilei", nmig)
+    # completare din arhiva orară a laptopului (05.12.2026): după repornirea stării în cloud lipseau orele
+    # 29.11–05.12; EUMETNET păstrează doar ultimele 24 h, deci se adaugă doar orele care lipsesc, fără a le
+    # înlocui pe cele existente
+    seed = os.path.join(HERE, "arhiva_orara_completare.js")
+    if os.path.exists(seed):
+        try:
+            nadd = 0
+            for wsi, rows_ in json.load(open(seed, encoding="utf-8")).items():
+                cur = store.setdefault(wsi, {})
+                for t_, r_ in rows_.items():
+                    if t_ not in cur:
+                        cur[t_] = r_; nadd += 1
+            if nadd:
+                log.info("arhiva: %d ore-stație adăugate din completarea de pe laptop", nadd)
+        except Exception as e:
+            log.warning("completarea arhivei orare nu poate fi citită (%s)", e)
     ids = edr_ids()
     ok = 0
     with ThreadPoolExecutor(max_workers=8) as ex:
