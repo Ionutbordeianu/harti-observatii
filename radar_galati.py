@@ -4319,8 +4319,23 @@ def main():
                 return code, process_radar(code, avail[m][code], want[code]), None
             except Exception as e:
                 return code, None, e
+        # ora momentului e deja închisă (cumulul orar scris): nu se mai adaugă nimic, altfel ora s-ar rescrie
+        # doar din volumele adăugate acum
+        if os.path.exists(os.path.join(QPE, "k1_%s.npz" % hour_end(m).strftime("%Y%m%d%H"))):
+            S["done"][m] = []
+            nproc += 1
+            continue
         with ThreadPoolExecutor(len(avail[m])) as ex:
             got = list(ex.map(one, list(avail[m])))
+        # ANM listează volumul înainte să termine de scris fișierul („volum incomplet”, antet HDF5 invalid).
+        # Momentul nu se marchează ca procesat: se reîncearcă la rularea următoare, cât timp e mai nou de 30 de
+        # minute; abia apoi se face compozitul cu radarele care se pot citi. Înainte (06.12.2026) momentul era
+        # marcat ca procesat fără volume, iar orele rămâneau cu 9 din 12 volume → cumulul orar necunoscut.
+        bad = [code for code, r, err in got if r is None]
+        if bad and now - ts_time(m + "0000") < timedelta(minutes=30):
+            log.info("momentul %s: volum încă incomplet la %s — se reîncearcă la rularea următoare", m[8:], ", ".join(bad))
+            nproc += 1
+            continue
         per = {}
         for code, r, err in got:
             if r is None:
