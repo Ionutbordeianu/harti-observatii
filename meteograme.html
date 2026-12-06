@@ -181,12 +181,21 @@ async function siteDet(repo){const base=location.origin+"/"+repo+"/data/";
   H.snowfall.push(k>=0&&S.lssnow?Math.max(0,S.lssnow[k])*0.7/len:null)}       // mm apă → cm de zăpadă proaspătă (ca la Open-Meteo)
  return {j:{hourly:H,elevation:null},mt:{last_run_initialisation_time:r0}}}
 
+// Open-Meteo refuză prea multe cereri simultane („Too many concurrent requests”): cel mult 3 deodată, iar la refuz
+// (sau HTTP 429 / 5xx) se reîncearcă de 4 ori, cu pauze crescătoare
+let OM_ACTIVE=0;const OM_Q=[];
+function omSlot(){return new Promise(res=>{const go=()=>{if(OM_ACTIVE<3){OM_ACTIVE++;res()}else OM_Q.push(go)};go()})}
+function omFree(){OM_ACTIVE--;const n=OM_Q.shift();if(n)n()}
+async function omJSON(u){for(let k=0;k<5;k++){await omSlot();let r,j;try{r=await fetch(u);j=await r.json().catch(()=>({}))}catch(e){j={error:true,reason:e.message}}finally{omFree()}
+  const busy=(r&&(r.status===429||r.status>=500))||(j&&j.reason&&/concurrent|too many|limit/i.test(j.reason));
+  if(!busy||k===4){if(!r||!r.ok||j.error)throw new Error((j&&j.reason)||("HTTP "+(r?r.status:"?")));return j}
+  await new Promise(z=>setTimeout(z,800*(k+1)+Math.random()*400))}}
 // ---------- date ----------
 const cache={};
-async function meta(base,id){const k=base+id;if(cache[k])return cache[k];try{cache[k]=await fetch(base+"/data/"+id+"/static/meta.json").then(r=>r.json())}catch(e){cache[k]={}}return cache[k]}
+async function meta(base,id){const k=base+id;if(cache[k])return cache[k];try{cache[k]=await omJSON(base+"/data/"+id+"/static/meta.json")}catch(e){cache[k]={}}return cache[k]}
 function runTxt(m){const t=m&&m.last_run_initialisation_time;return t&&Date.now()/1000-t<3*86400?"rularea "+utcF(t):"ora rulării necunoscută"}
 const jc={};
-async function getJSON(u){const now=Date.now();if(jc[u]&&now-jc[u].t<10*60000)return jc[u].j;const r=await fetch(u);const j=await r.json();if(!r.ok||j.error)throw new Error(j.reason||("HTTP "+r.status));jc[u]={t:now,j};return j}
+async function getJSON(u){const now=Date.now();if(jc[u]&&now-jc[u].t<10*60000)return jc[u].j;const j=await omJSON(u);jc[u]={t:now,j};return j}
 const LL=()=>"latitude="+LOC.lat.toFixed(4)+"&longitude="+LOC.lon.toFixed(4)+"&timezone=GMT&timeformat=unixtime";
 const HV=VARS.map(v=>v.k).join(",");
 const ensURL=m=>"https://ensemble-api.open-meteo.com/v1/ensemble?"+LL()+"&forecast_days="+m.days+"&hourly="+HV+"&models="+m.id;
@@ -283,9 +292,12 @@ function renderDet(){const R=DATA.det.filter(r=>r.j&&isOn("d:",r.m));
    const tw=W.w.reduce((s,a)=>s+a,0);wtxt=(W.src==="evaluare"?"combinat: ponderi după evaluarea la stațiile ANM — ":"combinat: ponderi egale (evaluarea nu are încă destule date) — ")+L.map((l,i)=>l.m.n.split(" (")[0]+" "+fmtN(W.w[i]/tw*100,0)+" %").join(", ");
    comb={m:{n:"Combinat",c:"#111"},t,raw:y,comb:true}}
   const all=comb?L.concat([comb]):L;
-  all.forEach(l=>{let s=0;l.y=v.acc?l.raw.map(x=>x==null?null:(s+=x,s)):l.raw});
+  // sumele încep pentru toate modelele de la ora curentă (rulările încep la ore diferite, deci sumele de la
+  // începutul fiecărei rulări nu s-ar putea compara)
+  const tc=Math.floor(Date.now()/3600e3)*3600;
+  all.forEach(l=>{let s=0;l.y=v.acc?l.raw.map((x,i)=>l.t[i]<=tc||x==null?null:(s+=x,s)):l.raw});
   const miss=R.filter(r=>!L.some(l=>l.m===r.m)).map(r=>r.m.n);
-  const cv=card({t:v.acc?v.t+" cumulate":v.t,u:v.u},(v.acc?"suma de la începutul prognozei; ":"")+wtxt+(miss.length?"; fără date la: "+miss.join(", "):""),leg);
+  const cv=card({t:v.acc?v.t+" cumulate":v.t,u:v.u},(v.acc?"suma de acum înainte (de la ora curentă), la fel pentru toate modelele; ":"")+wtxt+(miss.length?"; fără date la: "+miss.join(", "):""),leg);
   CHARTS.push({cv,v,kind:"det",L:all})}
  const n=document.createElement("p");n.className="note";n.innerHTML="Fiecare linie e un model, cu ultima rulare disponibilă; ALADIN și ALARO vin de pe paginile lor de hărți (punctul de grilă la ~7 km cel mai apropiat; fără temperaturile la 850 și 500 hPa; ninsoarea din mm apă, 1 mm = 0,7 cm); linia neagră groasă e prognoza combinată (media ponderată a modelelor incluse, doar unde sunt cel puțin două). Apasă pe numele unui model, sus, ca să-l incluzi sau să-l excluzi. ICON: ICON-D2 / ICON-EU / ICON global, după distanță. UKMO: modelul global de 10 km. GFS: 0,25°. Ora afișată: ora României. Date: Open-Meteo.";$("#main").appendChild(n)}
 

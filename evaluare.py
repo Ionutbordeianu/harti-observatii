@@ -564,16 +564,31 @@ def summarize(days, hours):
     return out
 
 
-def ranking(summ):
+def ranking(days, hours):
     """cel mai fiabil model: pentru fiecare perioadă și grupă de termene, media pe variabile a raportului
-       RMSE model / media RMSE a modelelor (sub 1 = mai bun decât media); doar variabilele cu ≥ 100 de comparații"""
+       RMSE model / media RMSE a modelelor (sub 1 = mai bun decât media). Comparația e corectă doar pe aceleași
+       cazuri: pentru fiecare variabilă se folosesc doar zilele (la „24 h”, orele) în care TOATE modelele comparate
+       au date; un model nou (cu mai puține zile) restrânge comparația la zilele lui. Cel puțin 100 de comparații."""
+    now = datetime.now(timezone.utc)
     rank = {}
-    for pid, res in summ.items():
+    for pid, _, nd in PERIODS:
+        if pid == "24h":
+            lim = hkey(now - timedelta(hours=24)); units = [v for k, v in hours.items() if k > lim]
+        else:
+            lim = (now - timedelta(days=nd)).strftime("%Y-%m-%d"); units = [v for k, v in days.items() if k > lim]
         for _, _, lab in BUCKETS["modele"]:
             ratios = {m: [] for m in ALL_MODELS}
             for var in VARS:
-                rm = {m: res.get("modele|%s|%s|%s" % (m, var, lab)) for m in ALL_MODELS}
-                rm = {m: s["rmse"] for m, s in rm.items() if s and s["n"] >= 100 and s["rmse"] > 0}
+                keys = {m: "modele|%s|%s|%s" % (m, var, lab) for m in ALL_MODELS}
+                have = [m for m in ALL_MODELS if any(keys[m] in u for u in units)]
+                common = [u for u in units if all(keys[m] in u for m in have)]
+                if len(have) < 2 or not common:
+                    continue
+                rm = {}
+                for m in have:
+                    n = sum(u[keys[m]][0] for u in common); se = sum(u[keys[m]][2] for u in common)
+                    if n >= 100 and se > 0:
+                        rm[m] = math.sqrt(se / n)
                 if len(rm) >= 2:
                     mean = sum(rm.values()) / len(rm)
                     for m, x in rm.items():
@@ -664,7 +679,7 @@ def main():
     meta = {"updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "inceput": first,
             "zile_cu_date": len(days), "perioade": [[p, lab] for p, lab, _ in PERIODS],
             "grupe": {k: [lab for _, _, lab in v] for k, v in BUCKETS.items()}, "modele": ALL_MODELS,
-            "praguri": THR, "scoruri": summ, "clasament": ranking(summ),
+            "praguri": THR, "scoruri": summ, "clasament": ranking(days, hours),
             "asteptare": len([x for x in os.listdir(ED) if x.startswith("p_")])}
     with open(os.path.join(OUTE, "index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.EVAL=" + json.dumps(meta, ensure_ascii=False) + ";\n")

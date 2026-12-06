@@ -84,7 +84,7 @@ const CENTERS=[
 const META={gfs_seamless:["api","ncep_gfs025"],ukmo_seamless:["api","ukmo_global_deterministic_10km"],meteofrance_arpege_europe:["api","meteofrance_arpege_europe"],gem_global:["api","cmc_gem_gdps_15km"],
  icon_seamless_eps:["ensemble-api","dwd_icon_eu_eps_native"],ecmwf_ifs025:["ensemble-api","ecmwf_ifs025_ensemble"],ecmwf_aifs025:["ensemble-api","ecmwf_aifs025_ensemble"],gfs05:["ensemble-api","ncep_gefs05"],
  ukmo_global_ensemble_20km:["ensemble-api","ukmo_global_ensemble_20km"],gem_global_ensemble:["ensemble-api","cmc_gem_geps"]};
-async function omRun(id){try{const [h,m]=META[id];const j=await fetch("https://"+h+".open-meteo.com/data/"+m+"/static/meta.json").then(r=>r.json());const t=j.last_run_initialisation_time;return t&&Date.now()/1000-t<3*86400?t:null}catch(e){return null}}
+async function omRun(id){try{const [h,m]=META[id];const j=await omJSON("https://"+h+".open-meteo.com/data/"+m+"/static/meta.json");const t=j.last_run_initialisation_time;return t&&Date.now()/1000-t<3*86400?t:null}catch(e){return null}}
 const utcF=t=>{const d=new Date(t*1000);return String(d.getUTCDate()).padStart(2,"0")+"."+String(d.getUTCMonth()+1).padStart(2,"0")+" "+String(d.getUTCHours()).padStart(2,"0")+" UTC"};
 const ENSDAYS={icon_seamless_eps:8,ecmwf_ifs025:15,ecmwf_aifs025:15,gfs05:16,ukmo_global_ensemble_20km:8,gem_global_ensemble:16};
 // T temperatură, W vânt, G rafală (km/h), P precipitații (mm/oră), C nebulozitate (%), R umezeală (%), M presiunea la
@@ -143,13 +143,23 @@ async function siteModel(repo){
  return out}
 
 // ---------- 2. Open-Meteo: determinist și ansambluri ----------
+// Open-Meteo refuză prea multe cereri simultane („Too many concurrent requests”): cel mult 3 deodată, iar la refuz
+// (sau HTTP 429 / 5xx) se reîncearcă de 4 ori, cu pauze crescătoare
+let OM_ACTIVE=0;const OM_Q=[];
+function omSlot(){return new Promise(res=>{const go=()=>{if(OM_ACTIVE<3){OM_ACTIVE++;res()}else OM_Q.push(go)};go()})}
+function omFree(){OM_ACTIVE--;const n=OM_Q.shift();if(n)n()}
+async function omJSON(u){for(let k=0;k<5;k++){await omSlot();let r,j;try{r=await fetch(u);j=await r.json().catch(()=>({}))}catch(e){j={error:true,reason:e.message}}finally{omFree()}
+  const busy=(r&&(r.status===429||r.status>=500))||(j&&j.reason&&/concurrent|too many|limit/i.test(j.reason));
+  if(!busy||k===4){if(!r||!r.ok||j.error)throw new Error((j&&j.reason)||("HTTP "+(r?r.status:"?")));return j}
+  await new Promise(z=>setTimeout(z,800*(k+1)+Math.random()*400))}}
+
 const LL=()=>"latitude="+LOC.lat.toFixed(4)+"&longitude="+LOC.lon.toFixed(4)+"&timezone=GMT&timeformat=unixtime";
-async function omDet(model){const j=await fetch("https://api.open-meteo.com/v1/forecast?"+LL()+"&forecast_days=16&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation,cloud_cover,relative_humidity_2m,pressure_msl,snowfall,wind_direction_10m&models="+model).then(r=>r.json());
+async function omDet(model){const j=await omJSON("https://api.open-meteo.com/v1/forecast?"+LL()+"&forecast_days=16&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation,cloud_cover,relative_humidity_2m,pressure_msl,snowfall,wind_direction_10m&models="+model);
  if(j.error)throw new Error(j.reason);const h=j.hourly,out={h:{},elev:j.elevation,run:await omRun(model)};
  h.time.forEach((t,i)=>{const sp=h.wind_speed_10m[i],dr=h.wind_direction_10m[i],uv=sp!=null&&dr!=null;
   const o={T:h.temperature_2m[i],W:sp,G:h.wind_gusts_10m[i],P:h.precipitation[i],C:h.cloud_cover[i],R:h.relative_humidity_2m[i],M:h.pressure_msl[i],S:h.snowfall[i],
    U:uv?-sp*Math.sin(dr*Math.PI/180):null,V:uv?-sp*Math.cos(dr*Math.PI/180):null};if(o.G!=null&&o.W!=null)o.G=Math.max(o.G,o.W);for(const k in o)if(o[k]==null)delete o[k];if(Object.keys(o).length)out.h[t]=o});return out}
-async function omEns(model){const j=await fetch("https://ensemble-api.open-meteo.com/v1/ensemble?"+LL()+"&forecast_days="+ENSDAYS[model]+"&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation,cloud_cover&models="+model).then(r=>r.json());
+async function omEns(model){const j=await omJSON("https://ensemble-api.open-meteo.com/v1/ensemble?"+LL()+"&forecast_days="+ENSDAYS[model]+"&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation,cloud_cover&models="+model);
  if(j.error)throw new Error(j.reason);const h=j.hourly;const mem=k=>Object.keys(h).filter(x=>x===k||x.startsWith(k+"_member")).map(x=>h[x]);
  const M={T:mem("temperature_2m"),W:mem("wind_speed_10m"),G:mem("wind_gusts_10m"),P:mem("precipitation"),C:mem("cloud_cover")};
  const mean={},memb={T:{},P:{},G:{}};
@@ -209,11 +219,11 @@ function icon(o,night){const p=o.P||0,c=o.C==null?50:o.C;if(p>=0.1){if(o.T!=null
 const isNight=t=>{const h=+hourF.format(new Date(t*1000));return h<7||h>=18};
 function render(){if(!RES)return;const {comb,R}=RES;
  const ok=R.filter(r=>r.d).length,bad=R.filter(r=>!r.d);
- $("#ld").textContent="Actualizat "+tF.format(new Date())+" · "+ok+" surse"+(bad.length?" ("+bad.length+" indisponibile)":"");
+ $("#ld").textContent="Actualizat "+tF.format(new Date())+" · "+ok+" surse"+(bad.length?" ("+bad.length+(bad.length===1?" indisponibilă":" indisponibile")+": "+bad.map(r=>r.c.k+(r.kind==="ens"?" ansamblu":"")).join(", ")+")":"");
  const o=comb[0];if(!o){$("#nt").textContent="–";return}
  $("#nic").textContent=icon(o,isNight(o.t));$("#nt").textContent=fmt(o.T,0)+"°";
  const p6=comb.slice(0,6).reduce((s,x)=>s+(x.P||0),0);
- $("#nd").innerHTML="Resimțită "+fmt(feels(o),0)+"° · vânt "+(dirOf(o)?dirOf(o)+" ":"")+fmt(o.W,0)+" km/h, rafale "+fmt(o.G,0)+" km/h<br>Umezeală "+fmt(o.R,0)+" % · presiune "+fmt(o.M,0)+" hPa · nori "+fmt(o.C,0)+" %<br>Precipitații în următoarele 6 h: "+fmt(p6,1)+" mm"+(o.T10!=null?" · interval probabil "+fmt(o.T10,0)+"…"+fmt(o.T90,0)+"°":"");
+ $("#nd").innerHTML="Resimțită "+fmt(feels(o),0)+"° · vânt "+(dirOf(o)?dirOf(o)+" ":"")+fmt(o.W,0)+" km/h, rafale "+fmt(o.G,0)+" km/h<br>Umezeală "+fmt(o.R,0)+" % · presiune "+fmt(o.M,0)+" hPa · nori "+fmt(o.C,0)+" %<br>Precipitații în următoarele 6 h: "+fmt(p6,1)+" mm"+(()=>{const v=Object.values(RES.cent).map(c=>c[o.t]&&c[o.t].T).filter(x=>x!=null);return v.length>=2?" · modelele dau între "+fmt(Math.min(...v),0)+"° și "+fmt(Math.max(...v),0)+"°":""})();
  // orele
  let h="";comb.slice(0,48).forEach(x=>{const hh=hourF.format(new Date(x.t*1000));h+="<div class=h><div>"+(hh==="00"?"<b>"+dayF.format(new Date(x.t*1000)).split(",")[0]+"</b> 00":hh)+"</div><div class=ic>"+icon(x,isNight(x.t))+"</div><div class=t>"+fmt(x.T,0)+"°</div><div class=p>"+fmt(x.P||0,1)+" mm"+(x.pP!=null?"<br>"+fmt(x.pP,0)+" %":"")+"</div><div class=w>"+dirOf(x)+" "+fmt(x.W,0)+"/"+fmt(x.G,0)+"</div></div>"});
  const sum=(n,k)=>comb.slice(0,n).reduce((a,x)=>a+(x[k]||0),0);
@@ -262,7 +272,7 @@ function drawChart(){const cv=$("#cv"),dpr=window.devicePixelRatio||1,W=cv.clien
 let CG=null,HOV=null;
 function cvHover(e){if(!CG)return;const r=$("#cv").getBoundingClientRect();const cx=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
  let t=CG.t0+(cx-CG.L)/(CG.W-CG.L-CG.R)*(CG.t1-CG.t0);t=Math.round(t/3600)*3600;t=Math.max(CG.t0,Math.min(CG.t1,t));const o=CG.C.find(x=>x.t===t);if(!o)return;HOV=t;drawChart();
- $("#cvread").innerHTML="<b>"+dayF.format(new Date(t*1000)).split(",")[0]+" "+hourF.format(new Date(t*1000))+":00</b> · "+fmt(o.T,1)+" °C"+(o.T10!=null?" (probabil "+fmt(o.T10,1)+"…"+fmt(o.T90,1)+")":"")+", resimțită "+fmt(feels(o),1)+" °C · precipitații "+fmt(o.P||0,1)+" mm"+(o.pP!=null?" (probabilitate "+fmt(o.pP,0)+" %)":"")+(o.S>=0.05?", ninsoare "+fmt(o.S,1)+" cm":"")+" · vânt "+dirOf(o)+" "+fmt(o.W,0)+" km/h, rafale "+fmt(o.G,0)+" km/h · nori "+fmt(o.C,0)+" % · umezeală "+fmt(o.R,0)+" % · "+fmt(o.M,0)+" hPa"}
+ $("#cvread").innerHTML="<b>"+dayF.format(new Date(t*1000)).split(",")[0]+" "+hourF.format(new Date(t*1000))+":00</b> · "+fmt(o.T,1)+" °C"+(o.T10!=null?" (ansamblurile, 10–90 %: "+fmt(o.T10,1)+"…"+fmt(o.T90,1)+")":"")+", resimțită "+fmt(feels(o),1)+" °C · precipitații "+fmt(o.P||0,1)+" mm"+(o.pP!=null?" (probabilitate "+fmt(o.pP,0)+" %)":"")+(o.S>=0.05?", ninsoare "+fmt(o.S,1)+" cm":"")+" · vânt "+dirOf(o)+" "+fmt(o.W,0)+" km/h, rafale "+fmt(o.G,0)+" km/h · nori "+fmt(o.C,0)+" % · umezeală "+fmt(o.R,0)+" % · "+fmt(o.M,0)+" hPa"}
 ["mousemove","click"].forEach(ev=>$("#cv").addEventListener(ev,cvHover));$("#cv").addEventListener("touchmove",cvHover,{passive:true});$("#cv").addEventListener("touchstart",cvHover,{passive:true});
 
 // ---------- localitate, favorite, GPS ----------

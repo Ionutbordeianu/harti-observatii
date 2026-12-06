@@ -43,7 +43,7 @@ td.best{background:var(--good);box-shadow:inset 3px 0 0 var(--goodb)}
 <div class="ctl"><label for="mv">Parametru:</label><select id="mv"></select></div>
 <div class="box" id="rk"></div>
 <div class="scroll"><table id="tm"></table></div>
-<p class="note">În fiecare celulă: <b>RMSE</b> (abaterea pătratică medie — cu cât mai mică, cu atât mai bine), dedesubt abaterea medie (bias: + = modelul dă prea mult, − = prea puțin) și numărul de comparații. Verde = cel mai bun model la acel termen. Se compară valoarea afișată pe pagina modelului în celula de 2,3 km a stației (fără alte corecții) cu măsurătoarea ANM de la ora respectivă.</p>
+<p class="note">În fiecare celulă: <b>RMSE</b> (abaterea pătratică medie — cu cât mai mică, cu atât mai bine), dedesubt abaterea medie (bias: + = modelul dă prea mult, − = prea puțin) și numărul de comparații. Verde = cel mai bun model la acel termen. Se compară valoarea prognozată la stație (ALADIN, ALARO, ICON, ECMWF: celula de 2,3 km de pe pagina modelului, fără alte corecții; GFS, UKMO, ARPEGE, GEM: punctul Open-Meteo, la altitudinea stației) cu măsurătoarea ANM de la ora respectivă.</p>
 
 <h2>Prognoza radar (pagina Radar Galați)</h2>
 <div class="scroll"><table id="tr"></table></div>
@@ -54,7 +54,7 @@ td.best{background:var(--good);box-shadow:inset 3px 0 0 var(--goodb)}
 <p class="note">Temperatura aerului, vântul, rafala și precipitațiile din prognoza paginii Drumuri, la stațiile ANM din fereastra ei. <b>Temperatura carosabilului nu se poate verifica</b>: ANM nu publică măsurători de la senzori de drum.</p>
 
 <h2>Cum se calculează</h2>
-<p class="note">Metode standard de verificare la stații (OMM/WWRP, grupul de lucru pentru verificarea prognozelor): pentru fiecare oră se calculează abaterea prognoză − măsurat la fiecare stație; se adună pe zile (după ora de valabilitate) și pe ore (ultimele 48 h). Perioada aleasă = ultimele 24 h, 7 zile, 30 de zile, 90 de zile sau 365 de zile. <b>RMSE</b> = √(media pătratelor abaterilor), <b>MAE</b> = media abaterilor în valoare absolută, <b>bias</b> = media abaterilor. La precipitații, pentru pragurile 0,1 și 1 mm/h: <b>POD</b> = câte din orele cu precipitații au fost prognozate, <b>FAR</b> = câte din orele prognozate cu precipitații au fost false alarme, <b>CSI</b> = scorul de reușită (1 = perfect). Clasamentul: pentru fiecare model, media pe parametri a raportului dintre RMSE-ul lui și media RMSE a modelelor (sub 1 = mai bun decât media), doar cu cel puțin 100 de comparații pe parametru. Măsurătorile: temperatura la 2 m la ora fixă, vântul mediu pe 10 minute, rafala maximă a orei, precipitațiile orei (ANM, prin EUMETNET). Precipitațiile modelelor se compară doar unde modelul are pas orar.</p>
+<p class="note">Metode standard de verificare la stații (OMM/WWRP, grupul de lucru pentru verificarea prognozelor): pentru fiecare oră se calculează abaterea prognoză − măsurat la fiecare stație; se adună pe zile (după ora de valabilitate) și pe ore (ultimele 48 h). Perioada aleasă = ultimele 24 h, 7 zile, 30 de zile, 90 de zile sau 365 de zile. <b>RMSE</b> = √(media pătratelor abaterilor), <b>MAE</b> = media abaterilor în valoare absolută, <b>bias</b> = media abaterilor. La precipitații, pentru pragurile 0,1 și 1 mm/h: <b>POD</b> = câte din orele cu precipitații au fost prognozate, <b>FAR</b> = câte din orele prognozate cu precipitații au fost false alarme, <b>CSI</b> = scorul de reușită (1 = perfect). Clasamentul: pentru fiecare model, media pe parametri a raportului dintre RMSE-ul lui și media RMSE a modelelor (sub 1 = mai bun decât media), calculat doar pe zilele în care toate modelele comparate au date (altfel un model cu o singură zi ar fi comparat cu alții pe alte zile), cu cel puțin 100 de comparații pe parametru. Tabelul de mai sus arată fiecare model pe toate zilele lui. Măsurătorile: temperatura la 2 m la ora fixă, vântul mediu pe 10 minute, rafala maximă a orei, precipitațiile orei (ANM, prin EUMETNET). Precipitațiile modelelor se compară doar unde modelul are pas orar.</p>
 <p class="note" id="src"></p>
 </main>
 <script src="evaluare/index.js"></script>
@@ -85,7 +85,7 @@ function draw(){
  const bestOf={};G.forEach(g=>{let b=null;E.modele.forEach(m=>{const s=S('modele',m,v,g);if(s&&s.n>=30&&(b===null||s.rmse<b[1]))b=[m,s.rmse]});bestOf[g]=b&&b[0]});
  E.modele.forEach(m=>{h+=`<tr><td><b style="font-family:var(--body)">${m}</b>${''}</td>`+G.map(g=>cell(S('modele',m,v,g),v,bestOf[g]===m)).join('')+'</tr>'});
  if(v==='P'){h+='<tr><th colspan="'+(G.length+1)+'" style="text-align:left;padding-top:14px">Precipitații ≥ 0,1 mm/h: CSI (POD / FAR)</th></tr>';
-  E.modele.forEach(m=>{h+=`<tr><td>${m}</td>`+G.map(g=>{const s=S('modele',m,v,g);return s&&s['csi0.1']!=null?`<td><b>${nf(s['csi0.1'],2)}</b><small>${nf(s['pod0.1'],2)} / ${nf(s['far0.1'],2)} · ${s['ev0.1']} ore cu ploaie</small></td>`:'<td class="na">–</td>'}).join('')+'</tr>'})}
+  E.modele.forEach(m=>{h+=`<tr><td>${m}</td>`+G.map(g=>{const s=S('modele',m,v,g);return s&&s['csi0.1']!=null?`<td><b>${nf(s['csi0.1'],2)}</b><small>${nf(s['pod0.1'],2)} / ${nf(s['far0.1'],2)} · ${s['ev0.1']} ${(s['ev0.1'])===1?'oră':'ore'} cu ploaie</small></td>`:'<td class="na">–</td>'}).join('')+'</tr>'})}
  el('tm').innerHTML=h;
  // clasamentul
  const R=(E.clasament||{})[per]||{};
@@ -96,7 +96,7 @@ function draw(){
  const tab=(src,name,id)=>{const Gs=E.grupe[src];let t='<tr><th>Parametru</th>'+Gs.map(g=>`<th>${g}</th>`).join('')+'</tr>';
   ['T','G','W','P'].forEach(vv=>{if(src==='radar'&&vv==='W')return;
    t+=`<tr><td>${NM[vv]}<small>${U[vv]} · RMSE, bias, MAE</small></td>`+Gs.map(g=>{const s=S(src,name,vv,g);return s?`<td><b>${nf(s.rmse,vv==='P'?2:1)}</b><small>bias ${sgn(s.bias)} · MAE ${nf(s.mae,2)} · n ${s.n}</small></td>`:'<td class="na">–</td>'}).join('')+'</tr>';
-   if(vv==='P')[0.1,1].forEach(th=>{t+=`<tr><td>Precipitații ≥ ${String(th).replace('.',',')} mm/h<small>CSI (POD / FAR)</small></td>`+Gs.map(g=>{const s=S(src,name,'P',g);return s&&s['csi'+th]!=null?`<td><b>${nf(s['csi'+th],2)}</b><small>${nf(s['pod'+th],2)} / ${nf(s['far'+th],2)} · ${s['ev'+th]} ore cu ploaie</small></td>`:'<td class="na">–</td>'}).join('')+'</tr>'})});
+   if(vv==='P')[0.1,1].forEach(th=>{t+=`<tr><td>Precipitații ≥ ${String(th).replace('.',',')} mm/h<small>CSI (POD / FAR)</small></td>`+Gs.map(g=>{const s=S(src,name,'P',g);return s&&s['csi'+th]!=null?`<td><b>${nf(s['csi'+th],2)}</b><small>${nf(s['pod'+th],2)} / ${nf(s['far'+th],2)} · ${s['ev'+th]} ${(s['ev'+th])===1?'oră':'ore'} cu ploaie</small></td>`:'<td class="na">–</td>'}).join('')+'</tr>'})});
   el(id).innerHTML=t};
  tab('radar','radar','tr');tab('drumuri','drumuri','td');
 }
