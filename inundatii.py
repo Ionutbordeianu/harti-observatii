@@ -52,13 +52,13 @@ NUME = {"Galati": "Galați", "Braila": "Brăila", "Harsova": "Hârșova", "Cerna
 PUNCTE_GLOFAS = [
     ("G0578", "Lungoci", "Siret", "România", 45.5559, 27.5122),
     ("G0529", "Drăgești", "Siret", "România", 46.7258, 26.9461),
-    ("G1835", "fără nume (46,66° N)", "Prut", "România / R. Moldova", 46.664, 28.215),
+    ("G1835", "lângă Stănilești (46,66° N)", "Prut", "România / R. Moldova", 46.664, 28.215),
     ("G0591", "Ceatal Izmail", "Dunărea", "România / Ucraina", 45.2167, 28.7167),
     ("G0615", "Hârșova", "Dunărea", "România", 44.6833, 27.945),
     ("G0627", "Silistra", "Dunărea", "România / Bulgaria", 44.13, 27.26),
     ("G0632", "Ruse", "Dunărea", "România / Bulgaria", 43.86, 25.95),
     ("G0525", "Tighina (Bender)", "Nistru", "R. Moldova", 46.8306, 29.4711),
-    ("G1942", "fără nume (46,66° N)", "Nistru", "R. Moldova", 46.664, 29.745),
+    ("G1942", "lângă Slobozia (46,66° N)", "Nistru", "R. Moldova", 46.664, 29.745),
 ]
 GLOFAS_WMS = "https://ows.globalfloods.eu/glofas-ows/ows.py"
 ALERTA = {"inactive": 0, "medium": 1, "high": 2, "severe": 3}
@@ -242,10 +242,12 @@ def glofas_punct(pid, lat, lon, day):
             "Constant": "staționar"}.get(mt.group(1) if mt else "", None)
     alert = c[2].strip()
     peak = c[5].strip()
-    mp = re.match(r"in (\d+) days? \(on (\d{4})-(\d{2})-(\d{2})\)", peak)
+    # GloFAS scrie vârful ca „in 3 days (on …)” sau „in 8-10 days (on …)” (interval de zile)
+    mp = re.match(r"in (\d+)(?:\s*-\s*(\d+))? days? \(on (\d{4})-(\d{2})-(\d{2})\)", peak)
     if mp:
-        n = int(mp.group(1))
-        peak_ro = "peste %d %s (pe %s.%s)" % (n, "zi" if n == 1 else "zile", mp.group(4), mp.group(3))
+        n1, n2 = int(mp.group(1)), mp.group(2)
+        span = ("%d–%s zile" % (n1, n2)) if n2 else ("%d %s" % (n1, "zi" if n1 == 1 else "zile"))
+        peak_ro = "peste %s (pe %s.%s.%s)" % (span, mp.group(5), mp.group(4), mp.group(3))
     elif peak.lower().startswith("as currently ongoing"):
         peak_ro = "acum (în desfășurare)"
     else:

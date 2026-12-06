@@ -1922,8 +1922,9 @@ def extra_lines(C, nc, Hz, mot, verif, hz_note, iso):
             vmax = float(np.nanmax(np.append(np.where(I, Hz["vil"][PSL], np.nan), 0)))
             L.append("Nuclee convective analizate în volumul complet: fără semnătură de grindină mare sau rafale ≥ 60 km/h (VIL maxim %.0f kg/m²)." % vmax)
         if iso:
-            L.append("Izoterma 0 °C ~%.1f km, −20 °C ~%.1f km (model ICON prin Open-Meteo)." % (
-                np.mean([p[2] for p in iso["pts"]]) / 1000, np.mean([p[3] for p in iso["pts"]]) / 1000))
+            h0 = float(np.mean([p[2] for p in iso["pts"]])) / 1000
+            L.append("Izoterma 0 °C %s, −20 °C ~%.1f km (model ICON prin Open-Meteo)." % (
+                "la sol (aerul e sub 0 °C de la sol în sus)" if h0 < 0.05 else "~%.1f km" % h0, np.mean([p[3] for p in iso["pts"]]) / 1000))
     if verif:
         parts = ["la %d min: CSI %s (persistență %s)" % (k, v["csi"], v["csi_pers"]) for k, v in sorted(verif.items()) if v.get("csi") is not None]
         if parts:
@@ -4138,6 +4139,12 @@ def publish():
     log.info("publicat radar (%d fișiere trimise)", sent)
 
 
+def ro_num(s):
+    """numerele zecimale cu virgulă (scrierea românească) în textele paginii: 2.3 mm/h → 2,3 mm/h; datele
+       (06.12.2026) și orele (22:25) rămân neschimbate"""
+    return re.sub(r"(?<![\d.])(\d+)\.(\d+)(?![\d.])", r"\1,\2", s) if isinstance(s, str) else s
+
+
 # ---------------- cadre pentru momentele recuperate ----------------
 def light_frame(m, C, per):
     """cadrul paginii pentru un moment recuperat după o întrerupere (doar observația: imaginile, buletinul,
@@ -4146,7 +4153,8 @@ def light_frame(m, C, per):
     a1, a1h, _ = accum_1km(1, t)
     a24, a24h, _ = accum_1km(24, t)
     head, lines = bulletin(t, C, per, None, a1, a1h)
-    lines = [l for l in lines if not l.startswith(("Deplasarea ecourilor", "Precipitațiile din amonte"))]
+    lines = [ro_num(l) for l in lines if not l.startswith(("Deplasarea ecourilor", "Precipitațiile din amonte"))]
+    head = ro_num(head)
     write_frame(m, C, per, a1, a24, None)
     return {"key": m, "t": t.strftime("%Y-%m-%dT%H:%MZ"), "head": head, "lines": lines,
             "radars": {k: {"t": ts_time(v["ts"]).strftime("%H:%M"), "lat": v["lat"], "lon": v["lon"], "el": v["elev"],
@@ -4563,6 +4571,7 @@ def main():
         except Exception as e:
             log.warning("îmbinarea reflectivității cu modelele a eșuat (%s)", e)
         write_nowcast(key, nc, Hz, ftyp, ext, wx)
+    lines = [ro_num(l) for l in lines]; head = ro_num(head)
     frame = {"key": key, "t": t.strftime("%Y-%m-%dT%H:%MZ"), "head": head, "lines": lines,
              "radars": {k: {"t": ts_time(v["ts"]).strftime("%H:%M"), "lat": v["lat"], "lon": v["lon"], "el": v["elev"],
                             "wl": v["wl"], "ml": v.get("ml"), "fixed": v.get("fixed_km2")} for k, v in per.items()},

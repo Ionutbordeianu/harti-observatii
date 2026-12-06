@@ -392,7 +392,7 @@ function showVis(){const sel=document.getElementById('sez').value,info=document.
  if(sel==='off'||!V.length){info.textContent='';if(map&&map.getLayer('vis')){map.setLayoutProperty('vis','visibility','none');map.getSource('visr').setData({type:'FeatureCollection',features:[]})}return}
  const v=V[sel==='auto'?season():+sel];const c=S.center;
  info.innerHTML=`<b>${v.name}</b>: zona hașurată = radarul vede doar peste ${(v.h/1000).toLocaleString('ro-RO')} km deasupra solului (${v.why}). Radarul vede sub prag pe ${v.pct}% din cercul de ${S.radius_km} km; `+
-  (v.r>0?`cercul galben (${v.r} km) e zona din jurul Galațiului văzută complet.`:`deasupra Galațiului cel mai jos fascicul e la ~${(v.galati/1000).toFixed(1)} km deasupra solului, deci precipitațiile mai joase de atât pot să nu se vadă.`);
+  (v.r>0?`cercul galben (${v.r} km) e zona din jurul Galațiului văzută complet.`:`deasupra Galațiului cel mai jos fascicul e la ~${(v.galati/1000).toFixed(1).replace('.',',')} km deasupra solului, deci precipitațiile mai joase de atât pot să nu se vadă.`);
  if(!map||!map.getSource('vis'))return;map.setLayoutProperty('vis','visibility','visible');map.getSource('vis').updateImage({url:'radar/'+v.png+'?t='+encodeURIComponent(S.updated),coordinates:COORDS});
  map.getSource('visr').setData({type:'FeatureCollection',features:v.r>0?[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:circle(c[0],c[1],v.r)}}]:[]})}
 document.getElementById('sez').onchange=showVis;

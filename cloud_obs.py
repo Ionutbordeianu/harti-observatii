@@ -76,7 +76,7 @@ if os.path.exists("inundatii.py") and due("_ultima_inund.txt", 60):
 # 1c. evaluarea prognozelor (o dată pe oră; publicarea o face radarul)
 # (starea evaluării stă în drumuri_date/, care e deja în cache: lista de căi a cache-ului nu se schimbă, altfel
 #  cache-ul vechi nu mai e găsit și starea se reface din copia inițială)
-if os.path.exists("evaluare.py") and due("drumuri_date/_ultima_eval.txt", 60):
+if os.path.exists("evaluare.py") and (due("drumuri_date/_ultima_eval.txt", 60) or not os.path.exists("drumuri_date/evaluare_pagina/index.js")):
     if run("evaluare.py", 6 * 60) == 0:
         open("drumuri_date/_ultima_eval.txt", "w").write(str(time.time()))
 # 2. radarul (publică)

@@ -46,6 +46,7 @@ summary{cursor:pointer;color:var(--acc);font-weight:600;padding:6px 4px}
 table{width:100%;border-collapse:collapse;font-size:13px}
 td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}
 .err{color:#b42318}
+#tab table{font-size:12px;white-space:nowrap}#tab td,#tab th{padding:3px 5px;text-align:right}#tab td:first-child,#tab th:first-child{text-align:left;position:sticky;left:0;background:#fff}
 #ld{font-size:13px;opacity:.9;margin-top:6px}
 </style>
 </head>
@@ -58,9 +59,10 @@ td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}
  <div id="nloc" style="font-size:18px;font-weight:600;margin-top:8px"></div>
  <div id="ld">Se încarcă…</div>
 </header>
-<h2>Următoarele 48 de ore</h2><div class="card"><div class="hours" id="hours"></div><div style="font-size:12px;color:var(--mut);margin-top:4px">Albastru: precipitații în ora respectivă (combinat) și probabilitatea să cadă cel puțin 0,1 mm (din toate ansamblurile). Gri: vânt mediu / rafale, km/h.</div></div>
-<h2>Zilele următoare</h2><div class="card" id="days"></div><div class="note" style="margin-top:6px">💧 cantitatea zilei (combinat) · probabilitatea de cel puțin 1 mm în zi (din toate ansamblurile) · 💨 rafala maximă.</div>
-<h2>Meteogramă</h2><div class="card"><canvas id="cv"></canvas><div style="font-size:12px;color:var(--mut);margin-top:4px">Linia = prognoza combinată; banda = 10–90 % din toate ansamblurile; barele = precipitații pe oră (combinat); verde = rafale.</div></div>
+<h2>Următoarele 48 de ore</h2><div class="card"><div id="tot" style="font-size:13px;margin:0 2px 6px"></div><div class="hours" id="hours"></div><div style="font-size:12px;color:var(--mut);margin-top:4px">Albastru: precipitații în ora respectivă (combinat) și probabilitatea să cadă cel puțin 0,1 mm (din toate ansamblurile). Gri: vânt mediu / rafale, km/h.</div></div>
+<h2>Toate valorile, oră cu oră</h2><details class="card"><summary>Tabelul pe ore (48 h): temperatură, resimțită, rouă, precipitații, ninsoare, vânt, nori, umezeală, presiune</summary><div id="tab" style="overflow-x:auto"></div></details>
+<h2>Zilele următoare</h2><div class="card" id="days"></div><div class="note" style="margin-top:6px">💧 probabilitatea de cel puțin 1 mm în zi · cantitatea probabilă: mediana – valoarea depășită doar în 10 % din scenarii (din toate ansamblurile) · total = suma zilei în prognoza combinată · ❄ ninsoare · 💨 rafala maximă (combinat).</div>
+<h2>Meteogramă</h2><div class="card"><canvas id="cv"></canvas><div id="cvread" style="font-size:13px;min-height:36px;margin-top:4px;color:var(--ink)">Atinge sau treci cu mouse-ul peste grafic pentru valori.</div><div style="font-size:12px;color:var(--mut);margin-top:4px">Linia = prognoza combinată; banda = 10–90 % din toate ansamblurile; barele = precipitații pe oră (combinat); verde = rafale.</div></div>
 <h2>Surse și ponderi</h2><details class="card"><summary>Ce modele intră și cu ce pondere</summary><div id="src"></div></details>
 <p class="note">Prognoza combinată = media ponderată a centrelor de prognoză (ALADIN, ALARO, ICON, ECMWF, GFS, UKMO, ARPEGE, GEM). Pentru fiecare centru se ia rularea deterministă și media ansamblului lui (unde există), apoi centrele se mediază cu ponderi invers proporționale cu eroarea pătratică medie de la stațiile ANM (pagina Evaluare, ultimele 30 de zile); până se adună destule date, ponderile sunt egale. Probabilitățile și intervalele (10–90 %) vin din super-ansamblul tuturor ansamblurilor (ECMWF ENS și AIFS, MOGREPS-G, GEFS, ICON-EPS, GEPS), cu greutate egală pe centru. ALADIN, ALARO, ICON și ECMWF: valorile de pe paginile de hărți (punctul de grilă la ~7 km cel mai apropiat); restul prin Open-Meteo. Ora: ora României.</p>
 <script>
@@ -85,7 +87,10 @@ const META={gfs_seamless:["api","ncep_gfs025"],ukmo_seamless:["api","ukmo_global
 async function omRun(id){try{const [h,m]=META[id];const j=await fetch("https://"+h+".open-meteo.com/data/"+m+"/static/meta.json").then(r=>r.json());const t=j.last_run_initialisation_time;return t&&Date.now()/1000-t<3*86400?t:null}catch(e){return null}}
 const utcF=t=>{const d=new Date(t*1000);return String(d.getUTCDate()).padStart(2,"0")+"."+String(d.getUTCMonth()+1).padStart(2,"0")+" "+String(d.getUTCHours()).padStart(2,"0")+" UTC"};
 const ENSDAYS={icon_seamless_eps:8,ecmwf_ifs025:15,ecmwf_aifs025:15,gfs05:16,ukmo_global_ensemble_20km:8,gem_global_ensemble:16};
-const VK=["T","W","G","P","C"];          // temperatură, vânt, rafală (km/h), precipitații (mm/oră), nebulozitate (%)
+// T temperatură, W vânt, G rafală (km/h), P precipitații (mm/oră), C nebulozitate (%), R umezeală (%), M presiunea la
+// nivelul mării (hPa), S ninsoare (cm/oră), U V componentele vântului (km/h, spre est / spre nord, pentru direcție)
+const VK=["T","W","G","P","C","R","M","S","U","V"];
+const WK=new Set(["T","W","G","P"]);      // parametrii cu ponderi din evaluare; restul: ponderi egale
 const fmt=(v,d)=>v==null||!isFinite(v)?"–":v.toFixed(d).replace(".",",").replace(/^-(0(,0*)?)$/,"$1");
 const hourF=new Intl.DateTimeFormat("en-GB",{timeZone:TZ,hour:"2-digit",hourCycle:"h23"});
 const ymdF=new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"});
@@ -128,21 +133,27 @@ async function siteModel(repo){
  const out={run:r0,src:repo,pt:[G.lon0+mi*MG.step*G.dlon,G.lat0+mj*MG.step*G.dlat],h:{}};
  const hrs=meta.hours,pint=meta.pint;
  const put=(k,t,v)=>{(out.h[t]=out.h[t]||{})[k]=v};
- for(let n=0;n<nh;n++){const [a,b]=pint[n];const pr=S.prectot?Math.max(0,S.prectot[n])/(b-a):null;for(let hh=a+1;hh<=b;hh++){if(pr!=null)put("P",r0+hh*3600,pr)}}
+ // ninsoarea paginilor de model e în mm apă; ca la Open-Meteo, 1 mm apă = 0,7 cm de zăpadă proaspătă
+ const mslp=S.mslp?(median(S.mslp)>2000?S.mslp.map(x=>x/100):S.mslp):null;
+ for(let n=0;n<nh;n++){const [a,b]=pint[n];const pr=S.prectot?Math.max(0,S.prectot[n])/(b-a):null,sn=S.lssnow?Math.max(0,S.lssnow[n])*0.7/(b-a):null;
+  for(let hh=a+1;hh<=b;hh++){if(pr!=null)put("P",r0+hh*3600,pr);if(sn!=null)put("S",r0+hh*3600,sn)}}
  for(let n=0;n<nh;n++){const h1=hrs[n],h0=n?hrs[n-1]:h1;for(let hh=(n?h0+1:h1);hh<=h1;hh++){const f=h1===h0?1:(hh-h0)/(h1-h0),lin=a=>a?(n?a[n-1]+(a[n]-a[n-1])*f:a[n]):null;const t=r0+hh*3600;
-  put("T",t,lin(t2));put("W",t,lin(ws));if(gs)put("G",t,lin(gs));if(S.tcc)put("C",t,Math.min(100,Math.max(0,lin(S.tcc))))}}
+  put("T",t,lin(t2));put("W",t,lin(ws));if(gs)put("G",t,lin(gs));if(S.tcc)put("C",t,Math.min(100,Math.max(0,lin(S.tcc))));
+  if(S.rh2m)put("R",t,Math.min(100,Math.max(0,lin(S.rh2m))));if(mslp)put("M",t,lin(mslp));put("U",t,lin(S.u10)*3.6);put("V",t,lin(S.v10)*3.6)}}
  return out}
 
 // ---------- 2. Open-Meteo: determinist și ansambluri ----------
 const LL=()=>"latitude="+LOC.lat.toFixed(4)+"&longitude="+LOC.lon.toFixed(4)+"&timezone=GMT&timeformat=unixtime";
-async function omDet(model){const j=await fetch("https://api.open-meteo.com/v1/forecast?"+LL()+"&forecast_days=16&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation,cloud_cover&models="+model).then(r=>r.json());
+async function omDet(model){const j=await fetch("https://api.open-meteo.com/v1/forecast?"+LL()+"&forecast_days=16&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation,cloud_cover,relative_humidity_2m,pressure_msl,snowfall,wind_direction_10m&models="+model).then(r=>r.json());
  if(j.error)throw new Error(j.reason);const h=j.hourly,out={h:{},elev:j.elevation,run:await omRun(model)};
- h.time.forEach((t,i)=>{const o={T:h.temperature_2m[i],W:h.wind_speed_10m[i],G:h.wind_gusts_10m[i],P:h.precipitation[i],C:h.cloud_cover[i]};if(o.G!=null&&o.W!=null)o.G=Math.max(o.G,o.W);for(const k in o)if(o[k]==null)delete o[k];if(Object.keys(o).length)out.h[t]=o});return out}
+ h.time.forEach((t,i)=>{const sp=h.wind_speed_10m[i],dr=h.wind_direction_10m[i],uv=sp!=null&&dr!=null;
+  const o={T:h.temperature_2m[i],W:sp,G:h.wind_gusts_10m[i],P:h.precipitation[i],C:h.cloud_cover[i],R:h.relative_humidity_2m[i],M:h.pressure_msl[i],S:h.snowfall[i],
+   U:uv?-sp*Math.sin(dr*Math.PI/180):null,V:uv?-sp*Math.cos(dr*Math.PI/180):null};if(o.G!=null&&o.W!=null)o.G=Math.max(o.G,o.W);for(const k in o)if(o[k]==null)delete o[k];if(Object.keys(o).length)out.h[t]=o});return out}
 async function omEns(model){const j=await fetch("https://ensemble-api.open-meteo.com/v1/ensemble?"+LL()+"&forecast_days="+ENSDAYS[model]+"&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation,cloud_cover&models="+model).then(r=>r.json());
  if(j.error)throw new Error(j.reason);const h=j.hourly;const mem=k=>Object.keys(h).filter(x=>x===k||x.startsWith(k+"_member")).map(x=>h[x]);
  const M={T:mem("temperature_2m"),W:mem("wind_speed_10m"),G:mem("wind_gusts_10m"),P:mem("precipitation"),C:mem("cloud_cover")};
  const mean={},memb={T:{},P:{},G:{}};
- h.time.forEach((t,i)=>{const o={};for(const k of VK){const v=M[k].map(a=>a[i]).filter(x=>x!=null);if(v.length>=M[k].length/2&&v.length)o[k]=v.reduce((s,x)=>s+x,0)/v.length}
+ h.time.forEach((t,i)=>{const o={};for(const k in M){const v=M[k].map(a=>a[i]).filter(x=>x!=null);if(v.length>=M[k].length/2&&v.length)o[k]=v.reduce((s,x)=>s+x,0)/v.length}
   if(Object.keys(o).length)mean[t]=o;for(const k of ["T","P","G"]){const v=M[k].map(a=>a[i]);if(v.filter(x=>x!=null).length>=M[k].length/2)memb[k][t]=v.filter(x=>x!=null)}});
  return {mean,memb,run:await omRun(model)}}
 
@@ -175,7 +186,7 @@ async function load(){const my=++LOADN;$("#ld").textContent="Se încarcă progno
  const comb=[],used={};
  for(const t of H){const o={t};const lead=(t-now)/3600;
   for(const k of VK){const keys=CENTERS.map(c=>c.k).filter(x=>cent[x][t]&&cent[x][t][k]!=null);if(!keys.length)continue;
-   const W=k==="C"?{w:keys.map(()=>1),src:"egale"}:wts(keys,k,lead);let s=0,ws=0;keys.forEach((x,i)=>{s+=cent[x][t][k]*W.w[i];ws+=W.w[i]});o[k]=s/ws;o["n"+k]=keys.length;if(k==="T"&&lead<=1){used.T=keys.map((x,i)=>[x,W.w[i]/ws]);used.src=W.src}}
+   const W=WK.has(k)?wts(keys,k,lead):{w:keys.map(()=>1),src:"egale"};let s=0,ws=0;keys.forEach((x,i)=>{s+=cent[x][t][k]*W.w[i];ws+=W.w[i]});o[k]=s/ws;o["n"+k]=keys.length;if(k==="T"&&lead<=1){used.T=keys.map((x,i)=>[x,W.w[i]/ws]);used.src=W.src}}
   // super-ansamblul: greutate egală pe centru, împărțită între membrii centrului
   for(const k of ["T","P","G"]){const xs=[],ws=[],cs=new Set();for(const r of R){if(r.kind!=="ens"||!r.d||!r.d.memb[k][t])continue;const nE=R.filter(q=>q.c===r.c&&q.kind==="ens"&&q.d&&q.d.memb[k][t]).length;const v=r.d.memb[k][t];v.forEach(x=>{xs.push(x);ws.push(1/(v.length*nE))});cs.add(r.c.k)}
    if(cs.size>=2){const ix=xs.map((v,i)=>i).sort((a,b)=>xs[a]-xs[b]);const x=ix.map(i=>xs[i]),w=ix.map(i=>ws[i]);o[k+"10"]=wpct(x,w,.1);o[k+"90"]=wpct(x,w,.9);
@@ -184,6 +195,14 @@ async function load(){const my=++LOADN;$("#ld").textContent="Se încarcă progno
  RES={R,comb,used,now,cent};render()}
 
 // ---------- afișare ----------
+// direcția din care bate vântul, din componentele combinate (media vectorială a modelelor)
+function dirOf(o){if(o.U==null||o.V==null||Math.hypot(o.U,o.V)<1)return"";const d=(Math.atan2(-o.U,-o.V)*180/Math.PI+360)%360;return DIRS[Math.round(d/45)%8]}
+// temperatura resimțită: răcirea prin vânt (Environment Canada / NWS, T ≤ 10 °C, vânt > 4,8 km/h) sau indicele de
+// căldură (NWS, Rothfusz, T ≥ 27 °C); altfel temperatura aerului
+function feels(o){const T=o.T,W=o.W,R=o.R;if(T==null)return null;if(T<=10&&W!=null&&W>4.8){const v=Math.pow(W,0.16);return 13.12+0.6215*T-11.37*v+0.3965*T*v}
+ if(T>=27&&R!=null){const F=T*9/5+32,hi=-42.379+2.04901523*F+10.14333127*R-0.22475541*F*R-0.00683783*F*F-0.05481717*R*R+0.00122874*F*F*R+0.00085282*F*R*R-0.00000199*F*F*R*R;return (hi-32)*5/9}return T}
+// punctul de rouă (Magnus, coeficienții Alduchov & Eskridge 1996)
+function dew(o){if(o.T==null||o.R==null||o.R<=0)return null;const g=Math.log(o.R/100)+17.625*o.T/(243.04+o.T);return 243.04*g/(17.625-g)}
 // pictograma: precipitații ≥ 0,1 mm/oră → ninsoare sub +1 °C, altfel ploaie; fără precipitații → după nebulozitate
 function icon(o,night){const p=o.P||0,c=o.C==null?50:o.C;if(p>=0.1){if(o.T!=null&&o.T<=1)return"🌨️";return p>=2?"🌧️":"🌦️"}
  if(c<20)return night?"🌙":"☀️";if(c<50)return night?"☁️":"🌤️";if(c<80)return"⛅";return"☁️"}
@@ -194,26 +213,32 @@ function render(){if(!RES)return;const {comb,R}=RES;
  const o=comb[0];if(!o){$("#nt").textContent="–";return}
  $("#nic").textContent=icon(o,isNight(o.t));$("#nt").textContent=fmt(o.T,0)+"°";
  const p6=comb.slice(0,6).reduce((s,x)=>s+(x.P||0),0);
- $("#nd").innerHTML="Vânt "+fmt(o.W,0)+" km/h, rafale "+fmt(o.G,0)+" km/h<br>Precipitații în următoarele 6 h: "+fmt(p6,1)+" mm"+(o.T10!=null?"<br>Interval probabil: "+fmt(o.T10,0)+"…"+fmt(o.T90,0)+"°":"");
+ $("#nd").innerHTML="Resimțită "+fmt(feels(o),0)+"° · vânt "+(dirOf(o)?dirOf(o)+" ":"")+fmt(o.W,0)+" km/h, rafale "+fmt(o.G,0)+" km/h<br>Umezeală "+fmt(o.R,0)+" % · presiune "+fmt(o.M,0)+" hPa · nori "+fmt(o.C,0)+" %<br>Precipitații în următoarele 6 h: "+fmt(p6,1)+" mm"+(o.T10!=null?" · interval probabil "+fmt(o.T10,0)+"…"+fmt(o.T90,0)+"°":"");
  // orele
- let h="";comb.slice(0,48).forEach(x=>{const hh=hourF.format(new Date(x.t*1000));h+="<div class=h><div>"+(hh==="00"?"<b>"+dayF.format(new Date(x.t*1000)).split(",")[0]+"</b>":hh)+"</div><div class=ic>"+icon(x,isNight(x.t))+"</div><div class=t>"+fmt(x.T,0)+"°</div><div class=p>"+(x.P>=0.05?fmt(x.P,1)+" mm":"")+(x.pP!=null&&x.pP>=10?"<br>"+fmt(x.pP,0)+" %":"")+"</div><div class=w>"+fmt(x.W,0)+"/"+fmt(x.G,0)+"</div></div>"});
+ let h="";comb.slice(0,48).forEach(x=>{const hh=hourF.format(new Date(x.t*1000));h+="<div class=h><div>"+(hh==="00"?"<b>"+dayF.format(new Date(x.t*1000)).split(",")[0]+"</b> 00":hh)+"</div><div class=ic>"+icon(x,isNight(x.t))+"</div><div class=t>"+fmt(x.T,0)+"°</div><div class=p>"+fmt(x.P||0,1)+" mm"+(x.pP!=null?"<br>"+fmt(x.pP,0)+" %":"")+"</div><div class=w>"+dirOf(x)+" "+fmt(x.W,0)+"/"+fmt(x.G,0)+"</div></div>"});
+ const sum=(n,k)=>comb.slice(0,n).reduce((a,x)=>a+(x[k]||0),0);
+ $("#tot").innerHTML="Total precipitații: <b>"+fmt(sum(24,"P"),1)+" mm</b> în 24 h, <b>"+fmt(sum(48,"P"),1)+" mm</b> în 48 h"+(sum(48,"S")>=0.1?" · ninsoare <b>"+fmt(sum(24,"S"),1)+" cm</b> în 24 h, <b>"+fmt(sum(48,"S"),1)+" cm</b> în 48 h":"")+" (prognoza combinată)";
+ let tb="<table><tr><th>Ora</th><th>Temp.</th><th>Resimțită</th><th>Rouă</th><th>Precip.</th><th>Prob. ≥ 0,1</th><th>Ninsoare</th><th>Vânt</th><th>Rafale</th><th>Nori</th><th>Umezeală</th><th>Presiune</th><th>Surse</th></tr>";
+ comb.slice(0,48).forEach(x=>{tb+="<tr><td>"+dayF.format(new Date(x.t*1000)).split(",")[0]+" "+hourF.format(new Date(x.t*1000))+":00</td><td>"+fmt(x.T,1)+" °C</td><td>"+fmt(feels(x),1)+" °C</td><td>"+fmt(dew(x),1)+" °C</td><td>"+fmt(x.P||0,1)+" mm</td><td>"+(x.pP!=null?fmt(x.pP,0)+" %":"–")+"</td><td>"+fmt(x.S||0,1)+" cm</td><td>"+dirOf(x)+" "+fmt(x.W,0)+" km/h</td><td>"+fmt(x.G,0)+" km/h</td><td>"+fmt(x.C,0)+" %</td><td>"+fmt(x.R,0)+" %</td><td>"+fmt(x.M,0)+" hPa</td><td>"+(x.nT||"–")+"</td></tr>"});
+ $("#tab").innerHTML=tb+"</table><p style='font-size:12px;color:var(--mut)'>Surse = câte centre de prognoză au temperatură la ora respectivă (din 8). Precipitațiile și ninsoarea = cantitatea din ora care se încheie la ora din tabel; probabilitatea = partea din scenariile tuturor ansamblurilor cu cel puțin 0,1 mm în acea oră.</p>";
  $("#hours").innerHTML=h;
  // zilele: doar zile complete (24 de ore) din prognoză, plus ziua de azi cu orele rămase
  const D={};comb.forEach(x=>{const d=ymdF.format(new Date(x.t*1000));(D[d]=D[d]||[]).push(x)});
  const days=Object.entries(D).filter(([d,a],i)=>i===0||a.length>=24);
  let gmin=Infinity,gmax=-Infinity;const rows=days.map(([d,a])=>{const tx=Math.max(...a.map(x=>x.T)),tn=Math.min(...a.map(x=>x.T));gmin=Math.min(gmin,tn);gmax=Math.max(gmax,tx);
-  const ps=a.reduce((s,x)=>s+(x.P||0),0);const pd=a.length>=24?dayProb(a.map(x=>x.t)):null;const gx=Math.max(...a.map(x=>x.G||0));
-  const mid=a.find(x=>+hourF.format(new Date(x.t*1000))===13)||a[Math.floor(a.length/2)];const dayIcon=icon({P:ps>=1?1:0,T:median(a.map(x=>x.T)),C:median(a.filter(x=>!isNight(x.t)).map(x=>x.C))??mid.C},false);
-  return {d,a,tx,tn,ps,pd,gx,dayIcon,part:a.length<24}});
+  const ps=a.reduce((s,x)=>s+(x.P||0),0),ss=a.reduce((s,x)=>s+(x.S||0),0);const pd=a.length>=24?dayProb(a.map(x=>x.t)):null;const gx=Math.max(...a.map(x=>x.G||0));
+  const mid=a.find(x=>+hourF.format(new Date(x.t*1000))===13)||a[Math.floor(a.length/2)];const dayIcon=icon({P:(pd?pd.p>=50:ps>=1)?1:0,T:median(a.map(x=>x.T)),C:median(a.filter(x=>!isNight(x.t)).map(x=>x.C))??mid.C},false);
+  return {d,a,tx,tn,ps,ss,pd,gx,dayIcon,part:a.length<24}});
  $("#days").innerHTML=rows.map(r=>{const L=(r.tn-gmin)/(gmax-gmin||1)*100,Wd=(r.tx-r.tn)/(gmax-gmin||1)*100;
-  return "<div class=day><div><b>"+dayF.format(new Date(r.a[0].t*1000)).replace(",","")+"</b>"+(r.part?"<br><small>restul zilei</small>":"")+"</div><div class=ic>"+r.dayIcon+"</div><div><div class=tt>"+fmt(r.tn,0)+"° <span class=bar style='display:inline-block;width:calc(100% - 70px);vertical-align:middle'><i style='left:"+L+"%;width:"+Math.max(3,Wd)+"%'></i></span> "+fmt(r.tx,0)+"°</div></div><div class=x>"+(r.ps>=0.1?"💧 "+fmt(r.ps,1)+" mm":"")+(r.pd!=null?(r.ps>=0.1?" · ":"💧 ")+fmt(r.pd,0)+" %":"")+"<br>💨 "+fmt(r.gx,0)+" km/h</div></div>"}).join("");
+  return "<div class=day><div><b>"+dayF.format(new Date(r.a[0].t*1000)).replace(",","")+"</b>"+(r.part?"<br><small>restul zilei</small>":"")+"</div><div class=ic>"+r.dayIcon+"</div><div><div class=tt>"+fmt(r.tn,0)+"° <span class=bar style='display:inline-block;width:calc(100% - 70px);vertical-align:middle'><i style='left:"+L+"%;width:"+Math.max(3,Wd)+"%'></i></span> "+fmt(r.tx,0)+"°</div></div><div class=x>"+(r.pd!=null?"💧 "+fmt(r.pd.p,0)+" %"+(r.pd.p90>=0.2?" · "+fmt(r.pd.p50,1)+"–"+fmt(r.pd.p90,1)+" mm":""):(r.ps>=0.1?"💧 "+fmt(r.ps,1)+" mm":""))+"<br>total "+fmt(r.ps,1)+" mm"+(r.ss>=0.1?" · ❄ "+fmt(r.ss,1)+" cm":"")+" · 💨 "+fmt(r.gx,0)+" km/h</div></div>"}).join("");
  drawChart();sources()}
 // probabilitatea ca ziua să aibă cel puțin 1 mm: suma zilei pentru fiecare membru (doar zile complete), din toate
 // ansamblurile, cu greutate egală pe centru împărțită între membri; cel puțin două centre
 function dayProb(ts){const xs=[],ws=[],cs=new Set();const E=RES.R.filter(r=>r.kind==="ens"&&r.d);
  for(const r of E){const P=r.d.memb.P;if(!ts.every(t=>P[t]))continue;const n=P[ts[0]].length;if(ts.some(t=>P[t].length!==n))continue;
   const nE=E.filter(q=>q.c===r.c&&ts.every(t=>q.d.memb.P[t])).length;for(let m=0;m<n;m++){xs.push(ts.reduce((s,t)=>s+P[t][m],0));ws.push(1/(n*nE))}cs.add(r.c.k)}
- if(cs.size<2)return null;const W=ws.reduce((a,b)=>a+b,0);return xs.reduce((a,x,i)=>a+(x>=1?ws[i]:0),0)/W*100}
+ if(cs.size<2)return null;const W=ws.reduce((a,b)=>a+b,0);const ix=xs.map((v,i)=>i).sort((a,b)=>xs[a]-xs[b]);const x=ix.map(i=>xs[i]),w=ix.map(i=>ws[i]);
+ return {p:xs.reduce((a,v,i)=>a+(v>=1?ws[i]:0),0)/W*100,p50:wpct(x,w,.5),p90:wpct(x,w,.9)}}
 function sources(){const {R,used}=RES;let h="<table><tr><th>Sursa</th><th>Rularea</th><th>Stare</th></tr>";
  for(const r of R){const name=r.kind==="det"?r.c.k+(r.c.site?" (pagina de hărți)":" determinist"):r.c.k+" ansamblu ("+r.m+")";
   h+="<tr><td>"+name+"</td><td>"+(r.d&&r.d.run?utcF(r.d.run):(r.d?"necunoscută":""))+"</td><td>"+(r.d?"ok":"<span class=err>"+r.err+"</span>")+"</td></tr>"}
@@ -230,8 +255,15 @@ function drawChart(){const cv=$("#cv"),dpr=window.devicePixelRatio||1,W=cv.clien
  const pm=Math.max(2,...C.map(o=>o.P||0)),gm=Math.max(40,...C.map(o=>o.G||0)),Yp=v=>T2+H2-v/pm*H2,Yg=v=>T2+H2-v/gm*H2;
  const bw=Math.max(1,(W-L-R)/C.length-0.5);g.fillStyle="#2f7fe0";C.forEach(o=>{if(o.P>0)g.fillRect(X(o.t)-bw,Yp(o.P),bw,T2+H2-Yp(o.P))});
  g.strokeStyle="#3d8b37";g.lineWidth=1.5;g.beginPath();C.forEach((o,i)=>{if(o.G!=null)i?g.lineTo(X(o.t),Yg(o.G)):g.moveTo(X(o.t),Yg(o.G))});g.stroke();g.lineWidth=1;
- g.textAlign="right";g.textBaseline="middle";g.fillStyle="#2f7fe0";g.fillText(fmt(pm,1)+" mm",L-2,T2+4);g.textAlign="left";g.fillStyle="#3d8b37";g.fillText(fmt(gm,0)+" km/h",W-R+2,T2+4);
- g.strokeStyle="#cfd6df";g.strokeRect(L+.5,T1+.5,W-L-R,H1);g.strokeRect(L+.5,T2+.5,W-L-R,H2)}
+ g.textBaseline="top";g.textAlign="left";g.fillStyle="#2f7fe0";g.fillText("precipitații (sus = "+fmt(pm,1)+" mm/h)",L+3,T2+3);g.textAlign="right";g.fillStyle="#3d8b37";g.fillText("rafale (sus = "+fmt(gm,0)+" km/h)",W-R-3,T2+3);
+ g.strokeStyle="#cfd6df";g.strokeRect(L+.5,T1+.5,W-L-R,H1);g.strokeRect(L+.5,T2+.5,W-L-R,H2);
+ CG={C,X,L,R,W,t0,t1};if(HOV!=null&&HOV>=t0&&HOV<=t1){g.strokeStyle="#d92d20";g.setLineDash([4,3]);g.beginPath();g.moveTo(X(HOV),T1);g.lineTo(X(HOV),T2+H2);g.stroke();g.setLineDash([])}}
+// valorile din punctul atins pe meteogramă
+let CG=null,HOV=null;
+function cvHover(e){if(!CG)return;const r=$("#cv").getBoundingClientRect();const cx=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
+ let t=CG.t0+(cx-CG.L)/(CG.W-CG.L-CG.R)*(CG.t1-CG.t0);t=Math.round(t/3600)*3600;t=Math.max(CG.t0,Math.min(CG.t1,t));const o=CG.C.find(x=>x.t===t);if(!o)return;HOV=t;drawChart();
+ $("#cvread").innerHTML="<b>"+dayF.format(new Date(t*1000)).split(",")[0]+" "+hourF.format(new Date(t*1000))+":00</b> · "+fmt(o.T,1)+" °C"+(o.T10!=null?" (probabil "+fmt(o.T10,1)+"…"+fmt(o.T90,1)+")":"")+", resimțită "+fmt(feels(o),1)+" °C · precipitații "+fmt(o.P||0,1)+" mm"+(o.pP!=null?" (probabilitate "+fmt(o.pP,0)+" %)":"")+(o.S>=0.05?", ninsoare "+fmt(o.S,1)+" cm":"")+" · vânt "+dirOf(o)+" "+fmt(o.W,0)+" km/h, rafale "+fmt(o.G,0)+" km/h · nori "+fmt(o.C,0)+" % · umezeală "+fmt(o.R,0)+" % · "+fmt(o.M,0)+" hPa"}
+["mousemove","click"].forEach(ev=>$("#cv").addEventListener(ev,cvHover));$("#cv").addEventListener("touchmove",cvHover,{passive:true});$("#cv").addEventListener("touchstart",cvHover,{passive:true});
 
 // ---------- localitate, favorite, GPS ----------
 function save(){try{localStorage.setItem("apLoc",JSON.stringify(LOC));localStorage.setItem("apFav",JSON.stringify(FAV))}catch(e){}}
