@@ -821,9 +821,13 @@ def local_hm(iso):
 
 
 def fmt_c(v):
-    """temperatură cu o zecimală și virgulă, fără „-0,0” (zero negativ după rotunjire)"""
-    v = round(float(v), 1)
-    return ("%.1f" % (0.0 if v == 0 else v)).replace(".", ",")
+    """temperatură cu o zecimală și virgulă; o valoare care se rotunjește la 0 se scrie cu 2 zecimale
+       (ex. -0,04), ca o valoare sub 0 să nu apară „0,0” lângă „gheață”, și fără „-0,0”"""
+    x = float(v)
+    r = round(x, 1)
+    if r == 0:
+        return ("%.2f" % x).replace(".", ",") if abs(x) >= 0.005 else "0,0"   # ex. -0,04: sub 0, fără „-0,0”
+    return ("%.1f" % r).replace(".", ",")
 
 
 GATA_CONFIRM_MIN = 45      # „nu mai e nevoie” doar dacă riscul lipsește în rulări consecutive cel puțin atât timp
@@ -852,7 +856,14 @@ def alert(gal, now):
     # „sare acum” / „nu mai e nevoie 12 h” la fiecare 15 minute (04.12.2026, 22:55–23:39).
     st_ = dict(last)
     why = None
-    if lvl >= 2:
+    tmin12 = min((r["ts_min"] for r in rows if r["ts_min"] is not None), default=None)
+    # histerezis și pe prag: alerta pornește la nivelul 2 (carosabil ≤ +1 °C cu apă, sau gheață), dar „nu mai e
+    # nevoie” se trimite doar când în toate cele 12 h carosabilul rămâne peste +1 °C (și fără gheață/brumă/zăpadă).
+    # Pe 05.12.2026 s-a trimis „nu mai e nevoie” la 04:41 cu minim prevăzut 0,6 °C, iar la 04:56 din nou „sare”.
+    clar = lvl <= 1 and tmin12 is not None and tmin12 > 1.0
+    if lvl < 2 and not clar and last["lvl"] >= 2:
+        st_.pop("fara_risc_din", None)              # încă aproape de îngheț: riscul se consideră în continuare activ
+    elif lvl >= 2:
         st_.pop("fara_risc_din", None)
         if lvl > last["lvl"]:
             why = "nou"
@@ -860,7 +871,7 @@ def alert(gal, now):
             why = "reamintire"
         elif lvl < last["lvl"]:                      # scade, dar rămâne risc: se ține minte fără notificare
             st_["lvl"] = lvl
-    elif last["lvl"] >= 2:
+    elif last["lvl"] >= 2 and clar:
         since = st_.setdefault("fara_risc_din", now.isoformat())
         if (now - datetime.fromisoformat(since)).total_seconds() / 60.0 >= GATA_CONFIRM_MIN:
             why = "gata"
@@ -879,13 +890,19 @@ def alert(gal, now):
         # recomandarea de la un termen privește următoarele 3 ore (intervenția se face înaintea stării periculoase),
         # deci „acum” înseamnă „intervenție acum”, nu „gheață acum”: se spun separat starea de acum și când apare
         # starea periculoasă
+        bad = next((r for r in rows if max(r["st_max"], r["stp_max"]) >= 3), None)
         for k in (4, 3, 2):
             first = next((r for r in rows if r["rec"] >= k), None)
             if first and k <= lvl:
-                lines.append("%s: %s" % (dm.RECOM[k].capitalize(), "intervenție acum" if first is rows[0] else "de la " + local_hm(first["t"])))
+                if first is rows[0]:
+                    cand = "intervenție acum"
+                    if bad is not None and bad is not r0:     # starea periculoasă vine mai târziu: tratament preventiv
+                        cand += " (preventiv, înainte de %s)" % local_hm(bad["t"])
+                else:
+                    cand = "de la " + local_hm(first["t"])
+                lines.append("%s: %s" % (dm.RECOM[k].capitalize(), cand))
                 if k == lvl:
                     break
-        bad = next((r for r in rows if max(r["st_max"], r["stp_max"]) >= 3), None)
         if bad is not None:
             lines.append("%s: %s." % ("Acum pe carosabil" if bad is r0 else "Prevăzut de la " + local_hm(bad["t"]),
                                       dm.STARI[max(bad["st_max"], bad["stp_max"])]))
@@ -893,8 +910,7 @@ def alert(gal, now):
             dm.STARI[max(r0["st_max"], r0["stp_max"])], fmt_c(r0["ts_min"]),
             ("; poduri min %s °C" % fmt_c(r0["tsp_min"])) if r0.get("tsp_min") is not None else "",
             ("; zăpadă până la %s mm apă" % fmt_c(r0["sn_max"])) if r0.get("sn_max", 0) >= 0.5 else ""))
-        tmin = min(r["ts_min"] for r in rows if r["ts_min"] is not None)
-        lines.append("În 12 h: carosabil minim %s °C." % fmt_c(tmin))
+        lines.append("În 12 h: carosabil minim %s °C." % fmt_c(tmin12))
         trm = max((r.get("tro_max") or 0) for r in rows)
         if trm >= 10:
             first = next(r for r in rows if (r.get("tro_max") or 0) >= 10)

@@ -34,7 +34,7 @@ import numpy as np
 
 log = logging.getLogger("evaluare")
 HERE = os.path.dirname(os.path.abspath(__file__))
-ED = os.path.join(HERE, "evaluare_date")              # starea (prognoze în așteptare, arhiva de sume)
+ED = os.path.join(HERE, "drumuri_date", "evaluare")   # starea (în cache-ul rulărilor: prognoze în așteptare, sume)
 OUTE = os.path.join(HERE, "evaluare")                 # ce se publică
 STORE = os.path.join(HERE, "arhiva_orara.json")
 STATIONS = os.path.join(HERE, "data", "stations.js")
