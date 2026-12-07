@@ -139,7 +139,7 @@ body.embed .chips{padding:6px 10px}body.embed .chip{min-width:96px;padding:3px 8
     </div>
     <p class="note">Zoom cu rotița sau cu + / −. Localitățile, limitele de județ și apele apar pe măsură ce mărești. Treci cu mouse-ul = valoarea parametrului ales. Click dreapta = toate valorile din punct (Esc sau click închide).</p>
     <p class="note">Treci cu mouse-ul pe hartă: valoarea din grid și a celei mai apropiate stații. Pentru comparare cu modelele: butonul „Comparare modele”, parametrii din grupul „Observații ANM”.</p>
-    <p class="note">Date: <a href="https://opendata.geo.meteoromania.ro/" target="_blank" rel="noopener">Administrația Națională de Meteorologie (ANM)</a> (CC BY 4.0): grid zilnic 1 km (precipitații), date zilnice la stații (precipitații) și observații orare (temperatură, vânt, rafale, precipitații) prin EUMETNET MeteoGate. Ultima actualizare: <span id="upd"></span>.</p><p class="note"><b>Cum se citește:</b> temperatura maximă și minimă, vântul maxim și rafala maximă = ziua calendaristică 00–24 în ora standard a României (UTC+2), cum recomandă OMM (extremele pe toată ziua de 24 h, nu pe două intervale de 12 h cum raportează ANM în mesajele SYNOP, care subestimează extremele); se calculează din valorile orare ale stațiilor, doar când lipsesc cel mult 3 ore, și apar după încheierea zilei. Valorile orare sunt instantanee (ANM nu publică maxima/minima orară), deci extremele reale pot fi cu câteva zecimi de grad mai mari, respectiv mai mici. Precipitațiile 24 h = intervalul pluviometric ANM, de la ora 06 UTC (08:00 iarna, 09:00 vara, ora României) până la aceeași oră a zilei următoare, cu data zilei în care începe (verificat cu sumele orare de la stații). Punctele colorate sunt valorile măsurate la stații.</p>
+    <p class="note">Date: <a href="https://opendata.geo.meteoromania.ro/" target="_blank" rel="noopener">Administrația Națională de Meteorologie (ANM)</a> (CC BY 4.0): grid zilnic 1 km (precipitații), date zilnice la stații (precipitații) și observații orare (temperatură, vânt, rafale, precipitații) prin EUMETNET MeteoGate. Ultima actualizare: <span id="upd"></span>.</p><p class="note"><b>Cum se citește:</b> temperatura maximă și minimă, vântul maxim și rafala maximă = ziua calendaristică 00–24 în ora standard a României (UTC+2), cum recomandă OMM (extremele pe toată ziua de 24 h, nu pe două intervale de 12 h cum raportează ANM în mesajele SYNOP, care subestimează extremele); se calculează din valorile orare ale stațiilor, doar când lipsesc cel mult 3 ore, și apar după încheierea zilei; excepție: vântul maxim și rafala maximă ale zilei în curs se arată provizoriu, de la 00:00 până la ultima oră cu observații (marcat „PARȚIAL”). Valorile orare sunt instantanee (ANM nu publică maxima/minima orară), deci extremele reale pot fi cu câteva zecimi de grad mai mari, respectiv mai mici. Precipitațiile 24 h = intervalul pluviometric ANM, de la ora 06 UTC (08:00 iarna, 09:00 vara, ora României) până la aceeași oră a zilei următoare, cu data zilei în care începe (verificat cu sumele orare de la stații). Punctele colorate sunt valorile măsurate la stații.</p>
   </aside>
   <section class="stage">
     <div class="chips" id="chips"></div>
@@ -197,7 +197,10 @@ const KX=Math.cos(46*Math.PI/180);
 const RUN=META.run, RUNDATE=new Date(Date.UTC(+RUN.slice(0,4),+RUN.slice(4,6)-1,+RUN.slice(6,8),+RUN.slice(8,10)));
 const fmt=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const fmtRun=new Intl.DateTimeFormat('ro-RO',{timeZone:'UTC',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
-document.getElementById('runlbl').textContent=OBS?fmtDay.format(new Date(META.days[0]+'T00:00Z'))+' – '+fmt.format(new Date(RUNDATE.getTime()+HOURS[HOURS.length-1]*3600e3))+' (ultima oră cu observații)':fmtRun.format(RUNDATE)+' UTC';
+// ultima oră cu observații orare: META.hours conține și momentele zilnice (la 12 UTC), care pot fi după ultima observație
+function lastObsHH(){return new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',hour:'2-digit',minute:'2-digit'}).format(new Date(lastObsT()))}
+function lastObsT(){const u=META.updated?Date.parse(META.updated):Infinity;const v=HOURS.filter(h=>RUNDATE.getTime()+h*3600e3<=u);return RUNDATE.getTime()+(v.length?v[v.length-1]:HOURS[HOURS.length-1])*3600e3}
+document.getElementById('runlbl').textContent=OBS?fmtDay.format(new Date(META.days[0]+'T00:00Z'))+' – '+fmt.format(new Date(lastObsT()))+' (ultima oră cu observații)':fmtRun.format(RUNDATE)+' UTC';
 const PARTS=META.parts||[];const partOf=h=>{const p=PARTS.find(p=>h<=p.to);return p?p.name:''};
 {const rn=document.querySelector('header .run');if(rn)for(const n of rn.childNodes)if(n.nodeType===3&&/\+\d+h … \+\d+h/.test(n.textContent))n.textContent=n.textContent.replace(/\+\d+h … \+\d+h/,'+'+String(HOURS[0]).padStart(2,'0')+'h … +'+HOURS[HOURS.length-1]+'h'+(PARTS.length>1?' (după +'+PARTS[0].to+'h: '+PARTS[1].name+')':''))}
 function buildRunSel(){const R=window.ALARO_RUNS||[];const lbl=document.getElementById('runlbl');if(R.length<2||!lbl)return;
@@ -247,7 +250,7 @@ const VARS=[
  {id:'ch',lab:'Nori înalți',u:'%',sc:OM.cw,cloud:true,dec:0,get:d=>d.ch},
  {id:'cape',lab:'CAPE (instabilitate)',u:'J/kg',sc:OM.cape,dec:0,get:d=>d.cape},
  {id:'vis',lab:'Vizibilitate',u:'m',sc:OM.vis,dec:0,get:d=>d.vis},
- {id:'frz',lab:'Izoterma de 0°C',u:'m',sc:OM.frz,leg:[0,4080],dec:0,get:d=>d.frz},
+ {id:'frz',lab:'Izoterma de 0 °C',u:'m',sc:OM.frz,leg:[0,4080],dec:0,get:d=>d.frz},
  {id:'ut',lab:'Temperatură',ua:'t',u:'°C',sc:OM.t,dec:1,lev:850},
  {id:'uw',lab:'Vânt',ua:'w',u:'km/h',sc:OM.w,dec:0,arrows:'ua',lev:300},
  {id:'urh',lab:'Umezeală relativă',ua:'rh',u:'%',sc:OM.rh,dec:0,lev:700},
@@ -288,7 +291,8 @@ const fmtDayL=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',weekd
 // intervalul pluviometric ANM, scris în ora României: de la ora 06 UTC a zilei până la ora 06 UTC a zilei următoare
 const fmtHM=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const pluvInt=D=>fmtHM.format(new Date(D))+' – '+fmtHM.format(new Date(D+864e5))+' (ora României)';
-function dayLabel(i){const D=dayStart(i);return OBS?(OBSCAL()?'ziua '+fmtDay.format(new Date(D+2*3600e3))+' (00–24, ora standard a României, UTC+2)':pluvInt(D)):'ziua '+fmtDayL.format(new Date(D))+(dailyPart.get(D)?' (parțial)':'')}
+function dayPartial(D){return OBS&&cur&&cur.daily&&((META.src||{})[dayISO(D)]||{})[cur.daily]==='statii-partial'}
+function dayLabel(i){const D=dayStart(i);return OBS?(OBSCAL()?'ziua '+fmtDay.format(new Date(D+2*3600e3))+(dayPartial(D)?' — PARȚIAL, 00:00–'+lastObsHH()+' (ziua nu s-a încheiat)':' (00–24, ora standard a României, UTC+2)'):pluvInt(D)):'ziua '+fmtDayL.format(new Date(D))+(dailyPart.get(D)?' (parțial)':'')}
 const dayCache=new Map(),dailyPart=new Map();
 async function dailyField(key,i){const a=dayStart(i),b=dayEnd(a),ck=key+a;if(dayCache.has(ck))return dayCache.get(ck);
  const T=HOURS.map(h=>validAt(h).getTime()),S=PINT.map(p=>validAt(p[0]).getTime());
@@ -587,7 +591,7 @@ function chipsDaily(){const f=lastField;const hasF=!!f&&f.some(x=>x>-1e8);if(!ha
   if(effUnit(cur)==='°C'){let lv=1e9,ln=-1;arr.forEach((v,n)=>{if(v!=null&&v<lv){lv=v;ln=n}});if(ln>=0)h+=chip('','Minim la stații ANM',fmtv(lv,cur),OBS_ST.st[ln][1])}
   if(bn>=0)h+=chip('','Maxim la stații ANM',fmtv(bv,cur),OBS_ST.st[bn][1])}
  if(curAux&&curAux.note)h+=chip('','Calcul',curAux.note,'pași din rularea '+RUN.slice(6,8)+'.'+RUN.slice(4,6)+' '+RUN.slice(8,10)+' UTC');
- if(OBS&&lastData&&lastData.src){const s=(cur.daily?((META.src||{})[dayISO(dayStart(idx))]||{})[cur.daily]:lastData.src[cur.obsH])||(cur.obsH?'puncte':'');const SRCM={grid:['grid ANM 1 km','interpolat de ANM (oficial)'],'radar+statii':['radar + pluviometre','îmbinare condiționată: radar polarimetric propriu (Medgidia, Bârnova, București) în est, compozit ANM în rest, corectate cu pluviometrele zilnice'],'radar+statii-zi':['radar + pluviometre','totalul zilei (radar + pluviometre) împărțit pe ore după radar; suma orelor = totalul zilnic'],'radar+statii-ora':['radar + pluviometre (orar)','radarul corectat orar cu pluviometrele ANM, cu metoda aleasă la fiecare oră prin validare încrucișată (factor mediu, conditional merging, kriging cu derivă radar sau kriging), ca în INCA / RADOLAN; se înlocuiește cu totalul zilnic validat când ANM publică ziua'],'radar-provizoriu':['radar (provizoriu)','corectat cu factorul pluviometre/radar al ultimei zile; se înlocuiește când ANM publică pluviometrele zilei'],statii:['stații ANM',cur.obsH?'kriging din stații (temperatura: cu regresie după altitudine)':'kriging din stații (provizoriu, până la gridul ANM)'],'statii-partial':['stații ANM','ziua nu s-a încheiat'],puncte:['stații ANM','doar valorile măsurate la stații']};const m=SRCM[s]||['–',''];h+=chip('','Sursa',m[0],m[1])}
+ if(OBS&&lastData&&lastData.src){const s=(cur.daily?((META.src||{})[dayISO(dayStart(idx))]||{})[cur.daily]:lastData.src[cur.obsH])||(cur.obsH?'puncte':'');const SRCM={grid:['grid ANM 1 km','interpolat de ANM (oficial)'],'radar+statii':['radar + pluviometre','îmbinare condiționată: radar polarimetric propriu (Medgidia, Bârnova, București) în est, compozit ANM în rest, corectate cu pluviometrele zilnice'],'radar+statii-zi':['radar + pluviometre','totalul zilei (radar + pluviometre) împărțit pe ore după radar; suma orelor = totalul zilnic'],'radar+statii-ora':['radar + pluviometre (orar)','radarul corectat orar cu pluviometrele ANM, cu metoda aleasă la fiecare oră prin validare încrucișată (factor mediu, conditional merging, kriging cu derivă radar sau kriging), ca în INCA / RADOLAN; se înlocuiește cu totalul zilnic validat când ANM publică ziua'],'radar-provizoriu':['radar (provizoriu)','corectat cu factorul pluviometre/radar al ultimei zile; se înlocuiește când ANM publică pluviometrele zilei'],statii:['stații ANM',cur.obsH?'kriging din stații (temperatura: cu regresie după altitudine)':'kriging din stații (provizoriu, până la gridul ANM)'],'statii-partial':['stații ANM (parțial)','ziua nu s-a încheiat: doar 00:00–'+lastObsHH()],puncte:['stații ANM','doar valorile măsurate la stații']};const m=SRCM[s]||['–',''];h+=chip('','Sursa',m[0],m[1])}
  document.getElementById('chips').innerHTML=h}
 function chips(d){if(OBS||cur.daily){chipsDaily();return}const iv=d.p2-d.p1;if(!d.tm)d.tm=med3(d.t);const [tn,tnw]=ext(d.tm,false),[tx,txw]=ext(d.tm,true),[pm,pmw]=ext(d.pr,true),[gm,gmw]=ext(d.g,true),[sn,snw]=ext(d.sn,true);
  const chip=(cls,lab,val,where)=>`<div class="chip ${cls}"><span>${lab}</span><b>${val}</b><i>${where}</i></div>`;
@@ -637,7 +641,7 @@ function showTip(lon,lat,e){if(!lastData)return;if(OBS||cur.daily){const i=Math.
  const rows=[['t','Temperatură',fx(d.t[k],1)+' °C'],['td','Punct de rouă',fx(d.td[k],1)+' °C'],['ta','Resimțită',fx(d.ta[k],1)+' °C'],['rh','Umezeală',Math.round(d.rh[k])+'%'],
   ['pr','Precipitații ('+iv+' h)',fx(d.pr[k],1)+' mm'],['sn','Ninsoare ('+iv+' h)',fx(d.sn[k]*0.7,1)+' cm'],
   ['w','Vânt',dirOf(d.u[k],d.v[k])+' '+Math.round(d.w[k])+' km/h'],['g','Rafale',Math.round(d.g[k])+' km/h'],['p','Presiune',fx(d.p[k],1)+' hPa'],['cape','CAPE',Math.round(d.cape[k])+' J/kg'],['vis','Vizibilitate',(d.vis[k]>=10000?Math.round(d.vis[k]/1000)+' km':Math.round(d.vis[k])+' m')],
-  ['c','Nori (jos/med/sus)',Math.round(d.c[k])+'% ('+Math.round(d.cl[k])+'/'+Math.round(d.cm[k])+'/'+Math.round(d.ch[k])+')'],['frz','Izoterma 0°C',Math.round(d.frz[k])+' m'],['thick','Grosime 500–1000',fx(d.thick[k],1)+' gpdam']];
+  ['c','Nori (jos/med/sus)',Math.round(d.c[k])+'% ('+Math.round(d.cl[k])+'/'+Math.round(d.cm[k])+'/'+Math.round(d.ch[k])+')'],['frz','Izoterma 0 °C',Math.round(d.frz[k])+' m'],['thick','Grosime 500–1000',fx(d.thick[k],1)+' gpdam']];
  if(cur.acc&&cur.acc!=='pt')rows.unshift([cur.id,legTitle(),fmtv(lastField[k],cur)]);
  if(cur.acc==='pt')rows.unshift([cur.id,'Tip ('+intLabel()+')',['–','ploaie','lapoviță','ninsoare'][lastField[k]]]);
  if(cur.ua&&cur.ua!=='thick')rows.unshift([cur.id,legTitle(),fmtv(lastField[k],cur)]);
@@ -720,7 +724,7 @@ async function openMeteogram(lon,lat){if(OBS)return;const i=Math.round((lon-G.lo
    pr:s(S.prectot).map(x=>Math.max(0,x)),sn:s(S.lssnow).map(x=>Math.max(0,x)),cr:s(S.prectot).map(()=>0),cl:s(S.lcc),cm:s(S.mcc),ch:s(S.hcc),c:s(S.tcc),frz:s(S.frz),rh};
   document.getElementById('mgsub').textContent=document.getElementById('mgsub').textContent.replace(' · se încarcă…','');drawMeteogram()}
  catch(e){document.getElementById('mgsub').textContent='Meteograma nu e disponibilă: '+e.message}}
-const MGROWS=[{k:'t',h:120,lab:'Temperatură °C'},{k:'pr',h:80,lab:'Precipitații mm/h'},{k:'w',h:80,lab:'Vânt km/h'},{k:'c',h:54,lab:'Nori'},{k:'p',h:70,lab:'Presiune hPa'},{k:'frz',h:70,lab:'Izoterma 0°C (m)'}];
+const MGROWS=[{k:'t',h:120,lab:'Temperatură °C'},{k:'pr',h:80,lab:'Precipitații mm/h'},{k:'w',h:80,lab:'Vânt km/h'},{k:'c',h:54,lab:'Nori'},{k:'p',h:70,lab:'Presiune hPa'},{k:'frz',h:70,lab:'Izoterma 0 °C (m)'}];
 let mgGeom=null;
 function drawMeteogram(hover){if(!mgData)return;const dpr=window.devicePixelRatio||1,Wc=mgc.parentElement.clientWidth;const L=58,R=16,TOP=40,GAP=18;
  const Hc=TOP+MGROWS.reduce((a,r)=>a+r.h+GAP,0)+18;mgc.style.height=Hc+'px';mgc.width=Wc*dpr;mgc.height=Hc*dpr;const c=mgc.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,Wc,Hc);
@@ -755,7 +759,7 @@ function drawMeteogram(hover){if(!mgData)return;const dpr=window.devicePixelRati
    if(OROG){const st=+document.getElementById('mgsub').textContent.match(/altitudine model (\d+)/)?.[1]||0;if(st){c.strokeStyle='rgba(166,140,100,.8)';c.setLineDash([3,3]);c.beginPath();c.moveTo(L,yy(st));c.lineTo(Wc-R,yy(st));c.stroke();c.setLineDash([]);c.fillStyle='#a68c64';c.fillText('teren',Wc-R-40,yy(st)-8)}}}
   y+=h+GAP}
  if(hover!=null){const n=hover;const x=X(HOURS[n]);c.strokeStyle='rgba(230,236,239,.6)';c.beginPath();c.moveTo(x,TOP-4);c.lineTo(x,Hc-14);c.stroke();
-  const iv=PINT[n][1]-PINT[n][0];mgread.textContent=fmt.format(validAt(HOURS[n]))+' · '+dc(D.t[n],1)+'°C (rouă '+dc(D.td[n],1)+', resimțită '+dc(D.ta[n],1)+') · '+dc(D.pr[n],1)+' mm/'+iv+'h · vânt '+dirOf(D.u[n],D.v[n])+' '+Math.round(D.w[n])+', rafale '+Math.round(D.g[n])+' km/h · '+dc(D.p[n],1)+' hPa · nori '+Math.round(D.c[n])+'%'+(D.frz?' · 0°C la '+Math.round(D.frz[n])+' m':'')}
+  const iv=PINT[n][1]-PINT[n][0];mgread.textContent=fmt.format(validAt(HOURS[n]))+' · '+dc(D.t[n],1)+' °C (rouă '+dc(D.td[n],1)+', resimțită '+dc(D.ta[n],1)+') · '+dc(D.pr[n],1)+' mm/'+iv+'h · vânt '+dirOf(D.u[n],D.v[n])+' '+Math.round(D.w[n])+', rafale '+Math.round(D.g[n])+' km/h · '+dc(D.p[n],1)+' hPa · nori '+Math.round(D.c[n])+'%'+(D.frz?' · 0 °C la '+Math.round(D.frz[n])+' m':'')}
  else mgread.textContent='Treci cu mouse-ul peste grafic pentru valorile fiecărei ore.'}
 function niceStep(x){const p=Math.pow(10,Math.floor(Math.log10(x||1)));const m=x/p;return (m<1.5?1:m<3?2:m<7?5:10)*p}
 function niceCeil(x){const s=niceStep(x/4);return Math.ceil(x/s)*s}

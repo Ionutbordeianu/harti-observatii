@@ -249,7 +249,7 @@ def glofas_punct(pid, lat, lon, day):
         span = ("%d–%s zile" % (n1, n2)) if n2 else ("%d %s" % (n1, "zi" if n1 == 1 else "zile"))
         peak_ro = "peste %s (pe %s.%s.%s)" % (span, mp.group(5), mp.group(4), mp.group(3))
     elif peak.lower().startswith("as currently ongoing"):
-        peak_ro = "acum (în desfășurare)"
+        peak_ro = "acum (cel mai mare debit e la începutul prognozei, apoi scade)"
     else:
         peak_ro = peak
     dis = re.search(r'src="(https://ows\.globalfloods\.eu/glofas-ows/\?[^"]*_Dis_[^"]*\.svg)"', page)

@@ -250,7 +250,12 @@ function render(){$("#main").innerHTML="";CHARTS=[];if(!DATA)return;
 
 function card(v,sub,leg){const d=document.createElement("div");d.className="ch";d.innerHTML="<h3>"+v.t+" ("+v.u+")</h3>"+(sub?"<div class=sub>"+sub+"</div>":"")+"<canvas></canvas>"+(leg?"<div class=leg>"+leg+"</div>":"");$("#main").appendChild(d);return d.querySelector("canvas")}
 function na(v,why){const d=document.createElement("div");d.className="ch";d.innerHTML="<h3>"+v.t+"</h3><div class=na>"+why+"</div>";$("#main").appendChild(d)}
-function wnote(V){if(!DATA.combo)return "";const tw=V.mods.reduce((s,x)=>s+x.w,0);return (V.wsrc==="evaluare"?"ponderi după evaluarea la stațiile ANM: ":"ponderi egale între modele: ")+V.mods.map(o=>o.m.s+" "+fmtN(o.w/tw*100,0)+" %").join(", ")}
+// procente întregi care dau exact 100 (metoda celor mai mari resturi), ca „17 %” × 6 să nu însumeze 102 %
+function pct100(w){const t=w.reduce((s,a)=>s+a,0)||1,r=w.map(a=>a/t*100),f=r.map(Math.floor);let d=100-f.reduce((s,a)=>s+a,0);
+ r.map((x,i)=>[x-f[i],i]).sort((a,b)=>b[0]-a[0]).forEach(([_,i])=>{if(d>0){f[i]++;d--}});return f}
+// lista „model procent”; la ponderi egale: „câte 16,7 %” o singură dată, nu 17 % × 6 = 102 %
+function wlist(names,w){const eq=w.every(a=>Math.abs(a-w[0])<1e-9);if(eq)return "câte "+fmtN(100/w.length,Number.isInteger(100/w.length)?0:1)+" % — "+names.join(", ");const P=pct100(w);return names.map((n,i)=>n+" "+P[i]+" %").join(", ")}
+function wnote(V){if(!DATA.combo)return "";const tw=V.mods.reduce((s,x)=>s+x.w,0);return (V.wsrc==="evaluare"?"ponderi după evaluarea la stațiile ANM: ":"ponderi egale între modele: ")+wlist(V.mods.map(o=>o.m.s),V.mods.map(o=>o.w))}
 
 function renderEns(){const S0=DATA.ens,T=S0.T,combo=DATA.combo;
  for(const v of VARS){const V=S0.V[v.k];
@@ -289,7 +294,7 @@ function renderDet(){const R=DATA.det.filter(r=>r.j&&isOn("d:",r.m));
   let comb=null,wtxt="";
   if(L.length>=2){const W=weightsFor(L.map(l=>l.m),v.ev);const t0=Math.min(...L.map(l=>l.t[0])),t1=Math.max(...L.map(l=>l.t[l.t.length-1]));const t=[],y=[];
    for(let x=t0;x<=t1;x+=3600){let s=0,ws=0,n=0;L.forEach((l,i)=>{const k=Math.round((x-l.t[0])/3600);const q=k>=0&&k<l.raw.length?l.raw[k]:null;if(q!=null){s+=q*W.w[i];ws+=W.w[i];n++}});t.push(x);y.push(n>=2?s/ws:null)}
-   const tw=W.w.reduce((s,a)=>s+a,0);wtxt=(W.src==="evaluare"?"combinat: ponderi după evaluarea la stațiile ANM — ":"combinat: ponderi egale (evaluarea nu are încă destule date) — ")+L.map((l,i)=>l.m.n.split(" (")[0]+" "+fmtN(W.w[i]/tw*100,0)+" %").join(", ");
+   const tw=W.w.reduce((s,a)=>s+a,0);wtxt=(W.src==="evaluare"?"combinat: ponderi după evaluarea la stațiile ANM: ":"combinat: ponderi egale (evaluarea nu are încă destule date): ")+wlist(L.map(l=>l.m.n.split(" (")[0]),W.w);
    comb={m:{n:"Combinat",c:"#111"},t,raw:y,comb:true}}
   const all=comb?L.concat([comb]):L;
   // sumele încep pentru toate modelele de la ora curentă (rulările încep la ore diferite, deci sumele de la

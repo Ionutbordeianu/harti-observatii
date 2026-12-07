@@ -240,7 +240,8 @@ function windInit(){W.cv=document.getElementById('wind');W.ctx=W.cv.getContext('
  windLoad();windOn()}
 // ---------- eroarea modelelor la stațiile din jurul Galațiului (ultimele 7 zile) ----------
 function verMod(){const V=S.verif_modele,el=document.getElementById('vermod');if(!V||!el)return;
- const nm={T:['temperatură','°C',1],U:['vânt','km/h',3.6],G:['rafală','km/h',3.6]};   // vântul vine în m/s, se afișează în km/h, ca restul paginiilet h=' <span style="display:block;margin:6px 0 2px"><b>Eroarea modelelor la stațiile ANM (100 km în jurul Galațiului, 7 zile)</b> — RMSE, între paranteze ponderea folosită:</span>';
+ const nm={T:['temperatură','°C',1],U:['vânt','km/h',3.6],G:['rafală','km/h',3.6]};   // vântul vine în m/s, se afișează în km/h, ca restul paginii
+ let h=' <span style="display:block;margin:6px 0 2px"><b>Eroarea modelelor la stațiile ANM (100 km în jurul Galațiului, 7 zile)</b> — RMSE, între paranteze ponderea folosită:</span>';
  for(const v of ['T','U','G']){if(!V[v])continue;h+='<span style="display:block">'+nm[v][0]+': '+Object.entries(V[v]).map(([m,d])=>m+' '+(d.rmse===null?'–':nf(d.rmse*nm[v][2],v==='T'?2:1)+' '+nm[v][1])+(d.pondere!==undefined?' ('+nf(100*d.pondere,0)+'%)':'')).join(', ')+(Object.values(V[v]).some(d=>d.pondere!==undefined)?'':' — ponderi egale încă ('+Math.min(...Object.values(V[v]).map(d=>d.zile))+' din 3 zile)')+'</span>'}
  el.innerHTML=h+'<span style="display:block;height:4px"></span>'}
 // ---------- hartă ----------

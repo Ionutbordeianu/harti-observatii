@@ -3637,13 +3637,19 @@ def wx_lines(wx):
         L.append("Galați, următoarele 6 ore: temperatura %s%s." % (", ".join(tt), "; rafale până la %.0f km/h" % gm if gm is not None else ""))
     found = []
     for c in range(len(WX_CLASSES) - 1, 0, -1):
-        first = None; area = 0
+        first = None; area = 0; best = None
         for h in sorted(wx["W"]):
-            n = int(((wx["W"][h] == c) & INSIDE).sum())
+            m = (wx["W"][h] == c) & INSIDE
+            n = int(m.sum())
             if n >= 25:
-                first = h if first is None else first; area = max(area, n)
+                first = h if first is None else first
+                if n > area:
+                    area = n; best = m
         if first is not None:
-            found.append("%s de la +%s (până la %d km²)" % (WX_CLASSES[c].split(" (")[0], ("%d min" % first) if first <= 120 else ("%d h %02d" % (first // 60, first % 60)), area))
+            # unde: punctul zonei afectate cel mai apropiat de centrul ei (cu pragul fenomenului, ca să nu pară că e la Galați)
+            ii, jj = np.nonzero(best)
+            k = int(np.argmin((ii - ii.mean()) ** 2 + (jj - jj.mean()) ** 2))
+            found.append("%s de la +%s, până la %d km², mai ales %s" % (WX_CLASSES[c], ("%d min" % first) if first <= 120 else ("%d h %02d" % (first // 60, first % 60)), area, where_txt(int(ii[k]), int(jj[k]))))
     L.append("Riscuri în zonă, următoarele 6 ore: " + ("; ".join(found) if found else "niciunul dintre fenomenele urmărite (ninsoare, ploaie torențială, vânt puternic, viscol, polei, furtună, grindină).") + "")
     return L
 
@@ -4142,7 +4148,8 @@ def publish():
 def ro_num(s):
     """numerele zecimale cu virgulă (scrierea românească) în textele paginii: 2.3 mm/h → 2,3 mm/h; datele
        (06.12.2026) și orele (22:25) rămân neschimbate"""
-    return re.sub(r"(?<![\d.])(\d+)\.(\d+)(?![\d.])", r"\1,\2", s) if isinstance(s, str) else s
+    # „06.12 12 UTC” (zi.lună + ora rulării) e o dată, nu un număr zecimal
+    return re.sub(r"(?<![\d.])(\d+)\.(\d+)(?![\d.])(?! \d{2} UTC)", r"\1,\2", s) if isinstance(s, str) else s
 
 
 # ---------------- cadre pentru momentele recuperate ----------------
@@ -4583,7 +4590,7 @@ def main():
              "zm": {"s": zch.get(30, "A"), "l": zch.get(60, "A")} if has_fc else None,
              "hazard": Hz is not None, "wx": bool(wx) or bool(wx0), "yw": {"h": yw[1], "n": yw[2]} if yw else None, "iso": iso and {"h0": round(float(np.mean([p[2] for p in iso["pts"]]))), "h20": round(float(np.mean([p[3] for p in iso["pts"]])))},
              "a1": a1h.strftime("%Y-%m-%dT%H:%MZ") if a1 is not None else None,
-             "a24": a24h.strftime("%Y-%m-%dT%H:%MZ") if a24 is not None else None, "q": dict(ACC_ADJ)}
+             "a24": a24h.strftime("%Y-%m-%dT%H:%MZ") if a24 is not None else None, "n24": n24, "q": dict(ACC_ADJ)}
     newkeys = {key} | {f["key"] for f in recovered}
     state["frames"] = [f for f in state["frames"] if f["key"] not in newkeys] + recovered + [frame]
     state["frames"].sort(key=lambda f: f["key"])

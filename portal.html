@@ -33,7 +33,9 @@ nav a{color:var(--muted);font-size:13px}
 #frame{flex:1;border:0;width:100%;display:none;background:var(--bg)}
 .help{max-width:1200px;margin-top:22px;color:var(--muted);font-size:13px}
 .help b{color:var(--ink)}
-@media (max-width:700px){nav button{padding:6px 8px;font-size:13px}#home{padding:14px}}
+@media (max-width:700px){nav button{padding:6px 8px;font-size:13px}#home{padding:14px}
+ /* pe telefon meniul stă pe un singur rând, derulabil orizontal, ca harta să aibă tot ecranul */
+ nav{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:6px 8px}nav::-webkit-scrollbar{display:none}nav .sp{display:none}nav>*{flex:0 0 auto}}
 </style>
 </head>
 <body>
@@ -42,7 +44,7 @@ nav a{color:var(--muted);font-size:13px}
   <button data-v="home">Acasă</button>
   <button data-v="prog">Prognoze</button>
   <select id="model" aria-label="Modelul de prognoză">
-    <option value="aladin">ALADIN 2,3 km</option><option value="alaro">ALARO-4</option><option value="icon">ICON (EU + global, 180 h)</option><option value="ecmwf">ECMWF (240 h)</option>
+    <option value="aladin">ALADIN 2,3 km</option><option value="alaro">ALARO-4</option><option value="icon">ICON (EU + global, până la 180 h)</option><option value="ecmwf">ECMWF (până la 240 h)</option>
   </select>
   <button data-v="cmp">Comparare modele</button>
   <button data-v="mg">Meteograme</button>
@@ -67,8 +69,8 @@ nav a{color:var(--muted);font-size:13px}
       <p>1–4 hărți sincronizate: aceleași ore, același parametru; rulări diferite pentru a vedea cum s-a schimbat prognoza; comparare cu valorile măsurate ANM.</p>
       <div class="st">Butonul „Evoluția prognozei” arată ultimele 4 rulări ale aceluiași model.</div></button>
     <button class="card" data-v="mg"><h2><span class="ic">📈</span>Meteograme și ansambluri</h2>
-      <p>Pentru orice localitate: ansamblurile ECMWF ENS, ECMWF AIFS, UKMO MOGREPS-G, NOAA GEFS, ICON-EPS și GEM (benzi de incertitudine, toți membrii, probabilitatea precipitațiilor), un tabel pe zile și compararea modelelor deterministe ECMWF, ICON, GFS, UKMO, ARPEGE și GEM.</p>
-      <div class="st">Ultima rulare a fiecărui model, direct de la Open-Meteo.</div></button>
+      <p>Pentru orice localitate: ansamblurile ECMWF ENS, ECMWF AIFS, UKMO MOGREPS-G, NOAA GEFS, ICON-EPS și GEM (benzi de incertitudine, toți membrii, probabilitatea precipitațiilor), un tabel pe zile, compararea modelelor deterministe ALADIN, ALARO, ECMWF, ICON, GFS, UKMO, ARPEGE și GEM și prognoza combinată (ponderată după fiabilitate).</p>
+      <div class="st">Ultima rulare a fiecărui model (ALADIN și ALARO de pe paginile proprii, restul de la Open-Meteo).</div></button>
     <a class="card" href="https://ionutbordeianu.github.io/harti-observatii/aplicatie/" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><h2><span class="ic">📱</span>Aplicația de telefon</h2>
       <p>Prognoza combinată pentru orice localitate: toate modelele (ALADIN, ALARO, ICON, ECMWF, GFS, UKMO, ARPEGE, GEM) și ansamblurile, ponderate după fiabilitatea de la stațiile ANM; acum, 48 de ore, 15 zile, meteogramă. Pe telefon: meniul browserului → „Adaugă pe ecranul de pornire”.</p></a>
     <button class="card" data-v="radar"><h2><span class="ic">📡</span>Radar Galați</h2>
@@ -82,10 +84,10 @@ nav a{color:var(--muted);font-size:13px}
       <div class="st" id="st-drum">Se citește starea…</div></button>
     <button class="card" data-v="inund"><h2><span class="ic">🌊</span>Inundații</h2>
       <p>Dunărea, Siret, Prut și Nistru: prognoza oficială a debitelor (GloFAS, Copernicus) cu alertele și graficele oficiale; inundațiile locale și viiturile rapide din ploaie (Galați și 40 km, 12 ore); avertizările și buletinul hidrologic INHGA.</p>
-      <div class="st">Se actualizează la o oră.</div></button>
+      <div class="st" id="st-inund">Se citește starea…</div></button>
     <button class="card" data-v="eval"><h2><span class="ic">📊</span>Evaluarea prognozelor</h2>
-      <p>Cât de bine au prognozat modelele (ALADIN, ALARO, ICON, ECMWF, GFS, UKMO, ARPEGE, GEM), radarul (0–2 h, 2–6 h) și pagina Drumuri (0–12 h), față de ce s-a măsurat la stațiile ANM: abaterea medie, abaterea pătratică medie, reușita la precipitații; pe 24 h, 7 zile, lună, trimestru, an — și care model e cel mai fiabil.</p>
-      <div class="st">Se actualizează la o oră.</div></button>
+      <p>Cât de bine au prognozat modelele (ALADIN, ALARO, ICON, ECMWF, GFS, UKMO, ARPEGE, GEM), radarul (0–2 h, 2–6 h) și pagina Drumuri (0–12 h), față de ce s-a măsurat la stațiile ANM: abaterea medie, abaterea pătratică medie, reușita la precipitații; pe 24 h, 7, 30, 90 și 365 de zile — și care model e cel mai fiabil.</p>
+      <div class="st" id="st-eval">Se citește evaluarea…</div></button>
   </div>
   <div class="help"><b>Sfaturi:</b> în hărți, mouse-ul arată valoarea, click dreapta toate valorile din punct, click meteograma. Săgeata ⯇ ascunde panourile pentru hartă pe tot ecranul. Linkul „↗ fereastră nouă” deschide pagina curentă separat (util pe telefon). Date: ANM, INHGA, ČHMÚ (ALADIN), DWD (ICON), ECMWF, NOAA (GFS), UK Met Office, Météo-France, ECCC (GEM), Copernicus (GloFAS), EUMETSAT — licențe deschise, prin Open-Meteo și portalul de date deschise ANM.</div>
 </main>
@@ -109,6 +111,7 @@ const home=document.getElementById('home'),frame=document.getElementById('frame'
 try{const m=localStorage.getItem('portalModel');if(m&&URLS[m])msel.value=m}catch(e){}
 function go(v,push){if(!v||!(v==='home'||v==='prog'||URLS[v]))v='home';
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v));
+ {const cb=document.querySelector('nav button[aria-current=true]');if(cb&&cb.scrollIntoView)try{cb.scrollIntoView({block:'nearest',inline:'nearest'})}catch(e){}}
  if(v==='home'){home.style.display='block';frame.style.display='none';frame.src='about:blank';nt.style.visibility='hidden'}
  else{const u=v==='prog'?URLS[msel.value]:URLS[v];home.style.display='none';frame.style.display='block';if(frame.dataset.u!==u){frame.src=u;frame.dataset.u=u}nt.href=u;nt.style.visibility='visible'}
  if(v==='home')frame.dataset.u='';
@@ -122,16 +125,35 @@ window.addEventListener('popstate',fromHash);fromHash();
 // starea curentă pe carduri (aceeași origine: github.io)
 const fmt=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 function loadJS(u){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=u+(u.includes('?')?'&':'?')+'t='+Date.now();s.onload=()=>{s.remove();res()};s.onerror=()=>{s.remove();rej()};document.head.appendChild(s)})}
+const fmtH=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',hour:'2-digit',minute:'2-digit'});
+const dc=(x,n)=>(x<0&&Math.abs(x)<0.5*Math.pow(10,-n)?0:x).toFixed(n).replace('.',',');
+// avertisment când datele sunt mai vechi decât ar trebui (actualizarea automată s-a oprit sau întârzie)
+const vechi=(t,maxMin)=>{const m=(Date.now()-t)/60000;return m>maxMin?' <b style="color:#b3261e">⚠ întârziat ('+(m<120?Math.round(m)+' min':Math.round(m/60)+' h')+' de la ultima actualizare)</b>':''};
+const setSt=(id,h)=>{document.getElementById(id).innerHTML=h};
 (async()=>{if(LOCAL)return;
- try{await loadJS(W+'harti-observatii/radar/frames.js');const R=window.RADAR_STATE;const f=R.frames[R.frames.length-1];
-  document.getElementById('st-radar').innerHTML='<b>'+fmt.format(new Date(f.t))+'</b> · '+(f.lines[0]||'')}catch(e){document.getElementById('st-radar').textContent='Buletinul nu poate fi citit acum.'}
- try{await loadJS(W+'harti-observatii/data/meta.js');const M=window.ALARO_META;document.getElementById('st-obs').innerHTML='Actualizat <b>'+fmt.format(new Date(M.updated))+'</b> · zile: '+M.days[0].slice(8)+'.'+M.days[0].slice(5,7)+' – '+M.days[M.days.length-1].slice(8)+'.'+M.days[M.days.length-1].slice(5,7)}catch(e){document.getElementById('st-obs').textContent='Datele nu pot fi citite acum.'}
+ try{await loadJS(W+'harti-observatii/radar/frames.js');const R=window.RADAR_STATE;const f=R.frames[R.frames.length-1];const t=new Date(f.t).getTime();
+  setSt('st-radar','<b>'+fmt.format(new Date(t))+'</b> · '+(f.lines[0]||'')+vechi(t,25))}catch(e){setSt('st-radar','Buletinul nu poate fi citit acum.')}
+ try{await loadJS(W+'harti-observatii/data/meta.js');const M=window.ALARO_META;const d=x=>x.slice(8)+'.'+x.slice(5,7);const t=Date.parse(M.updated);
+  setSt('st-obs','Actualizat <b>'+fmt.format(new Date(t))+'</b> · zile: '+d(M.days[0])+' – '+d(M.days[M.days.length-1])+vechi(t,100))}catch(e){setSt('st-obs','Datele nu pot fi citite acum.')}
  try{await loadJS(W+'harti-observatii/drumuri/index.js');const D=window.DRUM;const g=(D.galati||{}).rows||[];const r0=g[0];
-  const w=g.reduce((a,r)=>r.rec>a.rec?r:a,{rec:0});
-  document.getElementById('st-drum').innerHTML='Galați acum: <b>'+D.stari[Math.max(r0.st_max,r0.stp_max)]+'</b>, carosabil '+String(r0.ts_min).replace('.',',')+' °C'+(w.rec>0?' · în 12 h: <b>'+D.recom[w.rec]+'</b> ('+new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',hour:'2-digit',minute:'2-digit'}).format(new Date(w.t))+')':' · fără intervenții în 12 h')}catch(e){document.getElementById('st-drum').textContent='Starea nu poate fi citită acum.'}
- const names={aladin:['ALADIN','harti-aladin'],alaro:['ALARO','harti-meteo'],icon:['ICON','harti-icon'],ecmwf:['ECMWF','harti-ecmwf']};const out=[];
- for(const [k,[n,repo]] of Object.entries(names)){try{window.ALARO_RUNS=null;await loadJS(W+repo+'/data/runs.js');const r=(window.ALARO_RUNS||[])[0];if(r)out.push(n+' <b>'+r.run.slice(6,8)+'.'+r.run.slice(4,6)+' '+r.run.slice(8,10)+' UTC</b> (+'+r.h1+'h)')}catch(e){out.push(n+' –')}}
- document.getElementById('st-prog').innerHTML='Ultimele rulări: '+out.join(' · ')})();
+  const w=g.reduce((a,r)=>r.rec>a.rec?r:a,{rec:0});const t=Date.parse(D.updated);
+  let h='Galați la <b>'+fmtH.format(new Date(r0.t))+'</b>: <b>'+D.stari[Math.max(r0.st_max,r0.stp_max)]+'</b>, carosabil '+dc(r0.ts_min,1)+'…'+dc(r0.ts_med,1)+' °C (poduri '+dc(r0.tsp_min,1)+' °C)';
+  h+=w.rec>0?' · în următoarele 12 h, cel mai mult: <b>'+D.recom[w.rec]+'</b>, '+(w===r0?'de acum':'de la '+fmtH.format(new Date(w.t))):' · fără intervenții în 12 h';
+  setSt('st-drum',h+vechi(t,60))}catch(e){setSt('st-drum','Starea nu poate fi citită acum.')}
+ try{await loadJS(W+'harti-observatii/inundatii/index.js');const I=window.INUND;const t=Date.parse(I.updated),now=Date.now();
+  const P=(I.glofas||{}).puncte||[];const al=P.filter(p=>p.alerta&&p.alerta!=='Inactive');
+  const act=(I.avertizari||[]).filter(a=>Date.parse(a.t0)<=now&&now<=Date.parse(a.t1));
+  const zi=(I.glofas||{}).zi;
+  setSt('st-inund','Actualizat <b>'+fmt.format(new Date(t))+'</b> · GloFAS'+(zi?' (rularea '+zi.slice(8)+'.'+zi.slice(5,7)+')':'')+': '+(al.length?'<b>'+al.length+' din '+P.length+' puncte cu alertă</b>':'fără alerte în cele '+P.length+' puncte')+
+   ' · avertizări INHGA în vigoare: '+(act.length?'<b>'+act.map(a=>a.titlu).join('; ')+'</b>':'niciuna')+vechi(t,130))}catch(e){setSt('st-inund','Starea nu poate fi citită acum.')}
+ try{await loadJS(W+'harti-observatii/evaluare/index.js');const E=window.EVAL;const t=Date.parse(E.updated);const i=E.inceput||'';
+  setSt('st-eval','Actualizat <b>'+fmt.format(new Date(t))+'</b> · '+E.zile_cu_date+(E.zile_cu_date===1?' zi':' zile')+' cu date'+(i?' (de la '+i.slice(8)+'.'+i.slice(5,7)+')':'')+vechi(t,130))}catch(e){setSt('st-eval','Evaluarea nu poate fi citită acum.')}
+ // rulările: ALADIN, ICON, ECMWF la 12 h, ALARO o dată pe zi (publicat de ANM după prânz)
+ const names={aladin:['ALADIN','harti-aladin',27],alaro:['ALARO','harti-meteo',44],icon:['ICON','harti-icon',27],ecmwf:['ECMWF','harti-ecmwf',27]};const out=[];
+ for(const [k,[n,repo,maxH]] of Object.entries(names)){try{window.ALARO_RUNS=null;await loadJS(W+repo+'/data/runs.js');const r=(window.ALARO_RUNS||[])[0];
+  if(r){const rt=Date.UTC(+r.run.slice(0,4),+r.run.slice(4,6)-1,+r.run.slice(6,8),+r.run.slice(8,10));
+   out.push(n+' <b>'+r.run.slice(6,8)+'.'+r.run.slice(4,6)+' '+r.run.slice(8,10)+' UTC</b> (+'+r.h1+' h)'+((Date.now()-rt)/3600e3>maxH?' <b style="color:#b3261e">⚠ veche</b>':''))}else out.push(n+' –')}catch(e){out.push(n+' –')}}
+ setSt('st-prog','Ultimele rulări: '+out.join(' · '))})();
 </script>
 </body>
 </html>
