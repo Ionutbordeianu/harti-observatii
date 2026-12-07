@@ -69,8 +69,9 @@ class SnowCover:
     """grosimea stratului de zăpadă (m) la ore pline, pe o grilă rară (0,15°) care acoperă zona drumurilor;
        păstrată în cache (o cerere pe oră)"""
 
-    def __init__(self, cache_path, lat, lon, step=0.15):
+    def __init__(self, cache_path, lat, lon, step=0.15, max_age_s=3600):
         self.path = cache_path
+        self.max_age_s = max_age_s          # Galați: o cerere pe oră; țara (grilă de 0,5°): la 3 ore, ca să rămână puține cereri
         la0 = math.floor(float(np.min(lat)) / step) * step - step
         lo0 = math.floor(float(np.min(lon)) / step) * step - step
         ny = int(math.ceil((float(np.max(lat)) - la0) / step)) + 2
@@ -86,7 +87,7 @@ class SnowCover:
         try:
             d = json.load(open(self.path, encoding="utf-8"))
             if (d.get("grid") != [self.la0, self.lo0, self.step, self.ny, self.nx]
-                    or time.time() - d.get("fetched", 0) > 3600):
+                    or time.time() - d.get("fetched", 0) > self.max_age_s):
                 d = d if d.get("grid") == [self.la0, self.lo0, self.step, self.ny, self.nx] else None
                 raise ValueError("vechi")
         except Exception:

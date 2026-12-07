@@ -1,5 +1,5 @@
 """Rularea în cloud (GitHub Actions), la fiecare 5 minute, unul după altul:
-   1. drumurile (la cel mult 14 minute; ies pe pagină la publicarea radarului),
+   1. drumurile (Galați la cel mult 14 minute, toată țara la 30 de minute; ies pe pagină la publicarea radarului),
    1b. inundațiile (o dată pe oră),
    2. radarul (care publică pagina radar, pagina de drumuri și pagina de inundații),
    3. observațiile ANM, când radarul a găsit la stații o oră nouă (sau cel puțin o dată pe oră),
@@ -70,6 +70,18 @@ rc = 0
 if os.path.exists("drumuri.py") and due("_ultima_drum.txt", 14):
     if run("drumuri.py", 8 * 60) == 0:
         open("_ultima_drum.txt", "w").write(str(time.time()))
+# 1a. drumurile pe toată țara (celule de 2 km, la 30 de minute; prima dată se descarcă și se citește rețeaua de drumuri
+#     a României din OpenStreetMap, iar harta apare la rularea următoare; starea stă în drumuri_date/tara)
+_mt = os.path.join("drumuri_date", "tara", "_ultima.txt")
+if os.path.exists("drumuri.py") and due(_mt, 30):
+    os.environ["DRUM_ZONA"] = "tara"
+    try:
+        r_t = run("drumuri.py", 9 * 60)
+    finally:
+        os.environ.pop("DRUM_ZONA", None)
+    if r_t == 0:
+        os.makedirs(os.path.dirname(_mt), exist_ok=True)
+        open(_mt, "w").write(str(time.time()))
 # 1b. inundațiile (o dată pe oră; publicarea o face radarul)
 if os.path.exists("inundatii.py") and due("_ultima_inund.txt", 60):
     if run("inundatii.py", 7 * 60) == 0:

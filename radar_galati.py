@@ -4345,6 +4345,13 @@ def publish():
         for nm in sorted(os.listdir(dd)):
             if nm.endswith((".dat", ".js")):
                 mine.append(("drumuri/" + nm, os.path.join(dd, nm)))
+    # pagina „Drumuri România” (drumuri.py cu DRUM_ZONA=tara scrie în drumuri_date/tara/pagina, care e în memoria rulărilor)
+    dt = os.path.join(HERE, "drumuri_date", "tara", "pagina")
+    if os.path.exists(os.path.join(HERE, "drumuri_ro.html")) and os.path.exists(os.path.join(dt, "index.js")):
+        mine.append(("drumuri_ro.html", os.path.join(HERE, "drumuri_ro.html")))
+        for nm in sorted(os.listdir(dt)):
+            if nm.endswith((".dat", ".js")):
+                mine.append(("drumuri_tara/" + nm, os.path.join(dt, nm)))
     # pagina „Inundații” (inundatii.py scrie inundatii/index.js; tot aici se publică)
     di = os.path.join(HERE, "inundatii")
     if os.path.exists(os.path.join(HERE, "inundatii.html")) and os.path.exists(os.path.join(di, "index.js")):
