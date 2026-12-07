@@ -4378,6 +4378,9 @@ def publish():
     # pagina „Meteograme” (statică: datele se cer direct de la Open-Meteo, din browser)
     if os.path.exists(os.path.join(HERE, "meteograme.html")):
         mine.append(("meteograme.html", os.path.join(HERE, "meteograme.html")))
+    # pagina „Prognoza lunară și sezonieră” (statică: EC46 și SEAS5 se cer direct de la Open-Meteo, din browser)
+    if os.path.exists(os.path.join(HERE, "sezonier.html")):
+        mine.append(("sezonier.html", os.path.join(HERE, "sezonier.html")))
     # aplicația de telefon (statică, în dosarul ei, ca lucrătorul de fundal să nu atingă restul site-ului)
     da = os.path.join(HERE, "aplicatie")
     if os.path.isdir(da):
@@ -4397,7 +4400,7 @@ def publish():
         t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
         existing = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob"}
         have = set(existing.values())
-        tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in existing.items() if not p.startswith(("radar", "drumuri", "inundatii", "meteograme", "aplicatie/", "instabilitate/") + (("evaluare",) if have_eval else ()))]
+        tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in existing.items() if not p.startswith(("radar", "drumuri", "inundatii", "meteograme", "sezonier", "aplicatie/", "instabilitate/") + (("evaluare",) if have_eval else ()))]
         for path, local in mine:
             data = open(local, "rb").read()
             sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
