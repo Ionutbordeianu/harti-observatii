@@ -22,6 +22,9 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import radar_galati as rg          # noqa: E402
+# pagina radar acoperă acum toată România; drumurile rămân pe pătratul de ±250 km în jurul Galațiului (aceeași grilă
+# de 1 km): toate funcțiile din radar_galati folosite aici lucrează pe această fereastră, iar cadrele radar se decupează
+rg.set_window(-250, 250, -250, 250)
 import drumuri_model as dm         # noqa: E402
 import drumuri_troiene as dtr       # noqa: E402
 import drumuri_inundatii as dfl     # noqa: E402
@@ -437,6 +440,10 @@ def read_pack(p):
         a = np.frombuffer(b, dtype="<i2", count=h["h"] * h["w"], offset=off).reshape(h["h"], h["w"]).astype(np.float32)
         off += h["h"] * h["w"] * 2
         a = np.where(a <= -32767, np.nan, a / sc)
+        if (h["h"], h["w"]) == (rg.PAGE_PH, rg.PAGE_PW) and (h["h"], h["w"]) != (NY, NX):
+            # cadrul paginii radar (toată țara) → fereastra drumurilor
+            r0, c0 = rg.PR0 - rg.PAGE_PR0, rg.PC0 - rg.PAGE_PC0
+            a = a[r0:r0 + NY, c0:c0 + NX]
         F[nm] = a
     return h, F
 

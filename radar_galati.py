@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Radar ANM — observație radar pentru Galați (cerc de 250 km) și estimarea cantitativă a precipitațiilor (QPE)
-în aria acoperită, din volumele polare ale radarelor ANM Medgidia, Bârnova și București
-(ODIM_H5, banda S, la 5 minute; date deschise ANM, CC BY 4.0).
+Radar ANM — observație radar pentru toată România (plus Republica Moldova și zona Odesei, cât acoperă radarele)
+și estimarea cantitativă a precipitațiilor (QPE), din volumele polare ale celor 7 radare ANM: Medgidia, Bârnova,
+București, Bobohalma, Craiova, Oradea, Timișoara (ODIM_H5, banda S, la 5 minute; date deschise ANM, CC BY 4.0).
 
 Lanțul de procesare, pe fiecare volum (la 5 minute), după literatura de specialitate:
   1. citire parțială (HTTP Range) a celor 3 elevații de jos: DBZH, ZDR, KDP, RHOHV, VRAD; ETOP (produs ANM);
@@ -16,13 +16,13 @@ Lanțul de procesare, pe fiecare volum (la 5 minute), după literatura de specia
      apariție (practica OPERA/BALTRAD, Ośrodka et al. 2014) pentru turbine eoliene și ținte fixe;
   4. intensitatea după clasa de hidrometeori (algoritmul NEXRAD, Giangrande & Ryzhkov 2008, J. Appl. Meteor.
      Climatol. 47, 2445–2462);
-  5. compozit „cel mai jos fascicul” din cele 3 radare;
+  5. compozit „cel mai jos fascicul” din cele 7 radare;
   6. cumul orar: fiecare volum reprezintă 5 minute; ora (încheiată la HH:00) se calculează doar unde există
      ≥ 10 din 12 volume valide (lipsurile se compensează proporțional), altfel rămâne necunoscută;
   7. tipul precipitației la sol pe relieful real (baza stratului de topire și temperatura umedă la stații,
      Stull 2011); vânt VAD (Browning & Wexler 1968); deplasarea ecourilor prin corelație.
 
-Ieșiri: pagina radar.html (cerc 250 km, valori exacte la mouse) și cumulul orar pe grila comună ALADIN
+Ieșiri: pagina radar.html (România, valori exacte la mouse) și cumulul orar pe grila comună ALADIN
 (qpe/ro_YYYYMMDDHH.npz), folosit de obs_harti.py pentru precipitațiile orare și zilnice îmbinate cu pluviometrele.
 """
 import base64
@@ -89,7 +89,15 @@ def lasa_lacatul():
 
 HOST = "opendata.meteoromania.ro"
 SRC = "https://%s/radar/" % HOST
-RADARS = {"MED": "Medgidia", "BAR": "Bârnova", "BUC": "București"}
+# ordinea contează: indicele radarului e salvat în compozit („who”); radarele noi se adaugă la sfârșit
+RADARS = {"MED": "Medgidia", "BAR": "Bârnova", "BUC": "București", "BOB": "Bobohalma", "CRA": "Craiova",
+          "ORA": "Oradea", "TIM": "Timișoara"}
+# poziția radarelor (lat, lon, altitudinea antenei în m), din atributele /where ale volumelor ANM (07.12.2026);
+# folosită doar pentru masca zonei acoperite — prelucrarea citește poziția din fiecare volum
+RADAR_POS = {"MED": (44.243359, 28.250585, 112.0), "BAR": (47.011836, 27.582546, 454.0), "BUC": (44.512667, 26.077346, 133.0),
+             "BOB": (46.360216, 24.225228, 567.0), "CRA": (44.310293, 23.86743, 218.5), "ORA": (47.092181, 21.942893, 246.0),
+             "TIM": (45.77174, 21.257725, 145.0)}
+RANGE_KM = 230.0                                    # raza volumelor ANM (produsele ANM: 700 × 658 m în jurul radarului)
 RCODES = list(RADARS)
 VOLP = ["dBZ", "ZDR", "KDP", "RhoHV", "V"]          # volume polare necesare (Height = ETOP, opțional)
 QMAP = {"dBZ": "DBZH", "ZDR": "ZDR", "KDP": "KDP", "RhoHV": "RHOHV", "V": "VRAD"}
@@ -98,29 +106,65 @@ KEEP_FRAMES = 37                                    # 3 ore la 5 minute (inclusi
 FRAME_SPAN_MIN = 180                                # fereastra de timp a paginii
 BUDGET_S = 170                                      # timp maxim de procesare pe rulare (rularea e la 5 minute)
 LOOKBACK_H = 6                                      # recuperare după oprirea calculatorului (orele mai vechi: compozitul ANM)
-CENTER = (45.4353, 28.0080)                         # Galați
-RADIUS = 250.0                                      # raza paginii; calculul (deplasare, prognoză) folosește toată grila
+CENTER = (45.4353, 28.0080)                         # Galați: originea grilei (proiecție lat/lon cu pas fix)
 KX = 111.32 * math.cos(math.radians(CENTER[0]))
 KY = 110.57
-# grila de lucru, 1 km: acoperă toată raza (230 km) a celor 3 radare
-XW, XE, YS, YN = -392, 258, -368, 410
+# grila de lucru, 1 km: acoperă toată raza (230 km) a celor 7 radare (Timișoara până la −759, Oradea/Bârnova
+# până la +414, Medgidia până la −362 și +249). Originea și pasul nu se schimbă față de grila veche (−392 … 258,
+# −368 … 410), așa că fișierele vechi se mută doar cu un decalaj de coloane (vezi migreaza_grila)
+XW, XE, YS, YN = -764, 258, -368, 416
+XW_OLD, YN_OLD, GH_OLD, GW_OLD = -392, 410, 779, 651
 GX = np.arange(XW, XE + 1, dtype=np.float64)
 GY = np.arange(YN, YS - 1, -1, dtype=np.float64)    # rândul 0 = nord
 GH, GW = GY.size, GX.size
 GLON = CENTER[1] + GX[None, :] / KX + 0 * GY[:, None]
 GLAT = CENTER[0] + GY[:, None] / KY + 0 * GX[None, :]
-# fereastra paginii radar: pătratul de ±250 km în jurul Galațiului (grila ajunge la +258 km spre est)
-HALF = int(RADIUS)
-PR0, PC0 = YN - HALF, -XW - HALF
-PSL = (slice(PR0, PR0 + 2 * HALF + 1), slice(PC0, PC0 + 2 * HALF + 1))
-PDIST = np.hypot(GX[None, PC0:PC0 + 2 * HALF + 1], GY[PR0:PR0 + 2 * HALF + 1, None])
-INSIDE = PDIST <= RADIUS
-BOUNDS = [float(GLON[0, PC0]) - 0.5 / KX, float(GLAT[PR0 + 2 * HALF, 0]) - 0.5 / KY,
-          float(GLON[0, PC0 + 2 * HALF]) + 0.5 / KX, float(GLAT[PR0, 0]) + 0.5 / KY]
-_merc = lambda la: np.log(np.tan(np.pi / 4 + np.radians(la) / 2))
-_yT, _yB = _merc(BOUNDS[3]), _merc(BOUNDS[1])
-_latr = np.degrees(2 * np.arctan(np.exp(_yT + (_yB - _yT) * (np.arange(2 * HALF + 1) + 0.5) / (2 * HALF + 1)))) - 90
-MERC_ROWS = np.clip(np.round(HALF - (_latr - CENTER[0]) * KY).astype(int), 0, 2 * HALF)
+
+
+def _dist_km(la1, lo1, la2, lo2):
+    p1, p2 = np.radians(la1), np.radians(la2)
+    a = np.sin((p2 - p1) / 2) ** 2 + np.cos(p1) * np.cos(p2) * np.sin(np.radians(lo2 - lo1) / 2) ** 2
+    return 2 * 6371.0 * np.arcsin(np.sqrt(np.clip(a, 0, 1)))
+
+
+def set_window(pxw, pxe, pys, pyn):
+    """fereastra de lucru (km față de Galați, x spre est, y spre nord) pe grila de 1 km: pagina radar (România) sau,
+       pentru drumuri.py, pătratul de ±250 km în jurul Galațiului (cu aceeași grilă, aceleași date)"""
+    global PXW, PXE, PYS, PYN, PH, PW, PR0, PC0, PSL, GI, GJ, PDIST, RDIST, INSIDE, BOUNDS, MERC_ROWS, HALF
+    PXW, PXE, PYS, PYN = pxw, pxe, pys, pyn
+    PH, PW = PYN - PYS + 1, PXE - PXW + 1
+    PR0, PC0 = YN - PYN, PXW - XW
+    PSL = (slice(PR0, PR0 + PH), slice(PC0, PC0 + PW))
+    GI, GJ = PYN, -PXW                                  # Galați în fereastră (rând, coloană)
+    PDIST = np.hypot(GX[None, PC0:PC0 + PW], GY[PR0:PR0 + PH, None])  # distanța față de Galați (km)
+    # zona acoperită: în raza a cel puțin unui radar
+    RDIST = np.min([_dist_km(GLAT[PSL], GLON[PSL], la, lo) for la, lo, _ in RADAR_POS.values()], axis=0)
+    INSIDE = RDIST <= RANGE_KM
+    BOUNDS = [float(GLON[0, PC0]) - 0.5 / KX, float(GLAT[PR0 + PH - 1, 0]) - 0.5 / KY,
+              float(GLON[0, PC0 + PW - 1]) + 0.5 / KX, float(GLAT[PR0, 0]) + 0.5 / KY]
+    _merc = lambda la: np.log(np.tan(np.pi / 4 + np.radians(la) / 2))
+    _yT, _yB = _merc(BOUNDS[3]), _merc(BOUNDS[1])
+    _latr = np.degrees(2 * np.arctan(np.exp(_yT + (_yB - _yT) * (np.arange(PH) + 0.5) / PH))) - 90
+    MERC_ROWS = np.clip(np.round(PYN - (_latr - CENTER[0]) * KY).astype(int), 0, PH - 1)
+    HALF = PYN if (PYN == -PYS == PXE == -PXW) else None   # doar pentru fereastra pătrată (pagina Drumuri)
+
+
+# fereastra paginii radar: România + Republica Moldova + Odesa, puțin peste granițe (20,0–31,2 °E, 43,2–48,5 °N);
+# include tot pătratul de ±250 km al paginii Drumuri, ca drumuri.py să poată decupa cadrele radar
+set_window(-626, 250, -250, 339)
+PAGE_PR0, PAGE_PC0, PAGE_PH, PAGE_PW = PR0, PC0, PH, PW
+
+
+def in_zone(lat, lon):
+    """punctele (lat, lon) din zona acoperită a paginii"""
+    lat = np.asarray(lat, float); lon = np.asarray(lon, float)
+    i = np.round(PYN - (lat - CENTER[0]) * KY).astype(int); j = np.round((lon - CENTER[1]) * KX - PXW).astype(int)
+    ok = (i >= 0) & (i < PH) & (j >= 0) & (j < PW)
+    out = np.zeros(lat.shape, bool)
+    out[ok] = INSIDE[i[ok], j[ok]]
+    return out
+
+
 # grila comună ALADIN (pentru precipitațiile pe România)
 A_LON0, A_LAT0, A_DLON, A_DLAT, A_W, A_H = 19.0, 42.5, 0.03, 0.021, 367, 334
 RE = 6371000.0
@@ -143,7 +187,21 @@ PLACES = [("Galați", 45.4353, 28.0080), ("Brăila", 45.2692, 27.9575), ("Tulcea
           ("Chișinău (MD)", 47.0105, 28.8638), ("Bălți (MD)", 47.7617, 27.9289), ("Tiraspol (MD)", 46.8403, 29.6433), ("Odesa (UA)", 46.4825, 30.7233),
           ("Bilhorod-Dnistrovskîi (UA)", 46.1900, 30.3400), ("Deva", 45.8833, 22.9000), ("Cluj-Napoca", 46.7712, 23.6236), ("Bistrița", 47.1333, 24.5000),
           ("Vatra Dornei", 47.3450, 25.3600), ("Câmpulung Moldovenesc", 47.5300, 25.5500), ("Sinaia", 45.3500, 25.5500), ("Vrancea (munte)", 45.7400, 26.5700),
-          ("Tulcea – Delta (Gorgova)", 45.1700, 29.1700), ("Fălticeni", 47.4600, 26.3000), ("Dorohoi", 47.9600, 26.4000), ("Hunedoara", 45.7500, 22.9000)]
+          ("Tulcea – Delta (Gorgova)", 45.1700, 29.1700), ("Fălticeni", 47.4600, 26.3000), ("Dorohoi", 47.9600, 26.4000), ("Hunedoara", 45.7500, 22.9000),
+          # vestul și centrul țării (pagina acoperă toată România, din 07.12.2026)
+          ("Timișoara", 45.7489, 21.2087), ("Arad", 46.1866, 21.3123), ("Oradea", 47.0465, 21.9189), ("Satu Mare", 47.7900, 22.8857),
+          ("Baia Mare", 47.6567, 23.5850), ("Sighetu Marmației", 47.9289, 23.8925), ("Zalău", 47.1911, 23.0572), ("Alba Iulia", 46.0667, 23.5833),
+          ("Reșița", 45.3008, 21.8892), ("Drobeta-Turnu Severin", 44.6369, 22.6597), ("Târgu Jiu", 45.0333, 23.2833), ("Caransebeș", 45.4214, 22.2219),
+          ("Petroșani", 45.4167, 23.3667), ("Lugoj", 45.6886, 21.9031), ("Turda", 46.5667, 23.7833), ("Mediaș", 46.1667, 24.3500),
+          ("Sighișoara", 46.2197, 24.7964), ("Făgăraș", 45.8447, 24.9744), ("Odorheiu Secuiesc", 46.3000, 25.3000), ("Gheorgheni", 46.7239, 25.6017),
+          ("Toplița", 46.9236, 25.3489), ("Reghin", 46.7756, 24.7083), ("Dej", 47.1417, 23.8750), ("Beiuș", 46.6667, 22.3500),
+          ("Carei", 47.6833, 22.4667), ("Orșova", 44.7253, 22.3961), ("Calafat", 43.9900, 22.9339), ("Caracal", 44.1125, 24.3472),
+          ("Turnu Măgurele", 43.7517, 24.8708), ("Roșiori de Vede", 44.1114, 24.9942), ("Oltenița", 44.0867, 26.6367), ("Câmpina", 45.1250, 25.7417),
+          ("Câmpulung", 45.2678, 25.0464), ("Curtea de Argeș", 45.1392, 24.6792), ("Motru", 44.8033, 22.9711),
+          ("Vidin (BG)", 43.9900, 22.8725), ("Pleven (BG)", 43.4170, 24.6067), ("Vršac (RS)", 45.1167, 21.3036), ("Kikinda (RS)", 45.8297, 20.4653),
+          ("Szeged (HU)", 46.2530, 20.1414), ("Békéscsaba (HU)", 46.6833, 21.1000), ("Debrecen (HU)", 47.5316, 21.6273),
+          ("Cernăuți (UA)", 48.2915, 25.9403), ("Soroca (MD)", 48.1558, 28.2975), ("Orhei (MD)", 47.3831, 28.8231),
+          ("Ungheni (MD)", 47.2108, 27.8000), ("Edineț (MD)", 48.1683, 27.3050)]
 
 
 # ---------------- acces HTTP (conexiuni persistente, citire parțială) ----------------
@@ -973,6 +1031,24 @@ def clutter_update_t(code, kk, pix, valid, Z):
                 f, n = d["f"].astype(np.float32), int(d["n"])
     except Exception:
         pass
+    mig = p[:-4] + "_grila.npz"                 # harta mutată de pe grila veche (migreaza_grila)
+    if f is not None and os.path.exists(mig):
+        # aceeași hartă: radarul era acoperit complet și de grila veche, iar o translație păstrează ordinea punctelor
+        try:
+            os.remove(mig)
+        except OSError:
+            pass
+    if f is None and os.path.exists(mig):
+        try:
+            with np.load(mig) as d:
+                f, n = np.nan_to_num(d["full"].ravel()[pix]).astype(np.float32), int(d["n"])
+            log.info("%s: harta de ecouri fixe (elevația %d) continuată de pe grila veche (%d volume)", code, kk, n)
+        except Exception as e:
+            log.info("%s: harta de ecouri fixe mutată nu poate fi citită (%s)", code, e)
+        try:
+            os.remove(mig)
+        except OSError:
+            pass
     old = os.path.join(CACHE, "ecouri_fixe_%s.npz" % code)
     if f is None and kk == 0 and os.path.exists(old):
         # pornire din harta versiunii anterioare (grilă de 1 km ±172 km în jurul Galațiului, aceeași proiecție)
@@ -1053,7 +1129,7 @@ def met_points(lat, lon, h):
     try:
         A = np.load(os.path.join(CACHE, "analiza_t.npz"))
         ak = datetime.strptime(str(A["key"]), "%Y-%m-%dT%H"); mk = datetime.strptime(key, "%Y-%m-%dT%H")
-        if abs((mk - ak).total_seconds()) <= 3600:      # aceeași analiză ca temperatura afișată pe hartă
+        if abs((mk - ak).total_seconds()) <= 3600 and A["t"].shape == (PH, PW):   # (fereastra paginii neschimbată)      # aceeași analiză ca temperatura afișată pe hartă
             ry = (lat - GLAT[0, 0]) / (GLAT[1, 0] - GLAT[0, 0]) - PSL[0].start
             rx = (lon - GLON[0, 0]) / (GLON[0, 1] - GLON[0, 0]) - PSL[1].start
             Ta = bilinear(A["t"].astype(np.float64), ry, rx)
@@ -1226,7 +1302,7 @@ def evap_verify(now):
         return V
     lon = np.array([x[2] for x in st], float); lat = np.array([x[3] for x in st], float)
     rr = np.array([int(np.argmin(np.abs(GLAT[:, 0] - la))) for la in lat]); cc = np.array([int(np.argmin(np.abs(GLON[0, :] - lo))) for lo in lon])
-    ins = np.hypot((lon - CENTER[1]) * KX, (lat - CENTER[0]) * KY) <= RADIUS
+    ins = in_zone(lat, lon)
     new = 0
     for nm in sorted(os.listdir(QPE)):
         m = re.match(r"k1e_(\d{10})\.npz$", nm)
@@ -1463,7 +1539,10 @@ def save_comp(m, C):
 
 def load_comp(m, kind=""):
     p = os.path.join(CACHE, "comp%s_%s.npy" % (kind, m))
-    return np.load(p).astype(np.float32) if os.path.exists(p) else None
+    if not os.path.exists(p):
+        return None
+    a = np.load(p).astype(np.float32)
+    return a if a.shape == (GH, GW) else None
 
 
 # ---------------- clasificare, control al calității, intensitate (pe un radar) ----------------
@@ -1756,7 +1835,7 @@ def write_frame(key, C, per, a1, a24, Hz=None, wx0=None):
                    ("et18", Hz["et18"][sl] / 1000.0, 10), ("hail", Hz["hail"][sl].astype(float), 1),
                    ("wind", Hz["wind"][sl].astype(float), 1), ("risk", Hz["risk"][sl].astype(float), 1)]
     with open(os.path.join(OUT, fn), "wb") as fh:
-        fh.write(pack(fields, 0, 0, 2 * HALF + 1, 2 * HALF + 1))
+        fh.write(pack(fields, 0, 0, PH, PW))
     files.append(fn)
     for code, r in per.items():
         cov = radar_crop(r, "valid", False, bool)
@@ -1777,7 +1856,7 @@ def write_frame(key, C, per, a1, a24, Hz=None, wx0=None):
         files.append(fn)
         # geometria radarului (fixă): înălțimea fasciculului ales și blocarea la elevația cea mai joasă
         gp = os.path.join(OUT, "geo_%s.dat" % code)
-        gk = hashlib.md5(r["pix"].tobytes() + r["hbeam"].tobytes() + str(HALF).encode()).hexdigest()[:10]
+        gk = hashlib.md5(r["pix"].tobytes() + r["hbeam"].tobytes() + str((PH, PW, PR0, PC0)).encode()).hexdigest()[:10]
         need = True
         if os.path.exists(gp) and os.path.exists(gp + ".key"):
             need = open(gp + ".key").read().strip() != gk
@@ -1831,7 +1910,7 @@ def doppler_line(per, Hz):
     if best is None or best[0] < 40:
         return []
     i, j = divmod(best[1], GW)
-    if not (0 <= i - PR0 <= 2 * HALF and 0 <= j - PC0 <= 2 * HALF):
+    if not (0 <= i - PR0 < PH and 0 <= j - PC0 < PW):
         return []
     return ["Vânt măsurat Doppler în nucleele de precipitații, sub 1 km deasupra solului: până la %.0f km/h %s (radar %s, componenta radială — viteza reală e cel puțin atât)." % (
         best[0], where_txt(i - PR0, j - PC0), RADARS[best[2]])]
@@ -1877,16 +1956,15 @@ def write_nowcast(key, nc, Hz, ftyp=None, ext=None, wx=None):
                     A = np.where(A > 0, A, np.nan)
                 fields.append(("%s%d" % ({"risk": "r", "et18": "e"}.get(nm, nm), lead), A[PSL], sc))
     with open(os.path.join(OUT, "%s_N.dat" % key), "wb") as fh:
-        fh.write(pack(fields, 0, 0, 2 * HALF + 1, 2 * HALF + 1))
+        fh.write(pack(fields, 0, 0, PH, PW))
 
 
 def extra_lines(C, nc, Hz, mot, verif, hz_note, iso):
     L = []
-    c0 = HALF
     if nc and nc.get("fc"):
         fc = nc["fc"]
-        g = [float(np.nanmax(np.append(f[PSL][c0 - 2:c0 + 3, c0 - 2:c0 + 3], -1))) for f in fc]
-        now_r = float(np.nanmax(np.append(np.nan_to_num(C["rate"][PSL][c0 - 2:c0 + 3, c0 - 2:c0 + 3]), 0)))
+        g = [float(np.nanmax(np.append(f[PSL][GI - 2:GI + 3, GJ - 2:GJ + 3], -1))) for f in fc]
+        now_r = float(np.nanmax(np.append(np.nan_to_num(C["rate"][PSL][GI - 2:GI + 3, GJ - 2:GJ + 3]), 0)))
         if now_r >= 0.1:
             stop = next(((k + 1) * NC_DT for k, v in enumerate(g) if 0 <= v < 0.1), None)
             L.append("Prognoză Galați: plouă acum (%.1f mm/h); " % now_r + ("precipitațiile se opresc în ~%d min." % stop if stop else "precipitațiile continuă cel puțin 2 ore."))
@@ -1936,8 +2014,7 @@ def ext_lines(ext):
     """Galați la +2 … +6 h, din îmbinarea INCA"""
     if not ext:
         return []
-    c0 = HALF
-    g = [(L, float(np.nanmax(np.append(ext["f"][L][c0 - 2:c0 + 3, c0 - 2:c0 + 3], -1)))) for L in EXT_LEADS]
+    g = [(L, float(np.nanmax(np.append(ext["f"][L][GI - 2:GI + 3, GJ - 2:GJ + 3], -1)))) for L in EXT_LEADS]
     wet = [(L, v) for L, v in g if v >= 0.1]
     run = ext["run"]
     src = "extrapolarea radar îmbinată cu ALADIN, rularea %s.%s %s UTC, ca INCA" % (run[6:8], run[4:6], run[8:10])
@@ -1969,7 +2046,7 @@ def visibility(C):
                          ("primăvară / toamnă", 2500, "ploaia stratiformă cu strat de topire la 1–2,5 km"),
                          ("vară", 4000, "averse și furtuni cu nori de peste 6–10 km")):
         rr = 0
-        for rad in range(5, int(RADIUS) + 1):
+        for rad in range(5, 251):
             if bm[PDIST <= rad].max() > H:
                 break
             rr = rad
@@ -1987,7 +2064,7 @@ def visibility(C):
             fh.write(png_rgba(rgba))
         vis.append({"name": name, "h": H, "r": rr, "why": why, "png": fnv,
                     "pct": round(100.0 * float((~mask & INSIDE).sum()) / float(INSIDE.sum())),
-                    "galati": round(float(bm[HALF, HALF]))})
+                    "galati": round(float(bm[GI, GJ]))})
     return vis
 
 
@@ -2017,7 +2094,7 @@ def bulletin(t, C, per, mot, a1, a1h):
     cov = lambda thr: 100.0 * np.sum(met & (np.nan_to_num(Z, nan=-99) >= thr)) / n
     lines = []
     loc = t.astimezone(timezone(timedelta(hours=2)))
-    head = "Observație radar · zona Galați (rază %d km) · %s UTC (%s ora României)" % (RADIUS, t.strftime("%d.%m.%Y %H:%M"), loc.strftime("%H:%M"))
+    head = "Observație radar · România (7 radare ANM) · %s UTC (%s ora României)" % (t.strftime("%d.%m.%Y %H:%M"), loc.strftime("%H:%M"))
     if cov(15) < 0.5:
         lines.append("Fără ecouri de precipitații semnificative în zonă (sub 0,5% din suprafață peste 15 dBZ).")
     else:
@@ -2057,20 +2134,19 @@ def bulletin(t, C, per, mot, a1, a1h):
         _ = et
         if mot:
             lines.append("Deplasarea ecourilor: spre %s cu ~%.0f km/h." % (bearing_txt(mot["spre"]), mot["kmh"]))
-        c0 = HALF
-        zc = np.nan_to_num(np.where(met, Z, np.nan)[c0 - 2:c0 + 3, c0 - 2:c0 + 3], nan=-99).max()
+        zc = np.nan_to_num(np.where(met, Z, np.nan)[GI - 2:GI + 3, GJ - 2:GJ + 3], nan=-99).max()
         if zc >= 15:
-            lines.append("Precipitații în prezent deasupra municipiului Galați (%.1f mm/h)." % float(np.nan_to_num(R[c0, c0])))
+            lines.append("Precipitații în prezent deasupra municipiului Galați (%.1f mm/h)." % float(np.nan_to_num(R[GI, GJ])))
         elif mot and mot["kmh"] >= 5:
             ux, uy = mot["vx"] / mot["kmh"], mot["vy"] / mot["kmh"]
             for dkm in range(5, 151, 5):
-                jj = int(round(c0 - ux * dkm)); ii = int(round(c0 + uy * dkm))
+                jj = int(round(GJ - ux * dkm)); ii = int(round(GI + uy * dkm))
                 if 0 <= ii < Z.shape[0] and 0 <= jj < Z.shape[1] and met[ii, jj] and np.nan_to_num(Z[ii, jj], nan=-99) >= 15:
                     lines.append("Precipitațiile din amonte se află la ~%d km de Galați; sosire estimată în ~%d min, dacă direcția se menține." % (
                         dkm, round(dkm / mot["kmh"] * 60 / 5) * 5))
                     break
     if a1 is not None and np.isfinite(a1[PSL][I]).any():
-        g = a1[PSL][HALF, HALF]
+        g = a1[PSL][GI, GJ]
         amax = float(np.nanmax(np.where(I, a1[PSL], np.nan)))
         # sub 0,05 mm (afișat 0,0) nu are sens „maxim 0,0 mm la …”: se spune că în zonă nu s-a adunat nimic
         zona = ("maxim în zonă %.1f mm %s" % (amax, where_txt(*np.unravel_index(int(np.nanargmax(np.where(I, np.nan_to_num(a1[PSL], nan=-1), -1))), I.shape)))
@@ -2857,8 +2933,9 @@ def sm_rate(k, t):
         if a <= lt < b:
             if h not in R["h"]:
                 p = os.path.join(CACHE, "nwp_%s_%s_h%03d.npy" % (SM_MODELS[mi][0], run, h))
-                if os.path.exists(p):
-                    R["h"][h] = np.load(p).astype(np.float32)
+                F = np.load(p).astype(np.float32) if os.path.exists(p) else None
+                if F is not None and F.shape == (PH, PW):            # (câmp decupat pe fereastra de acum)
+                    R["h"][h] = F
                 else:
                     o = json.loads(_sm_text(mi, "%s/h%02d.js" % (run, h), sub).split("=", 2)[2].rstrip().rstrip(";"))
                     f = o["f"]["prectot"]
@@ -3304,8 +3381,7 @@ def sm_lines(sm):
     """Galați +2 … +6 h, din prognoza îmbinată"""
     if not sm:
         return []
-    c0 = HALF
-    g = [(L, float(np.nanmax(np.append(sm["f"][L][c0 - 2:c0 + 3, c0 - 2:c0 + 3], -1)))) for L in EXT_LEADS]
+    g = [(L, float(np.nanmax(np.append(sm["f"][L][GI - 2:GI + 3, GJ - 2:GJ + 3], -1)))) for L in EXT_LEADS]
     wet = [(L, v) for L, v in g if v >= 0.1]
     src = "radar îmbinat cu %s, modelele corectate pe radarul de acum" % sm["run"]
     if wet:
@@ -3340,7 +3416,7 @@ def wx_model_field(k, h, name):
     if key in _WXF:
         return _WXF[key]
     p = os.path.join(CACHE, "nwp_%s_%s_h%03d_%s.npy" % (SM_MODELS[mi][0], run, h, name))
-    if os.path.exists(p):
+    if os.path.exists(p):                                     # (câmpul pe grila modelului, nu pe fereastra paginii)
         a = np.load(p).astype(np.float32)
     else:
         meta = _SMR[k]["meta"]; g = meta["grid"]
@@ -3634,11 +3710,11 @@ def wx_lines(wx):
     """textul: Galați (T și rafala la +1…+6 h) și riscurile din zonă, cu primul termen la care apar"""
     if not wx:
         return []
-    c0 = HALF; L = []
+    L = []
     pts = [h for h in (60, 120, 180, 240, 300, 360) if h in wx["T"]]
     if pts:
-        tt = [("+%d h %.1f °C" % (h // 60, float(np.nanmean(wx["T"][h][c0 - 2:c0 + 3, c0 - 2:c0 + 3])))).replace(".", ",") for h in pts]
-        gm = max(float(np.nanmax(wx["G"][h][c0 - 2:c0 + 3, c0 - 2:c0 + 3])) for h in pts if np.isfinite(wx["G"][h][c0 - 2:c0 + 3, c0 - 2:c0 + 3]).any()) if any(np.isfinite(wx["G"][h][c0 - 2:c0 + 3, c0 - 2:c0 + 3]).any() for h in pts) else None
+        tt = [("+%d h %.1f °C" % (h // 60, float(np.nanmean(wx["T"][h][GI - 2:GI + 3, GJ - 2:GJ + 3])))).replace(".", ",") for h in pts]
+        gm = max(float(np.nanmax(wx["G"][h][GI - 2:GI + 3, GJ - 2:GJ + 3])) for h in pts if np.isfinite(wx["G"][h][GI - 2:GI + 3, GJ - 2:GJ + 3]).any()) if any(np.isfinite(wx["G"][h][GI - 2:GI + 3, GJ - 2:GJ + 3]).any() for h in pts) else None
         L.append("Galați, următoarele 6 ore: temperatura %s%s." % (", ".join(tt), "; rafale până la %.0f km/h" % gm if gm is not None else ""))
     found = []
     for c in range(len(WX_CLASSES) - 1, 0, -1):
@@ -3706,7 +3782,7 @@ def yw_factor(now):
         return None
     lon = np.array([s[2] for s in st], float); lat = np.array([s[3] for s in st], float)
     rr = np.array([int(np.argmin(np.abs(GLAT[:, 0] - la))) for la in lat]); cc = np.array([int(np.argmin(np.abs(GLON[0, :] - lo))) for lo in lon])
-    ins = np.hypot((lon - CENTER[1]) * KX, (lat - CENTER[0]) * KY) <= RADIUS
+    ins = in_zone(lat, lon)
     he = now.replace(minute=0, second=0, microsecond=0)
     for back in range(0, 4):
         k = (he - timedelta(hours=back)).strftime("%Y%m%d%H")
@@ -3896,7 +3972,7 @@ def fc_surface_types(C, nc, t, Hz, ext=None):
             elif nwp is not None:
                 mlb = mlb + nwp_trend(nwp, t, t + timedelta(minutes=lead), lat[pm], lon[pm])[2]
             typ[pm] = surface_type(cl, hz[pm], mlb, mt)
-        out[lead] = typ.reshape(2 * HALF + 1, 2 * HALF + 1)
+        out[lead] = typ.reshape(PH, PW)
     return out
 
 
@@ -4267,10 +4343,111 @@ def spawn_script(name, mark_name, every_min):
         log.warning("%s nu a putut fi pornit (%s)", name, e)
 
 
+# ---------------- trecerea pe grila extinsă (toată țara) ----------------
+GRID_SIG = {"XW": XW, "XE": XE, "YS": YS, "YN": YN, "pagina": [PXW, PXE, PYS, PYN]}
+
+
+def _old_to_new(a_old, fill):
+    """matrice (GH_OLD, GW_OLD) de pe grila veche → (GH, GW): aceeași origine și pas, doar decalaj de rânduri/coloane"""
+    out = np.full((GH, GW), fill, a_old.dtype)
+    dr, dc = YN - YN_OLD, XW_OLD - XW
+    out[dr:dr + GH_OLD, dc:dc + GW_OLD] = a_old
+    return out
+
+
+def migreaza_grila():
+    """o singură dată, la trecerea de la grila Galați (3 radare) la grila României (7 radare): cumulele orare
+       începute și încheiate (1 km), compozitele ultimelor 3 ore și hărțile de ecouri fixe se mută pe grila nouă
+       (zonele noi rămân necunoscute până se adună date); prognozele și câmpurile de model decupate pe fereastra
+       veche a paginii se șterg (se refac singure)"""
+    mark = os.path.join(QPE, "grila.json")
+    try:
+        prev = json.load(open(mark, encoding="utf-8"))
+    except Exception:
+        prev = None
+    if prev == GRID_SIG:
+        return
+    # grila de lucru s-a schimbat (sau e prima trecere de pe grila veche): se mută fișierele; altfel s-a schimbat doar
+    # fereastra paginii și se șterg doar câmpurile decupate pe ea
+    grid_changed = prev is None or any(prev.get(k) != GRID_SIG[k] for k in ("XW", "XE", "YS", "YN"))
+    t0 = time.time(); nm_ok = 0; nm_del = 0
+    n_old = GH_OLD * GW_OLD
+    for nm in sorted(os.listdir(QPE)) if grid_changed else []:
+        p = os.path.join(QPE, nm)
+        try:
+            if re.match(r"h1_\d{10}\.npz$", nm):
+                with np.load(p) as d:
+                    D = {k: d[k] for k in d.files}
+                if D["S"].size != n_old:
+                    continue
+                for k in ("S", "N", "Se"):
+                    if k in D:
+                        D[k] = _old_to_new(D[k].reshape(GH_OLD, GW_OLD), 0).ravel()
+                np.savez_compressed(p + ".tmp.npz", **D); os.replace(p + ".tmp.npz", p); nm_ok += 1
+            elif re.match(r"k1e?_\d{10}\.npz$", nm):
+                with np.load(p) as d:
+                    D = {k: d[k] for k in d.files}
+                if D["mm"].shape != (GH_OLD, GW_OLD):
+                    continue
+                D["mm"] = _old_to_new(D["mm"], np.nan)
+                np.savez_compressed(p + ".tmp.npz", **D); os.replace(p + ".tmp.npz", p); nm_ok += 1
+        except Exception as e:
+            log.warning("grila nouă: %s nu poate fi mutat (%s) — se șterge", nm, e)
+            try:
+                os.remove(p); nm_del += 1
+            except OSError:
+                pass
+    geoms = {}
+    for nm in os.listdir(CACHE) if grid_changed else []:
+        m = re.match(r"geom_([A-Z]{3})_[0-9a-f]+\.npz$", nm)
+        if m:
+            try:
+                with np.load(os.path.join(CACHE, nm)) as d:
+                    pix = d["pix"]
+                if pix.size and int(pix.max()) < n_old:
+                    geoms.setdefault(m.group(1), []).append(pix)
+            except Exception:
+                pass
+    for nm in sorted(os.listdir(CACHE)):
+        p = os.path.join(CACHE, nm)
+        try:
+            if not grid_changed and not nm.startswith(("nwp", "fc", "fx", "sm_", "analiza_t")):
+                continue
+            if re.match(r"compz?_\d{12}\.npy$", nm):
+                a = np.load(p)
+                if a.shape == (GH_OLD, GW_OLD):
+                    np.save(p, _old_to_new(a, np.nan)); nm_ok += 1
+            elif re.match(r"clutter_[A-Z]{3}(_e\d)?\.npz$", nm):
+                code = nm[8:11]
+                with np.load(p) as d:
+                    f, n = d["f"], int(d["n"])
+                pix = next((x for x in geoms.get(code, []) if x.size == f.size), None)
+                if pix is not None:
+                    full = np.zeros(n_old, np.float32); full[pix] = f
+                    np.savez(p[:-4] + "_grila.tmp.npz", full=_old_to_new(full.reshape(GH_OLD, GW_OLD), 0.0), n=n)
+                    os.replace(p[:-4] + "_grila.tmp.npz", p[:-4] + "_grila.npz"); nm_ok += 1
+                else:
+                    log.info("grila nouă: harta de ecouri fixe %s rămâne (se folosește doar dacă se potrivește cu punctele noi)", nm)
+            elif (re.match(r"(nwp|fc|fcz.?|fx.?)_.*\.npy$", nm) or re.match(r"sm_\d{12}_\d{3}\.npz$", nm)
+                  or nm == "analiza_t.npz"):
+                os.remove(p); nm_del += 1
+        except Exception as e:
+            log.warning("grila nouă: %s nu poate fi mutat (%s)", nm, e)
+    for nm in os.listdir(CACHE) if grid_changed else []:   # geometriile grilei vechi (mari; cele noi se refac la prima rulare)
+        if re.match(r"v?geom_[A-Z]{3}_[0-9a-f]+\.npz$", nm):
+            try:
+                os.remove(os.path.join(CACHE, nm)); nm_del += 1
+            except OSError:
+                pass
+    json.dump(GRID_SIG, open(mark, "w", encoding="utf-8"))
+    log.info("grila nouă (România, %d × %d km): %d fișiere mutate, %d șterse (%.0f s)", GW, GH, nm_ok, nm_del, time.time() - t0)
+
+
 def main():
     t_start = time.time()
     for d in (OUT, CACHE, QPE):
         os.makedirs(d, exist_ok=True)
+    migreaza_grila()
     now = datetime.now(timezone.utc)
     refresh_stations(now)
     if os.path.exists(os.path.join(HERE, "drumuri_descarca.py")) and not os.path.exists(os.path.join(HERE, "drumuri_date", "brut", "gata.txt")):
@@ -4470,9 +4647,9 @@ def main():
                "spre": (math.degrees(math.atan2(M["um"], M["vm"])) + 360) % 360, "n": M["n"], "cc": round(M["ccm"], 2)}
         rain = np.nan_to_num(C["rate"]) >= 0.1
         # săgeți la 20 km, unde există precipitații în 15 km
-        for i in range(PR0 + 15, PR0 + 2 * HALF, 30):
-            for j in range(PC0 + 15, PC0 + 2 * HALF, 30):
-                if PDIST[i - PR0, j - PC0] > RADIUS or not rain[max(0, i - 15):i + 16, max(0, j - 15):j + 16].any():
+        for i in range(PR0 + 15, PR0 + PH - 1, 30):
+            for j in range(PC0 + 15, PC0 + PW - 1, 30):
+                if not INSIDE[i - PR0, j - PC0] or not rain[max(0, i - 15):i + 16, max(0, j - 15):j + 16].any():
                     continue
                 arrows.append([round(float(GLON[i, j]), 4), round(float(GLAT[i, j]), 4), round(float(M["u"][i, j]), 1), round(float(M["v"][i, j]), 1)])
     if nc and nc.get("fc"):
@@ -4611,7 +4788,8 @@ def main():
             os.remove(os.path.join(OUT, nm))
     state.pop("sat_mot", None)            # extrapolarea imaginii de satelit a fost scoasă (la cererea utilizatorului)
     vis = visibility(C) if len(per) == len(RCODES) or not state.get("vis") else state["vis"]
-    state.update({"format": 2, "vis": vis, "bounds": BOUNDS, "center": CENTER, "radius_km": RADIUS, "half": HALF,
+    state.update({"format": 2, "vis": vis, "bounds": BOUNDS, "center": CENTER, "ph": PH, "pw": PW, "gi": GI, "gj": GJ,
+                  "radar_pos": RADAR_POS, "range_km": RANGE_KM,
                   "kx": KX, "ky": KY, "classes": CLASSES, "cls_col": CLS_COL, "sfc": SFC, "sfc_col": SFC_COL, "wxc": WX_CLASSES, "wx_col": WX_COL,
                   "radar_names": RADARS, "rcodes": RCODES, "pal": PAL,
                   "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})

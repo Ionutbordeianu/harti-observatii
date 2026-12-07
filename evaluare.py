@@ -63,7 +63,8 @@ GIVE_UP_H = 30                                        # după atât, o prognoză
 KEEP_DAYS = 400                                       # arhiva zilnică (an + o marjă)
 BUDGET_S = 300
 
-# grila de 1 km a paginilor Radar și Drumuri (radar_galati.py): x spre est, y spre nord, în km de la Galați
+# grila de 1 km a paginii Drumuri (radar_galati.py): x spre est, y spre nord, în km de la Galați; pagina Radar folosește
+# aceeași grilă pe o fereastră mai mare (toată țara), descrisă în frames.js (ph, pw, gi, gj) — vezi cells_radar
 CENTER = (45.4353, 28.0080)
 KX = 111.32 * math.cos(math.radians(CENTER[0]))
 KY = 110.57
@@ -178,6 +179,23 @@ def cells_1km(slon, slat):
     x = np.round((slon - CENTER[1]) * KX).astype(int); y = np.round((slat - CENTER[0]) * KY).astype(int)
     r = HALF - y; c = x + HALF
     ok = (r >= 0) & (r <= 2 * HALF) & (c >= 0) & (c <= 2 * HALF) & (np.hypot(x, y) <= RADIUS)
+    return np.where(ok, r, -1), np.where(ok, c, -1)
+
+
+def cells_radar(slon, slat, st):
+    """rândul și coloana stațiilor în fereastra paginii Radar (toată țara, din frames.js); -1 în afara razei radarelor"""
+    if "ph" not in st:                                   # pagina veche: pătratul de ±250 km
+        return cells_1km(slon, slat)
+    x = np.round((slon - CENTER[1]) * KX).astype(int); y = np.round((slat - CENTER[0]) * KY).astype(int)
+    r = st["gi"] - y; c = x + st["gj"]
+    ok = (r >= 0) & (r < st["ph"]) & (c >= 0) & (c < st["pw"])
+    rk = float(st.get("range_km", 230.0))
+    near = np.zeros(ok.shape, bool)
+    for la, lo, _h in (st.get("radar_pos") or {}).values():
+        p1, p2 = np.radians(slat), np.radians(la)
+        a = np.sin((p2 - p1) / 2) ** 2 + np.cos(p1) * np.cos(p2) * np.sin(np.radians(lo - slon) / 2) ** 2
+        near |= 2 * 6371.0 * np.arcsin(np.sqrt(np.clip(a, 0, 1))) <= rk
+    ok &= near
     return np.where(ok, r, -1), np.where(ok, c, -1)
 
 
@@ -342,9 +360,9 @@ def capture_radar(ids, slon, slat):
     t0 = datetime.strptime(f["t"], "%Y-%m-%dT%H:%MZ").replace(tzinfo=timezone.utc)
     N, _ = unpack_rgd(os.path.join(out, "%s_N.dat" % f["key"]))
     C, _ = unpack_rgd(os.path.join(out, "%s_C.dat" % f["key"]))
-    r, c = cells_1km(slon, slat)
+    r, c = cells_radar(slon, slat, state)
     ok = r >= 0
-    pick = lambda A: np.where(ok, A[np.clip(r, 0, 2 * HALF), np.clip(c, 0, 2 * HALF)], np.nan)
+    pick = lambda A: np.where(ok, A[np.clip(r, 0, A.shape[0] - 1), np.clip(c, 0, A.shape[1] - 1)], np.nan)
     # intensitatea (mm/h) la termenele disponibile: acum, +10 … +120 (la 10 min), +150 … +360 (la 30 min)
     rate = {0: pick(C["rate"])} if "rate" in C else {}
     for k, A in N.items():
