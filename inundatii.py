@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Pagina „Inundații” (zona radarului Galați, 250 km): trei surse publice, fiecare cu ce are mai bun.
+"""Pagina „Inundații” (toată România): trei surse publice, fiecare cu ce are mai bun.
    1. Cotele Dunării măsurate și prognozate 7 zile: AFDJ Galați (Administrația Fluvială a Dunării de Jos),
       fluxul XML public https://afdj.ro/ro/tabel_cotele_dunarii/xml; pragurile de apărare (cota de atenție, de inundație,
       de pericol) doar unde sunt publicate oficial (vezi PRAGURI_DUNARE).
-   2. Prognoza oficială GloFAS (Copernicus, sistemul global al EFAS) pentru punctele de raportare fixe din zona radarului:
+   2. Prognoza oficială GloFAS (Copernicus, sistemul global al EFAS) pentru toate punctele de raportare din România:
       nivelul de alertă, probabilitatea maximă de depășire a debitelor de 2 / 5 / 20 de ani, tendința, vârful și
       hidrograful oficial, exact cum le publică Copernicus (serviciul WMS public GloFAS, fără prelucrări proprii).
       EFAS (rețeaua europeană) dă prognozele în timp real doar autorităților partenere; public, după 30 de zile.
@@ -45,22 +45,29 @@ PRAGURI_DUNARE = {
 NUME = {"Galati": "Galați", "Braila": "Brăila", "Harsova": "Hârșova", "Cernavoda": "Cernavodă", "Calarasi": "Călărași",
         "Oltenita": "Oltenița", "Turnu Magurele": "Turnu Măgurele", "Bazias": "Baziaș", "Orsova": "Orșova"}
 
-# punctele de raportare fixe GloFAS aflate la cel mult 250 km de Galați (lista oficială din harta GloFAS).
-# Se identifică după codul stației GloFAS (G…), care rămâne același: „Point ID” (SI…) s-a renumerotat la 01.12.2026
-# (ex. Hârșova SI000738 → SI000731), iar căutarea după vechiul Point ID a oprit actualizarea la 30.11.
-# cod stație, stația, râul, țara, coordonatele stației
-PUNCTE_GLOFAS = [
+# punctele de raportare GloFAS: găsite automat pe toată România (vezi descopera_puncte); lista de mai jos e doar rezerva
+# pentru cazul în care căutarea nu merge (punctele din jurul Galațiului, identificate după codul stației G…)
+PUNCTE_REZERVA = [
     ("G0578", "Lungoci", "Siret", "România", 45.5559, 27.5122),
     ("G0529", "Drăgești", "Siret", "România", 46.7258, 26.9461),
-    ("G1835", "lângă Stănilești (46,66° N)", "Prut", "România / R. Moldova", 46.664, 28.215),
-    ("G0591", "Ceatal Izmail", "Dunărea", "România / Ucraina", 45.2167, 28.7167),
+    ("G1835", "lângă Stănilești (46,66° N)", "Prut", "România", 46.664, 28.215),
+    ("G0591", "Ceatal Izmail", "Dunărea", "România", 45.2167, 28.7167),
     ("G0615", "Hârșova", "Dunărea", "România", 44.6833, 27.945),
-    ("G0627", "Silistra", "Dunărea", "România / Bulgaria", 44.13, 27.26),
-    ("G0632", "Ruse", "Dunărea", "România / Bulgaria", 43.86, 25.95),
-    ("G0525", "Tighina (Bender)", "Nistru", "R. Moldova", 46.8306, 29.4711),
-    ("G1942", "lângă Slobozia (46,66° N)", "Nistru", "R. Moldova", 46.664, 29.745),
+    ("G0627", "Silistra", "Dunărea", "România", 44.13, 27.26),
+    ("G0632", "Ruse", "Dunărea", "România", 43.86, 25.95),
 ]
 GLOFAS_WMS = "https://ows.globalfloods.eu/glofas-ows/ows.py"
+GLOFAS_BBOX = (43.55, 20.15, 48.35, 29.9)          # România: lat sud, lon vest, lat nord, lon est
+PUNCTE_F = os.path.join(HERE, "inundatii", "puncte_glofas.json")
+PROGNOZE_F = os.path.join(HERE, "inundatii", "prognoze_glofas.json")
+REDESCOPERA_ZILE = 7
+RAURI = {"Danube": "Dunărea", "Maros": "Mureș", "Mures": "Mureș", "Szamos": "Someș", "Somes": "Someș", "Dniestr": "Nistru",
+         "Dniester": "Nistru", "Tisza": "Tisa", "Arges": "Argeș", "Ialomita": "Ialomița", "Buzau": "Buzău", "Crisul": "Crișul",
+         "Bistrita": "Bistrița", "Timis": "Timiș", "Bega": "Bega", "Barlad": "Bârlad", "Trotus": "Trotuș", "Moldova": "Moldova"}
+TARI = {"Romania": "România", "Serbia": "Serbia", "Bulgaria": "Bulgaria", "Moldova, Republic of": "R. Moldova",
+        "Ukraine": "Ucraina", "Hungary": "Ungaria"}
+NUME_ST = {"Bazias": "Baziaș", "Harsova": "Hârșova", "Dragesti": "Drăgești", "Orsova 1971 Drobata Turnu Severin": "Orșova",
+           "Tighina Bendery": "Tighina (Bender)"}
 ALERTA = {"inactive": 0, "medium": 1, "high": 2, "severe": 3}
 
 # râuri, județe și bazine din zona radarului (pentru a marca avertizările care o privesc)
@@ -210,73 +217,251 @@ def dunarea():
 
 
 # ---------------- 2. GloFAS oficial (Copernicus) ----------------
-def _cells(tbl):
-    return [_text(c) for c in re.findall(r"(?is)<td[^>]*>(.*?)</td>", tbl)]
-
-
-def glofas_punct(pid, lat, lon, day):
-    d = 0.02
-    url = ("%s?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetFeatureInfo&LAYERS=RPG_U&QUERY_LAYERS=RPG_U&STYLES=&CRS=EPSG:4326"
-           "&BBOX=%.4f,%.4f,%.4f,%.4f&WIDTH=101&HEIGHT=101&I=50&J=50&INFO_FORMAT=text/html&FEATURE_COUNT=5"
-           "&TIME=%sT00:00:00Z" % (GLOFAS_WMS, lat - d, lon - d, lat + d, lon + d, day))
-    page = get(url, timeout=60).decode("utf-8", "replace")
-    mi = re.search(r'(?is)<table[^>]*summary="Point Information".*?</table>', page)
-    ci = _cells(mi.group(0)) if mi else []
-    # stația răspunsului trebuie să fie chiar punctul nostru (codul G… și coordonatele)
-    try:
-        same = len(ci) >= 9 and ci[0].strip() == pid and abs(float(ci[8]) - lat) < 0.01 and abs(float(ci[7]) - lon) < 0.01
-    except ValueError:
-        same = False
-    if not same:
-        return None
-    m = re.search(r'(?is)<table[^>]*summary="Point Forecast".*?</table>', page)
-    if not m:
-        return None
-    tbl = m.group(0)
-    c = _cells(tbl)
-    if len(c) < 6:
-        return None
-    probs = [int(x) for x in re.findall(r"\d+", c[1])][:3]
-    mt = re.search(r'src="[^"]*/([A-Za-z]+)Arrow\.gif"', tbl)
-    tend = {"Rising": "în creștere", "Falling": "în scădere", "Stable": "staționar", "Steady": "staționar",
-            "Constant": "staționar"}.get(mt.group(1) if mt else "", None)
-    alert = c[2].strip()
-    peak = c[5].strip()
-    # GloFAS scrie vârful ca „in 3 days (on …)” sau „in 8-10 days (on …)” (interval de zile)
-    mp = re.match(r"in (\d+)(?:\s*-\s*(\d+))? days? \(on (\d{4})-(\d{2})-(\d{2})\)", peak)
-    if mp:
-        n1, n2 = int(mp.group(1)), mp.group(2)
-        span = ("%d–%s zile" % (n1, n2)) if n2 else ("%d %s" % (n1, "zi" if n1 == 1 else "zile"))
-        peak_ro = "peste %s (pe %s.%s.%s)" % (span, mp.group(5), mp.group(4), mp.group(3))
-    elif peak.lower().startswith("as currently ongoing"):
-        peak_ro = "acum (cel mai mare debit e la începutul prognozei, apoi scade)"
-    else:
-        peak_ro = peak
-    dis = re.search(r'src="(https://ows\.globalfloods\.eu/glofas-ows/\?[^"]*_Dis_[^"]*\.svg)"', page)
-    return {"point_id": ci[5].strip(), "data": c[0].strip(), "prob": probs if len(probs) == 3 else None, "alerta": alert,
-            "nivel": ALERTA.get(alert.lower()), "pas_max": None if c[3].strip().lower() == "no data" else c[3].strip(),
-            "tendinta": tend, "varf": peak_ro, "varf_en": peak,
-            "hidrograf": html.unescape(dis.group(1)) if dis else None}
-
-
-def glofas():
-    """prognoza oficială GloFAS: ziua de azi (rularea de 00 UTC apare dimineața); dacă încă nu e publicată, cea de ieri"""
-    today = datetime.now(timezone.utc).date()
+#   Punctele de raportare se găsesc automat pe toată România: harta punctelor (WMS GetMap, stratul RPG_U) se citește
+#   ca imagine, fiecare simbol dă o poziție, iar la fiecare poziție se cere fișa punctului (GetFeatureInfo). Căutarea
+#   se reface săptămânal și imediat ce serviciul GloFAS își schimbă straturile (de ex. la trecerea la GloFAS v5, care
+#   adaugă mii de puncte noi, de la 150 km² de bazin în sus), deci lista urmează singură versiunea operațională.
+def _tabele(page, summary):
+    """tabelele HTML cu summary dat: listă de (poziție, {antet: celula HTML})"""
     out = []
-    for day in (today, today - timedelta(days=1)):
-        p0 = PUNCTE_GLOFAS[0]
-        if glofas_punct(p0[0], p0[4], p0[5], day.isoformat()) is None:
+    for m in re.finditer(r'(?is)<table[^>]*summary="%s"[^>]*>(.*?)</table>' % re.escape(summary), page):
+        rows = re.findall(r"(?is)<tr[^>]*>(.*?)</tr>", m.group(1))
+        if len(rows) < 2:
             continue
-        for pid, st, rau, tara, lat, lon in PUNCTE_GLOFAS:
-            try:
-                info = glofas_punct(pid, lat, lon, day.isoformat())
-            except Exception as e:
-                log.info("GloFAS %s: %s", pid, e)
-                info = None
-            out.append({"id": pid, "statie": st, "rau": rau, "tara": tara, "lat": lat, "lon": lon,
-                        "dist_km": round(km_from_galati(lat, lon)), **(info or {"eroare": True})})
-        return {"zi": day.isoformat(), "puncte": out}
-    raise RuntimeError("prognoza GloFAS nu e disponibilă pentru azi sau ieri")
+        hdr = [_text(x) for x in re.findall(r"(?is)<th[^>]*>(.*?)</th>", rows[0])]
+        val = re.findall(r"(?is)<td[^>]*>(.*?)</td>", rows[1])
+        out.append((m.start(), dict(zip(hdr, val))))
+    return out
+
+
+def _cheie(d, *parti):
+    """valoarea (text) din coloana al cărei antet conține toate fragmentele date (antetele pot varia între versiuni)"""
+    for k, v in d.items():
+        if all(p.lower() in k.lower() for p in parti):
+            return v
+    return None
+
+
+def _num(x):
+    try:
+        return float(_text(x).replace(",", ""))
+    except (TypeError, ValueError):
+        return None
+
+
+def _gfi(lat, lon, day, d=0.02, n=5):
+    url = ("%s?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetFeatureInfo&LAYERS=RPG_U&QUERY_LAYERS=RPG_U&STYLES=&CRS=EPSG:4326"
+           "&BBOX=%.4f,%.4f,%.4f,%.4f&WIDTH=101&HEIGHT=101&I=50&J=50&INFO_FORMAT=text/html&FEATURE_COUNT=%d"
+           "&TIME=%sT00:00:00Z" % (GLOFAS_WMS, lat - d, lon - d, lat + d, lon + d, n, day))
+    return get(url, timeout=60).decode("utf-8", "replace")
+
+
+def _info(d):
+    """fișa punctului (tabelul „Point Information”)"""
+    t = lambda *k: _text(_cheie(d, *k) or "")
+    return {"id": t("station id"), "tara_en": t("country"), "bazin": t("basin"), "rau_en": t("river"),
+            "statie_en": t("station name"), "point_id": t("point id"), "arie": _num(_cheie(d, "drainage area") or ""),
+            "lon": _num(_cheie(d, "longitude") or ""), "lat": _num(_cheie(d, "latitude") or "")}
+
+
+def glofas_semnatura():
+    """straturile serviciului WMS GloFAS (se schimbă la o versiune nouă) și versiunea: în v5, straturile „GloFAS Lakes and
+       Reservoirs” și „GloFAS Reservoir Impact” devin unul singur (notele de lansare ECMWF ale GloFAS v5)"""
+    cap = get(GLOFAS_WMS + "?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities", timeout=120).decode("utf-8", "replace")
+    titles = sorted(set(re.findall(r"<Title>([^<]+)</Title>", cap)))
+    v4 = "GloFAS Lakes and Reservoirs" in titles and "GloFAS Reservoir Impact" in titles
+    import hashlib
+    return hashlib.sha1("\n".join(titles).encode()).hexdigest()[:12], ("4" if v4 else "5")
+
+
+def _simboluri(bb, W, day, nivel=0):
+    """pozițiile simbolurilor de pe harta punctelor (lat, lon); unde simbolurile se suprapun, se mărește zona"""
+    from PIL import Image
+    import io
+    import numpy as np
+    from scipy import ndimage
+    la0, lo0, la1, lo1 = bb
+    H = max(50, int(round(W * (la1 - la0) / (lo1 - lo0) / math.cos(math.radians((la0 + la1) / 2)))))
+    url = ("%s?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=RPG_U&STYLES=&CRS=EPSG:4326&BBOX=%.4f,%.4f,%.4f,%.4f"
+           "&WIDTH=%d&HEIGHT=%d&FORMAT=image/png&TRANSPARENT=true&TIME=%sT00:00:00Z" % (GLOFAS_WMS, la0, lo0, la1, lo1, W, H, day))
+    a = np.array(Image.open(io.BytesIO(get(url, timeout=120))).convert("RGBA"))
+    lab, n = ndimage.label(a[..., 3] > 0)
+    out = []
+    for sl in ndimage.find_objects(lab):
+        ys, xs = sl
+        h, w = ys.stop - ys.start, xs.stop - xs.start
+        cy, cx = (ys.start + ys.stop) / 2.0, (xs.start + xs.stop) / 2.0
+        lat, lon = la1 - cy / H * (la1 - la0), lo0 + cx / W * (lo1 - lo0)
+        if (h > 40 or w > 40) and nivel < 3:
+            # mai multe simboluri lipite: aceeași zonă la o scară de 4 ori mai mare (simbolurile au mărime fixă în pixeli)
+            dla = (ys.stop - ys.start) / H * (la1 - la0) / 2 + 0.02; dlo = (xs.stop - xs.start) / W * (lo1 - lo0) / 2 + 0.02
+            out += _simboluri((lat - dla, lon - dlo, lat + dla, lon + dlo), 4 * max(int(w), int(h)), day, nivel + 1)
+        else:
+            out.append((lat, lon))
+    return out
+
+
+def _vrem_punct(info):
+    """România (și Dunărea de la Baziaș în jos, Prutul pe toată lungimea), plus punctele din raza de 250 km a Galațiului"""
+    if info["lat"] is None or info["lon"] is None:
+        return False
+    if info["tara_en"] == "Romania":
+        return True
+    if info["rau_en"] == "Danube" and info["lon"] >= 21.3:
+        return True
+    if info["rau_en"] == "Prut":
+        return True
+    return km_from_galati(info["lat"], info["lon"]) <= RADIUS_KM
+
+
+def descopera_puncte(day, budget_s=240):
+    t0 = time.time()
+    la0, lo0, la1, lo1 = GLOFAS_BBOX
+    pos = []
+    for a, b in ((la0, (la0 + la1) / 2 + 0.15), ((la0 + la1) / 2 - 0.15, la1)):            # 2 × 2 plăci, cu suprapunere
+        for c, d in ((lo0, (lo0 + lo1) / 2 + 0.15), ((lo0 + lo1) / 2 - 0.15, lo1)):
+            pos += _simboluri((a, c, b, d), 2000, day)
+    found = {}
+    tried = []
+    for lat, lon in pos:
+        if any(abs(lat - p[0]) < 0.004 and abs(lon - p[1]) < 0.004 for p in tried):
+            continue
+        tried.append((lat, lon))
+        if time.time() - t0 > budget_s:
+            log.warning("GloFAS: căutarea punctelor s-a oprit după %d s (%d / %d poziții)", budget_s, len(tried), len(pos))
+            break
+        try:
+            page = _gfi(lat, lon, day, d=0.05, n=10)
+        except Exception as e:
+            log.info("GloFAS: fișa de la %.3f, %.3f: %s", lat, lon, e)
+            continue
+        for _, d in _tabele(page, "Point Information"):
+            inf = _info(d)
+            if inf["id"] and inf["id"] not in found and _vrem_punct(inf):
+                found[inf["id"]] = inf
+    pts = []
+    for inf in found.values():
+        st = inf["statie_en"]
+        rau = RAURI.get(inf["rau_en"], inf["rau_en"])
+        if not st or st.upper() in ("NA", "N/A", "-"):
+            st = "lângă %s (%s° N, %s° E)" % (rau, ("%.2f" % inf["lat"]).replace(".", ","), ("%.2f" % inf["lon"]).replace(".", ","))
+        pts.append({"id": inf["id"], "statie": NUME_ST.get(st, st), "rau": rau, "tara": TARI.get(inf["tara_en"], inf["tara_en"]),
+                    "bazin": RAURI.get(inf["bazin"], inf["bazin"]), "lat": inf["lat"], "lon": inf["lon"],
+                    "arie_km2": inf["arie"], "point_id": inf["point_id"]})
+    pts.sort(key=lambda p: (p["rau"] != "Dunărea", p["rau"], -p["lat"]))
+    log.info("GloFAS: %d puncte de raportare găsite (%d simboluri, %d fișe cerute) în %.0f s", len(pts), len(pos), len(tried), time.time() - t0)
+    return pts
+
+
+def glofas_punct(p, day):
+    """prognoza oficială a unui punct, exact cum o publică GloFAS; None dacă fișa punctului nu e pentru ziua cerută"""
+    page = _gfi(p["lat"], p["lon"], day)
+    infos = _tabele(page, "Point Information"); fcs = _tabele(page, "Point Forecast")
+    for k, (pos, d) in enumerate(infos):
+        inf = _info(d)
+        if inf["id"] != p["id"] or inf["lat"] is None or abs(inf["lat"] - p["lat"]) > 0.01 or abs(inf["lon"] - p["lon"]) > 0.01:
+            continue
+        nxt = infos[k + 1][0] if k + 1 < len(infos) else len(page)
+        fc = next((f for (fp, f) in fcs if pos < fp < nxt), None)
+        if fc is None:
+            return None
+        t = lambda *kk: _text(_cheie(fc, *kk) or "")
+        data = t("forecast date")
+        if data != day:
+            return None
+        probs = [int(x) for x in re.findall(r"\d+", t("maximum probability"))][:3]
+        mt = re.search(r'([A-Za-z]+)Arrow\.gif', _cheie(fc, "tendency") or "")
+        tend = {"Rising": "în creștere", "Falling": "în scădere", "Stable": "staționar", "Steady": "staționar",
+                "Constant": "staționar"}.get(mt.group(1) if mt else "", None)
+        alert = t("alert level")
+        peak = t("peak")
+        mp = re.match(r"in (\d+)(?:\s*-\s*(\d+))? days? \(on (\d{4})-(\d{2})-(\d{2})\)", peak)
+        if mp:
+            n1, n2 = int(mp.group(1)), mp.group(2)
+            span = ("%d–%s zile" % (n1, n2)) if n2 else ("%d %s" % (n1, "zi" if n1 == 1 else "zile"))
+            peak_ro = "peste %s (pe %s.%s.%s)" % (span, mp.group(5), mp.group(4), mp.group(3))
+        elif peak.lower().startswith("as currently ongoing"):
+            peak_ro = "acum (cel mai mare debit e la începutul prognozei, apoi scade)"
+        else:
+            peak_ro = peak
+        pid = inf["point_id"]
+        dis = re.search(r'src="(https://ows\.globalfloods\.eu/glofas-ows/\?[^"]*%s_Dis_[^"]*\.svg)"' % re.escape(pid), page) if pid else None
+        pas = t("max probability step")
+        return {"point_id": pid, "data": data, "prob": probs if len(probs) == 3 else None, "alerta": alert,
+                "nivel": ALERTA.get(alert.lower()), "pas_max": None if pas.lower() in ("no data", "") else pas,
+                "tendinta": tend, "varf": peak_ro, "varf_en": peak, "hidrograf": html.unescape(dis.group(1)) if dis else None}
+    return None
+
+
+def _citeste(path):
+    try:
+        return json.load(open(path, encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def _scrie(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    json.dump(obj, open(path + ".tmp", "w", encoding="utf-8"), ensure_ascii=False)
+    os.replace(path + ".tmp", path)
+
+
+def glofas(budget_s=300):
+    """prognoza oficială GloFAS pe toată România: ziua de azi (rularea de 00 UTC apare dimineața), altfel cea de ieri;
+       fiecare punct se citește o singură dată pe zi (GloFAS se actualizează zilnic)"""
+    t0 = time.time()
+    today = datetime.now(timezone.utc).date()
+    P = _citeste(PUNCTE_F) or {}
+    sig = ver = None
+    try:
+        sig, ver = glofas_semnatura()
+    except Exception as e:
+        log.info("GloFAS: straturile serviciului nu au putut fi citite (%s)", e)
+    vechi = not P.get("puncte") or (sig and P.get("semnatura") != sig) or \
+        (datetime.now(timezone.utc) - datetime.fromisoformat(P.get("t", "2000-01-01T00:00:00+00:00"))).days >= REDESCOPERA_ZILE
+    day = None
+    for dd in (today, today - timedelta(days=1)):
+        ref = (P.get("puncte") or [{"id": r[0], "lat": r[4], "lon": r[5]} for r in PUNCTE_REZERVA])[0]
+        try:
+            if glofas_punct(ref, dd.isoformat()) is not None:
+                day = dd.isoformat(); break
+        except Exception as e:
+            log.info("GloFAS %s: %s", dd, e)
+    if day is None:
+        raise RuntimeError("prognoza GloFAS nu e disponibilă pentru azi sau ieri")
+    if vechi:
+        try:
+            pts = descopera_puncte(day)
+            if len(pts) >= max(5, int(0.5 * len(P.get("puncte") or []))):     # o căutare eșuată nu șterge lista bună
+                P = {"t": datetime.now(timezone.utc).isoformat(), "semnatura": sig, "versiune": ver, "puncte": pts}
+                _scrie(PUNCTE_F, P)
+        except Exception as e:
+            log.warning("GloFAS: căutarea punctelor a eșuat (%s); rămâne lista veche", e)
+    pts = P.get("puncte") or [{"id": r[0], "statie": r[1], "rau": r[2], "tara": r[3], "lat": r[4], "lon": r[5]} for r in PUNCTE_REZERVA]
+    F = _citeste(PROGNOZE_F) or {}
+    if F.get("zi") != day:
+        F = {"zi": day, "p": {}}
+    for p in pts:
+        if p["id"] in F["p"]:
+            continue
+        if time.time() - t0 > budget_s:
+            log.warning("GloFAS: timpul s-a terminat; restul punctelor la rularea următoare")
+            break
+        try:
+            info = glofas_punct(p, day)
+        except Exception as e:
+            log.info("GloFAS %s: %s", p["id"], e)
+            info = None
+        if info is not None:
+            F["p"][p["id"]] = info
+    _scrie(PROGNOZE_F, F)
+    out = []
+    for p in pts:
+        info = F["p"].get(p["id"])
+        out.append({**{k: p.get(k) for k in ("id", "statie", "rau", "tara", "bazin", "lat", "lon", "arie_km2")},
+                    "dist_km": round(km_from_galati(p["lat"], p["lon"])), **(info or {"eroare": True})})
+    return {"zi": day, "puncte": out, "versiune": P.get("versiune") or ver, "cautare": P.get("t"),
+            "n_citite": sum(1 for p in out if not p.get("eroare"))}
 
 
 # ---------------- 3. INHGA ----------------

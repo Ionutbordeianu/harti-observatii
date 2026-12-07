@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Inundații · Dunărea și râurile din zona Galați</title>
+<title>Inundații · România: Dunărea și râurile</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
 <style>
 :root{color-scheme:light;--bg:#fff;--panel:#f6f8fa;--line:#d9dee3;--ink:#111417;--muted:#566370;--accent:#0b7f8f;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace;
@@ -33,7 +33,7 @@ details summary{cursor:pointer;color:var(--accent)}
 </style>
 </head>
 <body>
-<header><h1>Inundații · zona Galați</h1><span class="sub" id="upd">se încarcă…</span><span class="sub">Dunărea și râurile (GloFAS / Copernicus), avertizările și buletinul INHGA · raza radarului Galați, 250 km</span></header>
+<header><h1>Inundații · România</h1><span class="sub" id="upd">se încarcă…</span><span class="sub">Dunărea și râurile (GloFAS / Copernicus), avertizările și buletinul INHGA · toată țara; inundațiile locale pentru Galați</span></header>
 <div class="wrap">
  <div id="map"></div>
  <div class="note lg" style="margin-top:6px"><span><i style="background:#2e7d4f"></i>fără alertă</span><span><i style="background:#e8b800"></i>peste debitul de 2 ani</span><span><i style="background:#ff7a1a"></i>peste debitul de 5 ani</span><span><i style="background:#d0302a"></i>peste debitul de 20 de ani</span><span><i style="background:#8a96a3"></i>date indisponibile</span> · alerta GloFAS (Copernicus)</div>
@@ -41,7 +41,7 @@ details summary{cursor:pointer;color:var(--accent)}
  <h2>Avertizări hidrologice INHGA</h2>
  <div id="av"></div>
 
- <h2>Dunărea și râurile · prognoza oficială GloFAS (Copernicus), puncte de raportare din zona radarului</h2>
+ <h2>Dunărea și râurile · prognoza oficială GloFAS (Copernicus), punctele de raportare din România</h2>
  <div class="note" id="gf-note"></div>
  <div class="grid" id="gf"></div>
 
@@ -62,7 +62,7 @@ const fmt=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',weekday:'
 const fmtD=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',weekday:'short',day:'numeric',month:'short'});
 const nf=(v,d)=>{const k=10**d;let x=Math.round(v*k)/k;if(x===0)x=0;return x.toLocaleString('ro-RO',{minimumFractionDigits:d,maximumFractionDigits:d})};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const COL=['#2e7d4f','#e8c400','#d0302a','#8e3aa8']   // culorile GloFAS: galben 2 ani, roșu 5 ani, mov 20 de ani,GREY='#8a96a3';
+const COL=['#2e7d4f','#e8c400','#d0302a','#8e3aa8'],GREY='#8a96a3';   // culorile GloFAS: galben 2 ani, roșu 5 ani, mov 20 de ani
 const LVL=['sub cota de atenție','peste cota de atenție','peste cota de inundație','peste cota de pericol'];
 const LVLQ=['sub debitul de 2 ani','peste debitul de 2 ani','peste debitul de 5 ani','peste debitul de 20 de ani'];
 function lvlH(v,p){if(!p||v==null)return null;if(p.cp!=null&&v>=p.cp)return 3;if(p.ci!=null&&v>=p.ci)return 2;if(p.ca!=null&&v>=p.ca)return 1;return 0}
@@ -83,12 +83,17 @@ function avert(){const el=document.getElementById('av');const A=S.avertizari||[]
 const GFC=COL,GFN=['fără alertă','alertă medie (peste debitul de 2 ani)','alertă mare (peste debitul de 5 ani)','alertă severă (peste debitul de 20 de ani)'];
 function gfLevel(p){if(p.eroare||p.nivel==null)return null;return p.nivel}
 function glofas(){const el=document.getElementById('gf');const G=S.glofas;
- document.getElementById('gf-note').innerHTML='Exact cum le publică Copernicus pe harta GloFAS (serviciul public, fără prelucrări): nivelul de alertă, probabilitatea maximă (din ansamblul de prognoze ECMWF) ca debitul să depășească pe cel care revine o dată la 2 / 5 / 20 de ani, tendința și vârful. Graficul e cel oficial (în engleză): cutiile = prognozele ansamblului pe zile, benzile colorate = pragurile de 1,5 / 2 / 5 / 20 de ani, linia = debitul din analiza modelului. Valorile sunt ale modelului, nu măsurători la stație.'+(G?` Prognoza din <b>${esc(G.zi.split('-').reverse().join('.'))}</b>.`:'')+stale('glofas');
+ const ver=G&&G.versiune?`GloFAS v${esc(G.versiune)}`:'GloFAS';
+ document.getElementById('gf-note').innerHTML=`Exact cum le publică Copernicus pe harta GloFAS (serviciul public, fără prelucrări), pentru <b>toate punctele de raportare din România</b> (plus Dunărea de la Baziaș în jos, Prutul și punctele din jurul Galațiului): nivelul de alertă, probabilitatea maximă (din ansamblul de prognoze ECMWF) ca debitul să depășească pe cel care revine o dată la 2 / 5 / 20 de ani, tendința și vârful. Graficul e cel oficial (în engleză): cutiile = prognozele ansamblului pe zile, benzile colorate = pragurile de 1,5 / 2 / 5 / 20 de ani, linia = debitul din analiza modelului. Valorile sunt ale modelului, nu măsurători la stație.`+(G?` Prognoza din <b>${esc(G.zi.split('-').reverse().join('.'))}</b> · ${ver} · ${G.puncte.length} puncte`+(G.n_citite!=null&&G.n_citite<G.puncte.length?` (${G.n_citite} citite până acum; restul la următoarea actualizare)`:'')+'.':'')+stale('glofas');
  if(!G||!G.puncte.length){el.innerHTML='<div class="note">indisponibil</div>';return}
- el.innerHTML=G.puncte.map(p=>{const l=gfLevel(p);return `<div class="card"><div><b>${esc(p.rau)} · ${esc(p.statie)}</b> <span class="note">${esc(p.tara)}, ${p.dist_km} km de Galați</span></div>
-  ${p.eroare?'<div class="note">datele acestui punct nu au putut fi citite</div>':`<div style="margin:4px 0"><span class="tag" style="background:${GFC[l??0]};color:${l===1?'#111':'#fff'}">${l==null?esc(p.alerta):GFN[l]}</span></div>
+ // întâi punctele cu alertă (cea mai mare întâi), apoi restul, pe râuri
+ const P=G.puncte.map((p,k)=>({p,k,l:gfLevel(p)})).sort((a,b)=>((b.l??-1)-(a.l??-1))||(a.k-b.k));
+ const card=({p,l})=>`<div class="card"><div><b>${esc(p.rau)} · ${esc(p.statie)}</b> <span class="note">${esc(p.tara)}${p.arie_km2?', bazin '+nf(p.arie_km2,0)+' km²':''}</span></div>
+  ${p.eroare?'<div class="note">prognoza acestui punct nu a fost încă citită</div>':`<div style="margin:4px 0"><span class="tag" style="background:${GFC[l??0]};color:${l===1?'#111':'#fff'}">${l==null?esc(p.alerta):GFN[l]}</span></div>
   <div class="note">Probabilitate maximă: 2 ani ${p.prob?p.prob[0]:'–'}% · 5 ani ${p.prob?p.prob[1]:'–'}% · 20 ani ${p.prob?p.prob[2]:'–'}%${p.tendinta?' · tendința debitului median pe 15 zile: '+esc(p.tendinta):''} · vârf: ${esc(varfTxt(p))}</div>
-  ${p.hidrograf?`<div class="hg"><img src="${esc(p.hidrograf)}" alt="hidrograf GloFAS" loading="lazy"></div><div class="hgn">graficul oficial GloFAS (800 px, ca să se poată citi): glisează stânga–dreapta · <a href="${esc(p.hidrograf)}" target="_blank" rel="noopener">deschide-l mărit</a> · axa din stânga = debitul (m³/s), benzile colorate = pragurile de 1,5 / 2 / 5 / 20 de ani</div>`:''}`}</div>`}).join('')}
+  ${p.hidrograf?`<details${l>=1?' open':''}><summary>graficul oficial GloFAS</summary><div class="hg"><img src="${esc(p.hidrograf)}" alt="hidrograf GloFAS" loading="lazy"></div><div class="hgn">800 px, ca să se poată citi: glisează stânga–dreapta · <a href="${esc(p.hidrograf)}" target="_blank" rel="noopener">deschide-l mărit</a> · axa din stânga = debitul (m³/s), benzile colorate = pragurile de 1,5 / 2 / 5 / 20 de ani</div></details>`:''}`}</div>`;
+ const al=P.filter(o=>o.l>=1);
+ el.innerHTML=(al.length?'':'<div class="note" style="grid-column:1/-1"><b>Niciun punct GloFAS din România nu are alertă acum.</b></div>')+P.map(card).join('')}
 // GloFAS: „As currently ongoing” = vârful a trecut sau e chiar acum, debitul scade (cea mai mare valoare e în ziua 1)
 function varfTxt(p){const v=String(p.varf||'');if(/^acum/.test(v))return 'acum (cel mai mare debit e la începutul prognozei, apoi scade)';return v}
 // ---------- inundații locale (din pagina de drumuri) ----------
@@ -106,7 +111,7 @@ function bul(){const el=document.getElementById('bu');const b=S.buletin;if(!b){e
   <div class="note"><a href="${esc(b.url)}" target="_blank" rel="noopener">pe hidro.ro</a></div></div>`+stale('buletin')}
 // ---------- hartă ----------
 async function getStyle(){try{return await fetch('https://tiles.openfreemap.org/styles/liberty').then(r=>r.json())}catch(e){return {version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#eef0ec'}}]}}}
-async function mapInit(){const map=new maplibregl.Map({container:'map',style:await getStyle(),center:[28.0,45.45],zoom:7,attributionControl:{compact:true,customAttribution:'INHGA · Copernicus GloFAS'}});
+async function mapInit(){const map=new maplibregl.Map({container:'map',style:await getStyle(),center:[25.0,45.9],zoom:5.6,attributionControl:{compact:true,customAttribution:'INHGA · Copernicus GloFAS'}});
  map.addControl(new maplibregl.NavigationControl({showCompass:false}));
  const feats=[];
  for(const p of (S.glofas&&S.glofas.puncte)||[]){const l=gfLevel(p);
@@ -119,10 +124,11 @@ async function mapInit(){const map=new maplibregl.Map({container:'map',style:awa
   map.on('mousemove','st',e=>{map.getCanvas().style.cursor='pointer';pop.setLngLat(e.features[0].geometry.coordinates).setHTML(e.features[0].properties.h).addTo(map)});
   map.on('click','st',e=>{pop.setLngLat(e.features[0].geometry.coordinates).setHTML(e.features[0].properties.h).addTo(map)});
   map.on('mouseleave','st',()=>{map.getCanvas().style.cursor='';pop.remove()})})}
-function about(){document.getElementById('about').innerHTML=`<b>Dunărea:</b> cotele în centimetri (la mira stațiilor) nu le dau centrele europene: EFAS și GloFAS calculează debitele (m³/s), nu nivelurile. De aceea, pentru Dunăre se folosesc aici prognoza GloFAS de mai sus (Hârșova, Ceatal Izmail, Silistra, Ruse) și buletinul hidrologic zilnic INHGA, care are și secțiunea Dunării.<br>
-<b>Râurile:</b> EFAS (sistemul european de avertizare la inundații) dă prognozele în timp real doar autorităților hidrologice partenere; public, abia după 30 de zile. De aceea se folosește GloFAS (tot Copernicus, aceeași familie de modele), exact cum îl publică Copernicus, din serviciul lui public: punctele fixe de raportare aflate la cel mult 250 km de Galați (Siret la Lungoci și Drăgești, Prut, Dunărea la Hârșova, Ceatal Izmail, Silistra și Ruse, Nistru), cu nivelul de alertă, probabilitățile, tendința, vârful și graficul oficial. GloFAS e un model: valorile lui nu sunt debitele măsurate la stații (la viiturile mari de pe Siret din 2005 și de pe Prut din 2010 a dat mult mai puțin decât s-a măsurat), de aceea Copernicus compară prognoza cu pragurile din propria lui serie istorică. Pe hartă, culoarea punctelor GloFAS: verde = fără alertă, galben / roșu / mov = peste debitul de 2 / 5 / 20 de ani (culorile Copernicus).<br>
+function about(){document.getElementById('about').innerHTML=`<b>Dunărea:</b> cotele în centimetri (la mira stațiilor) nu le dau centrele europene: EFAS și GloFAS calculează debitele (m³/s), nu nivelurile. De aceea, pentru Dunăre se folosesc aici prognoza GloFAS de mai sus (punctele de pe Dunăre, de la Baziaș la Ceatal Izmail) și buletinul hidrologic zilnic INHGA, care are și secțiunea Dunării.<br>
+<b>Râurile:</b> EFAS (sistemul european de avertizare la inundații) dă prognozele în timp real doar autorităților hidrologice partenere; public, abia după 30 de zile. De aceea se folosește GloFAS (tot Copernicus, aceeași familie de modele), exact cum îl publică Copernicus, din serviciul lui public: toate punctele de raportare din România (lista se caută automat pe harta GloFAS, săptămânal și la fiecare schimbare a serviciului, deci include singură punctele noi din GloFAS v5: acolo pragul de bazin scade de la 250 la 150 km², iar punctele de raportare cresc de la ~2 900 la 18 414 în toată lumea), cu nivelul de alertă, probabilitățile, tendința, vârful și graficul oficial. GloFAS e un model: valorile lui nu sunt debitele măsurate la stații (la viiturile mari de pe Siret din 2005 și de pe Prut din 2010 a dat mult mai puțin decât s-a măsurat), de aceea Copernicus compară prognoza cu pragurile din propria lui serie istorică. Pe hartă, culoarea punctelor GloFAS: verde = fără alertă, galben / roșu / mov = peste debitul de 2 / 5 / 20 de ani (culorile Copernicus).<br>
 <b>Inundații locale și viituri rapide:</b> calculate pentru Galați și 40 km în jur din relief (Copernicus DEM), ploaia observată și prognozată și curbele intensitate–durată–frecvență actualizate pentru România (Sîrbu, Racovițeanu și Drobot, 2026), după metoda ERICHA folosită în EFAS pentru viituri rapide (Corral et al., 2019). Detaliile și limitele: pe pagina Drumuri, stratul „Inundații locale”.<br>
-<b>Avertizările și buletinul:</b> INHGA (hidro.ro), preluate automat; „privește zona” înseamnă că textul pomenește Dunărea, Siretul, Prutul, Bârladul, Buzăul, Putna, Trotușul sau județele din jur. Textul oficial e cel de pe hidro.ro.`}
+<b>GloFAS v5:</b> noua versiune (model hidrologic LISFLOOD 5, recalibrat pe 5 379 de stații, praguri noi din climatologia 1980–2025) e în pre-lansare din 12.11.2026, pe platforma de test Copernicus (doar cu cont); pagina citește serviciul public operațional și arată în dreptul prognozei versiunea pe care o folosește acum.<br>
+<b>Avertizările și buletinul:</b> INHGA (hidro.ro), preluate automat; avertizările sunt pentru toată țara, iar „privește zona” înseamnă că textul pomenește Dunărea, Siretul, Prutul, Bârladul, Buzăul, Putna, Trotușul sau județele din jur. Textul oficial e cel de pe hidro.ro.`}
 document.getElementById('upd').textContent=S.updated?'actualizat '+fmt.format(new Date(S.updated)):'date indisponibile';
 avert();glofas();local();bul();about();mapInit();
 </script>
