@@ -2,7 +2,8 @@
    1. drumurile (la cel mult 14 minute; ies pe pagină la publicarea radarului),
    1b. inundațiile (o dată pe oră),
    2. radarul (care publică pagina radar, pagina de drumuri și pagina de inundații),
-   3. observațiile ANM, când radarul a găsit la stații o oră nouă (sau cel puțin o dată pe oră).
+   3. observațiile ANM, când radarul a găsit la stații o oră nouă (sau cel puțin o dată pe oră),
+   4. instabilitatea și furtunile 0–12 h (instabilitate.py, la cel mult 10 minute).
    Starea (compozite, cumule orare, arhiva stațiilor, cadrele paginii, starea drumurilor) vine din memoria
    rulărilor anterioare; la prima rulare, din ramura „stare-initiala” (copia de pe calculator)."""
 import io, os, subprocess, sys, tarfile, time
@@ -95,4 +96,9 @@ if os.path.exists("_obs_cerere.txt") or (minute >= 50 and due("_ultima_obs.txt",
         open("_ultima_obs.txt", "w").write(str(time.time()))
     else:
         rc = rc or r
+# 4. instabilitatea și furtunile 0–12 h din profilele modelelor (la cel mult 10 minute; parametrii fiecărei rulări de
+#    model se calculează o singură dată și se păstrează în radar_cache; publicarea o face radarul la rularea următoare)
+if os.path.exists("instabilitate.py") and due(os.path.join("radar_cache", "_ultima_inst.txt"), 10):
+    if run("instabilitate.py", 5 * 60) == 0:
+        open(os.path.join("radar_cache", "_ultima_inst.txt"), "w").write(str(time.time()))
 sys.exit(rc)

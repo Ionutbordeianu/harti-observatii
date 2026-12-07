@@ -1439,6 +1439,10 @@ def finalize_hours(hours, avail_minutes, now, sdone):
         os.remove(os.path.join(QPE, nm))
         hours.h.pop(k, None)
         done_any.append(k)
+        try:
+            write_conv_obs(he)
+        except Exception as e:
+            log.info("furtunile observate în ora %s nu au putut fi scrise (%s)", k, e)
         log.info("ora %s UTC închisă: %d volume compozit; valid pe %.0f%% din România; maxim %.1f mm/h",
                  k, len(e["done"]), 100 * np.mean(np.isfinite(ro)), float(np.nanmax(np.append(ro.ravel(), 0))))
     # păstrare: 1 km 26 de ore (cumulul de 24 h al paginii), grila ALADIN cel mult 48 de ore — obs_harti.py le șterge
@@ -1826,6 +1830,9 @@ def write_frame(key, C, per, a1, a24, Hz=None, wx0=None):
     if wx0:                                           # temperatura, rafala și riscurile acum (analiza stații + modele)
         fields += [("t2", np.where(INSIDE, wx0["T"], np.nan), 10), ("gst", np.where(INSIDE, wx0["G"], np.nan), 1),
                    ("wx", np.where(INSIDE & (np.nan_to_num(wx0["W"]) > 0), wx0["W"], np.nan), 1)]
+        for nm, k in (("pst", "S"), ("phl", "K"), ("pvj", "J")):
+            if wx0.get(k) is not None:
+                fields.append((nm, np.where(INSIDE, wx0[k], np.nan), 1))
     if a1 is not None:
         fields.append(("a1", a1[sl], 10))
     if a24 is not None:
@@ -1945,6 +1952,9 @@ def write_nowcast(key, nc, Hz, ftyp=None, ext=None, wx=None):
             fields.append(("T%d" % lead, np.where(INSIDE, wx["T"][lead], np.nan), 10))
             fields.append(("G%d" % lead, np.where(INSIDE, wx["G"][lead], np.nan), 1))
             fields.append(("W%d" % lead, np.where(INSIDE & (np.nan_to_num(wx["W"][lead]) > 0), wx["W"][lead], np.nan), 1))
+            for k in ("S", "K", "J"):
+                if lead in wx.get(k, {}):
+                    fields.append(("%s%d" % (k, lead), np.where(INSIDE, wx[k][lead], np.nan), 1))
     if Hz is not None and nc and nc.get("mot"):
         for lead in range(10, 61, 10):
             for nm, sc in HZ_FC:
@@ -3620,6 +3630,161 @@ def wx_analysis_st(models):
     return out
 
 
+# ---------------- furtunile 0–12 h (instabilitate.py) și celulele radar ----------------
+#   instabilitate.py calculează din profilele modelelor (ICON, ECMWF, ALADIN, ALARO) probabilitățile de furtună,
+#   grindină ≥ 2 cm și vijelie ≥ 90 km/h pe oră (structura AR-CHaMo, ESSL). În primele 2 ore se combină cu celulele
+#   convective din radar (≥ 46 dBZ, pragul KONRAD al DWD), mutate cu câmpul de deplasare: o celulă existentă
+#   persistă cu probabilitatea 0,95·exp(−t / 60 min) (durata de viață a celulelor obișnuite, Wilson et al. 1998,
+#   BAMS 79, 2079–2099), într-o vecinătate de 10 km (aceeași ca evenimentul verificat).
+CELL_DBZ = 46.0
+HAIL_DBZ = 55.0
+_INSTP = {}
+_CELLS = {}
+
+
+def inst_prob(tv):
+    """(furtună, grindină, vijelie) în [0, 1] pe fereastra paginii la ora tv (interpolare liniară între orele
+       vecine), sau None dacă instabilitate.py nu are ora"""
+    def one(h):
+        k = h.strftime("%Y%m%d%H")
+        if k not in _INSTP:
+            p = os.path.join(CACHE, "inst_v%s.npz" % k)
+            if not os.path.exists(p):
+                _INSTP[k] = None
+            else:
+                with np.load(p) as d:
+                    y = (GLAT[PSL] - float(d["lat0"])) / float(d["dlat"]); x = (GLON[PSL] - float(d["lon0"])) / float(d["dlon"])
+                    _INSTP[k] = tuple(np.clip(bilinear(d[n].astype(np.float64), y, x), 0, 100) / 100.0 for n in ("pst", "phl", "pvj"))
+        return _INSTP[k]
+    h0 = tv.replace(minute=0, second=0, microsecond=0)
+    a = one(h0)
+    if tv == h0:
+        return a
+    b = one(h0 + timedelta(hours=1))
+    if a is None or b is None:
+        return a if b is None else b
+    w = (tv - h0).total_seconds() / 3600.0
+    return tuple(x * (1 - w) + y * w for x, y in zip(a, b))
+
+
+def _near10(mask):
+    """vecinătatea de 10 km (fereastra paginii)"""
+    from scipy.ndimage import maximum_filter
+    yy, xx = np.mgrid[-10:11, -10:11]
+    return maximum_filter(mask.astype(np.uint8), footprint=(np.hypot(yy, xx) <= 10)) > 0
+
+
+def conv_probs(tv, L, mot):
+    """probabilitățile combinate (mediul din modele + celulele radar în primele 2 ore), în [0, 1], sau None"""
+    pe = inst_prob(tv)
+    if pe is None:
+        return None
+    ps, ph, pw = (np.nan_to_num(x) for x in pe)
+    if _CELLS and L <= 120:
+        dec = 0.95 * math.exp(-L / 60.0)
+        cs, ch, cw = _CELLS["s"], _CELLS["h"], _CELLS["w"]
+        if L > 0 and mot:
+            cs, ch, cw = (advect_nearest(a.astype(np.float32), mot, L) > 0.5 for a in (cs, ch, cw))
+        cs, ch, cw = (_near10(a[PSL]) for a in (cs, ch, cw))
+        ps = 1 - (1 - ps) * (1 - dec * cs)
+        ph = 1 - (1 - ph) * (1 - dec * ch)
+        pw = 1 - (1 - pw) * (1 - dec * cw)
+    return ps, ph, pw
+
+
+def set_cells(C, Hz):
+    """celulele convective de acum (pentru combinarea cu probabilitățile din modele)"""
+    _CELLS.clear()
+    Z = np.where(C["valid"] & (C["cls"] >= 3), np.nan_to_num(C["Z"], nan=-99.0, neginf=-99.0), -99.0)
+    _CELLS["s"] = Z >= CELL_DBZ
+    hail = (Z >= HAIL_DBZ) | (C["cls"] == 10)
+    wind = np.zeros(Z.shape, bool)
+    if Hz is not None:
+        hail |= np.nan_to_num(Hz["hail"]) >= 2
+        wind |= np.nan_to_num(Hz["wind"]) >= 2
+    _CELLS["h"] = hail; _CELLS["w"] = wind
+
+
+def write_conv_obs(he):
+    """furtunile observate de radar în ora încheiată la he (pentru verificarea și recalibrarea din instabilitate.py):
+       celule ≥ 46 dBZ (furtună) și ≥ 55 dBZ (grindină, Kunz & Puskeiler 2010, Meteor. Z. 19, 427–439) în cel puțin un
+       volum al orei, în celula de ≈ 7 km a produsului sau în vecinele ei; doar unde radarul a văzut toată ora"""
+    slots = [(he - timedelta(minutes=60 - 5 * i)).strftime("%Y%m%d%H%M") for i in range(12)]
+    Zs = [load_comp(m, "z") for m in slots]
+    Zs = [z for z in Zs if z is not None]
+    if len(Zs) < 10:
+        return False
+    St = np.stack(Zs)
+    Zm = np.max(np.where(np.isfinite(St), St, -99.0), 0)
+    seen = np.all(np.isfinite(St), 0)
+    lat0, lon0, dlat, dlon = A_LAT0, A_LON0, A_DLAT * 3, A_DLON * 3
+    uh, uw = (A_H + 2) // 3, (A_W + 2) // 3
+    cj = np.round((GLAT - lat0) / dlat).astype(int); ci = np.round((GLON - lon0) / dlon).astype(int)
+    ok = (cj >= 0) & (cj < uh) & (ci >= 0) & (ci < uw)
+    cell = np.where(ok, cj * uw + ci, -1).ravel()
+    m = cell >= 0
+    tot = np.bincount(cell[m], minlength=uh * uw)
+    cov = np.bincount(cell[m], weights=seen.ravel()[m].astype(float), minlength=uh * uw)
+    s = np.bincount(cell[m], weights=(np.nan_to_num(Zm, nan=-99) >= CELL_DBZ).ravel()[m].astype(float), minlength=uh * uw) > 0
+    h = np.bincount(cell[m], weights=(np.nan_to_num(Zm, nan=-99) >= HAIL_DBZ).ravel()[m].astype(float), minlength=uh * uw) > 0
+    from scipy.ndimage import maximum_filter
+    s = maximum_filter(s.reshape(uh, uw).astype(np.uint8), size=3) > 0
+    h = maximum_filter(h.reshape(uh, uw).astype(np.uint8), size=3) > 0
+    covm = (cov >= 0.9 * np.maximum(tot, 1)) & (tot > 0)
+    np.savez_compressed(os.path.join(CACHE, "obs_conv_%s.npz" % he.strftime("%Y%m%d%H")), s=s, h=h, cov=covm.reshape(uh, uw))
+    lim = (he - timedelta(hours=30)).strftime("%Y%m%d%H")
+    for nm in os.listdir(CACHE):
+        mm = re.match(r"obs_conv_(\d{10})\.npz$", nm)
+        if mm and mm.group(1) < lim:
+            os.remove(os.path.join(CACHE, nm))
+    return True
+
+
+def inst_lines(t):
+    """textul: probabilitățile maxime de furtună, grindină și vijelie în următoarele 2, 6 și 12 ore (din modele)"""
+    p = os.path.join(CACHE, "inst_pagina", "index.js")
+    if not os.path.exists(p):
+        return []
+    out = []
+    best = {}
+    for L in range(0, 13):
+        tv = t.replace(minute=0, second=0, microsecond=0) + timedelta(hours=L)
+        if tv < t - timedelta(minutes=30):
+            continue
+        pe = inst_prob(tv)
+        if pe is None:
+            continue
+        for k, a in zip(("s", "h", "w"), pe):
+            a = np.where(INSIDE, np.nan_to_num(a), 0.0)
+            i, j = np.unravel_index(int(np.argmax(a)), a.shape)
+            v = float(a[i, j])
+            for win, lim in (("2", 2), ("6", 6), ("12", 12)):
+                if L <= lim and v > best.get((k, win), (-1,))[0]:
+                    best[(k, win)] = (v, L, i, j)
+    if not best:
+        return []
+    parts = []
+    for win in ("2", "6", "12"):
+        if ("s", win) not in best:
+            continue
+        v, L, i, j = best[("s", win)]
+        txt = "%s h: furtună %d%%" % (win, round(100 * v))
+        if v >= 0.05:
+            txt += " (%s, ora %s)" % (where_txt(i, j), (t.replace(minute=0) + timedelta(hours=L)).astimezone(timezone(timedelta(hours=2))).strftime("%H:00"))
+        hv = best.get(("h", win), (0,))[0]; wv = best.get(("w", win), (0,))[0]
+        if hv >= 0.01 or wv >= 0.01:
+            txt += ", grindină ≥ 2 cm %d%%, vijelie ≥ 90 km/h %d%%" % (round(100 * hv), round(100 * wv))
+        parts.append(txt)
+    if parts:
+        try:
+            idx = json.loads(open(p, encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))
+            mods = ", ".join(sorted(idx.get("models") or {})) or "modelele"
+        except Exception:
+            mods = "modelele"
+        out.append("Furtuni — probabilitatea maximă în zonă (%s; mediul convectiv: CAPE, CIN, forfecare, SRH; ca AR-CHaMo / ESSL): " % mods + "; ".join(parts) + ".")
+    return out
+
+
 def wx_nowcast(t, sm, nc, ftyp, Hz, now=None, leads=None):
     """T 2 m, rafala și clasa de risc la termenele paginii (leads; 0 = acum, cu now = compozitul radar de acum);
        None dacă nu sunt modele"""
@@ -3643,7 +3808,7 @@ def wx_nowcast(t, sm, nc, ftyp, Hz, now=None, leads=None):
         if G0 is not None and "g" in an:
             dG = np.where(np.isfinite(an["g"]) & np.isfinite(G0), an["g"] - G0, 0.0).astype(np.float32)
     leads = leads if leads is not None else list(range(30, 121, 30)) + list(EXT_LEADS)
-    out = {"T": {}, "G": {}, "W": {}, "an": an["time"] if an else None}
+    out = {"T": {}, "G": {}, "W": {}, "S": {}, "K": {}, "J": {}, "an": an["time"] if an else None}
     mot = nc.get("mot") if nc else None
     for L in leads:
         tv = t + timedelta(minutes=L)
@@ -3689,14 +3854,24 @@ def wx_nowcast(t, sm, nc, ftyp, Hz, now=None, leads=None):
             rk = np.nan_to_num(advect_nearest(Hz["risk"].astype(np.float32), mot, L)[PSL])
             wgc = np.nan_to_num(advect_nearest(np.nan_to_num(Hz["wg"]).astype(np.float32), mot, L)[PSL])
             gg = np.maximum(gg, wgc)
+        try:
+            cp = conv_probs(tv, L, mot)
+        except Exception as e:
+            log.info("probabilitățile de furtună la +%d min nu au putut fi calculate (%s)", L, e); cp = None
         W = np.zeros(INSIDE.shape, np.uint8)
         W[(ty == 3) & (rr >= 0.2)] = 1
         W[rr >= 10.0] = 2
         W[gg >= 55.0] = 3
         W[np.isin(ty, (2, 3)) & (rr >= 0.2) & (gg >= 50.0)] = 4
         W[(ty == 4) & (rr >= 0.1)] = 5
-        W[(rk >= 1) | ((rr >= 5.0) & (ca >= 200.0)) | (ty == 5)] = 6
-        W[(rk >= 2) | (gg >= 90.0) | ((rr >= 10.0) & (ca >= 1000.0))] = 7
+        if cp is not None:
+            # furtună: probabilitate ≥ 40% (mediu + celule); grindină / vijelie: ≥ 15% (pragul nivelului 1 ESTOFEX)
+            W[(rk >= 1) | (cp[0] >= 0.4) | (ty == 5)] = 6
+            W[(rk >= 2) | (gg >= 90.0) | (cp[1] >= 0.15) | (cp[2] >= 0.15)] = 7
+            out["S"][L] = (100 * cp[0]).astype(np.float32); out["K"][L] = (100 * cp[1]).astype(np.float32); out["J"][L] = (100 * cp[2]).astype(np.float32)
+        else:
+            W[(rk >= 1) | ((rr >= 5.0) & (ca >= 200.0)) | (ty == 5)] = 6
+            W[(rk >= 2) | (gg >= 90.0) | ((rr >= 10.0) & (ca >= 1000.0))] = 7
         out["T"][L] = T; out["G"][L] = G if G is not None else np.full(INSIDE.shape, np.nan, np.float32)
         out["W"][L] = np.where(np.isfinite(T), W, np.nan).astype(np.float32)
     if not out["T"]:
@@ -4184,6 +4359,12 @@ def publish():
         for nm in ("index.js", "zile.json", "ponderi.js"):
             if os.path.exists(os.path.join(de, nm)):
                 mine.append(("evaluare/" + nm, os.path.join(de, nm)))
+    # instabilitatea și furtunile 0–12 h (instabilitate.py scrie în radar_cache/inst_pagina; se publică aici)
+    dn = os.path.join(CACHE, "inst_pagina")
+    if os.path.exists(os.path.join(dn, "index.js")):
+        for nm in sorted(os.listdir(dn)):
+            if nm.endswith((".dat", ".js")):
+                mine.append(("instabilitate/" + nm, os.path.join(dn, nm)))
     # pagina „Meteograme” (statică: datele se cer direct de la Open-Meteo, din browser)
     if os.path.exists(os.path.join(HERE, "meteograme.html")):
         mine.append(("meteograme.html", os.path.join(HERE, "meteograme.html")))
@@ -4206,7 +4387,7 @@ def publish():
         t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
         existing = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob"}
         have = set(existing.values())
-        tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in existing.items() if not p.startswith(("radar", "drumuri", "inundatii", "meteograme", "aplicatie/") + (("evaluare",) if have_eval else ()))]
+        tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in existing.items() if not p.startswith(("radar", "drumuri", "inundatii", "meteograme", "aplicatie/", "instabilitate/") + (("evaluare",) if have_eval else ()))]
         for path, local in mine:
             data = open(local, "rb").read()
             sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
@@ -4723,10 +4904,14 @@ def main():
     lines = [l for l in lines if not l.startswith(drop)] + extra_lines(C, nc, Hz, mot, verif, hz_note, iso) + sm_lines(ext) + doppler_line(per, Hz) + [l for l in lines if l.startswith("Surse:")]
     wx0 = None
     try:
+        set_cells(C, Hz)
+    except Exception as e:
+        log.warning("celulele convective de acum nu au putut fi extrase (%s)", e); _CELLS.clear()
+    try:
         if ext:
             w0 = wx_nowcast(t, ext, nc, None, Hz, now=C, leads=[0])
             if w0 and 0 in w0["T"]:
-                wx0 = {k: w0[k][0] for k in ("T", "G", "W")}
+                wx0 = {k: w0[k].get(0) for k in ("T", "G", "W", "S", "K", "J")}
     except Exception as e:
         log.warning("temperatura / rafala / riscurile de acum au eșuat (%s)", e)
     files = write_frame(key, C, per, a1, a24, Hz, wx0)
@@ -4740,7 +4925,12 @@ def main():
             log.warning("tipul precipitației în prognoză a eșuat (%s)", e)
         try:
             wx = wx_nowcast(t, ext, nc, ftyp, Hz)
-            lines = lines[:-1] + wx_lines(wx) + lines[-1:] if lines and lines[-1].startswith("Surse:") else lines + wx_lines(wx)
+            add = wx_lines(wx)
+            try:
+                add += inst_lines(t)
+            except Exception as e:
+                log.warning("textul despre furtuni a eșuat (%s)", e)
+            lines = lines[:-1] + add + lines[-1:] if lines and lines[-1].startswith("Surse:") else lines + add
         except Exception as e:
             log.warning("temperatura / rafala / riscurile 0–6 h au eșuat (%s)", e); wx = None
         try:
@@ -4765,6 +4955,7 @@ def main():
              "radars": {k: {"t": ts_time(v["ts"]).strftime("%H:%M"), "lat": v["lat"], "lon": v["lon"], "el": v["elev"],
                             "wl": v["wl"], "ml": v.get("ml"), "fixed": v.get("fixed_km2")} for k, v in per.items()},
              "motion": mot, "met": C.get("met_key"), "arrows": arrows,
+             "conv": bool(wx0 and wx0.get("S") is not None),
              "nowcast": has_fc or bool(ext), "nc_why": (nc or {}).get("why"), "verif": verif,
              "leads": (list(range(10, 121, 10)) if has_fc else []) + (list(EXT_LEADS) if ext else []),
              "ext": {"run": ext["run"], "w": {str(k): ext["w"][k] for k in list(range(10, 121, 10)) + list(EXT_LEADS) if k in ext["w"]},
