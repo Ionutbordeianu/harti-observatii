@@ -2071,11 +2071,14 @@ def bulletin(t, C, per, mot, a1, a1h):
                     break
     if a1 is not None and np.isfinite(a1[PSL][I]).any():
         g = a1[PSL][HALF, HALF]
-        lines.append("Cumul %s în ora %s–%s UTC: Galați %s; maxim în zonă %.1f mm %s." % (
+        amax = float(np.nanmax(np.where(I, a1[PSL], np.nan)))
+        # sub 0,05 mm (afișat 0,0) nu are sens „maxim 0,0 mm la …”: se spune că în zonă nu s-a adunat nimic
+        zona = ("maxim în zonă %.1f mm %s" % (amax, where_txt(*np.unravel_index(int(np.nanargmax(np.where(I, np.nan_to_num(a1[PSL], nan=-1), -1))), I.shape)))
+                if amax >= 0.05 else "în toată zona sub 0,1 mm")
+        lines.append("Cumul %s în ora %s–%s UTC: Galați %s; %s." % (
             "radar corectat cu pluviometrele ANM" if ACC_ADJ.get(1) else "radar (pluviometrele orei nu au venit încă)",
             (a1h - timedelta(hours=1)).strftime("%H:%M"), a1h.strftime("%H:%M"),
-            "%.1f mm" % g if np.isfinite(g) else "necunoscut", float(np.nanmax(np.where(I, a1[PSL], np.nan))) if np.isfinite(a1[PSL][I]).any() else 0,
-            where_txt(*np.unravel_index(int(np.nanargmax(np.where(I, np.nan_to_num(a1[PSL], nan=-1), -1))), I.shape))))
+            "%.1f mm" % g if np.isfinite(g) else "necunoscut", zona))
     mls = ["%s: bază %.1f km, vârf %.1f km" % (RADARS[k], v["ml"][0] / 1000, v["ml"][2] / 1000) for k, v in per.items() if v.get("ml") and v.get("ml_ok")]
     if mls and cov(15) >= 0.5:
         lines.append("Stratul de topire (din volum, deasupra nivelului mării) — " + "; ".join(mls) + ".")

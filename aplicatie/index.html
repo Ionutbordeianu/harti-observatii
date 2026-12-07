@@ -284,7 +284,7 @@ function drawChart(){const D=mgData();if(!D)return;const box=$("#mgs");
    c.addEventListener("mouseleave",()=>{ACT=null;HOV=null;drawChart()})})}
  const {C,t0,t1,blocks,cum}=D;const L=34,R=10;let geo=null;
  for(const p of MGP){const cv=$("#mg_"+p.id),dpr=window.devicePixelRatio||1,W=cv.clientWidth,Hh=p.h;cv.width=W*dpr;cv.height=Hh*dpr;const g=cv.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,Hh);
-  const T1=4,H1=Hh-T1-18,X=t=>L+(t-t0)/(t1-t0)*(W-L-R);geo={L,R,W};
+  const T1=9,H1=Hh-T1-18,X=t=>L+(t-t0)/(t1-t0)*(W-L-R);geo={L,R,W};
   let lo,hi;
   if(p.id==="T"){lo=Infinity;hi=-Infinity;C.forEach(o=>{for(const v of [o.T,o.T10,o.T90])if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}});lo=Math.floor(lo-1);hi=Math.ceil(hi+1)}
   else if(p.id==="W"){lo=0;hi=Math.max(20,...C.map(o=>Math.max(o.G||0,o.W||0)));hi=Math.ceil(hi/10)*10}

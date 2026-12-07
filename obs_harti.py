@@ -1312,12 +1312,26 @@ def update():
         if res is not None:
             # rezultatele păstrate dinainte de filtrul de ecouri izolate (ex. 05.12.2026, 109,5 mm într-un punct lângă
             # Petroșani, cu 0 mm în jur): punctul primește media inelului din jur, în total și în fiecare oră
-            bad = speckle_mask(res["P"], gauge_protect(slon, slat, g_r))
+            prot = gauge_protect(slon, slat, g_r)
+            nb = 0
+            # întâi fiecare oră (un ecou fix poate apărea doar în câteva ore, iar totalul zilei să nu mai pară izolat:
+            # 05.12.2026, 47,31° N 27,04° E: 6,2 mm într-o oră, 0–0,2 mm în jur), apoi totalul zilei
+            if res["H"].ndim == 3:
+                H = res["H"]
+                for k in range(H.shape[0]):
+                    bk = speckle_mask(H[k], prot)
+                    if bk.any():
+                        H[k] = ring_fill(H[k], bk); nb += int(bk.sum())
+                if nb:
+                    res["P"] = np.where(np.isfinite(H).all(0), H.sum(0), res["P"]).astype(np.float32)
+            bad = speckle_mask(res["P"], prot)
             if bad.any():
                 res["P"] = ring_fill(res["P"], bad)
                 if res["H"].ndim == 3:
                     res["H"] = np.stack([ring_fill(h, bad) for h in res["H"]])
-                log.info("precipitații %s: %d puncte izolate (ecouri fixe) înlocuite cu valoarea din jur", ds, int(bad.sum()))
+                nb += int(bad.sum())
+            if nb:
+                log.info("precipitații %s: %d puncte-oră izolate (ecouri fixe) înlocuite cu valoarea din jur", ds, nb)
         closed_p = now >= t0 + timedelta(days=1, minutes=20)
         R24 = rsrc = RH = None
         if closed_p and (res is None or (res["src"] == "radar-provizoriu" and ng >= MIN_ST)):
