@@ -159,14 +159,26 @@ function colorOf(p,v){if(p[4]){const c=CAT[p[8]][v];return v>0&&c?c:null}
  const L=LUT[p[8]];if(!L)return null;if(p[8]!=='vrad'&&p[8]!=='t2'&&v<L.bp[0])return null;let k=0;while(k+1<L.bp.length&&v>=L.bp[k+1])k++;return L.rgb[k]}
 async function fieldFor(f,p){// întoarce {d, nm} cu matricea de desenat
  if(p[0]==='beam'){if(src==='C'){const c=await load(dataName(f,'C'));return {comp:c}}return {d:await load('geo_'+src+'.dat'),nm:'agl'}}
- const d=await load(dataName(f,src));return {d,nm:p[7]}}
+ const d=await load(dataName(f,src));if(FCONLY.has(p[0])&&!d.F[p[7]]){const w=await wxFrom(f,p[7]);if(w)return {d:w.d,nm:p[7],from:w.f}}return {d,nm:p[7]}}
+// temperatura, rafala și riscurile „acum” vin din analiza stații + modele, calculată doar la imaginile procesate complet;
+// imaginile intermediare (prelucrate la rularea următoare) nu o au: se folosește analiza cea mai apropiată în timp (cel mult 35 min)
+async function wxFrom(f,nm){const t=new Date(f.t).getTime();const c=frames.filter(q=>q!==f&&Math.abs(new Date(q.t).getTime()-t)<=35*60e3).sort((a,b)=>Math.abs(new Date(a.t).getTime()-t)-Math.abs(new Date(b.t).getTime()-t));
+ for(const q of c){try{const d=await load(dataName(q,'C'));if(d.F[nm])return {d,f:q}}catch(e){}}return null}
 const GEO={};async function geo(k){if(!GEO[k])GEO[k]=load('geo_'+k+'.dat');return GEO[k]}
+// temperatura și rafala din prognoză sunt calculate la 30 de minute: la +10, +20, +40 … min se interpolează liniar
+// între termenele vecine (la +10 și +20 min, între analiza de acum și +30 min), nu se arată valoarea de la +30 min
+async function fcInterp(f,p,L,d){if((p!=='t2'&&p!=='gst')||L%30===0)return null;const a=Math.floor(L/30)*30,b=a+30,w=(L-a)/30,nb=FCMAP[p]+b;
+ let da=d,na=FCMAP[p]+a;if(a===0){const fr=await fieldFor(f,PRODS.find(q=>q[0]===p));da=fr.d;na=p}
+ if(!d.F[nb]||!da||!da.F[na])return null;const sa=da.F[na].sc,sb=d.F[nb].sc;
+ return (i,j)=>{const x=val(da,na,i,j),y=val(d,nb,i,j);if(!okv(x)||!okv(y))return null;return x/sa*(1-w)+y/sb*w}}
 async function render(){const f=curFrame();if(!f)return null;const p=PRODS.find(x=>x[0]===prod);
  const cv=document.createElement('canvas');cv.width=N;cv.height=N;const ctx=cv.getContext('2d');const im=ctx.createImageData(N,N);const px=im.data;
  const op=+document.getElementById('op').value/100*255;
  let get;
- if(isFc()){const d=await load(f.key+'_N.dat');const L=lead();const nm=fcName(p[0],L);
-  if(!d.F[nm])return null;const sc=d.F[nm].sc,cf=p[9]||1;get=(i,j)=>{const v=val(d,nm,i,j);return (v===MISS||v===UNDET)?null:v/sc*cf}}
+ if(isFc()){const d=await load(f.key+'_N.dat');const L=lead();
+  const ip=await fcInterp(f,p[0],L,d);
+  if(ip)get=ip;
+  else{const nm=fcName(p[0],L);if(!d.F[nm])return null;const sc=d.F[nm].sc,cf=p[9]||1;get=(i,j)=>{const v=val(d,nm,i,j);return (v===MISS||v===UNDET)?null:v/sc*cf}}}
  else if(p[0]==='beam'&&src==='C'){const c=await load(dataName(f,'C'));const G=await Promise.all(RC.map(geo));
   get=(i,j)=>{const w=val(c,'who',i,j);if(w===MISS)return null;const v=val(G[w],'agl',i,j);return v===MISS?null:v}}
  else{const {d,nm}=await fieldFor(f,p);if(!d||!d.F[nm])return null;const sc=d.F[nm].sc;
@@ -190,7 +202,14 @@ async function show(){sync();legend();bulletin();setSat();const f=curFrame();con
  staleNote();
  setArrows();
  document.getElementById('slider').value=fi;if(!map||!map.getSource('rad')||!f)return;const my=++drawSeq;
- try{const url=await render();if(my!==drawSeq)return;map.getSource('rad').updateImage({url:url||BLANK,coordinates:COORDS});document.getElementById('msg').style.display='none'}
+ try{const url=await render();if(my!==drawSeq)return;
+  // câmpurile continue (temperatură, rafală) cu interpolare liniară: cu „nearest” pixelii de 1 km apar ca o rețea de pătrățele (și, filmată, ca dungi)
+  try{map.setPaintProperty('rad','raster-resampling',(prod==='t2'||prod==='gst')?'linear':'nearest')}catch(e){}
+  map.getSource('rad').updateImage({url:url||BLANK,coordinates:COORDS});const mg=document.getElementById('msg');
+  // fără date pentru produsul ales la această imagine: se spune explicit (altfel harta goală pare „fără fenomen”)
+  if(!url&&!isFc()&&prod!=='beam'){mg.textContent=prod==='a24'?'Cumulul pe 24 h nu există încă: trebuie 24 de ore încheiate la rând'+(f.n24!=null?' (deocamdată '+f.n24+')':'')+'.':
+   (f.recovered?'Produsul ales nu există pentru imaginea de la '+fmt.format(new Date(f.t))+' (imagine intermediară, prelucrată la rularea următoare: pentru ea se calculează doar observația de bază). Alege o imagine vecină.':'Produsul ales nu există pentru această imagine (volumul radar complet nu a fost disponibil). Alege o imagine vecină.');mg.style.display='block'}
+  else mg.style.display='none'}
  catch(e){const m=document.getElementById('msg');m.textContent='Datele pentru acest cadru nu pot fi încărcate ('+e.message+').';m.style.display='block'}
  if(lastHover)hover(lastHover)}
 function legend(){const L=document.getElementById('leg'),L_=L;const p=PRODS.find(x=>x[0]===prod);let h='';
@@ -224,6 +243,7 @@ async function hover(e){lastHover=e;const f=curFrame();if(!f){hov.style.display=
  if(i<0||j<0||i>=N||j>=N){hov.style.display='none';return}
  let rows=[];const p=prod;
  if(isFc()){try{const d=await load(f.key+'_N.dat');if(e!==lastHover)return;const L=lead();const nm=fcName(p,L);
+   const ip=await fcInterp(f,p,L,d);if(e!==lastHover)return;
    const when=`<span class="m">prognoză pentru ${fmtH.format(new Date(new Date(f.t).getTime()+L*60e3))} (+${L} min)</span>`;
    if(!d.F[nm])rows.push(FC60.has(p)&&L>60?'Prognoză doar până la +60 min':'Nu există prognoză pentru acest produs');
    else{const v=val(d,nm,i,j),sc=d.F[nm].sc;
@@ -233,8 +253,8 @@ async function hover(e){lastHover=e;const f=curFrame();if(!f){hov.style.display=
     else if(p==='sfc')rows.push(v>0?'Tip la sol: <b>'+S.sfc[v]+'</b>':'Fără precipitații');
     else if(p==='risk')rows.push(v>0?'<b style="color:#e2391f">'+RISKN[v]+'</b>':'Fără risc');
     else if(p==='wx')rows.push(v>0?'<b style="color:#e2391f">'+WXN[v]+'</b>':'Fără risc');
-    else if(p==='t2')rows.push(`Temperatura la 2 m: <b>${nf(v/sc,1)} °C</b>`);
-    else if(p==='gst')rows.push(`Rafala: <b>${nf(v/sc,0)} km/h</b>`);
+    else if(p==='t2')rows.push(`Temperatura la 2 m: <b>${nf(ip?(ip(i,j)??v/sc):v/sc,1)} °C</b>`);
+    else if(p==='gst')rows.push(`Rafala: <b>${nf(ip?(ip(i,j)??v/sc):v/sc,0)} km/h</b>`);
     else if(p==='dbz')rows.push(v===UNDET?'Reflectivitate: <b>fără ecou</b>':`Reflectivitate: <b>${nf(v/sc,1)} dBZ</b>`);
     else if(p==='rate')rows.push(v>0?`Intensitate: <b>${nf(v/sc,2)} mm/h</b>`:'Intensitate: <b>0</b>');
     else{const [lab,u,dg]=HUNIT[p];const q=v===UNDET?0:v/sc*(p==='mesh'?0.1:1);rows.push(q>0?`${lab}: <b>${nf(q,dg)} ${u}</b>`:`${lab}: <b>—</b>`)}}
@@ -248,10 +268,13 @@ async function hover(e){lastHover=e;const f=curFrame();if(!f){hov.style.display=
     if(!okv(hb))rows.push('Punct nevăzut de '+NAMES[code]);
     else{rows.push(`Fasciculul ${NAMES[code]}: <b>${nf(ag/1000,2)} km deasupra solului</b>`);rows.push(`<span class="m">${nf(hb/1000,2)} km altitudine`+(okv(cb)&&cb>=10?` · blocaj de relief ${cb}%`:'')+'</span>')}}
    hov.innerHTML=rows.join('<br>');hov.style.display='block';placeHov(e);return}
-  const d=await load(dataName(f,src));if(e!==lastHover)return;
+  let d=await load(dataName(f,src));if(e!==lastHover)return;let wfrom=null;
+  if(FCONLY.has(p)&&!d.F[p]){const w=await wxFrom(f,p);if(e!==lastHover)return;if(w){d=w.d;wfrom=w.f}}
   const g=nm=>val(d,nm,i,j),sc=nm=>d.F[nm]?d.F[nm].sc:1;const z=g('dbz');
-  if(FCONLY.has(p)){const v=g(p);
-   if(!d.F[p])rows.push('Nu există pentru această imagine (produs nou)');
+  const pnm=(PRODS.find(q=>q[0]===p)||[])[7];
+  if(!FCONLY.has(p)&&p!=='a1'&&p!=='a24'&&pnm&&!d.F[pnm])rows.push('Produsul nu există pentru această imagine'+(f.recovered?' (imagine intermediară)':''));
+  else if(FCONLY.has(p)){const v=g(p);if(wfrom)rows.push('<span class="m">analiza de la '+fmt.format(new Date(wfrom.t))+' (imaginea aceasta nu o are)</span>');
+   if(!d.F[p])rows.push('Nu există pentru această imagine');
    else if(p==='wx')rows.push(okv(v)&&v>0?'<b style="color:#e2391f">'+WXN[v]+'</b>':'Fără risc');
    else if(!okv(v))rows.push('În afara zonei');
    else rows.push(p==='t2'?`Temperatura la 2 m: <b>${nf(v/sc(p),1)} °C</b>`:`Rafala: <b>${nf(v/sc(p),0)} km/h</b>`)}

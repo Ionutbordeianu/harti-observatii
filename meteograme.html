@@ -31,7 +31,7 @@ main{padding:8px 12px 140px;max-width:1150px;margin:0 auto}
 .ch canvas{width:100%;height:220px;display:block;touch-action:pan-y}
 .leg{display:flex;flex-wrap:wrap;gap:4px 12px;margin:4px 6px;font-size:12px;color:var(--mut)}
 .leg i{display:inline-block;width:18px;height:10px;margin-right:4px;vertical-align:-1px;border-radius:2px}
-#ro{position:fixed;left:0;right:0;bottom:0;background:#fffffff2;border-top:1px solid var(--line);padding:4px 12px;font-size:12px;z-index:6;max-height:24vh;overflow:auto}
+#ro{display:none!important;position:fixed;left:0;right:0;bottom:0;background:#fffffff2;border-top:1px solid var(--line);padding:4px 12px;font-size:12px;z-index:6;max-height:24vh;overflow:auto}
 #ro b{font-size:14px}
 #ro .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:2px 16px;margin-top:3px}
 table{border-collapse:collapse;width:100%;background:#fff;font-size:13px}
@@ -67,8 +67,8 @@ const ENS=[
  {id:"ukmo_global_ensemble_20km",meta:"ukmo_global_ensemble_20km",n:"UKMO MOGREPS-G (20 km)",s:"MOGREPS-G",days:8,c:"#7b3fb5",ev:"UKMO"},
  {id:"gfs05",meta:"ncep_gefs05",n:"NOAA GEFS (GFS ENS, 0,5°)",s:"GEFS",days:16,c:"#d62728",ev:"GFS"},
  {id:"gfs025",meta:"ncep_gefs025",n:"NOAA GEFS 0,25° (10 zile)",s:"GEFS 0,25°",days:10,c:"#e377c2",ev:"GFS",nocombo:true},
- {id:"icon_seamless_eps",meta:"dwd_icon_eu_eps_native",n:"DWD ICON-EPS (EU + global)",s:"ICON-EPS",days:8,c:"#2a9d4b",ev:"ICON"},
- {id:"gem_global_ensemble",meta:"cmc_gem_geps",n:"CMC GEPS (GEM Canada)",s:"GEPS",days:16,c:"#6b6b6b",ev:"GEM"}];
+ {id:"icon_seamless_eps",meta:"dwd_icon_eu_eps_native",n:"DWD ICON-EPS (EU + global)",s:"ICON-EPS",days:8,c:"#2a9d4b",ev:"ICON"}];
+// GEM (Canada) și ansamblul lui GEPS scoase la 07.12.2026: erori de temperatură mult peste celelalte modele (vezi Evaluare)
 const COMBO={id:"combo",n:"Toate ansamblurile combinate (super-ansamblu)"};
 const DET=[
  {id:"aladin",site:"harti-aladin",n:"ALADIN (2,3 km)",c:"#0e9f9a",ev:"ALADIN"},
@@ -77,8 +77,7 @@ const DET=[
  {id:"icon_seamless",meta:"dwd_icon_eu_native",n:"ICON (DWD)",c:"#2a9d4b",ev:"ICON"},
  {id:"gfs_seamless",meta:"ncep_gfs025",n:"GFS (NOAA)",c:"#d62728",ev:"GFS"},
  {id:"ukmo_seamless",meta:"ukmo_global_deterministic_10km",n:"UKMO (10 km)",c:"#7b3fb5",ev:"UKMO"},
- {id:"meteofrance_arpege_europe",meta:"meteofrance_arpege_europe",n:"ARPEGE (Météo-France)",c:"#e08a00",ev:"ARPEGE"},
- {id:"gem_global",meta:"cmc_gem_gdps_15km",n:"GEM (Canada)",c:"#6b6b6b",ev:"GEM"}];
+ {id:"meteofrance_arpege_europe",meta:"meteofrance_arpege_europe",n:"ARPEGE (Météo-France)",c:"#e08a00",ev:"ARPEGE"}];
 // lab: cifrele scrise pe graficul ansamblului; ev: variabila din evaluare (pentru ponderi)
 const VARS=[
  {k:"temperature_850hPa",t:"Temperatura la 850 hPa (~1500 m)",u:"°C",c:"#e4572e",ref:0,dec:1},
@@ -368,7 +367,20 @@ function draw(C){const {g,W,H}=frame(C);const lab=C.v.lab&&(C.kind==="ens"||C.ki
   else{const bw=pw/((t1-t0)/21600);const every=Math.max(1,Math.ceil(26/bw));C.bars.forEach((b,i)=>{if(i%every)return;const x=X((b.x0+b.x1)/2);if(b.mean<0.05){g.fillStyle="#98a2b3";g.fillText("0",x,yT);g.fillStyle="#1d2430"}else g.fillText(fmtN(b.mean,1),x,yT)})}}
  if(C.kind==="bar"){g.font="11px system-ui";g.fillStyle="#e4572e";g.textAlign="left";g.textBaseline="middle";for(const p of [0,50,100])g.fillText(p+" %",L+pw+4,T+(100-p)/100*ph)}
  if(CUR!=null&&CUR>=t0&&CUR<=t1){g.strokeStyle="#d92d20";g.lineWidth=1.2;g.setLineDash([4,3]);g.beginPath();g.moveTo(X(CUR),T);g.lineTo(X(CUR),T+ph);g.stroke();g.setLineDash([])}
- g.strokeStyle="#c3cad4";g.lineWidth=1;g.strokeRect(L+.5,T+.5,pw,ph)}
+ g.strokeStyle="#c3cad4";g.lineWidth=1;g.strokeRect(L+.5,T+.5,pw,ph);
+ if(C===ACTC&&CUR!=null&&CUR>=t0&&CUR<=t1){const tl=tipLines(C);if(tl)tipBox(g,tl,X(CUR),W,L,Rm,T)}}
+// valorile doar pe graficul atins: o casetă lângă cursor (prima linie = ora)
+function tipLines(C){const v=C.v,u=v.u,lines=[];
+ if(C.kind==="ens"){const i=near(C.t,CUR);if(i<0)return null;const S=C.S;lines.push([hF.format(new Date(C.t[i]*1000))]);
+  lines.push(["mediana "+fmtN(S.p50[i],v.dec)+" "+u]);lines.push(["10–90 %: "+fmtN(S.p10[i],v.dec)+"…"+fmtN(S.p90[i],v.dec)+" "+u]);lines.push(["min–max: "+fmtN(S.mn[i],v.dec)+"…"+fmtN(S.mx[i],v.dec)+" "+u])}
+ else if(C.kind==="bar"){const b=C.bars.find(b=>CUR>b.x0&&CUR<=b.x1);if(!b)return null;lines.push([hF.format(new Date(b.x0*1000))+"–"+hF.format(new Date(b.x1*1000)).slice(-5)]);
+  lines.push(["media "+fmtN(b.mean,1)+" "+u+" · mediana "+fmtN(b.p50,1)]);lines.push(["90 %: "+fmtN(b.p90,1)+" · max "+fmtN(b.max,1)+" "+u]);lines.push(["probabilitate ≥ 1 "+u+": "+fmtN(b.pr,0)+" %"])}
+ else{let t=null;const rows=C.L.map(l=>{const i=near(l.t,CUR);if(i<0||l.y[i]==null)return null;if(t==null)t=l.t[i];return [l.m.n.split(" (")[0]+": "+fmtN(l.y[i],v.dec)+" "+u,l.comb?"#111":l.m.c,l.comb]}).filter(Boolean);
+  if(!rows.length)return null;lines.push([hF.format(new Date(CUR*1000))+(v.acc?" · cumulat de acum":"")]);rows.sort((a,b)=>(b[2]?1:0)-(a[2]?1:0)).forEach(r=>lines.push(r))}
+ return lines}
+function tipBox(g,lines,x,W,L,Rm,T){g.font="12px system-ui";const w=Math.max(...lines.map((l,i)=>{g.font=(i===0||l[2])?"600 12px system-ui":"12px system-ui";return g.measureText(l[0]).width}))+14,h=lines.length*15+8;
+ let bx=x+10;if(bx+w>W-Rm)bx=x-10-w;if(bx<L+2)bx=L+2;const by=T+4;g.fillStyle="rgba(255,255,255,.95)";g.strokeStyle="#98a2b3";g.lineWidth=1;g.beginPath();if(g.roundRect)g.roundRect(bx,by,w,h,6);else g.rect(bx,by,w,h);g.fill();g.stroke();
+ g.textAlign="left";g.textBaseline="top";lines.forEach((l,i)=>{g.font=(i===0||l[2])?"600 12px system-ui":"12px system-ui";g.fillStyle=l[1]||"#1d2430";g.fillText(l[0],bx+7,by+5+i*15)})}
 
 // ---------- cursor și valori ----------
 function near(t,x){let b=0,d=Infinity;for(let i=0;i<t.length;i++){const e=Math.abs(t[i]-x);if(e<d){d=e;b=i}}return d<=3*3600?b:-1}
@@ -379,10 +391,12 @@ function readout(){const ro=$("#ro");ro.style.display=CHARTS.length?"":"none";if
   else if(C.kind==="bar"){const b=C.bars.find(b=>CUR>b.x0&&CUR<=b.x1);if(!b)continue;parts.push("<div><b>"+v.t+" "+hF.format(new Date(b.x0*1000)).slice(-5)+"–"+hF.format(new Date(b.x1*1000)).slice(-5)+"</b>: media "+fmtN(b.mean,1)+", mediana "+fmtN(b.p50,1)+", 90 %: "+fmtN(b.p90,1)+", max "+fmtN(b.max,1)+" "+u+"; probabilitate ≥ 1 "+u+": "+fmtN(b.pr,0)+" %</div>")}
   else{const s=C.L.map(l=>{const i=near(l.t,CUR);return i<0||l.y[i]==null?null:"<span style='color:"+l.m.c+(l.comb?";font-weight:700":"")+"'>"+l.m.n.split(" (")[0]+" "+fmtN(l.y[i],v.dec)+"</span>"}).filter(Boolean);if(s.length)parts.push("<div><b>"+v.t+(v.acc?" cumulate":"")+" ("+u+")</b>: "+s.join(" · ")+"</div>")}}
  ro.innerHTML="<b>"+hF.format(new Date(CUR*1000))+"</b> (ora României)<div class=g>"+parts.join("")+"</div>"}
-function onMove(e){const cv=e.target.closest("canvas");if(!cv)return;const C=CHARTS.find(c=>c.cv===cv);if(!C||!C.X)return;const r=cv.getBoundingClientRect();const x=(e.touches?e.touches[0].clientX:e.clientX)-r.left;let t=C.t0+(x-C.L0)/C.pw*(C.t1-C.t0);t=Math.max(C.t0,Math.min(C.t1,t));CUR=Math.round(t/3600)*3600;drawAll();readout()}
+let ACTC=null;
+function onMove(e){const cv=e.target.closest("canvas");if(!cv)return;const C=CHARTS.find(c=>c.cv===cv);if(!C||!C.X)return;ACTC=C;const r=cv.getBoundingClientRect();const x=(e.touches?e.touches[0].clientX:e.clientX)-r.left;let t=C.t0+(x-C.L0)/C.pw*(C.t1-C.t0);t=Math.max(C.t0,Math.min(C.t1,t));CUR=Math.round(t/3600)*3600;drawAll();readout()}
 document.addEventListener("mousemove",e=>{if(e.target.tagName==="CANVAS")onMove(e)});
 document.addEventListener("click",e=>{if(e.target.tagName==="CANVAS")onMove(e)});
 document.addEventListener("touchmove",e=>{if(e.target.tagName==="CANVAS")onMove(e)},{passive:true});
+document.addEventListener("touchstart",e=>{if(e.target.tagName==="CANVAS")onMove(e)},{passive:true});
 let rz=null;window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(drawAll,150)});
 preset();load();
 </script>

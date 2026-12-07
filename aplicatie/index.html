@@ -41,7 +41,8 @@ h2{font-size:15px;margin:16px 14px 6px;color:var(--mut);font-weight:600;text-tra
 .day .x{font-size:12px;color:var(--mut);text-align:right;white-space:nowrap}
 /* telefon îngust: detaliile zilei pe rândul de dedesubt, ca rândul să nu iasă din ecran */
 @media (max-width:460px){.day .x{grid-column:2/-1;text-align:left;white-space:normal}}
-canvas{width:100%;height:300px;display:block}
+canvas{width:100%;display:block;touch-action:pan-y}
+.mgt{font-size:12px;font-weight:600;color:var(--mut);margin:8px 0 2px}.mgt:first-child{margin-top:0}
 .note{font-size:12px;color:var(--mut);margin:8px 14px 18px}
 details{margin:0 10px}
 summary{cursor:pointer;color:var(--acc);font-weight:600;padding:6px 4px}
@@ -64,9 +65,9 @@ td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}
 <h2>Următoarele 48 de ore</h2><div class="card"><div id="tot" style="font-size:13px;margin:0 2px 6px"></div><div class="hours" id="hours"></div><div style="font-size:12px;color:var(--mut);margin-top:4px">Albastru: precipitații în ora respectivă (combinat) și probabilitatea să cadă cel puțin 0,1 mm (din toate ansamblurile). Gri: vânt mediu / rafale, km/h.</div></div>
 <h2>Toate valorile, oră cu oră</h2><details class="card"><summary>Tabelul pe ore (48 h): temperatură, resimțită, rouă, precipitații, ninsoare, vânt, nori, umezeală, presiune</summary><div id="tab" style="overflow-x:auto"></div></details>
 <h2>Zilele următoare</h2><div class="card" id="days"></div><div class="note" style="margin-top:6px">💧 probabilitatea de cel puțin 1 mm în zi · cantitatea probabilă: mediana – valoarea depășită doar în 10 % din scenarii (din toate ansamblurile) · total = suma zilei în prognoza combinată · ❄ ninsoare · 💨 rafala maximă (combinat).</div>
-<h2>Meteogramă</h2><div class="card"><canvas id="cv"></canvas><div id="cvread" style="font-size:13px;min-height:36px;margin-top:4px;color:var(--ink)">Atinge sau treci cu mouse-ul peste grafic pentru valori.</div><div style="font-size:12px;color:var(--mut);margin-top:4px">Linia = prognoza combinată; banda = 10–90 % din toate ansamblurile; barele = precipitații pe oră (combinat); verde = rafale.</div></div>
+<h2>Meteogramă</h2><div class="card"><div id="mgs"></div><div style="font-size:12px;color:var(--mut);margin-top:6px">Atinge sau treci cu mouse-ul peste un grafic: valorile apar pe graficul atins. Temperatura: linia = prognoza combinată, banda = 10–90 % din toate ansamblurile. Precipitațiile: cantitatea pe oră până la +48 h, apoi pe 3 ore până la +120 h, apoi pe 6 ore (pasul la care modelele dau precipitațiile). Cumulat: de acum până la ora aleasă și în ziua respectivă (00–24, ora României).</div></div>
 <h2>Surse și ponderi</h2><details class="card"><summary>Ce modele intră și cu ce pondere</summary><div id="src"></div></details>
-<p class="note">Prognoza combinată = media ponderată a centrelor de prognoză (ALADIN, ALARO, ICON, ECMWF, GFS, UKMO, ARPEGE, GEM). Pentru fiecare centru se ia rularea deterministă și media ansamblului lui (unde există), apoi centrele se mediază cu ponderi invers proporționale cu eroarea pătratică medie de la stațiile ANM (pagina Evaluare, ultimele 30 de zile); până se adună destule date, ponderile sunt egale. Probabilitățile și intervalele (10–90 %) vin din super-ansamblul tuturor ansamblurilor (ECMWF ENS și AIFS, MOGREPS-G, GEFS, ICON-EPS, GEPS), cu greutate egală pe centru. ALADIN, ALARO, ICON și ECMWF: valorile de pe paginile de hărți (punctul de grilă la ~7 km cel mai apropiat); restul prin Open-Meteo. Ora: ora României.</p>
+<p class="note">Prognoza combinată = media ponderată a centrelor de prognoză (ALADIN, ALARO, ICON, ECMWF, GFS, UKMO, ARPEGE). Pentru fiecare centru se ia rularea deterministă și media ansamblului lui (unde există), apoi centrele se mediază cu ponderi invers proporționale cu eroarea pătratică medie de la stațiile ANM (pagina Evaluare, ultimele 30 de zile); până se adună destule date, ponderile sunt egale. Probabilitățile și intervalele (10–90 %) vin din super-ansamblul tuturor ansamblurilor (ECMWF ENS și AIFS, MOGREPS-G, GEFS, ICON-EPS, GEPS), cu greutate egală pe centru. ALADIN, ALARO, ICON și ECMWF: valorile de pe paginile de hărți (punctul de grilă la ~7 km cel mai apropiat); restul prin Open-Meteo. Ora: ora României.</p>
 <script>
 "use strict";
 const SITE=location.origin+"/";
@@ -80,15 +81,15 @@ const CENTERS=[
  {k:"ECMWF",site:"harti-ecmwf",ens:["ecmwf_ifs025","ecmwf_aifs025"]},
  {k:"GFS",om:"gfs_seamless",ens:["gfs05"]},
  {k:"UKMO",om:"ukmo_seamless",ens:["ukmo_global_ensemble_20km"]},
- {k:"ARPEGE",om:"meteofrance_arpege_europe"},
- {k:"GEM",om:"gem_global",ens:["gem_global_ensemble"]}];
+ {k:"ARPEGE",om:"meteofrance_arpege_europe"}];
+// GEM (Canada) scos la 07.12.2026: erori de temperatură mult peste celelalte modele (vezi Evaluare)
 // metadatele Open-Meteo (ora rulării)
-const META={gfs_seamless:["api","ncep_gfs025"],ukmo_seamless:["api","ukmo_global_deterministic_10km"],meteofrance_arpege_europe:["api","meteofrance_arpege_europe"],gem_global:["api","cmc_gem_gdps_15km"],
+const META={gfs_seamless:["api","ncep_gfs025"],ukmo_seamless:["api","ukmo_global_deterministic_10km"],meteofrance_arpege_europe:["api","meteofrance_arpege_europe"],
  icon_seamless_eps:["ensemble-api","dwd_icon_eu_eps_native"],ecmwf_ifs025:["ensemble-api","ecmwf_ifs025_ensemble"],ecmwf_aifs025:["ensemble-api","ecmwf_aifs025_ensemble"],gfs05:["ensemble-api","ncep_gefs05"],
- ukmo_global_ensemble_20km:["ensemble-api","ukmo_global_ensemble_20km"],gem_global_ensemble:["ensemble-api","cmc_gem_geps"]};
+ ukmo_global_ensemble_20km:["ensemble-api","ukmo_global_ensemble_20km"]};
 async function omRun(id){try{const [h,m]=META[id];const j=await omJSON("https://"+h+".open-meteo.com/data/"+m+"/static/meta.json");const t=j.last_run_initialisation_time;return t&&Date.now()/1000-t<3*86400?t:null}catch(e){return null}}
 const utcF=t=>{const d=new Date(t*1000);return String(d.getUTCDate()).padStart(2,"0")+"."+String(d.getUTCMonth()+1).padStart(2,"0")+" "+String(d.getUTCHours()).padStart(2,"0")+" UTC"};
-const ENSDAYS={icon_seamless_eps:8,ecmwf_ifs025:15,ecmwf_aifs025:15,gfs05:16,ukmo_global_ensemble_20km:8,gem_global_ensemble:16};
+const ENSDAYS={icon_seamless_eps:8,ecmwf_ifs025:15,ecmwf_aifs025:15,gfs05:16,ukmo_global_ensemble_20km:8};
 // T temperatură, W vânt, G rafală (km/h), P precipitații (mm/oră), C nebulozitate (%), R umezeală (%), M presiunea la
 // nivelul mării (hPa), S ninsoare (cm/oră), U V componentele vântului (km/h, spre est / spre nord, pentru direcție)
 const VK=["T","W","G","P","C","R","M","S","U","V"];
@@ -256,26 +257,71 @@ function sources(){const {R,used}=RES;let h="<table><tr><th>Sursa</th><th>Rulare
   h+="<tr><td>"+name+"</td><td>"+(r.d&&r.d.run?utcF(r.d.run):(r.d?"necunoscută":""))+"</td><td>"+(r.d?"ok":"<span class=err>"+r.err+"</span>")+"</td></tr>"}
  h+="</table>";if(used.T)h+="<p>Ponderile pentru temperatură acum ("+(used.src==="evaluare"?"după evaluarea la stațiile ANM":"egale — evaluarea nu are încă destule date")+"): "+used.T.map(([k,w])=>k+" "+fmt(w*100,0)+" %").join(", ")+".</p>";
  $("#src").innerHTML=h}
-function drawChart(){const cv=$("#cv"),dpr=window.devicePixelRatio||1,W=cv.clientWidth,Hh=cv.clientHeight;cv.width=W*dpr;cv.height=Hh*dpr;const g=cv.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,Hh);
- const C=RES.comb.slice(0,24*7);if(C.length<2)return;const L=34,R=34,T1=8,H1=150,T2=T1+H1+18,H2=90,t0=C[0].t,t1=C[C.length-1].t,X=t=>L+(t-t0)/(t1-t0)*(W-L-R);
- let lo=Infinity,hi=-Infinity;C.forEach(o=>{for(const v of [o.T,o.T10,o.T90])if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}});lo=Math.floor(lo-1);hi=Math.ceil(hi+1);const Y=v=>T1+(hi-v)/(hi-lo)*H1;
- g.font="11px system-ui";g.fillStyle="#5f6b7a";g.textAlign="right";g.textBaseline="middle";
- const st=hi-lo>16?5:2;for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st){g.strokeStyle=v===0?"#9aa6b5":"#e7ecf2";g.beginPath();g.moveTo(L,Y(v));g.lineTo(W-R,Y(v));g.stroke();g.fillText(v+"°",L-4,Y(v))}
- g.textAlign="center";g.textBaseline="top";C.forEach(o=>{const hh=+hourF.format(new Date(o.t*1000));if(hh===0){g.strokeStyle="#d5dce5";g.beginPath();g.moveTo(X(o.t),T1);g.lineTo(X(o.t),T2+H2);g.stroke()}if(hh===12){g.fillStyle="#14202e";g.fillText(dayF.format(new Date(o.t*1000)).split(",")[0],X(o.t),T2+H2+3)}});
- g.fillStyle="#ff8a3d33";g.beginPath();let f=true;C.forEach(o=>{if(o.T90!=null){f?g.moveTo(X(o.t),Y(o.T90)):g.lineTo(X(o.t),Y(o.T90));f=false}});for(let i=C.length-1;i>=0;i--)if(C[i].T10!=null)g.lineTo(X(C[i].t),Y(C[i].T10));g.closePath();g.fill();
- g.strokeStyle="#e4572e";g.lineWidth=2.2;g.beginPath();C.forEach((o,i)=>i?g.lineTo(X(o.t),Y(o.T)):g.moveTo(X(o.t),Y(o.T)));g.stroke();g.lineWidth=1;
- const pm=Math.max(2,...C.map(o=>o.P||0)),gm=Math.max(40,...C.map(o=>o.G||0)),Yp=v=>T2+H2-v/pm*H2,Yg=v=>T2+H2-v/gm*H2;
- const bw=Math.max(1,(W-L-R)/C.length-0.5);g.fillStyle="#2f7fe0";C.forEach(o=>{if(o.P>0)g.fillRect(X(o.t)-bw,Yp(o.P),bw,T2+H2-Yp(o.P))});
- g.strokeStyle="#3d8b37";g.lineWidth=1.5;g.beginPath();C.forEach((o,i)=>{if(o.G!=null)i?g.lineTo(X(o.t),Yg(o.G)):g.moveTo(X(o.t),Yg(o.G))});g.stroke();g.lineWidth=1;
- g.textBaseline="top";g.textAlign="left";g.fillStyle="#2f7fe0";g.fillText("precipitații (sus = "+fmt(pm,1)+" mm/h)",L+3,T2+3);g.textAlign="right";g.fillStyle="#3d8b37";g.fillText("rafale (sus = "+fmt(gm,0)+" km/h)",W-R-3,T2+3);
- g.strokeStyle="#cfd6df";g.strokeRect(L+.5,T1+.5,W-L-R,H1);g.strokeRect(L+.5,T2+.5,W-L-R,H2);
- CG={C,X,L,R,W,t0,t1};if(HOV!=null&&HOV>=t0&&HOV<=t1){g.strokeStyle="#d92d20";g.setLineDash([4,3]);g.beginPath();g.moveTo(X(HOV),T1);g.lineTo(X(HOV),T2+H2);g.stroke();g.setLineDash([])}}
-// valorile din punctul atins pe meteogramă
-let CG=null,HOV=null;
-function cvHover(e){if(!CG)return;const r=$("#cv").getBoundingClientRect();const cx=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
- let t=CG.t0+(cx-CG.L)/(CG.W-CG.L-CG.R)*(CG.t1-CG.t0);t=Math.round(t/3600)*3600;t=Math.max(CG.t0,Math.min(CG.t1,t));const o=CG.C.find(x=>x.t===t);if(!o)return;HOV=t;drawChart();
- $("#cvread").innerHTML="<b>"+dayF.format(new Date(t*1000)).split(",")[0]+" "+hourF.format(new Date(t*1000))+":00</b> · "+fmt(o.T,1)+" °C"+(o.T10!=null?" (ansamblurile, 10–90 %: "+fmt(o.T10,1)+"…"+fmt(o.T90,1)+")":"")+", resimțită "+fmt(feels(o),1)+" °C · precipitații "+fmt(o.P||0,1)+" mm"+(o.pP!=null?" (probabilitate "+fmt(o.pP,0)+" %)":"")+(o.S>=0.05?", ninsoare "+fmt(o.S,1)+" cm":"")+" · vânt "+dirOf(o)+" "+fmt(o.W,0)+" km/h, rafale "+fmt(o.G,0)+" km/h · nori "+fmt(o.C,0)+" % · umezeală "+fmt(o.R,0)+" % · "+fmt(o.M,0)+" hPa"}
-["mousemove","click"].forEach(ev=>$("#cv").addEventListener(ev,cvHover));$("#cv").addEventListener("touchmove",cvHover,{passive:true});$("#cv").addEventListener("touchstart",cvHover,{passive:true});
+// meteograma: grafice separate (temperatură, vânt, precipitații pe interval, precipitații cumulate); la atingere,
+// valorile apar doar pe graficul atins; linia verticală e aceeași pe toate
+const MGP=[{id:"T",h:170,title:"Temperatura (°C)"},{id:"W",h:125,title:"Vântul mediu și rafalele (km/h)"},
+ {id:"P",h:130,title:"Precipitații (mm în interval)"},{id:"A",h:130,title:"Precipitații cumulate (mm)"}];
+let CG=null,HOV=null,ACT=null;
+const hhm=t=>hourF.format(new Date(t*1000))+":00",dnm=t=>dayF.format(new Date(t*1000)).split(",")[0];
+const dayKey=t=>new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(t*1000-1000));   // ora care se încheie la 00:00 ține de ziua dinainte
+function mgData(){const C=RES.comb.slice(0,24*7);if(C.length<2)return null;const t0=C[0].t,t1=C[C.length-1].t;
+ // pasul precipitațiilor: 1 h până la +48 h, 3 h până la +120 h, apoi 6 h (blocuri aliniate la ore UTC fixe)
+ const up=(t,s)=>Math.ceil(t/(s*3600))*s*3600,T3=up(t0+48*3600,3),T6=up(t0+120*3600,6);
+ const by={};C.forEach(o=>{by[o.t]=o});const blocks=[];
+ const add=(a,b,st)=>{let p=0,sn=0,pp=null,n=0;for(let t=a+3600;t<=b;t+=3600){const o=by[t];if(!o)return;p+=o.P||0;sn+=o.S||0;if(o.pP!=null)pp=Math.max(pp??0,o.pP);n++}if(n===st)blocks.push({a,b,st,p,sn,pp})};
+ for(let t=t0+3600;t<=Math.min(T3,t1);t+=3600)add(t-3600,t,1);
+ for(let e=T3+3*3600;e<=Math.min(T6,t1);e+=3*3600)add(e-3*3600,e,3);
+ for(let e=T6+6*3600;e<=t1;e+=6*3600)add(e-6*3600,e,6);
+ // cumulate: de acum (fără ora trecută) și în ziua calendaristică (se reia la miezul nopții, ora României)
+ let tot=0,dsum=0,dk=null;const cum=C.map((o,i)=>{if(i===0){dk=dayKey(o.t+3600);return {t:o.t,tot:0,day:0,dk}}const k=dayKey(o.t);if(k!==dk){dk=k;dsum=0}tot+=o.P||0;dsum+=o.P||0;return {t:o.t,tot,day:dsum,dk}});
+ return {C,t0,t1,T3,T6,blocks,cum}}
+function mgTip(g,lines,x,W,L,R){g.font="12px system-ui";const w=Math.max(...lines.map(l=>g.measureText(l).width))+12,h=lines.length*16+8;
+ let bx=x+8;if(bx+w>W-R)bx=x-8-w;if(bx<L)bx=L+2;g.fillStyle="rgba(255,255,255,.94)";g.strokeStyle="#9aa6b5";g.beginPath();if(g.roundRect)g.roundRect(bx,4,w,h,6);else g.rect(bx,4,w,h);g.fill();g.stroke();
+ g.fillStyle="#14202e";g.textAlign="left";g.textBaseline="top";lines.forEach((l,i)=>{if(i===0)g.font="600 12px system-ui";else g.font="12px system-ui";g.fillText(l,bx+6,8+i*16)})}
+function drawChart(){const D=mgData();if(!D)return;const box=$("#mgs");
+ if(!box.dataset.ok){box.innerHTML=MGP.map(p=>"<div class=mgt>"+p.title+"</div><canvas id=mg_"+p.id+" style='height:"+p.h+"px'></canvas>").join("");box.dataset.ok="1";
+  MGP.forEach(p=>{const c=$("#mg_"+p.id),f=e=>cvHover(e,p.id);["mousemove","click"].forEach(ev=>c.addEventListener(ev,f));c.addEventListener("touchstart",f,{passive:true});c.addEventListener("touchmove",f,{passive:true});
+   c.addEventListener("mouseleave",()=>{ACT=null;HOV=null;drawChart()})})}
+ const {C,t0,t1,blocks,cum}=D;const L=34,R=10;let geo=null;
+ for(const p of MGP){const cv=$("#mg_"+p.id),dpr=window.devicePixelRatio||1,W=cv.clientWidth,Hh=p.h;cv.width=W*dpr;cv.height=Hh*dpr;const g=cv.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,Hh);
+  const T1=4,H1=Hh-T1-18,X=t=>L+(t-t0)/(t1-t0)*(W-L-R);geo={L,R,W};
+  let lo,hi;
+  if(p.id==="T"){lo=Infinity;hi=-Infinity;C.forEach(o=>{for(const v of [o.T,o.T10,o.T90])if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}});lo=Math.floor(lo-1);hi=Math.ceil(hi+1)}
+  else if(p.id==="W"){lo=0;hi=Math.max(20,...C.map(o=>Math.max(o.G||0,o.W||0)));hi=Math.ceil(hi/10)*10}
+  else if(p.id==="P"){lo=0;hi=Math.max(1,...blocks.map(b=>b.p));hi=hi<=2?Math.ceil(hi*2)/2:Math.ceil(hi)}
+  else {lo=0;hi=Math.max(1,...cum.map(c=>c.tot));hi=hi<=2?Math.ceil(hi*2)/2:Math.ceil(hi)}
+  const Y=v=>T1+(hi-v)/(hi-lo)*H1;
+  // grila, axa valorilor, zilele
+  g.font="11px system-ui";g.fillStyle="#5f6b7a";g.textAlign="right";g.textBaseline="middle";
+  const rng=hi-lo,st=p.id==="T"?(rng>16?5:2):(rng<=1?0.25:rng<=2?0.5:rng<=5?1:rng<=10?2:rng<=25?5:rng<=50?10:20);
+  for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st){g.strokeStyle=(p.id==="T"&&Math.abs(v)<1e-9)?"#9aa6b5":"#e7ecf2";g.beginPath();g.moveTo(L,Y(v));g.lineTo(W-R,Y(v));g.stroke();g.fillText(fmt(v,st<1?(st<0.5?2:1):0)+(p.id==="T"?"°":""),L-4,Y(v))}
+  g.textAlign="center";g.textBaseline="top";C.forEach(o=>{const hh=+hourF.format(new Date(o.t*1000));if(hh===0){g.strokeStyle="#d5dce5";g.beginPath();g.moveTo(X(o.t),T1);g.lineTo(X(o.t),T1+H1);g.stroke()}
+   if(hh===12){g.fillStyle="#14202e";g.fillText(dnm(o.t),X(o.t),T1+H1+3)}});
+  if(p.id==="T"){g.fillStyle="#ff8a3d33";g.beginPath();let f=true;C.forEach(o=>{if(o.T90!=null){f?g.moveTo(X(o.t),Y(o.T90)):g.lineTo(X(o.t),Y(o.T90));f=false}});for(let i=C.length-1;i>=0;i--)if(C[i].T10!=null)g.lineTo(X(C[i].t),Y(C[i].T10));g.closePath();g.fill();
+   g.strokeStyle="#e4572e";g.lineWidth=2.2;g.beginPath();C.forEach((o,i)=>i?g.lineTo(X(o.t),Y(o.T)):g.moveTo(X(o.t),Y(o.T)));g.stroke();g.lineWidth=1}
+  if(p.id==="W"){for(const [k,col,lw] of [["G","#3d8b37",1.8],["W","#1f5fbf",1.6]]){g.strokeStyle=col;g.lineWidth=lw;g.beginPath();let f=true;C.forEach(o=>{if(o[k]==null){f=true;return}f?g.moveTo(X(o.t),Y(o[k])):g.lineTo(X(o.t),Y(o[k]));f=false});g.stroke()}g.lineWidth=1;
+   g.font="11px system-ui";g.textBaseline="top";g.textAlign="right";g.fillStyle="#3d8b37";g.fillText("rafale",W-R-4,T1+2);g.fillStyle="#1f5fbf";g.fillText("vânt mediu",W-R-48,T1+2)}
+  if(p.id==="P"){blocks.forEach(b=>{if(b.p<=0)return;const x0=X(b.a),x1=X(b.b);g.fillStyle=b.st===1?"#2f7fe0":(b.st===3?"#4f93e6":"#77abe9");g.fillRect(x0+0.3,Y(b.p),Math.max(1,x1-x0-0.6),T1+H1-Y(b.p))});
+   g.setLineDash([3,3]);g.strokeStyle="#9aa6b5";g.font="10px system-ui";g.fillStyle="#5f6b7a";g.textBaseline="top";g.textAlign="left";
+   for(const [tt,lab] of [[D.T3,"de aici: pe 3 h"],[D.T6,"de aici: pe 6 h"]])if(tt>t0&&tt<t1){g.beginPath();g.moveTo(X(tt),T1);g.lineTo(X(tt),T1+H1);g.stroke();g.fillText(lab,X(tt)+3,T1+2)}g.setLineDash([])}
+  if(p.id==="A"){g.fillStyle="#2f7fe022";g.beginPath();g.moveTo(X(cum[0].t),Y(0));cum.forEach(c=>g.lineTo(X(c.t),Y(c.day)));g.lineTo(X(cum[cum.length-1].t),Y(0));g.closePath();g.fill();
+   g.strokeStyle="#7aa9e8";g.lineWidth=1.2;g.beginPath();cum.forEach((c,i)=>{const pr=cum[i-1];if(i&&pr.dk!==c.dk){g.moveTo(X(c.t),Y(0))}i?g.lineTo(X(c.t),Y(c.day)):g.moveTo(X(c.t),Y(c.day))});g.stroke();
+   g.strokeStyle="#1f5fbf";g.lineWidth=2;g.beginPath();cum.forEach((c,i)=>i?g.lineTo(X(c.t),Y(c.tot)):g.moveTo(X(c.t),Y(c.tot)));g.stroke();g.lineWidth=1;
+   g.font="11px system-ui";g.textBaseline="top";g.textAlign="left";g.fillStyle="#1f5fbf";g.fillText("de acum",L+4,T1+2);g.fillStyle="#5b8fd6";g.fillText("în ziua respectivă",L+56,T1+2)}
+  g.strokeStyle="#cfd6df";g.strokeRect(L+.5,T1+.5,W-L-R,H1);
+  if(HOV!=null&&HOV>=t0&&HOV<=t1){const x=X(HOV);g.strokeStyle="#d92d20";g.setLineDash([4,3]);g.beginPath();g.moveTo(x,T1);g.lineTo(x,T1+H1);g.stroke();g.setLineDash([]);
+   if(ACT===p.id){const o=C.find(q=>q.t===HOV);let lines=null;
+    if(p.id==="T"&&o)lines=[dnm(HOV)+" "+hhm(HOV),"temperatura "+fmt(o.T,1)+" °C",...(o.T10!=null?["ansambluri 10–90 %: "+fmt(o.T10,1)+"…"+fmt(o.T90,1)+" °C"]:[]),"resimțită "+fmt(feels(o),1)+" °C"];
+    if(p.id==="W"&&o)lines=[dnm(HOV)+" "+hhm(HOV),"vânt "+(dirOf(o)?dirOf(o)+" ":"")+fmt(o.W,0)+" km/h","rafale "+fmt(o.G,0)+" km/h"];
+    if(p.id==="P"){const b=blocks.find(q=>HOV>q.a&&HOV<=q.b);if(b)lines=[dnm(b.b)+" "+hhm(b.a)+"–"+hhm(b.b),fmt(b.p,1)+" mm în "+(b.st===1?"această oră":b.st+" ore"),...(b.sn>=0.05?["din care ninsoare "+fmt(b.sn,1)+" cm"]:[]),...(b.pp!=null?["probabilitate ≥ 0,1 mm"+(b.st>1?" (ora cea mai umedă)":"")+": "+fmt(b.pp,0)+" %"]:[])]}
+    if(p.id==="A"){const c=cum.find(q=>q.t===HOV);if(c)lines=["până la "+dnm(HOV)+" "+hhm(HOV),"de acum: "+fmt(c.tot,1)+" mm","în ziua "+dnm(HOV-1)+": "+fmt(c.day,1)+" mm"]}
+    if(lines)mgTip(g,lines,x,W,L,R)}}}
+ CG={C,t0,t1,blocks,L,R,W:geo.W}}
+function cvHover(e,id){if(!CG)return;const c=$("#mg_"+id),r=c.getBoundingClientRect();const cx=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
+ let t=CG.t0+(cx-CG.L)/(r.width-CG.L-CG.R)*(CG.t1-CG.t0);
+ if(id==="P"){const b=CG.blocks.find(q=>t>q.a&&t<=q.b+0.001)||CG.blocks.reduce((a,q)=>Math.abs((q.a+q.b)/2-t)<Math.abs((a.a+a.b)/2-t)?q:a,CG.blocks[0]);if(!b)return;t=b.b}
+ else{t=Math.round(t/3600)*3600;t=Math.max(CG.t0,Math.min(CG.t1,t))}
+ HOV=t;ACT=id;drawChart()}
 
 // ---------- localitate, favorite, GPS ----------
 function save(){try{localStorage.setItem("apLoc",JSON.stringify(LOC));localStorage.setItem("apFav",JSON.stringify(FAV))}catch(e){}}

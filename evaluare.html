@@ -39,11 +39,11 @@ td.best{background:var(--good);box-shadow:inset 3px 0 0 var(--goodb)}
 <div id="start" class="note"></div>
 
 <h2>Modelele · care e cel mai fiabil</h2>
-<p class="note">ALADIN, ALARO, ICON și ECMWF: exact valorile de pe paginile lor de hărți (celula de 2,3 km a stației). GFS, UKMO, ARPEGE și GEM: valorile din pagina Meteograme (Open-Meteo, punctul cel mai apropiat, corectat la altitudinea stației); precipitațiile lor se compară doar cât modelul are pas orar (GFS până la 120 h, UKMO 54 h, ARPEGE 72 h; GEM fără precipitații). Din aceste erori se calculează ponderile prognozei combinate (invers proporționale cu eroarea pătratică medie, ultimele 30 de zile), folosite de pagina Meteograme și de aplicație după cel puțin 5 zile de date.</p>
+<p class="note">ALADIN, ALARO, ICON și ECMWF: exact valorile de pe paginile lor de hărți (celula de 2,3 km a stației). GFS, UKMO și ARPEGE: valorile din pagina Meteograme (Open-Meteo, punctul cel mai apropiat, corectat la altitudinea stației); precipitațiile lor se compară doar cât modelul are pas orar (GFS până la 120 h, UKMO 54 h, ARPEGE 72 h). Din aceste erori se calculează ponderile prognozei combinate (invers proporționale cu eroarea pătratică medie, ultimele 30 de zile), folosite de pagina Meteograme și de aplicație după cel puțin 5 zile de date. Modelul GEM (Canada) a fost scos pe 07.12.2026, pentru că avea erori mult mai mari decât celelalte la temperatură (RMSE 3,6–4,1 °C, cu 3 °C prea rece la +7…+24 h).</p>
 <div class="ctl"><label for="mv">Parametru:</label><select id="mv"></select></div>
 <div class="box" id="rk"></div>
 <div class="scroll"><table id="tm"></table></div>
-<p class="note">În fiecare celulă: <b>RMSE</b> (abaterea pătratică medie — cu cât mai mică, cu atât mai bine), dedesubt abaterea medie (bias: + = modelul dă prea mult, − = prea puțin) și numărul de comparații. Verde = cel mai bun model la acel termen. Se compară valoarea prognozată la stație (ALADIN, ALARO, ICON, ECMWF: celula de 2,3 km de pe pagina modelului, fără alte corecții; GFS, UKMO, ARPEGE, GEM: punctul Open-Meteo, la altitudinea stației) cu măsurătoarea ANM de la ora respectivă.</p>
+<p class="note">În fiecare celulă: <b>RMSE</b> (abaterea pătratică medie — cu cât mai mică, cu atât mai bine), dedesubt abaterea medie (bias: + = modelul dă prea mult, − = prea puțin) și numărul de comparații. Verde = cel mai bun model la acel termen. Se compară valoarea prognozată la stație (ALADIN, ALARO, ICON, ECMWF: celula de 2,3 km de pe pagina modelului, fără alte corecții; GFS, UKMO, ARPEGE: punctul Open-Meteo, la altitudinea stației) cu măsurătoarea ANM de la ora respectivă.</p>
 
 <h2>Prognoza radar (pagina Radar Galați)</h2>
 <div class="scroll"><table id="tr"></table></div>

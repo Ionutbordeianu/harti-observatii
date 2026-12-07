@@ -326,6 +326,19 @@ def update_store():
 
 # ziua calendaristică pentru extreme (OMM): 00–24 în ora standard a României (UTC+2, fără ora de vară),
 # adică 22 UTC din ziua D−1 până la 22 UTC din ziua D; valorile orare de la 23 UTC (D−1) … 22 UTC (D) = 24 de ore
+def gust_ok(g, w):
+    """controlul de plauzibilitate al rafalei (m/s): peste 150 km/h rafala trebuie să fie în acord cu vântul mediu
+       (cel mult 2,5 × vântul mediu + 30 km/h); orice rafală peste 270 km/h e eronată. Pe 06.12.2026 Călimani a raportat
+       227 km/h la un vânt mediu de 58 km/h, cu 54–65 km/h în orele vecine."""
+    if g is None or not np.isfinite(g):
+        return False
+    if g > 75.0:
+        return False
+    if g > 41.7 and (w is None or not np.isfinite(w) or g > 2.5 * w + 8.33):
+        return False
+    return True
+
+
 CAL_OFFSET_H = 2
 CAL_MIN_H = 21               # ore cu temperatură cerute pentru Tmax/Tmin ale zilei (cel mult 3 lipsă)
 
@@ -348,17 +361,25 @@ def temp_daily(store, d):
     return res
 
 
-def wind_daily(store, d):
+def wind_daily(store, d, closed=True):
     """vânt maxim și rafală maximă (km/h) pe ziua calendaristică d (00–24, UTC+2); și numărul de ore acoperite"""
     t0 = cal_t0(d)
     keys = [(t0 + timedelta(hours=k)).strftime("%Y-%m-%dT%H") for k in range(1, 25)]
     res = {}
     for wsi, rows in store.items():
         ws = [rows[k][0] for k in keys if k in rows and rows[k][0] is not None]
-        gs = [max(v for v in (rows[k][1], rows[k][6] if len(rows[k]) > 6 else None) if v is not None)
-              for k in keys if k in rows and (rows[k][1] is not None or (len(rows[k]) > 6 and rows[k][6] is not None))]
+        gs = [max(v for v in (rows[k][1], rows[k][6] if len(rows[k]) > 6 else None) if v is not None and gust_ok(v, rows[k][0]))
+              for k in keys if k in rows and any(v is not None and gust_ok(v, rows[k][0])
+                                                 for v in (rows[k][1], rows[k][6] if len(rows[k]) > 6 else None))]
         nh = sum(1 for k in keys if k in rows)
-        if nh:
+        # ca la temperatură: pe o zi încheiată, maximul se dă doar cu cel mult 3 ore lipsă (altfel ar fi subestimat);
+        # ziua în curs se arată provizoriu, marcată „parțial”
+        if closed:
+            if len(ws) < CAL_MIN_H:
+                ws = []
+            if len(gs) < CAL_MIN_H:
+                gs = []
+        if ws or gs:
             res[wsi] = (max(ws) * 3.6 if ws else None, max(max(gs), max(ws) if ws else 0) * 3.6 if gs else None, nh)
     return res
 
@@ -512,13 +533,68 @@ def clutter_mask():
     return _CLUTTER
 
 
+def _ring(b):
+    from numpy.lib.stride_tricks import sliding_window_view as swv
+    r = swv(np.pad(b, 2, mode="constant"), (5, 5)).copy()
+    return r
+
+
+def speckle_mask(a, protect=None):
+    """puncte cu > 1 mm, iar pe inelul de la ~2 celule (~5 km) totul sub 20 % din valoarea lor; „protect” = celulele
+       din jurul pluviometrelor care au măsurat precipitații (acolo un punct ud izolat e real: pluviometrul l-a văzut)"""
+    b = np.nan_to_num(a, nan=0.0).astype(np.float32)
+    ring = _ring(b)
+    ring[..., 1:4, 1:4] = -1.0
+    bad = (b > 1.0) & (ring.max(axis=(-1, -2)) < 0.2 * b)
+    return bad & ~protect if protect is not None else bad
+
+
+def gauge_protect(slon, slat, G, rad=3):
+    """celulele la cel mult `rad` celule (~7 km) de un pluviometru cu ≥ 0,1 mm"""
+    m = np.zeros(GLON.shape, bool)
+    G = np.asarray(G, dtype=np.float64)
+    j, i = gauge_cells(slon, slat)
+    for jj, ii, g in zip(j, i, G):
+        if np.isfinite(g) and g >= 0.1:
+            m[max(0, jj - rad):jj + rad + 1, max(0, ii - rad):ii + rad + 1] = True
+    return m
+
+
+def ring_fill(a, bad):
+    """valoarea punctelor marcate = media inelului din jur (doar puncte cu valoare)"""
+    b = np.nan_to_num(a, nan=0.0).astype(np.float32)
+    ring = _ring(b)
+    m = np.ones((5, 5), bool); m[1:4, 1:4] = False
+    avg = ring[..., m].mean(axis=-1)
+    out = a.copy(); out[bad] = avg[bad]
+    return out
+
+
+def despeckle(a):
+    """ecouri izolate (un punct de ~2 km cu ploaie, iar la ~5 km în jur aproape nimic) = ecouri fixe / interferențe,
+       nu precipitații: o celulă reală de ploaie are câțiva km. Pe 05.12.2026 un singur punct lângă Petroșani a strâns
+       109,5 mm în 24 h (câte 2–24 mm pe oră), cu 0 mm în jur și 3,5 mm maximum la pluviometre. Punctul devine
+       necunoscut (NaN), iar acolo valoarea vine din pluviometre."""
+    if a is None:
+        return a
+    from numpy.lib.stride_tricks import sliding_window_view as swv
+    b = np.nan_to_num(a, nan=0.0).astype(np.float32)
+    ring = swv(np.pad(b, 2, mode="constant"), (5, 5)).copy()
+    ring[..., 1:4, 1:4] = -1.0                                   # doar inelul de la ~2 celule (fără vecinii imediați)
+    rmax = ring.max(axis=(-1, -2))
+    bad = (b > 1.0) & (rmax < 0.2 * b)
+    if bad.any():
+        a = a.copy(); a[bad] = np.nan
+    return a
+
+
 def radar_hour(T):
     p = os.path.join(RCACHE, T.strftime("%Y%m%d%H") + ".npy")
     if not os.path.exists(p):
         return None
     a = np.load(p).astype(np.float32)
     a[clutter_mask()] = np.nan
-    return a
+    return despeckle(a)
 
 
 def radar_sum(t0, t1):
@@ -720,7 +796,7 @@ def qpe_hour(T):
     try:
         with np.load(p) as d:
             a = d["mm"].astype(np.float32)
-        return a if a.shape == GLON.shape else None
+        return despeckle(a) if a.shape == GLON.shape else None
     except Exception:
         return None
 
@@ -955,7 +1031,9 @@ def hourly_qpe(R, slon, slat, G, key, verbose=False):
     try:
         with np.load(p) as d:
             if str(d["sig"]) == sig:
-                return d["P"].astype(np.float32), str(d["method"])
+                P0 = d["P"].astype(np.float32)
+                bad = speckle_mask(P0, gauge_protect(slon, slat, G))   # analize păstrate dinainte de filtrul de ecouri izolate
+                return (ring_fill(P0, bad) if bad.any() else P0), str(d["method"])
     except Exception:
         pass
     g, r = G[ok], Rs[ok]
@@ -1027,8 +1105,9 @@ def load_result(ds):
         return None
     try:
         with np.load(p, allow_pickle=False) as d:
-            return {"P": d["P"].astype(np.float32), "H": d["H"].astype(np.float32), "src": str(d["src"]),
-                    "rsrc": d["rsrc"].astype(np.uint8), "fac": {int(k): float(v) for k, v in json.loads(str(d["fac"])).items()}}
+            r = {"P": d["P"].astype(np.float32), "H": d["H"].astype(np.float32), "src": str(d["src"]),
+                 "rsrc": d["rsrc"].astype(np.uint8), "fac": {int(k): float(v) for k, v in json.loads(str(d["fac"])).items()}}
+        return r
     except Exception as e:
         log.warning("rezultatul zilei %s nu poate fi citit (%s)", ds, e)
         return None
@@ -1110,6 +1189,7 @@ def quick_hours(store, st, zf):
             continue
         col = lambda n: [(x[n] if x and len(x) > n and x[n] is not None else np.nan) for x in rows]
         ta, ws, gs, wd = col(2), col(0), col(1), col(3)
+        gs = [g if gust_ok(g, w) else np.nan for g, w in zip(gs, ws)]          # rafale imposibile (vezi gust_ok)
         h = int((T - run0).total_seconds() // 3600)
         e = {"h": h, "time": key, "f": {}, "src": {}}
         m = rk_fit(slon, slat, sz, ta)
@@ -1229,6 +1309,15 @@ def update():
         g_r = [rec[s["id"]].get("r") if rec[s["id"]].get("r") is not None else np.nan for s in st]
         ng = sum(1 for v in g_r if np.isfinite(v))
         res = load_result(ds)
+        if res is not None:
+            # rezultatele păstrate dinainte de filtrul de ecouri izolate (ex. 05.12.2026, 109,5 mm într-un punct lângă
+            # Petroșani, cu 0 mm în jur): punctul primește media inelului din jur, în total și în fiecare oră
+            bad = speckle_mask(res["P"], gauge_protect(slon, slat, g_r))
+            if bad.any():
+                res["P"] = ring_fill(res["P"], bad)
+                if res["H"].ndim == 3:
+                    res["H"] = np.stack([ring_fill(h, bad) for h in res["H"]])
+                log.info("precipitații %s: %d puncte izolate (ecouri fixe) înlocuite cu valoarea din jur", ds, int(bad.sum()))
         closed_p = now >= t0 + timedelta(days=1, minutes=20)
         R24 = rsrc = RH = None
         if closed_p and (res is None or (res["src"] == "radar-provizoriu" and ng >= MIN_ST)):
@@ -1290,7 +1379,7 @@ def update():
                 gr = rk_grid(m, zf)
             if key not in f:
                 f[key] = gr; src[key] = "statii"
-        wd = wind_daily(store, d)
+        wd = wind_daily(store, d, closed=now >= cal_t0(d) + timedelta(days=1, hours=1))
         for key, n in (("wx", 0), ("gx", 1)):
             vals = [(wd[s["id"]][n] if s["id"] in wd and wd[s["id"]][n] is not None else np.nan) for s in st]
             if sum(1 for v in vals if np.isfinite(v)) >= MIN_ST:
@@ -1335,6 +1424,7 @@ def update():
             continue
         col = lambda n: [(x[n] if x and len(x) > n and x[n] is not None else np.nan) for x in rows]
         ta, ws, gs, wd = col(2), col(0), col(1), col(3)
+        gs = [g if gust_ok(g, w) else np.nan for g, w in zip(gs, ws)]          # rafale imposibile (vezi gust_ok)
         h = int((T - run0).total_seconds() // 3600)
         e = entries.setdefault(h, {"h": h, "f": {}, "src": {}})
         m = rk_fit(slon, slat, sz, ta)

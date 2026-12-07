@@ -3577,10 +3577,12 @@ def wx_nowcast(t, sm, nc, ftyp, Hz, now=None, leads=None):
         if G is not None and dG is not None:
             G = np.maximum(G + a * dG, 0.0)
         if L == 0 and an is not None:
-            # acum = analiza stațiilor neschimbată (la stație = măsurătoarea); corecția se estompează doar în prognoză
-            T = an["t"].copy()
+            # acum = analiza stațiilor neschimbată (la stație = măsurătoarea); corecția se estompează doar în prognoză.
+            # Analiza acoperă doar zona cu stații (fără estul cercului, R. Moldova / Ucraina): acolo rămân modelele,
+            # altfel harta „acum” avea o fâșie goală la est
+            T = np.where(np.isfinite(an["t"]), an["t"], T)
             if "g" in an:
-                G = an["g"].copy()
+                G = np.where(np.isfinite(an["g"]), an["g"], G) if G is not None else an["g"].copy()
         # precipitația îmbinată și tipul la sol la acest termen (acum: radarul și tipul la sol observat)
         if L == 0 and now is not None:
             Rr = now["rate"][PSL]

@@ -45,8 +45,9 @@ MODELS = (("ALADIN", "harti-aladin"), ("ALARO", "harti-meteo"), ("ICON", "harti-
 # la altitudinea stației. p_max: termenul maxim la care precipitațiile modelului au pas orar (după el, Open-Meteo
 # împarte cantitățile pe 3 / 6 ore egal pe ore, iar comparația orară n-ar fi corectă)
 OM_MODELS = (("GFS", "gfs_seamless", "ncep_gfs025", 120), ("UKMO", "ukmo_seamless", "ukmo_global_deterministic_10km", 54),
-             ("ARPEGE", "meteofrance_arpege_europe", "meteofrance_arpege_europe", 72),
-             ("GEM", "gem_global", "cmc_gem_gdps_15km", 0))
+             ("ARPEGE", "meteofrance_arpege_europe", "meteofrance_arpege_europe", 72))
+# GEM (Canada) scos la 07.12.2026: abatere mare la temperatură (RMSE 3,6–4,1 °C, bias −3,0…−3,5 °C la +7…+24 h),
+# ar fi tras prognoza combinată în jos; nu mai e evaluat și nu mai intră în ponderi
 ALL_MODELS = [m for m, _ in MODELS] + [m for m, _, _, _ in OM_MODELS]
 POND_MIN_N = 3000                                     # comparații pe model și parametru (≈ o zi și jumătate de rulări)
 POND_MIN_DAYS = 5                                     # zile distincte cu comparații, înainte de ponderile după eroare
@@ -268,7 +269,7 @@ def capture_models(ids, slon, slat, deadline):
     save_json(os.path.join(ED, "capturat_modele.json"), done)
 
 
-# ---------------- 1b. modelele prin Open-Meteo (GFS, UKMO, ARPEGE, GEM) ----------------
+# ---------------- 1b. modelele prin Open-Meteo (GFS, UKMO, ARPEGE) ----------------
 def capture_openmeteo(ids, slon, slat, deadline):
     """ultima rulare a fiecărui model, la toate stațiile (o cerere pe model), o singură dată pe rulare"""
     done = load_json(os.path.join(ED, "capturat_openmeteo.json"), {})
@@ -616,7 +617,7 @@ def weights(days):
         for v in sel.values():
             for kk, a in v.items():
                 src, m, vv, lab = kk.split("|")
-                if src != "modele" or vv != var:
+                if src != "modele" or vv != var or m not in ALL_MODELS:
                     continue
                 t = tot.setdefault(m, [0, 0.0]); t[0] += a[0]; t[1] += a[2]
                 g = grp.setdefault(lab, {}).setdefault(m, [0, 0.0]); g[0] += a[0]; g[1] += a[2]
