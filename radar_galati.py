@@ -270,8 +270,10 @@ def http_get(path, rng=None, tries=4):
 
 
 class RangeFile(io.RawIOBase):
-    """fișier la distanță citit pe bucăți de 16 kB (HTTP Range), pentru h5py"""
-    BS = 16384
+    """fișier la distanță citit pe bucăți (HTTP Range), pentru h5py. Bucăți de 1 MB: volumele ANM au 0,2–0,8 MB, deci
+       fiecare se citește dintr-o singură cerere. Cu 7 radare, bucățile de 16 kB însemnau ~460 de cereri la fiecare
+       5 minute, iar serverul ANM le servește cam 4 pe secundă: 2 minute pe moment (rularea din 07.12.2026, 21:30)"""
+    BS = 1 << 20
 
     def __init__(self, path):
         self.path = path; self.pos = 0; self.blocks = {}
@@ -1906,7 +1908,8 @@ def doppler_line(per, Hz):
             warnings.simplefilter("ignore")
             med = np.nanmedian(win, axis=(-2, -1)).ravel()[r["pix"]]
         cnt = np.isfinite(win).sum(axis=(-2, -1)).ravel()[r["pix"]]
-        coh = (cnt >= 13) & (np.abs(r["V"] - med) <= 4.0)
+        with np.errstate(invalid="ignore"):
+            coh = (cnt >= 13) & (np.abs(r["V"] - med) <= 4.0)
         m = np.isfinite(r["V"]) & coh & (np.nan_to_num(r["Z"], nan=-99, neginf=-99) >= 35) & (agl < 1000) & (r["cls"] >= 3)
         if not m.any():
             continue

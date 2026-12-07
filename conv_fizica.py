@@ -19,6 +19,8 @@ Termodinamica (formulele standard folosite și de SPC / ESSL / MetPy):
   - indicii compuși: WMAXSHEAR (Taszarek et al. 2020, J. Climate 33, 10263–10286), SCP și STP (Thompson et al. 2003,
     2012; formele SPC cu straturi fixe), SHIP (SPC).
 """
+import warnings
+
 import numpy as np
 
 RD = 287.04
@@ -259,7 +261,10 @@ def compute(pr):
     # --- parcela amestecată pe primii 100 hPa (θ și r medii)
     th = T * (1000.0 / P) ** KAPPA
     ml = valid & (P >= ps[:, None] - 100.0)
-    th_m = np.nanmean(np.where(ml, th, np.nan), 1); r_m = np.nanmean(np.where(ml, R, np.nan), 1)
+    with np.errstate(invalid="ignore"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)      # (coloane fără date: rămân NaN)
+            th_m = np.nanmean(np.where(ml, th, np.nan), 1); r_m = np.nanmean(np.where(ml, R, np.nan), 1)
     t0 = th_m * (ps / 1000.0) ** KAPPA
     e0 = r_m * ps / (EPS + r_m)
     td0 = 243.5 * np.log(e0 / 6.112) / (17.67 - np.log(e0 / 6.112)) + 273.15
@@ -333,7 +338,9 @@ def compute(pr):
     out["pw"] = np.nansum(np.where(np.isfinite(qm), qm * dp / G, 0.0), 1)
     RH = 100.0 * E / es_hpa(T)
     lay = valid & (P <= 850.0) & (P >= 500.0)
-    out["rh85"] = np.nanmean(np.where(lay, RH, np.nan), 1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        out["rh85"] = np.nanmean(np.where(lay, RH, np.nan), 1)
     out["q925"] = interp_p(P, q, 925.0) * 1000.0
     # --- vântul: forfecări, mișcarea furtunii (Bunkers), SRH
     u10, v10 = pr["u10"], pr["v10"]
