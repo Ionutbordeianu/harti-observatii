@@ -7,9 +7,11 @@ Pentru fiecare zi D (ultimele 10 zile):
         OMM (Guide to Climatological Practices, WMO-No. 100: extremele se atribuie zilei calendaristice; DAYCLI —
         extreme pe 24 h, nu pe două intervale de 12 h ca în SYNOP, care subestimează extremele), din valorile orare
   - tn  temperatura minimă a aceleiași zile calendaristice (00–24, UTC+2), din valorile orare
-  - p24 precipitații 24 h, ziua climatologică ANM (06–06 UTC): gridul ANM; până apare, radar + pluviometre
-        (radar polarimetric propriu în est — radar_galati.py —, compozitul ANM în rest; factor mediu pe sursă +
-        conditional merging, Ehret 2002); fără radar: kriging din pluviometre
+  - p24 precipitații 24 h pe aceeași zi calendaristică ca Tmax/Tmin (00–24, UTC+2): suma celor 24 de ore
+        (23 UTC D−1 … 22 UTC D) din câmpurile orare ale zilelor climatologice ANM (06–06 UTC) — totalul zilnic
+        (gridul ANM sau radar + pluviometre: radar polarimetric propriu, compozitul ANM unde lipsește; factor mediu pe
+        sursă + conditional merging, Ehret 2002) împărțit pe ore după radar (Lewis et al. 2018); valorile la stații =
+        sumele orare ale pluviometrelor pe aceleași 24 de ore; fără radar: kriging din pluviometre
   - precipitații 1 h: totalul zilei împărțit pe ore după radar (Lewis et al. 2018); ziua curentă: radar provizoriu
   - temperaturi: kriging cu regresie după altitudine, latitudine, longitudine (Hengl et al. 2007), validat zilnic
     prin validare încrucișată și față de gridul ANM (în jurnal); toate hărțile tăiate la granița României
@@ -1415,13 +1417,60 @@ def update():
         h = int((datetime(d.year, d.month, d.day, 12, tzinfo=timezone.utc) - run0).total_seconds() // 3600)
         e = entries.setdefault(h, {"h": h, "f": {}, "src": {}})
         e["day"] = ds; e["src"].update(src)
-        for key in ("tx", "tn", "p24", "wx", "gx"):
+        for key in ("tx", "tn", "wx", "gx"):
             if key in f:
-                f[key] = honor_stations(f[key], slon, slat, sv[{"p24": "r"}.get(key, key)],
-                                        lo=0 if key in ("p24", "wx", "gx") else None, label="%s %s" % (key, ds))
+                f[key] = honor_stations(f[key], slon, slat, sv[key],
+                                        lo=0 if key in ("wx", "gx") else None, label="%s %s" % (key, ds))
             e["f"][key] = clip_ro(f[key]) if key in f else np.full((CH, CW), np.nan, np.float32)
+        e["f"]["p24"] = np.full((CH, CW), np.nan, np.float32)       # se completează mai jos, pe ziua calendaristică
+        src.pop("p24", None)
         srcs[ds] = src; stv[ds] = sv
         log.info("%s: %s", ds, ", ".join("%s=%s" % (k, src.get(k, "–")) for k in FIELDS))
+    # precipitații 24 h pe aceeași zi calendaristică ca Tmax/Tmin (00–24 în ora standard a României, UTC+2; OMM,
+    # WMO-No. 100: valorile zilnice se atribuie zilei calendaristice): orele 23 UTC D−1 … 22 UTC D. Ziua D = ultimele
+    # 8 ore ale zilei climatologice D−1 (06 UTC D−1 – 06 UTC D) + primele 16 ore ale zilei climatologice D; fiecare oră
+    # vine din totalul zilnic validat (gridul ANM sau radar + pluviometre) împărțit pe ore după radar (Lewis et al.
+    # 2018) — aceleași câmpuri ca precipitațiile de 1 h, deci suma orelor zilei = totalul afișat.
+    # La stații: suma orară a pluviometrelor pe aceleași 24 de ore, doar dacă nu lipsește nicio oră.
+    for d in days:
+        ds = d.isoformat(); dp = (d - timedelta(days=1)).isoformat()
+        t0c = cal_t0(d)
+        keys = [(t0c + timedelta(hours=k)).strftime("%Y-%m-%dT%H") for k in range(1, 25)]
+        sums = []
+        for s_ in st:
+            rows = store.get(s_["id"], {})
+            v = [rows[k][4] if k in rows and len(rows[k]) > 4 and rows[k][4] is not None else None for k in keys]
+            sums.append(float(sum(v)) if all(x is not None for x in v) else np.nan)
+        P = None; how = None
+        if ds in dayP and dp in dayP and dayP[ds][1].ndim == 3 and dayP[dp][1].ndim == 3:
+            Hc = np.concatenate([dayP[dp][1][16:24], dayP[ds][1][0:16]])
+            P = Hc.sum(0).astype(np.float32)                         # NaN unde lipsește vreo oră
+            how = "ore-zi"
+            if not np.isfinite(P).any():
+                P = None
+        if P is None and now >= t0c + timedelta(days=1, minutes=30) and sum(1 for v in sums if np.isfinite(v)) >= MIN_ST:
+            g = ok_grid(slon, slat, sums)                            # provizoriu: doar pluviometrele orare
+            if g is not None:
+                P = np.maximum(g, 0).astype(np.float32); how = "statii"
+        h = int((datetime(d.year, d.month, d.day, 12, tzinfo=timezone.utc) - run0).total_seconds() // 3600)
+        if ds in stv:
+            stv[ds]["r"] = [r1(v) if np.isfinite(v) else None for v in sums]
+        if P is None:
+            continue
+        P = honor_stations(P, slon, slat, [r1(v) if np.isfinite(v) else None for v in sums], lo=0, label="p24 %s" % ds)
+        e = entries.setdefault(h, {"h": h, "f": {}, "src": {}})
+        e["day"] = ds
+        for key in ("tx", "tn", "wx", "gx"):
+            e["f"].setdefault(key, np.full((CH, CW), np.nan, np.float32))
+        e["f"]["p24"] = clip_ro(P); e["src"]["p24"] = how
+        srcs.setdefault(ds, {})["p24"] = how
+        if ds not in stv:
+            stv[ds] = {"tx": [None] * len(st), "tn": [None] * len(st), "wx": [None] * len(st), "gx": [None] * len(st),
+                       "r": [r1(v) if np.isfinite(v) else None for v in sums]}
+        ok = np.isfinite(sums)
+        log.info("p24 %s (ziua calendaristică 00–24, UTC+2): %s; %d stații cu toate cele 24 de ore", ds,
+                 "orele zilelor climatologice %s și %s" % (dp, ds) if how == "ore-zi" else "kriging din pluviometrele orare (provizoriu)",
+                 int(ok.sum()))
     # observații orare: temperatura (kriging cu regresie), vântul, rafala; precipitațiile 1 h din radar
     t_end = now.replace(minute=0, second=0, microsecond=0)
     for k in range(HOURLY_H - 1, -1, -1):

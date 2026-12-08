@@ -849,6 +849,52 @@ def cells_tara():
     return {"idx": idx, "bi": bi, "bj": bj, "cls": cls, "H2": H2, "W2": W2}
 
 
+def ro_blocks(H2, W2):
+    """blocurile de 2 km ale hărții pe țară al căror centru e în România (conturul = reuniunea județelor, INS, în
+       romania_contur.json): câmpurile atmosferice se arată doar în țară (analiza folosește stațiile ANM)"""
+    k = RES_TARA
+    def bmean(a):
+        p = np.full((H2 * k, W2 * k), np.nan); p[:NY, :NX] = a
+        return np.nanmean(p.reshape(H2, k, W2, k), axis=(1, 3))
+    with np.errstate(invalid="ignore"):
+        la, lo = bmean(GL), bmean(GO)
+    inside = np.zeros((H2, W2), bool)
+    try:
+        rings = json.load(open(os.path.join(HERE, "romania_contur.json"), encoding="utf-8"))["inele"]
+    except Exception as e:
+        log.warning("țara: conturul României lipsește (%s): câmpurile atmosferice se arată doar peste drumuri", e)
+        return None
+    for r in rings:                                   # par / impar (ray casting), pe fiecare contur
+        x = np.array([q[0] for q in r]); y = np.array([q[1] for q in r]); c = np.zeros((H2, W2), bool)
+        for i in range(len(r) - 1):
+            x0, y0, x1, y1 = x[i], y[i], x[i + 1], y[i + 1]
+            if y0 == y1:
+                continue
+            cr = ((y0 > la) != (y1 > la)) & (lo < (x1 - x0) * (la - y0) / (y1 - y0) + x0)
+            c ^= cr
+        inside |= c
+    return inside
+
+
+def area_field(a, H2, W2, bi, bj, idx, ok, rom, how="mean", scale=1.0):
+    """câmpul pe toată țara la 2 km: media celor 4 celule de 1 km ale blocului (sau maximul, pentru semnalări);
+       în blocurile cu drum, valoarea din celula drumului (aceeași cu care rulează modelul carosabilului)"""
+    import warnings
+    k = RES_TARA
+    a = np.asarray(a, np.float64).reshape(NY, NX) * scale
+    p = np.full((H2 * k, W2 * k), np.nan); p[:NY, :NX] = a
+    b = p.reshape(H2, k, W2, k)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        m = np.nanmax(b, axis=(1, 3)) if how == "max" else np.nanmean(b, axis=(1, 3))
+    if rom is not None:
+        m[~rom] = np.nan
+    else:                                             # fără contur: doar celulele cu drum, ca înainte
+        m[:] = np.nan
+    m[bi, bj] = np.where(ok, a.ravel()[idx], np.nan)  # blocurile cu drum (inclusiv cele de la graniță)
+    return m.astype(np.float32)
+
+
 def main_tara():
     t_start = time.time()
     budget = float(os.environ.get("DRUM_BUGET_S", "480"))
@@ -959,8 +1005,10 @@ def main_tara():
         sn["tro"] = {"D": drift.D.copy(), "P": drift.P.copy(), "zs": snowc.at(F["t"])}
         snaps.append((F, sn)); Ls.append(F["L"])
     rec_t = recommend([s_[1]["teren"] for s_ in snaps], Ls)
-    # 3. ieșirile pe grila de 2 km (doar celulele cu drumuri; restul lipsă)
+    # 3. ieșirile pe grila de 2 km: starea drumului doar în celulele cu drumuri; aerul, vântul și precipitațiile pe toată
+    # țara (media celor 4 celule de 1 km; peste drumuri, valoarea din celula drumului)
     bi, bj = C["bi"], C["bj"]
+    rom = ro_blocks(H2, W2)
 
     files = []
     nfara = 0
@@ -976,12 +1024,16 @@ def main_tara():
                   ("sn", full(t_["S"]), 10),
                   ("tro", full(np.round(sn["tro"]["D"] * 100.0)), 1), ("pbs", full(np.round(sn["tro"]["P"] * 100.0)), 1),
                   ("zs", full(np.round(sn["tro"]["zs"] * 100.0)), 1),
-                  ("ta", full(g("T")), 10), ("td", full(g("Td")), 10), ("u", full(g("U") * 3.6), 1), ("g", full(g("G") * 3.6), 1),
-                  ("rain", full(g("rain")), 10), ("snow", full(g("snow")), 10), ("frz", full(g("frz").astype(np.float32)), 1)]
+                  ]
+        af = lambda key, how="mean", scale=1.0: area_field(F[key], H2, W2, bi, bj, idx, ok, rom, how, scale)
+        fields += [("ta", af("T"), 10), ("td", af("Td"), 10), ("u", af("U", scale=3.6), 1), ("g", af("G", scale=3.6), 1),
+                   ("rain", af("rain"), 10), ("snow", af("snow"), 10), ("frz", af("frz", "max"), 1)]
         if F.get("wu") is not None and F.get("wv") is not None:
-            wu, wv = g("wu"), g("wv")
-            wd = (np.degrees(np.arctan2(-wu, -wv)) + 360.0) % 360.0
-            fields.append(("wd", full(np.where(np.hypot(wu, wv) > 0.05, np.round(wd), np.nan)), 1))
+            # direcția: din componentele medii ale blocului (media vectorială), ca vântul să nu se anuleze greșit
+            wu, wv = af("wu"), af("wv")
+            with np.errstate(invalid="ignore"):
+                wd = (np.degrees(np.arctan2(-wu, -wv)) + 360.0) % 360.0
+                fields.append(("wd", np.where(np.hypot(wu, wv) > 0.05, np.round(wd), np.nan).astype(np.float32), 1))
         nm = "t_%03d.dat" % L
         open(os.path.join(OUT_TARA, nm + ".tmp"), "wb").write(pack(fields, H2, W2))
         put(os.path.join(OUT_TARA, nm + ".tmp"), os.path.join(OUT_TARA, nm))

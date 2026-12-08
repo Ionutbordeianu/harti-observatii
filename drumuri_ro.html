@@ -173,19 +173,20 @@ function legend(){const el=document.getElementById('leg');let h='';
  else if(prod==='tro')h='Troiene posibile la obstacole (cm; drum perpendicular pe vânt): <span><span class="sw" style="background:#d6e2ec"></span>doar spulberare</span> '+TB.map((b,k)=>`<span><span class="sw" style="background:${TC[k]}"></span>${k===TB.length-1?'≥ '+b:b+'–'+TB[k+1]}</span>`).join(' ')+(S.troiene&&!S.troiene.zapada_ok?' <b>· stratul de zăpadă din modele e indisponibil acum: se calculează doar zăpada care cade</b>':'');
  else h='Zăpadă pe carosabil (cm, aprox.): <span><span class="sw" style="background:#c8cdd2"></span>fără</span> '+SB.map((b,k)=>`<span><span class="sw" style="background:${SC[k]}"></span>${k===SB.length-1?'≥ '+b:b+'–'+SB[k+1]}</span>`).join(' ');
  if(document.getElementById('wani').checked)h+=' <span style="margin-left:10px">· Vânt animat, rafala (km/h): </span>'+WB.map((b,k)=>`<span><span class="sw" style="background:${WC[k]}"></span>${k===WB.length-1?'≥ '+b:b+'–'+WB[k+1]}</span>`).join(' ');
- el.innerHTML=h+' <span class="note" style="margin-left:8px">· doar celulele prin care trece un drum național sau județean; 2 km, iar în zona Galați (municipiul și 40 km în jur) 1 km'+(G&&!gLead()?' <b>(harta de 1 km a Galațiului nu are acum un termen apropiat de această oră: în zona ei se arată celulele de 2 km)</b>':'')+'</span>'}
+ el.innerHTML=h+' <span class="note" style="margin-left:8px">· '+(['ta','u','g'].includes(prod)?'toată țara, celule de 2 km (media celor 4 celule de 1 km; peste drumuri, valoarea din celula drumului), iar în zona Galați (municipiul și 40 km în jur) 1 km':'doar celulele prin care trece un drum național sau județean; 2 km, iar în zona Galați (municipiul și 40 km în jur) 1 km')+(G&&!gLead()?' <b>(harta de 1 km a Galațiului nu are acum un termen apropiat de această oră: în zona ei se arată celulele de 2 km)</b>':'')+'</span>'}
 // ---------- valori la mouse / atingere ----------
 const hov=document.getElementById('hov');let lastE=null;
 async function hover(e){lastE=e;const ll=e.lngLat;const d=await load(lead().f);const GD=await gData();if(e!==lastE)return;let rows=[];
  if(GD&&inZon(GD.d,ll.lat,ll.lng)){hoverG(e,GD);return}
  const i=Math.floor((S.north-ll.lat)*S.ky/S.res),j=Math.floor((ll.lng-S.west)*S.kx/S.res);
  if(i<0||j<0||i>=S.h||j>=S.w){hov.style.display='none';return}
- const st=g1(d,'st',i,j);
- if(st===null)rows.push('<span class="m">fără drum național sau județean în această celulă de 2 km</span>');
- else{const ts=g1(d,'rst',i,j),sn=g1(d,'sn',i,j),rec=g1(d,'rec',i,j),ta=g1(d,'ta',i,j),td=g1(d,'td',i,j);
+ const st=g1(d,'st',i,j),ta=g1(d,'ta',i,j),td=g1(d,'td',i,j);
+ // starea drumului: doar celulele cu drum; aerul, vântul și precipitațiile: toată țara
+ if(st===null)rows.push('<span class="m">'+(ta===null?'în afara României: fără date':'fără drum național sau județean în această celulă de 2 km')+'</span>');
+ else{const ts=g1(d,'rst',i,j),sn=g1(d,'sn',i,j),rec=g1(d,'rec',i,j);
   rows.push(`<b>${S.stari[st]}</b>, carosabil <b>${ts===null?'–':nf(ts,1)+' °C'}</b>`+(sn>=0.05?`, zăpadă ${nf(snowCm(sn,ta??0),1)} cm`:''));
-  if(rec>0)rows.push(`<span class="rec${rec}">${S.recom[rec]}</span> (în 3 h)`);
-  if(ta!==null)rows.push(`Aer: <b>${nf(ta,1)} °C</b>, rouă ${nf(td,1)} °C`);
+  if(rec>0)rows.push(`<span class="rec${rec}">${S.recom[rec]}</span> (în 3 h)`)}
+ {if(ta!==null)rows.push(`Aer: <b>${nf(ta,1)} °C</b>, rouă ${nf(td,1)} °C`);
   const u=g1(d,'u',i,j),gu=g1(d,'g',i,j),wd=g1(d,'wd',i,j);
   if(u!==null)rows.push(`Vânt: <b>${nf(u,0)} km/h</b>`+(gu!==null?`, rafale <b>${nf(gu,0)} km/h</b>`:'')+(wd!==null?`, din <b>${DIRS[Math.round(wd/22.5)%16]}</b> (${nf(wd,0)}°)`:''));
   const tro=g1(d,'tro',i,j),pbs=g1(d,'pbs',i,j),zs=g1(d,'zs',i,j);

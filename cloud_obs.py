@@ -1,6 +1,7 @@
 """Rularea în cloud (GitHub Actions), la fiecare 5 minute, unul după altul:
    1. drumurile (Galați la cel mult 14 minute, toată țara la 30 de minute; ies pe pagină la publicarea radarului),
    1b. inundațiile (o dată pe oră),
+   1c. avertizările meteo oficiale ANM pentru aplicație (la fiecare rulare),
    2. radarul (care publică pagina radar, pagina de drumuri și pagina de inundații),
    3. observațiile ANM, când radarul a găsit la stații o oră nouă (sau cel puțin o dată pe oră),
    4. instabilitatea și furtunile 0–12 h (instabilitate.py, la cel mult 10 minute).
@@ -32,6 +33,11 @@ if not os.path.exists("_stare_ok.txt"):
         tf.extractall(HERE, filter="data")
     open("_stare_ok.txt", "w").write(datetime.now(timezone.utc).isoformat())
     log("starea inițială refăcută din ramura stare-initiala (%d părți)" % len(parts))
+
+# memoria rulărilor (actions/cache) restaurează tot dosarul radar/ PESTE codul descărcat: fișierele din radar/ care fac parte
+# din cod (ex. harta_ro.js, localitățile și județele) se readuc la versiunea din git; cele generate (neurmărite) rămân
+if subprocess.call(["git", "checkout", "HEAD", "--", "radar"]) != 0:
+    log("radar/: fișierele din cod nu au putut fi readuse la versiunea din git")
 
 # memoria rulărilor trebuie să rămână mică: câmpurile de model descărcate (se pot lua din nou) mai vechi de 36 h se șterg
 _lim = time.time() - 36 * 3600
@@ -92,6 +98,10 @@ if os.path.exists("inundatii.py") and due("_ultima_inund.txt", 60):
 if os.path.exists("evaluare.py") and (due("drumuri_date/_ultima_eval.txt", 60) or not os.path.exists("drumuri_date/evaluare_pagina/index.js")):
     if run("evaluare.py", 6 * 60) == 0:
         open("drumuri_date/_ultima_eval.txt", "w").write(str(time.time()))
+# 1c. avertizările meteo oficiale ANM (CAP, prin MeteoAlarm) pentru aplicația de telefon; se publică odată cu radarul
+if os.path.exists("avertizari.py") and due("_ultima_avert.txt", 4):
+    if run("avertizari.py", 90) == 0:
+        open("_ultima_avert.txt", "w").write(str(time.time()))
 # 2. radarul (publică)
 r = run("radar_galati.py", 9 * 60)
 if r != 0:
