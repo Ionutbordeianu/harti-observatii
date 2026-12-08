@@ -195,7 +195,7 @@ function judeteSedii(){const R=window.RO_MAP;const inPoly=(x,y,ring)=>{let c=fal
  const P=R.judete.features.map(f=>{const rs=rings(f);return {f,rs,a:area(rs),lon:null,lat:null,n:'?'}});
  for(const [n,la,lo] of SEDII){const c=P.filter(o=>o.rs.some(r=>inPoly(lo,la,r))).sort((x,y)=>x.a-y.a)[0];if(c&&c.n==='?'){c.n=n;c.lat=la;c.lon=lo}}
  return P}
-async function loadMap(){if(!window.RO_MAP){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='radar/harta_ro.js?v=3';s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+async function loadMap(){if(!window.RO_MAP){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='radar/harta_ro.js?v=4';s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
  RO=judeteSedii().filter(o=>o.lat!=null);const lat=RO.map(o=>o.lat.toFixed(3)).join(','),lon=RO.map(o=>o.lon.toFixed(3)).join(',');
  const [w,m]=await Promise.all([getJ(`${OM}/v1/seasonal?latitude=${lat}&longitude=${lon}&weekly=temperature_2m_anomaly,precipitation_anomaly,temperature_2m_anomaly_gt0&models=ecmwf_ec46`),
   getJ(`${OM}/v1/seasonal?latitude=${lat}&longitude=${lon}&monthly=temperature_2m_anomaly,precipitation_anomaly&models=ecmwf_seas5`)]);MW=w;MM=m;drawMapCtl();drawMap()}

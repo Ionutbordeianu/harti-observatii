@@ -85,9 +85,15 @@ try{const q=new URLSearchParams(location.search).get('p');const k=PRODS.findInde
 async function lastTime(layer){const [ws,ln]=layer.split(':');const r=await fetch(`https://view.eumetsat.int/geoserver/${ws}/${ln}/ows?service=WMS&version=1.3.0&request=GetCapabilities`);
  const s=await r.text();const m=s.match(/<Dimension name="time"[^>]*>([^<]*)<\/Dimension>/);if(!m)throw new Error('fără timp');const end=m[1].trim().split(',').pop().split('/');return new Date(end.length>1?end[1]:end[0])}
 const tileUrl=(layer,t)=>`${WMS}?service=WMS&version=1.3.0&request=GetMap&layers=${layer}&styles=&crs=EPSG:3857&bbox={bbox-epsg-3857}&width=512&height=512&format=image/png&transparent=true&time=${t.toISOString().replace('.000','')}`;
-function setSrc(id,layer,t,op,before){if(map.getLayer(id))map.removeLayer(id);if(map.getSource(id))map.removeSource(id);if(!layer)return;
- map.addSource(id,{type:'raster',tiles:[tileUrl(layer,t)],tileSize:512,bounds:ZONA,attribution:'© EUMETSAT'});
- map.addLayer({id,type:'raster',source:id,paint:{'raster-opacity':op,'raster-fade-duration':0,'raster-resampling':'linear'}},before)}
+// sursa și stratul se creează o singură dată; la fiecare imagine se schimbă doar adresa plăcilor (setTiles):
+// ștergerea și re-adăugarea sursei la fiecare cadru lăsa uneori stratul nedesenat până la următoarea schimbare a stilului
+function setSrc(id,layer,t,op,before){if(!layer){if(map.getLayer(id))map.removeLayer(id);if(map.getSource(id))map.removeSource(id);return}
+ const url=tileUrl(layer,t),s=map.getSource(id);
+ if(s&&s.setTiles)s.setTiles([url]);
+ else{if(map.getLayer(id))map.removeLayer(id);if(s)map.removeSource(id);map.addSource(id,{type:'raster',tiles:[url],tileSize:512,bounds:ZONA,attribution:'© EUMETSAT'})}
+ if(!map.getLayer(id))map.addLayer({id,type:'raster',source:id,paint:{'raster-opacity':op,'raster-fade-duration':0,'raster-resampling':'linear'}},before);
+ else map.setPaintProperty(id,'raster-opacity',op);
+ map.triggerRepaint()}
 async function loadFrames(){const P=PRODS[prod];msg('se caută ultimele imagini…');
  try{const t=await lastTime(P[0]);frames=[];for(let k=P[4]-1;k>=0;k--)frames.push(new Date(t.getTime()-k*P[3]*60000));li=frames.length-1;msg('')}
  catch(e){frames=[];msg('imaginile nu pot fi citite acum ('+e.message+')')}
@@ -125,7 +131,7 @@ function addRo(){const go=()=>{if(!window.RO_MAP||!map||map.getSource('jud'))ret
   map.addLayer({id:'ro-h',type:'line',source:'ro',layout:{'line-join':'round'},paint:{'line-opacity':0.45,'line-blur':1}},fs);
   map.addLayer({id:'ro',type:'line',source:'ro',layout:{'line-join':'round'},paint:{}},fs);
   granite();show()};
- if(window.RO_MAP)go();else{const sc=document.createElement('script');sc.src='radar/harta_ro.js?v=3';sc.onload=go;document.head.appendChild(sc)}}
+ if(window.RO_MAP)go();else{const sc=document.createElement('script');sc.src='radar/harta_ro.js?v=4';sc.onload=go;document.head.appendChild(sc)}}
 async function getStyle(){try{const s=await fetch('https://tiles.openfreemap.org/styles/liberty').then(r=>r.json());
   // doar etichetele și granițele hărții de bază, ca imaginea de satelit să se vadă întreagă
   s.layers=s.layers.filter(l=>l.type==='background'||l.type==='symbol'||/boundary/.test(l.id));return s}

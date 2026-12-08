@@ -280,7 +280,7 @@ async function satImg(){const B=[19.6,43.3,30.4,48.4];const m=(lo,la)=>[lo*20037
   const img=document.getElementById('sat-img');img.src='https://view.eumetsat.int/geoserver/ows?service=WMS&version=1.3.0&request=GetMap&layers=mtg_fd:ir105_hrfi&styles=&crs=EPSG:3857&bbox='+[a[0],a[1],b[0],b[1]].join(',')+'&width=1000&height=625&format=image/jpeg&time='+t.toISOString().replace('.000','');
   document.getElementById('sat-cap').textContent='Meteosat-12 · infraroșu 10,5 µm · '+fmt.format(t);
   // conturul județelor peste imagine (aceeași proiecție Mercator)
-  await loadJS(W+'harti-observatii/radar/harta_ro.js?v=3');const R=window.RO_MAP;if(!R)return;
+  await loadJS(W+'harti-observatii/radar/harta_ro.js?v=4');const R=window.RO_MAP;if(!R)return;
   const X=lo=>(m(lo,0)[0]-a[0])/(b[0]-a[0])*1000,Y=la=>(b[1]-m(0,la)[1])/(b[1]-a[1])*625;
   const rings=f=>f.geometry.type==='Polygon'?[f.geometry.coordinates[0]]:f.geometry.coordinates.map(p=>p[0]);
   document.getElementById('sat-ol').innerHTML=R.judete.features.map(f=>rings(f).map(r=>'<path d="M'+r.map(p=>X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('L')+'Z" fill="none" stroke="#ffd400" stroke-opacity=".75" stroke-width="1" vector-effect="non-scaling-stroke"/>').join('')).join('')}

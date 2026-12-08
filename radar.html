@@ -54,9 +54,9 @@ select{width:100%;padding:5px 6px}
     <p id="sezinfo" style="font-size:12px;color:var(--muted);margin:6px 0 0"></p>
     <h2>Afișare</h2>
     <label class="tg" style="display:block">Hartă de fundal <select id="base"></select></label>
-    <label class="tg"><input type="checkbox" id="rings" checked> Radarele și raza lor (230 km)</label>
+    <label class="tg"><input type="checkbox" id="rings"> Radarele și raza lor (230 km)</label>
     <label class="tg"><input type="checkbox" id="arrows" checked> Săgeți de deplasare (drumul în 30 min)</label>
-    <label class="tg"><input type="checkbox" id="sat" checked> Satelit Meteosat — GeoColour (culori reale ziua, luminile orașelor noaptea)</label>
+    <label class="tg"><input type="checkbox" id="sat"> Satelit Meteosat — GeoColour (culori reale ziua, luminile orașelor noaptea)</label>
     <label class="tg" style="display:block">Corecție de paralaxă <select id="plx">
       <option value="0">fără</option><option value="6">vârfuri de nori la ~6 km (iarnă, nori stratiformi)</option>
       <option value="10">vârfuri la ~10 km (furtuni)</option><option value="12">vârfuri la ~12 km (furtuni puternice)</option></select></label>
@@ -412,7 +412,7 @@ document.getElementById('op').oninput=()=>show();
 function circle(lat,lon,km){const pts=[];for(let a=0;a<=360;a+=3){const r=a*Math.PI/180;pts.push([lon+km*Math.sin(r)/(111.32*Math.cos(lat*Math.PI/180)),lat+km*Math.cos(r)/110.57])}return pts}
 let map=null;
 const BASEMAPS={dark:['întunecată','dark'],positron:['deschisă','positron'],liberty:['detaliată','liberty'],bright:['luminoasă','bright'],relief:['relief (umbrire)','relief']};
-let baseKey='liberty';     // la fiecare deschidere: harta detaliată (se poate schimba din listă)
+let baseKey='bright';      // la fiecare deschidere: harta luminoasă, fără satelit și fără cercurile radarelor (se pot schimba din panou)
 async function getStyle(k){const NO=new Set(['transportation','transportation_name','aeroway']);
  if(k==='relief')return {version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',sources:{dem:{type:'raster-dem',url:'https://tiles.mapterhorn.com/tilejson.json'}},layers:[{id:'bg',type:'background',paint:{'background-color':'#eef0ec'}},{id:'hs',type:'hillshade',source:'dem',paint:{'hillshade-shadow-color':'rgba(0,0,0,0.45)','hillshade-highlight-color':'rgba(255,255,255,0.6)'}}]};
  try{const s=await fetch('https://tiles.openfreemap.org/styles/'+BASEMAPS[k][1]).then(r=>r.json());s.layers=s.layers.filter(l=>!NO.has(l['source-layer'])&&!(l['source-layer']==='place'&&/town|village|hamlet|suburb|other/.test(l.id)));
@@ -438,22 +438,26 @@ function addOverlays(){const c=S.center;const first=(map.getStyle().layers.find(
  map.addLayer({id:'sites-l',type:'symbol',source:'sites',layout:{'text-field':['get','n'],'text-font':['Noto Sans Bold'],'text-size':12,'text-offset':[0,1.1],'text-anchor':'top'},paint:{'text-color':dark?'#ffffff':'#0f1418','text-halo-color':dark?'#0f1418':'#ffffff','text-halo-width':1.6}});
  const on=document.getElementById('rings').checked;['ring','sites','sites-l'].forEach(id=>map.setLayoutProperty(id,'visibility',on?'visible':'none'));
  addRo();setSat();showVis();show()}
-// contururile județelor și localitățile (după populație: ≥8 000 mereu, 2 000–8 000 de la zoom 8, restul de la zoom 9,5)
+// contururile județelor și localitățile (după populație, toată țara, doar localitățile de cel puțin 3 000 de locuitori; pe toată România doar cele peste 150 000,
+// apoi pe trepte de populație: pragurile de zoom urmează legea rădăcinii pătrate a lui Töpfer (Töpfer și Pillewizer 1966):
+// la fiecare treaptă de zoom numărul de etichete de pe ecran crește de √2 ori, deci totalul pe țară de 4√2 ≈ 5,7 ori;
+// de la cele 16 orașe de peste 150 000 la zoom 6,2: 100–150 mii la 6,4 · 50–100 mii la 6,8 · 20–50 mii la 7,3 ·
+// 10–20 mii la 7,8 · 5–10 mii la 8,4 · 3–5 mii la 8,9; la suprapunere rămâne localitatea mai mare)
 function addRo(){const go=()=>{if(!window.RO_MAP||!map||map.getSource('jud'))return;const dark=baseKey==='dark';const R=window.RO_MAP;
   const below=map.getLayer('visr')?'visr':undefined;
   // fără etichete duble: orașele din harta de bază care sunt și în lista noastră (după nume) se ascund
-  const mine=[...new Set(R.loc.filter(x=>x[3]>=2000).map(x=>x[2]))];
+  const mine=[...new Set(R.loc.filter(x=>x[3]>=3000).map(x=>x[2]))];
   for(const l of map.getStyle().layers){if(l['source-layer']==='place'&&/city/.test(l.id)&&!/capital/.test(l.id)){
    const nf=['!',['in',['coalesce',['get','name:ro'],['get','name']],['literal',mine]]];map.setFilter(l.id,l.filter?['all',l.filter,nf]:nf)}}
   map.addSource('jud',{type:'geojson',data:R.judete});
   map.addLayer({id:'jud',type:'line',source:'jud',paint:{'line-color':dark?'#e6ecef':'#000000','line-opacity':0.42,'line-width':['interpolate',['linear'],['zoom'],5,0.5,8,0.8,11,1.2]}},below);
   map.addSource('loc',{type:'geojson',data:{type:'FeatureCollection',features:R.loc.map(x=>({type:'Feature',properties:{n:x[2],p:x[3]},geometry:{type:'Point',coordinates:[x[0],x[1]]}}))}});
   const ink=dark?'#ffffff':'#111417',halo=dark?'rgba(15,20,24,.9)':'rgba(255,255,255,.92)';
-  const lvl=[['loc1',['>=',['get','p'],8000],0,12,2.6],['loc2',['all',['>=',['get','p'],2000],['<',['get','p'],8000]],8,11,2],['loc3',['<',['get','p'],2000],9.5,10.5,1.6]];
-  for(const [id,flt,mz,ts,cr] of lvl){
-   map.addLayer({id:id+'-d',type:'circle',source:'loc',minzoom:mz,filter:flt,paint:{'circle-radius':cr,'circle-color':ink,'circle-opacity':0.7}});
-   map.addLayer({id:id,type:'symbol',source:'loc',minzoom:mz,filter:flt,layout:{'text-field':['get','n'],'text-font':['Noto Sans Regular'],'text-size':ts,'text-offset':[0,0.55],'text-anchor':'top','symbol-sort-key':['-',0,['get','p']]},paint:{'text-color':ink,'text-halo-color':halo,'text-halo-width':1.4}})}};
- if(window.RO_MAP)go();else{const sc=document.createElement('script');sc.src='radar/harta_ro.js?v=3';sc.onload=go;document.head.appendChild(sc)}}
+  const lvl=[['loc1',['>=',['get','p'],150000],0,13,3],['loc2',['all',['>=',['get','p'],100000],['<',['get','p'],150000]],6.4,12.5,2.8],['loc3',['all',['>=',['get','p'],50000],['<',['get','p'],100000]],6.8,12,2.6],['loc4',['all',['>=',['get','p'],20000],['<',['get','p'],50000]],7.3,11.5,2.4],['loc5',['all',['>=',['get','p'],10000],['<',['get','p'],20000]],7.8,11,2.2],['loc6',['all',['>=',['get','p'],5000],['<',['get','p'],10000]],8.4,10.5,2],['loc7',['all',['>=',['get','p'],3000],['<',['get','p'],5000]],8.9,10,1.8]];
+  for(const [id,flt,mz,ts,cr] of lvl){   // aspectul etichetelor ca pe pagina Observații ANM (punct sub nume, textul crește cu zoomul, capitala îngroșată)
+   map.addLayer({id:id+'-d',type:'circle',source:'loc',minzoom:mz,maxzoom:10,filter:flt,paint:{'circle-radius':cr,'circle-color':ink,'circle-stroke-color':halo,'circle-stroke-width':1}});
+   map.addLayer({id:id,type:'symbol',source:'loc',minzoom:mz,filter:flt,layout:{'text-field':['get','n'],'text-font':['case',['>=',['get','p'],1000000],['literal',['Noto Sans Bold']],['literal',['Noto Sans Regular']]],'text-size':['interpolate',['exponential',1.2],['zoom'],6,ts-1,11,ts+3],'text-anchor':'bottom','text-offset':[0,-0.25],'symbol-sort-key':['-',0,['get','p']]},paint:{'text-color':ink,'text-halo-color':halo,'text-halo-width':1,'text-halo-blur':1}})}};
+ if(window.RO_MAP)go();else{const sc=document.createElement('script');sc.src='radar/harta_ro.js?v=4';sc.onload=go;document.head.appendChild(sc)}}
 async function init(){if(!window.maplibregl||!S)return;const c=S.center;
  map=new maplibregl.Map({container:'map',style:await getStyle(baseKey),bounds:[[B[0],B[1]],[B[2],B[3]]],fitBoundsOptions:{padding:10},attributionControl:{compact:true,customAttribution:'Radar © ANM (CC BY 4.0) · OpenFreeMap · relief Mapterhorn'}});
  map.addControl(new maplibregl.NavigationControl(),'top-left');map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-right');

@@ -262,20 +262,24 @@ function windInit(){W.cv=document.getElementById('wind');W.ctx=W.cv.getContext('
  windLoad();windOn()}
 // ---------- hartă ----------
 // contururile județelor și localitățile, ca pe paginile de prognoză și radar
-// (după populație: ≥8 000 mereu, 2 000–8 000 de la zoom 8, restul de la zoom 9,5)
+// (după populație, toată țara, doar localitățile de cel puțin 3 000 de locuitori; pe toată România doar cele peste 150 000,
+// apoi pe trepte de populație: pragurile de zoom urmează legea rădăcinii pătrate a lui Töpfer (Töpfer și Pillewizer 1966):
+// la fiecare treaptă de zoom numărul de etichete de pe ecran crește de √2 ori, deci totalul pe țară de 4√2 ≈ 5,7 ori;
+// de la cele 16 orașe de peste 150 000 la zoom 6,2: 100–150 mii la 6,4 · 50–100 mii la 6,8 · 20–50 mii la 7,3 ·
+// 10–20 mii la 7,8 · 5–10 mii la 8,4 · 3–5 mii la 8,9; la suprapunere rămâne localitatea mai mare)
 function addRo(){const go=()=>{if(!window.RO_MAP||!map||map.getSource('jud'))return;const R=window.RO_MAP;
-  const mine=[...new Set(R.loc.filter(x=>x[3]>=2000).map(x=>x[2]))];
+  const mine=[...new Set(R.loc.filter(x=>x[3]>=3000).map(x=>x[2]))];
   for(const l of map.getStyle().layers){if(l['source-layer']==='place'&&/city/.test(l.id)&&!/capital/.test(l.id)){
    const nf=['!',['in',['coalesce',['get','name:ro'],['get','name']],['literal',mine]]];map.setFilter(l.id,l.filter?['all',l.filter,nf]:nf)}}
   map.addSource('jud',{type:'geojson',data:R.judete});
   map.addLayer({id:'jud',type:'line',source:'jud',paint:{'line-color':'#000000','line-opacity':0.55,'line-width':['interpolate',['linear'],['zoom'],5,0.6,8,0.9,11,1.4]}});
   map.addSource('loc',{type:'geojson',data:{type:'FeatureCollection',features:R.loc.map(x=>({type:'Feature',properties:{n:x[2],p:x[3]},geometry:{type:'Point',coordinates:[x[0],x[1]]}}))}});
   const ink='#111417',halo='rgba(255,255,255,.92)';
-  const lvl=[['loc1',['>=',['get','p'],8000],0,12,2.6],['loc2',['all',['>=',['get','p'],2000],['<',['get','p'],8000]],8,11,2],['loc3',['<',['get','p'],2000],9.5,10.5,1.6]];
-  for(const [id,flt,mz,ts,cr] of lvl){
-   map.addLayer({id:id+'-d',type:'circle',source:'loc',minzoom:mz,filter:flt,paint:{'circle-radius':cr,'circle-color':ink,'circle-opacity':0.7}});
-   map.addLayer({id:id,type:'symbol',source:'loc',minzoom:mz,filter:flt,layout:{'text-field':['get','n'],'text-font':['Noto Sans Regular'],'text-size':ts,'text-offset':[0,0.55],'text-anchor':'top','symbol-sort-key':['-',0,['get','p']]},paint:{'text-color':ink,'text-halo-color':halo,'text-halo-width':1.4}})}};
- if(window.RO_MAP)go();else{const sc=document.createElement('script');sc.src='radar/harta_ro.js?v=3';sc.onload=go;document.head.appendChild(sc)}}
+  const lvl=[['loc1',['>=',['get','p'],150000],0,13,3],['loc2',['all',['>=',['get','p'],100000],['<',['get','p'],150000]],6.4,12.5,2.8],['loc3',['all',['>=',['get','p'],50000],['<',['get','p'],100000]],6.8,12,2.6],['loc4',['all',['>=',['get','p'],20000],['<',['get','p'],50000]],7.3,11.5,2.4],['loc5',['all',['>=',['get','p'],10000],['<',['get','p'],20000]],7.8,11,2.2],['loc6',['all',['>=',['get','p'],5000],['<',['get','p'],10000]],8.4,10.5,2],['loc7',['all',['>=',['get','p'],3000],['<',['get','p'],5000]],8.9,10,1.8]];
+  for(const [id,flt,mz,ts,cr] of lvl){   // aspectul etichetelor ca pe pagina Observații ANM (punct sub nume, textul crește cu zoomul, capitala îngroșată)
+   map.addLayer({id:id+'-d',type:'circle',source:'loc',minzoom:mz,maxzoom:10,filter:flt,paint:{'circle-radius':cr,'circle-color':ink,'circle-stroke-color':halo,'circle-stroke-width':1}});
+   map.addLayer({id:id,type:'symbol',source:'loc',minzoom:mz,filter:flt,layout:{'text-field':['get','n'],'text-font':['case',['>=',['get','p'],1000000],['literal',['Noto Sans Bold']],['literal',['Noto Sans Regular']]],'text-size':['interpolate',['exponential',1.2],['zoom'],6,ts-1,11,ts+3],'text-anchor':'bottom','text-offset':[0,-0.25],'symbol-sort-key':['-',0,['get','p']]},paint:{'text-color':ink,'text-halo-color':halo,'text-halo-width':1,'text-halo-blur':1}})}};
+ if(window.RO_MAP)go();else{const sc=document.createElement('script');sc.src='radar/harta_ro.js?v=4';sc.onload=go;document.head.appendChild(sc)}}
 async function getStyle(){try{const s=await fetch('https://tiles.openfreemap.org/styles/liberty').then(r=>r.json());
   // localitățile vin din lista proprie (ca pe paginile de prognoză și radar), nu din harta de bază
   s.layers=s.layers.filter(l=>!(l['source-layer']==='place'&&/town|village|hamlet|suburb|other/.test(l.id)));return s}catch(e){return {version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#eef0ec'}}]}}}
