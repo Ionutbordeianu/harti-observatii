@@ -775,7 +775,9 @@ def main():
                   ("tro", full(np.round(sn["tro"]["D"] * 100.0)), 1), ("pbs", full(np.round(sn["tro"]["P"] * 100.0)), 1),
                   ("zs", full(np.round(sn["tro"]["zs"] * 100.0)), 1),
                   ("ta", F["T"], 10), ("td", F["Td"], 10), ("u", F["U"], 10), ("g", F["G"] * 3.6, 10), ("cl", F["CL"], 100),
-                  ("rain", F["rain"], 100), ("snow", F["snow"], 100), ("frz", F["frz"].astype(np.float32), 1)]
+                  ("rain", F["rain"], 100), ("snow", F["snow"], 100), ("frz", F["frz"].astype(np.float32), 1),
+                  # zona calculată la 1 km (Municipiul Galați + 40 km): harta pe țară o arată aici la 1 km, în locul celulelor de 2 km
+                  ("zon", area.astype(np.float32), 1)]
         if flood is not None:
             fz = flood[k_l]
             fields += [("ff", fz["ff"].reshape(NY, NX), 1), ("ffp", fz["ffp"].reshape(NY, NX), 10),
