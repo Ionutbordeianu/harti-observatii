@@ -851,7 +851,7 @@ def cells_tara():
 
 def ro_blocks(H2, W2):
     """blocurile de 2 km ale hărții pe țară al căror centru e în România (conturul = reuniunea județelor, INS, în
-       romania_contur.json): câmpurile atmosferice se arată doar în țară (analiza folosește stațiile ANM)"""
+       romania_contur.py): câmpurile atmosferice se arată doar în țară (analiza folosește stațiile ANM)"""
     k = RES_TARA
     def bmean(a):
         p = np.full((H2 * k, W2 * k), np.nan); p[:NY, :NX] = a
@@ -860,7 +860,7 @@ def ro_blocks(H2, W2):
         la, lo = bmean(GL), bmean(GO)
     inside = np.zeros((H2, W2), bool)
     try:
-        rings = json.load(open(os.path.join(HERE, "romania_contur.json"), encoding="utf-8"))["inele"]
+        from romania_contur import INELE as rings       # reuniunea județelor (INS), simplificată
     except Exception as e:
         log.warning("țara: conturul României lipsește (%s): câmpurile atmosferice se arată doar peste drumuri", e)
         return None

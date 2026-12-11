@@ -2769,7 +2769,16 @@ def inca_extension(m, t, nc):
         else:                                     # fără deplasare (prea puține ecouri): radarul spune „nimic” unde vede
             E = np.where(vis0, np.nan_to_num(R0), np.nan)[PSL]
         w = inca_weight(L)
-        F = np.where(np.isfinite(E), (1 - w) * np.nan_to_num(E) + w * N, N)
+        # unde extrapolarea nu are date (originea e în afara hărții sau a radarelor) nu se pune bloc de model:
+        # 08.12.2026 umplerea 100 % cu ALADIN dădea în vestul Banatului un dreptunghi de ploaie cu margini drepte.
+        # Ca în pysteps/STEPS (Seed et al. 2013): ponderea radarului scade lin spre marginea zonei cu date
+        # (0 la margine, 1 la ≥ ~30 km înăuntru), iar în afara ei câmpul rămâne „fără date” până când modelul
+        # are oricum pondere majoritară (w ≥ 0,5); astfel nu apar margini drepte nici în interior, nici la frontieră.
+        from scipy.ndimage import distance_transform_edt
+        ok = np.isfinite(E)
+        A = np.clip(distance_transform_edt(ok) / 30.0, 0.0, 1.0)
+        wr = (1 - w) * A
+        F = np.where(ok, wr * np.nan_to_num(E) + (1 - wr) * N, N if w >= 0.5 else np.nan)
         out["f"][L] = F.astype(np.float32); out["ext"][L] = E.astype(np.float32); out["nwp"][L] = N; out["w"][L] = round(w, 3)
     meta = _NWP[run]["meta"]
     log.info("prognoza +2…+6 h (INCA): ALADIN %s UTC (actualizată %s), ponderea modelului %s", run,
@@ -3247,8 +3256,7 @@ def seamless(m, t, nc):
         # pe ~60 km, ca să nu rămână o „cusătură”
         vE = _boxmean(np.isfinite(E).astype(np.float64), 61)
         ws = w + (1 - w) * np.clip((1 - vE) * 2.0, 0.0, 1.0)
-        F = np.where(np.isfinite(E) & np.isfinite(C), (1 - ws) * np.nan_to_num(E) + ws * np.nan_to_num(C),
-                     np.where(np.isfinite(E), E, C))
+        F = blend_edge(E, C, ws)
         F = sm_pm(F, E, C, w)
         out["f"][L] = F.astype(np.float32); out["E"][L] = np.asarray(E, np.float32); out["C"][L] = C; out["R"][L] = Rw
         out["w"][L] = round(w, 3); out["wsrc"] = src
@@ -3277,6 +3285,20 @@ def sm_blend_nowcast(nc, sm):
             F = nc["fc"][n].copy(); F[PSL] = sm["f"][L]; nc["fc"][n] = F
 
 
+def blend_edge(E, C, w):
+    """îmbinarea extrapolare radar (E) – model (C) cu ponderea modelului w, fără margini drepte (08.12.2026: unde
+       extrapolarea nu avea date — originea în afara hărții sau a radarelor — se punea modelul 100 %, deci un bloc de
+       ploaie cu laturi drepte lângă ploaia radar). Ca în STEPS/pysteps (Seed et al. 2013) ponderea radarului scade
+       lin spre marginea zonei cu date: 0 la margine, întreagă la ≥ 30 km înăuntru. În afara zonei se arată modelul
+       numai când oricum are pondere majoritară (w ≥ 0,5); altfel „fără date”, ca în pysteps."""
+    from scipy.ndimage import distance_transform_edt
+    ok = np.isfinite(E)
+    A = np.clip(distance_transform_edt(ok) / 30.0, 0.0, 1.0)
+    wr = (1 - w) * A
+    inside = np.where(np.isfinite(C), wr * np.nan_to_num(E) + (1 - wr) * np.nan_to_num(C), E)
+    return np.where(ok, inside, C if w >= 0.5 else np.nan)
+
+
 def sm_blend_z(nc, sm):
     """+5…+120 min: reflectivitatea afișată îmbinată cu modelul la fel (în Z liniar; Marshall–Palmer pentru model);
        se face după alegerea variantei de reflectivitate"""
@@ -3290,7 +3312,7 @@ def sm_blend_z(nc, sm):
             C = sm["C"][L]
             zc = np.where(np.isfinite(C) & (C >= 0.1), 200.0 * np.power(np.maximum(np.nan_to_num(C), 0.1), 1.6), 0.0)
             zc = np.where(np.isfinite(C), zc, np.nan)
-            b = np.where(np.isfinite(zl) & np.isfinite(zc), (1 - w) * np.nan_to_num(zl) + w * np.nan_to_num(zc), np.where(np.isfinite(zl), zl, zc))
+            b = blend_edge(zl, zc, w)
             zb = np.where(np.isfinite(b), np.where(b > 0, 10 * np.log10(np.maximum(b, 1e-9)), -np.inf), np.nan)
             zb = np.where(np.isfinite(zb) & (zb < NC_ZTHR), -np.inf, zb)
             Z[PSL] = zb.astype(np.float32); nc["fz"][n] = Z
