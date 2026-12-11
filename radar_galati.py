@@ -3224,7 +3224,11 @@ def seamless(m, t, nc):
         log.warning("prognoza 0–6 h: priceperea de acum a modelelor nu poate fi calculată (%s)", e); s0raw = None
     mot = nc.get("mot") if nc else None
     far = [L for L in leads if L > 120]
-    org = sl_origins(mot, far) if mot else None
+    # după +2 h se mută mai departe prognoza S-PROG de la +120 min (scalele mici, imprevizibile, deja filtrate), nu
+    # câmpul radar brut de acum: 11.12.2026 un nucleu de 5 minute (50 mm/h, măzăriche în Banat) era purtat neschimbat
+    # până la +6 h (59 mm/h, pluviometrele 1–4 mm/h). Ca în S-PROG (Seed 2003): structurile mici se pierd cu termenul
+    F120 = nc["fc"][120 // NC_DT - 1] if (nc and nc.get("fc") and len(nc["fc"]) >= 120 // NC_DT) else None
+    org = (sl_origins(mot, [L - 120 for L in far]) if F120 is not None else sl_origins(mot, far)) if mot else None
     out = {"f": {}, "E": {}, "C": {}, "R": {}, "w": {}, "mods": {}, "models": models, "mw": mw}
     for L in leads:
         tl = t + timedelta(minutes=L)
@@ -3259,8 +3263,12 @@ def seamless(m, t, nc):
         if L <= 120:
             E = nc["fc"][L // NC_DT - 1][PSL] if nc and nc.get("fc") else np.where(Vis, np.nan_to_num(R0), np.nan)
         elif org is not None:
-            oy, ox = org[L]
-            E = bilinear(np.where(np.isfinite(R0f), R0f, np.nan), oy, ox)[PSL]
+            if F120 is not None:
+                oy, ox = org[L - 120]
+                E = bilinear(np.where(np.isfinite(F120), F120, np.nan), oy, ox)[PSL]
+            else:
+                oy, ox = org[L]
+                E = bilinear(np.where(np.isfinite(R0f), R0f, np.nan), oy, ox)[PSL]
         else:                                         # fără deplasare (prea puține ecouri): radarul spune „nimic” unde vede
             E = np.where(Vis, np.nan_to_num(R0), np.nan)
         w, src = sm_weight(V, L)
