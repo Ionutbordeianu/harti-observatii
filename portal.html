@@ -114,7 +114,7 @@ footer .low{border-top:1px solid var(--line);padding:12px 20px;text-align:center
     <button data-v="prog-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><div><b>ICON</b><span>DWD, EU + global, până la 180 h</span></div></button>
     <button data-v="prog-ecmwf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><div><b>ECMWF</b><span>Centrul European, până la 240 h</span></div></button>
     <button data-v="cmp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg><div><b>Comparare modele</b><span>hărți sincronizate, evoluția prognozei</span></div></button>
-    <button data-v="mg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18M4 16l5-6 4 3 7-8"/></svg><div><b>Meteograme și ansambluri</b><span>orice localitate, 15 zile, toate modelele</span></div></button>
+    <button data-v="mgr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4v16h18M7 14l3-4 3 2 5-6"/></svg><div><b>Meteograma</b><span>24 h măsurat + 10 zile, 7 modele</span></div></button> <button data-v="mg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18M4 16l5-6 4 3 7-8"/></svg><div><b>Meteograme și ansambluri</b><span>orice localitate, 15 zile, toate modelele</span></div></button>
     <button data-v="sez"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><div><b>Prognoza lunară și sezonieră</b><span>ECMWF EC46 (46 de zile) și SEAS5 (6 luni)</span></div></button>
    </div></div>
   <div class="it"><button class="m" data-g="obs">Observații <span class="car">▾</span></button>
@@ -173,6 +173,8 @@ footer .low{border-top:1px solid var(--line);padding:12px 20px;text-align:center
      <p>Temperatură, precipitații, vânt, nori, ninsoare, altitudine, pe relieful de 2,3 km; la click, meteogramă și sondaj aerologic (Skew-T).</p>
      <div class="chips"><span data-m="aladin">ALADIN</span><span data-m="alaro">ALARO-4</span><span data-m="icon">ICON</span><span data-m="ecmwf">ECMWF</span></div>
      <div class="st" id="st-prog">Se verifică rulările…</div></button>
+    <button class="tile" data-v="mgr"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4v16h18M7 14l3-4 3 2 5-6"/></svg></span><h3>Meteograma</h3></div>
+     <p>Ultimele 24 de ore măsurate la stația ANM și prognoza pe 10 zile din 7 modele (ALADIN, ALARO-4, ICON, ECMWF, ARPEGE, UKMO, GFS), cu prognoza combinată, intervalul 10–90 % și probabilitatea precipitațiilor; cu zoom.</p></button>
     <button class="tile" data-v="mg"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18M4 16l5-6 4 3 7-8"/></svg></span><h3>Meteograme și ansambluri</h3></div>
      <p>Pentru orice localitate: ansamblurile ECMWF, AIFS, UKMO, GEFS, ICON-EPS și modelele deterministe, plus prognoza combinată, ponderată după fiabilitate.</p></button>
     <button class="tile" data-v="cmp"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg></span><h3>Comparare modele</h3></div>
@@ -235,9 +237,10 @@ const URLS={
  drumro:LOCAL?'drumuri_ro.html':W+'harti-observatii/drumuri_ro.html',
  inund:LOCAL?'inundatii.html':W+'harti-observatii/inundatii.html',
  eval:LOCAL?'evaluare.html':W+'harti-observatii/evaluare.html',
+ mgr:LOCAL?'meteograma.html':W+'harti-observatii/meteograma.html',
  mg:LOCAL?'meteograme.html':W+'harti-observatii/meteograme.html',
  sez:LOCAL?'sezonier.html':W+'harti-observatii/sezonier.html'};
-const GRUP={prog:['prog-aladin','prog-alaro','prog-icon','prog-ecmwf','cmp','mg','sez'],obs:['radar','sat','obs'],risc:['drum','drumro','inund']};
+const GRUP={prog:['prog-aladin','prog-alaro','prog-icon','prog-ecmwf','cmp','mgr','mg','sez'],obs:['radar','sat','obs'],risc:['drum','drumro','inund']};
 const home=document.getElementById('home');let frame=document.getElementById('frame');const nt=document.getElementById('newtab'),top_=document.getElementById('top');
 // legături vechi: #prog (modelul ales ultima dată), #prog-<model>
 function norm(v){if(v==='prog'){let m='aladin';try{m=localStorage.getItem('portalModel')||m}catch(e){}v='prog-'+m}return URLS[v]||v==='home'?v:'home'}

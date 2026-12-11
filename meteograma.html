@@ -180,7 +180,7 @@ function sunTimes(dayUTC,lat,lon){const rad=Math.PI/180,J=dayUTC/86400+2440587.5
  if(cw<-1||cw>1)return null;const w0=Math.acos(cw)/rad/360;return [(Jt-w0-2440587.5)*86400,(Jt+w0-2440587.5)*86400]}
 
 function build(det,ens,obs){const now=Math.floor(Date.now()/3600000)*3600,t0=now-HIST*3600,t1=now+HMAX*3600,T=[];for(let t=t0;t<=t1;t+=3600)T.push(t);
- const on=det.filter(r=>r.h&&!OFF.has(r.m.id));
+ const on=det.filter(r=>r.h&&!r.stale&&!OFF.has(r.m.id));
  const comb=(k,ev,list)=>{const W=weightsFor(list.map(r=>r.m),ev);return {src:W.src,a:T.map(t=>{if(t<now)return null;let s=0,sw=0,n=0;list.forEach((r,i)=>{const v=at(r.h,k,t);if(v!=null&&isFinite(v)){s+=v*W.w[i];sw+=W.w[i];n++}});return n>=2?s/sw:(n===1&&list.length===1?s/sw:null)})}};
  const CT=comb("temperature_2m","T",on),CW=comb("wind_speed_10m","W",on),CG=comb("wind_gusts_10m","G",on);
  // vântul combinat: direcția din media ponderată a vectorilor (u, v), viteza din media vitezelor
@@ -212,19 +212,22 @@ async function load(){const my=++LOADN;$("#chips").innerHTML='<span class="lab">
   Promise.all(DET.map(async m=>{try{const d=m.site?await siteDet(m.site):await omDet(m);index(d.h);return {m,h:d.h,run:d.run}}catch(e){return {m,err:e.message}}})),
   Promise.all(ENS.map(async m=>{try{const h=index(await omEns(m));return {m,h}}catch(e){return {m,err:e.message}}})),
   loadObs()]);
- if(my!==LOADN)return;RAW={det,ens:ens.filter(e=>e.h),obs};
+ if(my!==LOADN)return;
+ // o rulare mai veche de 30 h (alta mai nouă lipsește) nu intră în prognoza combinată și nu se desenează
+ det.forEach(r=>{if(r.h&&r.run&&Date.now()/1000-r.run>30*3600)r.stale=true});
+ RAW={det,ens:ens.filter(e=>e.h),obs};
  if(!det.some(r=>r.h)){$("#chips").innerHTML='<span class="err">Datele modelelor nu pot fi citite acum.</span>';return}
  recompute();setRange(RANGE,true);
  const el=det.find(r=>r.h&&r.h.elevation!=null);
  $("#info").innerHTML=esc(LOC.n)+" ("+fmtN(LOC.lat,3)+"°N, "+fmtN(LOC.lon,3)+"°E) · "+(obs?"măsurat: stația ANM <b>"+esc(obs.name)+"</b> ("+fmtN(obs.km,0)+" km)":"nicio stație ANM la cel mult 40 km: fără măsurători")+
-  " · "+det.map(r=>"<b style='color:"+r.m.c+"'>"+r.m.n+"</b> "+(r.h?(r.run?"rularea "+utcF(r.run):"rularea necunoscută"):"<span class=err>indisponibil</span>")).join(" · ")+
+  " · "+det.map(r=>"<b style='color:"+r.m.c+"'>"+r.m.n+"</b> "+(r.h?(r.run?"rularea "+utcF(r.run)+(r.stale?" <span class=err>(veche, exclusă)</span>":""):"rularea necunoscută"):"<span class=err>indisponibil</span>")).join(" · ")+
   " · ansambluri: "+ens.map(e=>e.h?e.m.s:"<s>"+e.m.s+"</s>").join(", ")+" ("+D.mem+" scenarii) · combinat: "+(D.CT.src==="evaluare"?"ponderi după evaluarea la stațiile ANM":"ponderi egale");}
 function recompute(){D=build(RAW.det,RAW.ens,RAW.obs);legend()}
 function legend(){const L=$("#leg");L.innerHTML="";const add=(h,fn,cls)=>{const b=document.createElement("button");b.innerHTML=h;if(cls)b.className=cls;if(fn)b.onclick=fn;else b.style.cursor="default";L.appendChild(b)};
  if(RAW.obs)add('<span class="sw" style="border-color:'+COL.obs+'"></span><b>Măsurat ANM</b>');
  add('<span class="sw" style="border-color:'+COL.comb+';border-top-width:4px"></span><b>Combinat ('+D.on.length+')</b>');
  add('<span class="bx"></span>10–90% ('+D.mem+')');const s=document.createElement("span");s.className="sep";L.appendChild(s);
- RAW.det.forEach(r=>{if(!r.h)return;add('<span class="sw'+(r.m.d?" d":"")+'" style="border-color:'+r.m.c+'"></span>'+r.m.n,()=>{if(OFF.has(r.m.id))OFF.delete(r.m.id);else{if(RAW.det.filter(x=>x.h&&!OFF.has(x.m.id)).length<=1)return;OFF.add(r.m.id)}try{localStorage.setItem("mgrOff",JSON.stringify([...OFF]))}catch(e){}recompute();draw()},OFF.has(r.m.id)?"off":"")})}
+ RAW.det.forEach(r=>{if(!r.h)return;if(r.stale){add('<span class="sw'+(r.m.d?" d":"")+'" style="border-color:'+r.m.c+'"></span>'+r.m.n+' (rulare veche)',null,"off");return}add('<span class="sw'+(r.m.d?" d":"")+'" style="border-color:'+r.m.c+'"></span>'+r.m.n,()=>{if(OFF.has(r.m.id))OFF.delete(r.m.id);else{if(RAW.det.filter(x=>x.h&&!OFF.has(x.m.id)).length<=1)return;OFF.add(r.m.id)}try{localStorage.setItem("mgrOff",JSON.stringify([...OFF]))}catch(e){}recompute();draw()},OFF.has(r.m.id)?"off":"")})}
 function setRange(d,keep){RANGE=d;try{localStorage.setItem("mgrRange",d)}catch(e){}document.querySelectorAll("#rng button").forEach(b=>b.classList.toggle("on",+b.dataset.d===d));
  if(!D)return;VIEW=[D.now-HIST*3600,Math.min(D.t1,D.now+d*86400)];HOV=null;draw()}
 document.querySelectorAll("#rng button").forEach(b=>b.onclick=()=>setRange(+b.dataset.d));
