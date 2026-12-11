@@ -165,6 +165,34 @@ def in_zone(lat, lon):
     return out
 
 
+_ROW = None
+
+
+def ro_window():
+    """masca României pe fereastra paginii (conturul județelor, romania_contur.py): temperatura, rafala și riscurile
+       vin din analiza stațiilor ANM + modele, deci se arată pe țară, nu pe aria (neregulată) a radarelor"""
+    global _ROW
+    if _ROW is None:
+        try:
+            from romania_contur import INELE
+            lat = GLAT[PSL][:, 0]; lon = GLON[PSL][0, :]
+            E = np.vstack([np.hstack([np.asarray(r, float), np.roll(np.asarray(r, float), -1, axis=0)]) for r in INELE])
+            x1, y1, x2, y2 = E.T
+            M = np.zeros((lat.size, lon.size), bool)
+            for r, la in enumerate(lat):
+                c = (y1 <= la) != (y2 <= la)
+                if not c.any():
+                    continue
+                xs = np.sort(x1[c] + (la - y1[c]) * (x2[c] - x1[c]) / (y2[c] - y1[c]))
+                for k in range(0, len(xs) - 1, 2):
+                    M[r, (lon >= xs[k]) & (lon < xs[k + 1])] = True
+            _ROW = M if M.shape == INSIDE.shape else INSIDE
+        except Exception as e:
+            log.warning("conturul României nu a putut fi folosit (%s): rămâne aria radarelor", e)
+            _ROW = INSIDE
+    return _ROW
+
+
 # grila comună ALADIN (pentru precipitațiile pe România)
 A_LON0, A_LAT0, A_DLON, A_DLAT, A_W, A_H = 19.0, 42.5, 0.03, 0.021, 367, 334
 RE = 6371000.0
@@ -1843,11 +1871,12 @@ def write_frame(key, C, per, a1, a24, Hz=None, wx0=None):
               ("zdr", C["ZDR"][sl], 100), ("kdp", C["KDP"][sl], 100), ("rho", C["RhoHV"][sl], 1000),
               ("etop", C["etop"][sl], 10), ("who", np.where(C["who"] >= 0, C["who"], np.nan)[sl], 1)]
     if wx0:                                           # temperatura, rafala și riscurile acum (analiza stații + modele)
-        fields += [("t2", np.where(INSIDE, wx0["T"], np.nan), 10), ("gst", np.where(INSIDE, wx0["G"], np.nan), 1),
-                   ("wx", np.where(INSIDE & (np.nan_to_num(wx0["W"]) > 0), wx0["W"], np.nan), 1)]
+        RO = ro_window()
+        fields += [("t2", np.where(RO, wx0["T"], np.nan), 10), ("gst", np.where(RO, wx0["G"], np.nan), 1),
+                   ("wx", np.where(RO & (np.nan_to_num(wx0["W"]) > 0), wx0["W"], np.nan), 1)]
         for nm, k in (("pst", "S"), ("phl", "K"), ("pvj", "J")):
             if wx0.get(k) is not None:
-                fields.append((nm, np.where(INSIDE, wx0[k], np.nan), 1))
+                fields.append((nm, np.where(RO, wx0[k], np.nan), 1))
     if a1 is not None:
         fields.append(("a1", a1[sl], 10))
     if a24 is not None:
@@ -1965,12 +1994,13 @@ def write_nowcast(key, nc, Hz, ftyp=None, ext=None, wx=None):
         for lead in sorted(wx["T"]):
             if lead % 30:
                 continue
-            fields.append(("T%d" % lead, np.where(INSIDE, wx["T"][lead], np.nan), 10))
-            fields.append(("G%d" % lead, np.where(INSIDE, wx["G"][lead], np.nan), 1))
-            fields.append(("W%d" % lead, np.where(INSIDE & (np.nan_to_num(wx["W"][lead]) > 0), wx["W"][lead], np.nan), 1))
+            RO = ro_window()
+            fields.append(("T%d" % lead, np.where(RO, wx["T"][lead], np.nan), 10))
+            fields.append(("G%d" % lead, np.where(RO, wx["G"][lead], np.nan), 1))
+            fields.append(("W%d" % lead, np.where(RO & (np.nan_to_num(wx["W"][lead]) > 0), wx["W"][lead], np.nan), 1))
             for k in ("S", "K", "J"):
                 if lead in wx.get(k, {}):
-                    fields.append(("%s%d" % (k, lead), np.where(INSIDE, wx[k][lead], np.nan), 1))
+                    fields.append(("%s%d" % (k, lead), np.where(RO, wx[k][lead], np.nan), 1))
     if Hz is not None and nc and nc.get("mot"):
         for lead in range(10, 61, 10):
             for nm, sc in HZ_FC:
