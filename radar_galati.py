@@ -1443,8 +1443,8 @@ def finalize_hours(hours, avail_minutes, now, sdone):
         done_any.append(k)
         try:
             write_conv_obs(he)
-        except Exception as e:
-            log.info("furtunile observate în ora %s nu au putut fi scrise (%s)", k, e)
+        except Exception as exc:
+            log.info("furtunile observate în ora %s nu au putut fi scrise (%s)", k, exc)
         log.info("ora %s UTC închisă: %d volume compozit; valid pe %.0f%% din România; maxim %.1f mm/h",
                  k, len(e["done"]), 100 * np.mean(np.isfinite(ro)), float(np.nanmax(np.append(ro.ravel(), 0))))
     # păstrare: 1 km 26 de ore (cumulul de 24 h al paginii), grila ALADIN cel mult 48 de ore — obs_harti.py le șterge
@@ -1536,9 +1536,12 @@ def save_comp(m, C):
     # reflectivitatea compozită a ecourilor de precipitații (dBZ; „fără ecou” = NC_ZZERO; NaN = nevăzut)
     z = np.where(C["valid"] & (C["cls"] != 1), np.where((C["cls"] >= 3) & np.isfinite(C["Z"]), C["Z"], NC_ZZERO), np.nan).astype(np.float16)
     np.save(os.path.join(CACHE, "compz_%s.npy" % m), z)
+    # masca clasei 4 (ninsoare umedă / strat de topire): furtunile observate pentru verificarea și recalibrarea din
+    # instabilitate.py nu trebuie să numere banda strălucitoare de iarnă (≥ 46 dBZ fără convecție), la fel ca set_cells
+    np.save(os.path.join(CACHE, "compb_%s.npy" % m), (C["valid"] & (C["cls"] == 4)))
     lim = (ts_time(m + "0000") - timedelta(minutes=COMP_KEEP_MIN)).strftime("%Y%m%d%H%M")
     for nm in os.listdir(CACHE):
-        mm = re.match(r"compz?_(\d{12})\.npy$", nm)
+        mm = re.match(r"comp[zb]?_(\d{12})\.npy$", nm)
         if mm and mm.group(1) < lim:
             os.remove(os.path.join(CACHE, nm))
 
@@ -1701,7 +1704,7 @@ def composite(per):
     met = C["cls"] >= 3
     nb = sum(np.roll(np.roll(met, di, 0), dj, 1) for di in (-1, 0, 1) for dj in (-1, 0, 1)) - met
     lone = met & (nb < 3)
-    C["cls"][lone] = 0; C["rate"][lone] = 0.0
+    C["cls"][lone] = 0; C["rate"][lone] = 0.0; C["Z"][lone] = -np.inf
     C["rate"] = np.where(C["valid"], np.where(C["cls"] >= 3, C["rate"], 0.0), np.nan).astype(np.float32)
     C["etop"] = np.where(C["cls"] >= 3, C["etop"], np.nan).astype(np.float32)
     for p in ("ZDR", "KDP", "RhoHV"):
@@ -1741,7 +1744,15 @@ def composite(per):
     cnt = np.isfinite(nb).sum(2)
     spk = np.isfinite(C["rate"]) & (C["rate"] >= 5.0) & (cnt >= 5) & (C["rate"] > 4.0 * np.nan_to_num(med) + 1.0)
     if spk.any():
-        C["rate"] = np.where(spk, np.nan_to_num(med), C["rate"]).astype(np.float32)
+        zp = np.pad(np.where(np.isfinite(C["Z"]), C["Z"], np.nan).astype(np.float64), 1, constant_values=np.nan)
+        zwin = np.delete(sw(zp, (3, 3)).reshape(GH, GW, 9), 4, axis=2)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            zmed = np.nanmedian(zwin, axis=2)
+        med0 = np.nan_to_num(med)
+        C["rate"] = np.where(spk, med0, C["rate"]).astype(np.float32)
+        C["Z"] = np.where(spk, np.where((med0 >= 0.05) & np.isfinite(zmed), zmed, -np.inf), C["Z"]).astype(np.float32)
+        C["cls"] = np.where(spk & (med0 < 0.05), 0, C["cls"]).astype(np.uint8)
     C["spikes"] = int(spk.sum())
     # varianta cu evaporare sub fascicul (ploaie / polei la sol, cu temperatura și umezeala de la stații)
     C["rate_ev"] = C["rate"].copy()
@@ -1801,6 +1812,8 @@ def pack(fields, r0, c0, h, w):
         q[np.isneginf(a)] = UNDET
         blobs.append(q.astype("<i2").tobytes()); hdr["f"].append([name, sc])
     hj = json.dumps(hdr).encode()
+    if len(hj) % 2:
+        hj += b" "
     return gzip.compress(b"RGD1" + struct.pack("<I", len(hj)) + hj + b"".join(blobs), 6)
 
 
@@ -2082,11 +2095,6 @@ def visibility(C):
 
 
 # ---------------- buletin ----------------
-def bearing_txt(deg):
-    names = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSV", "SV", "VSV", "V", "VNV", "NV", "NNV"]
-    return names[int((deg % 360) / 22.5 + 0.5) % 16]
-
-
 def where_txt(i, j):
     """(i, j) în fereastra paginii"""
     lat, lon = GLAT[PR0 + i, 0], GLON[0, PC0 + j]
@@ -2359,7 +2367,12 @@ def cascade_weights(shape, n=NC_LEVELS):
     return Wk / Wk.sum(0)
 
 
-def decompose(D, Wk):
+def decompose(D, Wk, pad=0):
+    if pad > 0:
+        Dp = np.pad(D, pad, mode="reflect")
+        F = np.fft.rfft2(Dp)
+        H, W = D.shape
+        return np.array([np.fft.irfft2(F * w, s=Dp.shape)[pad:pad + H, pad:pad + W] for w in Wk])
     F = np.fft.rfft2(D)
     return np.array([np.fft.irfft2(F * w, s=D.shape) for w in Wk])
 
@@ -2388,8 +2401,9 @@ def sprog_log(D, mot, valid, zero, steps=None):
         oy, ox = steps[lag - 1]
         a = bilinear(Dk, oy, ox)
         aligned.append(np.where(np.isfinite(a), a, zero))
-    Wk = cascade_weights(D[-1].shape)
-    cas = [decompose(a, Wk) for a in aligned]
+    _pad = 64
+    Wk = cascade_weights((D[-1].shape[0] + 2 * _pad, D[-1].shape[1] + 2 * _pad))
+    cas = [decompose(a, Wk, pad=_pad) for a in aligned]
     mu = cas[-1].mean((1, 2)); sd = cas[-1].std((1, 2)) + 1e-9
     norm = [((c - mu[:, None, None]) / sd[:, None, None]).astype(np.float32) for c in cas]
     del cas
@@ -3703,8 +3717,11 @@ def conv_probs(tv, L, mot):
     """probabilitățile combinate (mediul din modele + celulele radar în primele 2 ore), în [0, 1], sau None"""
     pe = inst_prob(tv)
     if pe is None:
-        return None
-    ps, ph, pw = (np.nan_to_num(x) for x in pe)
+        if not (_CELLS and L <= 120 and (_CELLS["s"].any() or _CELLS["h"].any() or _CELLS["w"].any())):
+            return None
+        ps = np.zeros(INSIDE.shape, np.float64); ph = np.zeros(INSIDE.shape, np.float64); pw = np.zeros(INSIDE.shape, np.float64)
+    else:
+        ps, ph, pw = (np.nan_to_num(x) for x in pe)
     if _CELLS and L <= 120:
         dec = 0.95 * math.exp(-L / 60.0)
         cs, ch, cw = _CELLS["s"], _CELLS["h"], _CELLS["w"]
@@ -3717,16 +3734,34 @@ def conv_probs(tv, L, mot):
     return ps, ph, pw
 
 
+def _cluster_mask(mask, min_px=6):
+    """păstrează doar nucleele conectate (8-vecinătate) de cel puțin `min_px` km² (exclude pixelii izolați de clutter)"""
+    if not np.any(mask):
+        return np.zeros(mask.shape, bool)
+    from scipy.ndimage import label
+    lbl, n = label(mask, structure=np.ones((3, 3), dtype=np.int8))
+    if n == 0:
+        return np.zeros(mask.shape, bool)
+    cnt = np.bincount(lbl.ravel())
+    keep = cnt >= min_px
+    keep[0] = False
+    return keep[lbl]
+
+
 def set_cells(C, Hz):
     """celulele convective de acum (pentru combinarea cu probabilitățile din modele)"""
     _CELLS.clear()
-    Z = np.where(C["valid"] & (C["cls"] >= 3), np.nan_to_num(C["Z"], nan=-99.0, neginf=-99.0), -99.0)
-    _CELLS["s"] = Z >= CELL_DBZ
-    hail = (Z >= HAIL_DBZ) | (C["cls"] == 10)
+    # excludem clasa 4 (ninsoare umedă / bandă strălucitoare): iarna poate trece de 46 dBZ fără convecție
+    Z = np.where(C["valid"] & (C["cls"] >= 3) & (C["cls"] != 4), np.nan_to_num(C["Z"], nan=-99.0, neginf=-99.0), -99.0)
+    vil_ok = (np.nan_to_num(Hz["vil"]) >= 5.0) if Hz is not None else True
+    s_raw = (Z >= CELL_DBZ) & vil_ok
+    _CELLS["s"] = _cluster_mask(s_raw, min_px=6)
+    vil_h = (np.nan_to_num(Hz["vil"]) >= 10.0) if Hz is not None else False
+    hail = _cluster_mask(((Z >= HAIL_DBZ) | (C["cls"] == 10)) & vil_h, min_px=4)
     wind = np.zeros(Z.shape, bool)
     if Hz is not None:
-        hail |= np.nan_to_num(Hz["hail"]) >= 2
-        wind |= np.nan_to_num(Hz["wind"]) >= 2
+        hail |= _cluster_mask(np.nan_to_num(Hz["hail"]) >= 2, min_px=4)
+        wind |= _cluster_mask(np.nan_to_num(Hz["wind"]) >= 2, min_px=4)
     _CELLS["h"] = hail; _CELLS["w"] = wind
 
 
@@ -3735,12 +3770,12 @@ def write_conv_obs(he):
        celule ≥ 46 dBZ (furtună) și ≥ 55 dBZ (grindină, Kunz & Puskeiler 2010, Meteor. Z. 19, 427–439) în cel puțin un
        volum al orei, în celula de ≈ 7 km a produsului sau în vecinele ei; doar unde radarul a văzut toată ora"""
     slots = [(he - timedelta(minutes=60 - 5 * i)).strftime("%Y%m%d%H%M") for i in range(12)]
-    Zs = [load_comp(m, "z") for m in slots]
-    Zs = [z for z in Zs if z is not None]
+    pairs = [(load_comp(m, "z"), load_comp(m, "b")) for m in slots]
+    pairs = [(z, b) for z, b in pairs if z is not None]
+    Zs = [z for z, _ in pairs]
     if len(Zs) < 10:
         return False
     St = np.stack(Zs)
-    Zm = np.max(np.where(np.isfinite(St), St, -99.0), 0)
     seen = np.all(np.isfinite(St), 0)
     lat0, lon0, dlat, dlon = A_LAT0, A_LON0, A_DLAT * 3, A_DLON * 3
     uh, uw = (A_H + 2) // 3, (A_W + 2) // 3
@@ -3750,8 +3785,22 @@ def write_conv_obs(he):
     m = cell >= 0
     tot = np.bincount(cell[m], minlength=uh * uw)
     cov = np.bincount(cell[m], weights=seen.ravel()[m].astype(float), minlength=uh * uw)
-    s = np.bincount(cell[m], weights=(np.nan_to_num(Zm, nan=-99) >= CELL_DBZ).ravel()[m].astype(float), minlength=uh * uw) > 0
-    h = np.bincount(cell[m], weights=(np.nan_to_num(Zm, nan=-99) >= HAIL_DBZ).ravel()[m].astype(float), minlength=uh * uw) > 0
+    # filtrarea de cluster se face PE FIECARE VOLUM de 5 minute (nu pe maximul orar, unde un ecou mobil de 1 px ar desena
+    # o urmă de 12 px) și cerem persistență (≥ 2 volume în celulă/vecinătate) sau nucleu extins (≥ 10 km²) într-un volum
+    s_cnt = np.zeros(uh * uw, dtype=np.int16); h_cnt = np.zeros(uh * uw, dtype=np.int16)
+    s_big = np.zeros(uh * uw, dtype=bool); h_big = np.zeros(uh * uw, dtype=bool)
+    for z, bb in pairs:
+        zf = np.nan_to_num(z, nan=-99.0)
+        if bb is not None:                                       # fără banda strălucitoare (clasa 4), ca în set_cells
+            zf = np.where(bb > 0.5, -99.0, zf)
+        sc = _cluster_mask(zf >= CELL_DBZ, min_px=6)
+        hc = _cluster_mask(zf >= HAIL_DBZ, min_px=4)
+        sc_n = np.bincount(cell[m], weights=sc.ravel()[m].astype(float), minlength=uh * uw)
+        hc_n = np.bincount(cell[m], weights=hc.ravel()[m].astype(float), minlength=uh * uw)
+        s_cnt += (sc_n > 0).astype(np.int16); s_big |= (sc_n >= 10)
+        h_cnt += (hc_n > 0).astype(np.int16); h_big |= (hc_n >= 6)
+    s = (s_cnt >= 2) | s_big
+    h = (h_cnt >= 2) | h_big
     from scipy.ndimage import maximum_filter
     s = maximum_filter(s.reshape(uh, uw).astype(np.uint8), size=3) > 0
     h = maximum_filter(h.reshape(uh, uw).astype(np.uint8), size=3) > 0
@@ -4933,6 +4982,8 @@ def main():
             if ext:
                 for L in list(ext["f"]):
                     ext["f"][L] = np.where(np.isfinite(ext["f"][L]), ext["f"][L] * Fy[PSL], np.nan).astype(np.float32)
+                for L in list(ext.get("C") or {}):
+                    ext["C"][L] = np.where(np.isfinite(ext["C"][L]), ext["C"][L] * Fy[PSL], np.nan).astype(np.float32)
     except Exception as e:
         log.warning("corecția intensității cu pluviometrele a eșuat (%s)", e); yw = None
     has_fc = bool(nc and nc.get("fc"))

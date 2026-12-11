@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex">
+<meta name="description" content="Starea carosabilului și riscuri rutiere (polei, gheață, zăpadă, troiene) în zona Galați, calculate din radar și modele meteo.">
 <title>Drumuri · starea carosabilului · Galați</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
 <style>
@@ -98,13 +98,14 @@ const snowCm=(mm,t)=>mm/(67.92+51.25*Math.exp(Math.min(t,0)/2.59))*100;
 function stateOf(Ts,W,I,Sn,fr,frz){let s=0;if(W>0.02)s=1;if(W>0.02&&Ts<=1&&Ts>0)s=2;if(I>0.02||(W>0.02&&Ts<=0))s=3;if(I>0.02&&fr>=0.5*I&&s===3)s=4;
  if(Sn>0.05&&Ts>0)s=6;if(frz&&Ts<=0)s=5;if(Sn>=1&&Ts<=0.5)s=7;return s}
 // date binare
-const CACHE=new Map();
-async function load(name){if(CACHE.has(name))return CACHE.get(name);
- const pr=(async()=>{const r=await fetch('drumuri/'+name+'?v='+encodeURIComponent(name==='galati_static.dat'?'1':S.updated));if(!r.ok)throw new Error(r.status);
+const CACHE=new Map(),CACHE_MAX=matchMedia('(max-width:1100px)').matches?6:8;   // un termen Galați ~18 MB decomprimat
+async function load(name){if(CACHE.has(name)){const v=CACHE.get(name);CACHE.delete(name);CACHE.set(name,v);return v}
+ const pr=(async()=>{if(typeof DecompressionStream==='undefined')throw new Error('Browserul nu suportă DecompressionStream (gzip)');
+  const r=await fetch('drumuri/'+name+'?v='+encodeURIComponent(S.updated));if(!r.ok)throw new Error(r.status);
   const buf=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const dv=new DataView(buf);const hl=dv.getUint32(4,true);const hdr=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,8,hl)));
-  let off=8+hl;const n=hdr.h*hdr.w;hdr.F={};for(const [nm,sc] of hdr.f){hdr.F[nm]={a:new Int16Array(buf.slice(off,off+2*n)),sc};off+=2*n}return hdr})();
- CACHE.set(name,pr);pr.catch(()=>CACHE.delete(name));return pr}
+  let off=8+hl;const n=hdr.h*hdr.w,al=(off%2===0);hdr.F={};for(const [nm,sc] of hdr.f){hdr.F[nm]={a:al?new Int16Array(buf,off,n):new Int16Array(buf.slice(off,off+2*n)),sc};off+=2*n}return hdr})();
+ CACHE.set(name,pr);while(CACHE.size>CACHE_MAX)CACHE.delete(CACHE.keys().next().value);pr.catch(()=>CACHE.delete(name));return pr}
 const MISS=-32768;
 const N=2*S.half+1;
 function g1(d,nm,i,j){const F=d.F[nm];if(!F||i<0||j<0||i>=d.h||j>=d.w)return null;const v=F.a[i*d.w+j];return v<=-32767?null:v/F.sc}

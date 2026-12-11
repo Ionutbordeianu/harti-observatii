@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex">
+<meta name="description" content="Prognoza meteo lunară și sezonieră pentru România (până la 7 luni): ECMWF EC46 și SEAS5, anomalii de temperatură și precipitații.">
 <title>Prognoza lunară și sezonieră · ECMWF EC46 și SEAS5</title>
 <style>
 :root{color-scheme:light;--bg:#fff;--panel:#f6f8fa;--line:#d9dee3;--ink:#111417;--muted:#566370;--accent:#0b7f8f;--body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace;
@@ -38,7 +38,7 @@ th{color:var(--muted);font-weight:600;font-size:12px}td:first-child,th:first-chi
 </style>
 </head>
 <body>
-<header><h1>Prognoza lunară și sezonieră</h1><span class="sub">ECMWF · EC46 (46 de zile, rulat zilnic) și SEAS5 (6 luni, rulat lunar) · câte 51 de scenarii (ansamblu)</span><span class="sub" id="runs"></span></header>
+<header><h1>Prognoza lunară și sezonieră</h1><span class="sub">ECMWF · EC46 (46 de zile, rulat zilnic) și SEAS5 (7 luni, rulat lunar) · câte 51 de scenarii (ansamblu)</span><span class="sub" id="runs"></span></header>
 <main>
 <div class="bar"><span class="loc" id="lname">Galați</span><span class="note" id="lcoord"></span>
  <input id="q" placeholder="Caută o localitate…" autocomplete="off"><div id="res"></div></div>
@@ -51,7 +51,7 @@ th{color:var(--muted);font-weight:600;font-size:12px}td:first-child,th:first-chi
 <div class="card"><h3>Pe săptămâni (de luni până duminică), față de normalul modelului</h3><div class="tw" id="tW"></div>
  <p class="note" id="nW"></p></div>
 
-<h2>Următoarele 6 luni · SEAS5</h2>
+<h2>Lunile următoare · SEAS5</h2>
 <p class="lead">Abaterea mediei lunare față de normalul modelului, pentru fiecare dintre cele 51 de scenarii: cutia cuprinde jumătate dintre ele (25–75 %), mustățile 80 % (10–90 %), linia din cutie e mediana, punctul e media ansamblului. Deasupra: probabilitatea ca luna să fie peste normal (procentul scenariilor cu abatere pozitivă). La prognozele sezoniere pentru Europa, încrederea e de obicei mică: o probabilitate între 40 și 60 % înseamnă „nu se știe”.</p>
 <div class="card"><h3>Temperatura: abaterea lunară (°C)</h3><div id="sT"></div></div>
 <div class="card"><h3>Precipitațiile: abaterea lunară (mm)</h3><div id="sP"></div></div>

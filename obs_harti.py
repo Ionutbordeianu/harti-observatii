@@ -1019,7 +1019,7 @@ HQ_WET_KM = 3.0                  # a măsurat precipitații (≥ 0,1 mm): radaru
                                  # false peste pluviometrele uscate vecine (eroarea la cele uscate de 6 ori mai mare)
 
 
-def hourly_qpe(R, slon, slat, G, key, verbose=False):
+def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None):
     """R = radarul orar (mm) pe grila comună, G = pluviometrele (mm, NaN = lipsă) → (câmp, metodă) sau None"""
     G = np.asarray(G, dtype=np.float64)
     p = os.path.join(RES_DIR, "ora_%s.npz" % key.replace("-", "").replace("T", ""))
@@ -1029,7 +1029,12 @@ def hourly_qpe(R, slon, slat, G, key, verbose=False):
     n = int(ok.sum())
     if n < 12:
         return None
-    sig = "v2 %d %.1f %.1f" % (n, float(G[ok].sum()), float(Rs[ok].sum()))
+    # ninsoare plauzibilă: temperatura mediană la stațiile unde radarul vede precipitații ≤ +1 °C (pragul de 50 %
+    # ploaie/ninsoare, Jennings et al. 2018, Nat. Commun. 9:1148); doar atunci pluviometrele neîncălzite pot rata ninsoarea
+    Ta = np.full(G.shape, np.nan) if T is None else np.asarray(T, dtype=np.float64)
+    wr_ = ok & (Rs >= HQ_DRY) & np.isfinite(Ta)
+    cold = bool(wr_.sum() >= 3 and np.median(Ta[wr_]) <= 1.0)
+    sig = "v3 %d %.1f %.1f %d" % (n, float(G[ok].sum()), float(Rs[ok].sum()), cold)
     try:
         with np.load(p) as d:
             if str(d["sig"]) == sig:
@@ -1043,8 +1048,11 @@ def hourly_qpe(R, slon, slat, G, key, verbose=False):
     KG = Kriging(x, y, g); KR = Kriging(x, y, r)
     loo = {"radar": r}
     tg, tr = g.sum(), r.sum()
-    f_all = float(np.clip(tg / tr, 0.0, 5.0)) if tr > 0.05 else 1.0
-    loo["factor"] = r * np.clip(np.where(tr - r > 0.05, (tg - g) / np.maximum(tr - r, 1e-9), 1.0), 0.0, 5.0)
+    wetg = g >= HQ_WET_MM
+    # factorul pluviometre/radar limitat simetric la 0,2–5 (×/÷ 5): un factor 0 ar șterge tot cumulul orar
+    # (ninsoare în pluviometre neîncălzite, averse între stații); limitele simetrice nu favorizează creșterea
+    f_all = float(np.clip(tg / tr, 0.2, 5.0)) if tr > 0.05 else 1.0
+    loo["factor"] = r * np.clip(np.where(tr - r > 0.05, (tg - g) / np.maximum(tr - r, 1e-9), 1.0), 0.2, 5.0)
     loo["cm"] = np.maximum(KG.loo() + r - KR.loo(), 0.0)
     if r.std() > 1e-6:
         b, a = np.polyfit(r, g, 1)
@@ -1056,11 +1064,14 @@ def hourly_qpe(R, slon, slat, G, key, verbose=False):
     loo["kriging"] = np.maximum(KG.loo(), 0.0)
     # variantele cu masca „ploaie / fără ploaie” a radarului (radarul decide unde nu plouă, pluviometrele cât plouă;
     # ca indicatorul de ploaie din Haberlandt 2007, J. Hydrol. 332, și Sideris et al. 2014)
-    wetg = g >= HQ_WET_MM
     dry = r < HQ_DRY            # alegerea metodei: neschimbată (excepția din jurul pluviometrelor e doar pe harta finală)
     loo["kedm"] = np.where(dry, 0.0, loo["ked"]); loo["krigingm"] = np.where(dry, 0.0, loo["kriging"])
     mae = {m: float(np.mean(np.abs(loo[m] - g))) for m in HQ_METHODS}
-    best = min(HQ_METHODS, key=lambda m: (mae[m], HQ_METHODS.index(m)))
+    if cold and int(wetg.sum()) < 3 and tg < 0.5 and tr > 0.2:
+        best = "radar"          # ninsoare plauzibilă și pluviometrele (neîncălzite) aproape goale: nu anula harta radar;
+                                # în aer cald, stațiile uscate arată ecouri false / virga, deci decide validarea încrucișată
+    else:
+        best = min(HQ_METHODS, key=lambda m: (mae[m], HQ_METHODS.index(m)))
     gx, gy = _km(GLON, GLAT)
     Gk = KG.predict(gx, gy)[0].reshape(GLON.shape)
     Rk = KR.predict(gx, gy)[0].reshape(GLON.shape)
@@ -1514,7 +1525,7 @@ def update():
             srcm = np.where(np.isfinite(o), 1, np.where(np.isfinite(a), 2, 0)).astype(np.uint8)
             R = np.where(srcm == 1, o, np.where(srcm == 2, a, np.nan)).astype(np.float32)
             try:
-                hq = hourly_qpe(R, slon, slat, gp, key, verbose=k <= 3)
+                hq = hourly_qpe(R, slon, slat, gp, key, verbose=k <= 3, T=ta)
             except Exception as ex_:
                 log.warning("ora %s: îmbinarea cu pluviometrele a eșuat (%s)", key, ex_)
                 hq = None

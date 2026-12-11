@@ -43,6 +43,7 @@ CACHE = rg.CACHE
 PAG = os.path.join(CACHE, "inst_pagina")            # (în memoria rulărilor din cloud, ca restul stării)
 CALIB = os.path.join(CACHE, "inst_calibrare.json")
 TRAIN = os.path.join(CACHE, "inst_antrenare.npz")
+CALIB_VER = 3   # resetează automat fișierele vechi contaminate (inclusiv în GitHub Actions actions/cache)
 LEADS = list(range(0, 13))                          # ore
 LAG = int(os.environ.get("INST_LAG", "2"))                                             # rulări pe model
 BUDGET_S = float(os.environ.get("INST_BUDGET", "240"))
@@ -67,10 +68,19 @@ PRIOR = {
 }
 
 
+# limite fizice (semn și ordin de mărime) pentru recalibrarea penalizată: împiedică inversarea semnelor iarna
+COEF_BOUNDS = {
+    "furtuna":  ((-8.0, -1.5), (0.15, 2.0), (0.0, 2.0), (0.1, 2.2), (0.0, 1.5), (0.0, 1.5)),
+    "grindina": ((-9.0, -1.5), (0.15, 2.5), (0.15, 3.0), (0.0, 1.5), (-2.0, 0.0)),
+    "vijelie":  ((-9.0, -1.5), (0.2, 3.0),  (0.2, 3.0),  (0.0, 2.0)),
+}
+
+
 def feats_storm(E, P1):
-    li = np.clip(-np.nan_to_num(E["muli"], nan=10.0), -4.0, 10.0)
+    li = np.clip(-np.nan_to_num(E["muli"], nan=10.0), -10.0, 10.0)
     rh = (np.nan_to_num(E["rh85"], nan=50.0) - 60.0) / 20.0
-    pr = np.log1p(np.maximum(np.nan_to_num(P1), 0.0) / 0.5)
+    p1 = np.zeros_like(li) if P1 is None else np.nan_to_num(P1)
+    pr = np.log1p(np.maximum(p1, 0.0) / 0.5)
     q = (np.nan_to_num(E["q925"], nan=5.0) - 8.0) / 3.0
     cin = np.clip(np.nan_to_num(E["mucin"]), -500.0, 0.0) / 100.0
     return np.stack([np.ones_like(li), li, rh, pr, q, cin], -1)
@@ -93,16 +103,58 @@ def sigm(z):
     return 1.0 / (1.0 + np.exp(-np.clip(z, -30, 30)))
 
 
+def _clip_bounds(vec, key):
+    lo = np.array([b[0] for b in COEF_BOUNDS[key]], float)
+    hi = np.array([b[1] for b in COEF_BOUNDS[key]], float)
+    return np.clip(vec, lo, hi)
+
+
+def _coef_sane(vec, key):
+    a = np.asarray(vec, float); p = np.asarray(PRIOR[key], float)
+    if a.shape != p.shape or not np.all(np.isfinite(a)):
+        return False
+    lo = np.array([b[0] for b in COEF_BOUNDS[key]], float)
+    hi = np.array([b[1] for b in COEF_BOUNDS[key]], float)
+    return bool(np.all((a >= lo - 1e-6) & (a <= hi + 1e-6)))
+
+
 def coefs():
     try:
         c = json.load(open(CALIB, encoding="utf-8"))
-        return {k: np.array(c["coef"].get(k, PRIOR[k]), float) for k in PRIOR}, c
+        if c.get("ver") != CALIB_VER:
+            return {k: np.array(v, float) for k, v in PRIOR.items()}, c
+        out = {}
+        for k in PRIOR:
+            v = c.get("coef", {}).get(k, PRIOR[k])
+            if _coef_sane(v, k):
+                out[k] = np.array(v, float)
+            else:
+                log.warning("coeficienții calibrați pentru %s încalcă limitele fizice (%s) — revin la PRIOR", k, v)
+                out[k] = np.array(PRIOR[k], float)
+        return out, c
     except Exception:
         return {k: np.array(v, float) for k, v in PRIOR.items()}, {}
 
 
+def storm_gate(li, sq):
+    """factorul fizic de instabilitate (Westermayer et al. 2017, QJRMS 143): în aer stabil (MUCAPE ≈ 0, MULI > +2 °C)
+       nu apar descărcări electrice; peste ~50 J/kg sau LI < 0 tinde spre 1. li = −MULI (°C), sq = √MUCAPE (√(J/kg))"""
+    return np.maximum(sigm((sq - 3.5) / 1.5), sigm((li - 0.5) / 1.0))
+
+
+def gate_offset(Xs, Xh):
+    """același factor din predictori (Xs[:, 1] = −MULI tăiat la ±10; Xh[:, 1] = √MUCAPE/10), ca deplasare (offset)
+       logistică log(factor): modelul învățat la recalibrare este exact cel folosit la prognoză (GLM cu offset)"""
+    return np.log(np.maximum(storm_gate(Xs[:, 1], 10.0 * Xh[:, 1]), 1e-6))
+
+
 def probs(E, P1, C):
-    ps = sigm(feats_storm(E, P1) @ C["furtuna"])
+    # factorul de instabilitate intră ca offset în regresia logistică: p = sigm(X·b + log g) ≈ g · sigm(X·b) pentru
+    # evenimente rare, dar identic la antrenare și la prognoză (patch-ul inițial înmulțea doar la prognoză)
+    muc = np.maximum(np.nan_to_num(E["mucape"]), 0.0)
+    li = np.clip(-np.nan_to_num(E["muli"], nan=10.0), -10.0, 10.0)
+    off = np.log(np.maximum(storm_gate(li, np.sqrt(muc)), 1e-6))
+    ps = sigm(feats_storm(E, P1) @ C["furtuna"] + off)
     ph = ps * sigm(feats_hail(E) @ C["grindina"])
     pw = ps * sigm(feats_wind(E) @ C["vijelie"])
     return ps, ph, pw
@@ -249,8 +301,20 @@ VER_LEADS = (1, 2, 6, 12)
 
 
 def verify_and_calibrate(now, C, cal):
-    """scorul Brier și fiabilitatea pe furtuni și grindină (radar), apoi recalibrarea când s-au adunat cazuri"""
+    """scorul Brier și fiabilitatea pe furtuni și grindină (radar), apoi recalibrarea controlată fizic + OOS"""
+    bad_coef = any(not _coef_sane(v, k) for k, v in (cal.get("coef") or {}).items() if k in PRIOR)
+    if cal.get("ver") != CALIB_VER or bad_coef:
+        log.warning("resetez calibrarea și arhiva de antrenare anterioară (ver=%s, divergent=%s) — pornesc curat din PRIOR",
+                    cal.get("ver"), bad_coef)
+        if os.path.exists(TRAIN):
+            try:
+                os.remove(TRAIN)
+            except OSError:
+                pass
+        cal = {"ver": CALIB_VER, "verif": cal.get("verif", {})}   # istoricul scorurilor se păstrează
     ver = cal.get("verif", {})
+    sdays = set(cal.get("storm_days") or [])
+    hdays = set(cal.get("hail_days") or [])
     newrows = []
     for nm in sorted(os.listdir(CACHE)):
         m = re.match(r"instf_(\d{10})_(\d{2})\.npz$", nm)
@@ -268,20 +332,31 @@ def verify_and_calibrate(now, C, cal):
         with np.load(obs_path(vt)) as d:
             ob = {k: d[k] for k in d.files}
         cov = ob["cov"].astype(bool)
+        pscale = float(F["pscale"]) if "pscale" in F else 100.0
         for haz, key in (("furtuna", "s"), ("grindina", "h")):
-            pf = F["p" + key].astype(np.float64)[cov] / 100.0; o = ob[key].astype(np.float64)[cov]
+            pf = F["p" + key].astype(np.float64)[cov] / pscale; o = ob[key].astype(np.float64)[cov]
             v = ver.setdefault(haz, {}).setdefault(str(lead), {"n": 0, "bs": 0.0, "bs_clim": 0.0, "obs": 0.0, "rel": [[0, 0.0, 0.0] for _ in range(10)]})
             v["n"] += int(o.size); v["bs"] += float(np.sum((pf - o) ** 2)); v["obs"] += float(o.sum())
             for b in range(10):
                 sel = (pf >= b / 10.0) & (pf < (b + 1) / 10.0 if b < 9 else pf <= 1.0)
                 v["rel"][b][0] += int(sel.sum()); v["rel"][b][1] += float(pf[sel].sum()); v["rel"][b][2] += float(o[sel].sum())
         if lead == 1 and "xs" in F:
-            # predictorii fiecărui membru al ansamblului (ponderea 1/n): coeficienții se potrivesc membrilor, iar
-            # prognoza e media probabilităților membrilor
+            # predictorii fiecărui membru al ansamblului (ponderea 1/n); filtrăm ecourile radar de bandă strălucitoare
+            # de iarnă (aer complet stabil în toți membrii: √MUCAPE/10 < 0,4 și −LI < −4) ca să nu otrăvească antrenarea
             nmem = F["xs"].shape[0]
             s_ = ob["s"][cov].astype(np.float64); hl_ = ob["h"][cov].astype(np.float64)
+            li_max = np.max(F["xs"][:, :, :, 1][:, cov], axis=0)         # cel mai instabil −LI din ansamblu
+            cape_max = np.max(F["xh"][:, :, :, 1][:, cov], axis=0)       # max √MUCAPE/10 din ansamblu
+            strat_bb = (cape_max < 0.4) & (li_max < -4.0)                # MUCAPE < 16 J/kg și MULI > +4 °C în toți membrii
+            # pixelii complet stabili se EXCLUD din antrenare (nu se reetichetează „fără furtună”): eticheta observată
+            # rămâne cea reală, iar convecția ridicată (de ex. ninsoare cu descărcări) nu e ștearsă din date
+            day_k = vt.strftime("%Y-%m-%d")
+            if ((s_ > 0) & ~strat_bb).any():
+                sdays.add(day_k)
+            if ((s_ > 0) & (hl_ > 0) & ~strat_bb).any():
+                hdays.add(day_k)
             rnd = np.random.default_rng(int(issue.timestamp()) % 2 ** 31)
-            keep = (s_ > 0) | (rnd.random(s_.size) < 0.03)     # toate cazurile pozitive + 3% din cele negative
+            keep = ((s_ > 0) | (rnd.random(s_.size) < 0.03)) & ~strat_bb  # pozitivele + 3% din negative, fără aerul stabil
             wt = np.where(s_ > 0, 1.0, 1.0 / 0.03)[keep] / nmem
             for j in range(nmem):
                 xs = F["xs"][j].astype(np.float64)[cov][keep]; xh = F["xh"][j].astype(np.float64)[cov][keep]
@@ -292,8 +367,11 @@ def verify_and_calibrate(now, C, cal):
     for haz in ver:
         for v in ver[haz].values():
             f = v["obs"] / max(v["n"], 1)
+            v["bs_clim"] = round(f * (1.0 - f), 6) if 0 < f < 1 else 0.0
             v["bss"] = round(1.0 - v["bs"] / max(v["n"] * f * (1 - f), 1e-9), 3) if 0 < f < 1 else None
     cal["verif"] = ver
+    cal["storm_days"] = sorted(sdays)[-365:]
+    cal["hail_days"] = sorted(hdays)[-365:]
     if newrows:
         A = np.vstack(newrows)
         try:
@@ -303,7 +381,8 @@ def verify_and_calibrate(now, C, cal):
             pass
         A = A[-300000:]
         np.savez_compressed(TRAIN + ".tmp.npz", A=A.astype(np.float32)); os.replace(TRAIN + ".tmp.npz", TRAIN)
-    # recalibrarea: o dată pe zi, dacă există cel puțin 200 de furtuni (pentru grindină: 50 de cazuri cu grindină)
+    # recalibrarea: o dată pe zi, doar după diversitate temporală reală (≥ 5 zile cu furtuni / ≥ 3 zile cu grindină)
+    # și doar dacă modelul recalibrat îmbunătățește scorul Brier pe ultimele 25% din date (validare out-of-sample)
     last = cal.get("refit_t")
     if (not last or now - datetime.fromisoformat(last) >= timedelta(hours=24)) and os.path.exists(TRAIN):
         with np.load(TRAIN) as d:
@@ -312,30 +391,83 @@ def verify_and_calibrate(now, C, cal):
         Xs, Xh = A[:, :ns], A[:, ns:ns + nh]          # (predictorii vijeliei se păstrează pentru calibrarea pe rafale)
         s, hl, wt = A[:, -3], A[:, -2], A[:, -1]
         c = cal.setdefault("coef", {})
-        n_s = int(s.sum()); n_h = int(((s > 0) & (hl > 0)).sum())
-        if n_s >= 200:
-            c["furtuna"] = fit_logit(Xs, s, wt, np.array(PRIOR["furtuna"]), 50.0).tolist()
         stm = s > 0
-        if n_h >= 50:
-            c["grindina"] = fit_logit(Xh[stm], hl[stm], np.ones(stm.sum()), np.array(PRIOR["grindina"]), 20.0).tolist()
-        cal["refit_t"] = now.isoformat(); cal["n_furtuni"] = n_s; cal["n_grindina"] = n_h
-        log.info("recalibrare: %d furtuni, %d cu grindină în arhivă%s", n_s, n_h, "" if n_s >= 200 else " (prea puține: rămân coeficienții de pornire)")
+        n_s_eff = float(wt[stm].sum())
+        n_h_eff = float(wt[stm & (hl > 0)].sum())
+        n_sd, n_hd = len(cal["storm_days"]), len(cal["hail_days"])
+        # corecție de autocorelație spațială (dilatarea 3×3 din obs_conv ⇒ ~9 celule/eveniment ⇒ penalizare adaptivă)
+        if n_s_eff >= 200 and n_sd >= 5:
+            lam_s = 50.0 * (1.0 + 15.0 / max(n_sd, 1))
+            b_s = fit_logit_validated(Xs, s, wt / 9.0, "furtuna", lam_s, off=gate_offset(Xs, Xh))
+            if b_s is not None:
+                c["furtuna"] = b_s.tolist()
+        if n_h_eff >= 50 and n_hd >= 3:
+            lam_h = 20.0 * (1.0 + 15.0 / max(n_hd, 1))
+            b_h = fit_logit_validated(Xh[stm], hl[stm], wt[stm] / 9.0, "grindina", lam_h)
+            if b_h is not None:
+                c["grindina"] = b_h.tolist()
+        cal["refit_t"] = now.isoformat(); cal["n_furtuni"] = int(round(n_s_eff)); cal["n_grindina"] = int(round(n_h_eff))
+        log.info("recalibrare: %.0f furtuni (%d zile), %.0f cu grindină (%d zile)%s",
+                 n_s_eff, n_sd, n_h_eff, n_hd, "" if (n_s_eff >= 200 and n_sd >= 5) else " (prea puține: rămân coeficienții PRIOR)")
     return cal
 
 
-def fit_logit(X, y, w, prior, lam):
-    """regresie logistică ponderată, penalizată spre coeficienții de pornire (MAP cu prior gaussian), IRLS"""
-    b = prior.copy()
-    for _ in range(30):
-        p = sigm(X @ b)
-        W = w * p * (1 - p)
+def fit_logit(X, y, w, prior, lam, key=None, off=None):
+    """regresie logistică ponderată, penalizată MAP spre PRIOR, cu IRLS amortizat (Armijo) și proiecție pe limite fizice"""
+    off = 0.0 if off is None else off
+
+    def obj(beta):
+        z = np.clip(X @ beta + off, -30.0, 30.0)
+        ll = np.sum(w * (y * z - np.logaddexp(0.0, z)))
+        pen = 0.5 * lam * float(np.sum((beta - prior) ** 2))
+        return float(ll - pen)
+
+    b = prior.astype(np.float64).copy()
+    fcur = obj(b)
+    for _ in range(40):
+        p = sigm(X @ b + off)
+        W = np.maximum(w * p * (1.0 - p), 1e-9)
         g = X.T @ (w * (y - p)) - lam * (b - prior)
         Hm = (X * W[:, None]).T @ X + lam * np.eye(len(b))
-        step = np.linalg.solve(Hm, g)
-        b = b + step
-        if np.max(np.abs(step)) < 1e-6:
+        try:
+            step = np.linalg.solve(Hm, g)
+        except np.linalg.LinAlgError:
             break
-    return b
+        nrm = float(np.max(np.abs(step)))
+        if nrm > 1.5:
+            step = step * (1.5 / nrm)
+        alpha = 1.0
+        moved = False
+        while alpha >= 1e-4:
+            cand = b + alpha * step
+            if key is not None:
+                cand = _clip_bounds(cand, key)
+            fc = obj(cand)
+            if np.isfinite(fc) and fc >= fcur - 1e-9:
+                b, fcur, moved = cand, fc, True
+                break
+            alpha *= 0.5
+        if not moved or float(np.max(np.abs(alpha * step))) < 1e-6:
+            break
+    return b if (key is None or _coef_sane(b, key)) else prior.copy()
+
+
+def fit_logit_validated(X, y, w, key, lam, off=None):
+    """calibrează pe primele 75% cronologic și acceptă noii coeficienți doar dacă bat PRIOR (scor Brier) pe ultimele 25%"""
+    prior = np.array(PRIOR[key], float)
+    n = X.shape[0]
+    cut = int(0.75 * n)
+    if cut < 50 or n - cut < 20 or y[cut:].sum() < 5:
+        return None
+    o = np.zeros(n) if off is None else off
+    b_tr = fit_logit(X[:cut], y[:cut], w[:cut], prior, lam, key=key, off=o[:cut])
+    bs_new = float(np.average((sigm(X[cut:] @ b_tr + o[cut:]) - y[cut:]) ** 2, weights=w[cut:]))
+    bs_pri = float(np.average((sigm(X[cut:] @ prior + o[cut:]) - y[cut:]) ** 2, weights=w[cut:]))
+    if not np.isfinite(bs_new) or bs_new >= bs_pri:
+        log.info("recalibrare %s respinsă OOS (Brier %.5f ≥ PRIOR %.5f) — păstrez PRIOR", key, bs_new, bs_pri)
+        return None
+    b_full = fit_logit(X, y, w, prior, lam, key=key, off=o)
+    return b_full if _coef_sane(b_full, key) else None
 
 
 # ---------------- ieșirile ----------------
@@ -372,8 +504,9 @@ def write_outputs(issue, res, models, cal):
            "grid": {"lat0": rg.A_LAT0, "lon0": rg.A_LON0, "dlat": rg.A_DLAT * GST, "dlon": rg.A_DLON * GST, "h": UH, "w": UW},
            "leads": files, "models": models, "scale": SCALE,
            "coef": {k: [round(float(x), 4) for x in v] for k, v in C.items()},
-           "calibrat": {k: k in (cal.get("coef") or {}) for k in PRIOR},
+           "calibrat": {k: k in (cal.get("coef") or {}) and _coef_sane((cal.get("coef") or {})[k], k) for k in PRIOR},
            "n_furtuni": cal.get("n_furtuni", 0), "n_grindina": cal.get("n_grindina", 0),
+           "zile_furtuni": len(cal.get("storm_days") or []), "zile_grindina": len(cal.get("hail_days") or []),
            "verif": cal.get("verif", {})}
     with open(os.path.join(PAG, "index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.INST=" + json.dumps(idx, ensure_ascii=False) + ";\n")
@@ -435,7 +568,7 @@ def main():
                 extra = {"xs": np.stack([feats_storm(E, P) for E, P in envs]).astype(np.float16),
                          "xh": np.stack([feats_hail(E) for E, P in envs]).astype(np.float16),
                          "xw": np.stack([feats_wind(E) for E, P in envs]).astype(np.float16)}
-            np.savez_compressed(fc_path(issue, L), ps=np.round(R["pst"]).astype(np.uint8), ph=np.round(R["phl"]).astype(np.uint8), **extra)
+            np.savez_compressed(fc_path(issue, L), ps=np.clip(np.round(R["pst"] * 10.0), 0, 1000).astype(np.uint16), ph=np.clip(np.round(R["phl"] * 10.0), 0, 1000).astype(np.uint16), pscale=np.float32(1000.0), **extra)
     if not res:
         log.warning("nicio oră calculată")
         return 1

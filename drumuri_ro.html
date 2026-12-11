@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex">
+<meta name="description" content="Starea carosabilului pe drumurile din România: polei, carosabil umed, zăpadă, troiene și recomandări de intervenție.">
 <title>Drumuri România · starea carosabilului</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
 <style>
@@ -95,13 +95,14 @@ const snowCm=(mm,t)=>mm/(67.92+51.25*Math.exp(Math.min(t,0)/2.59))*100;
 function stateOf(Ts,W,I,Sn,fr,frz){let s=0;if(W>0.02)s=1;if(W>0.02&&Ts<=1&&Ts>0)s=2;if(I>0.02||(W>0.02&&Ts<=0))s=3;if(I>0.02&&fr>=0.5*I&&s===3)s=4;
  if(Sn>0.05&&Ts>0)s=6;if(frz&&Ts<=0)s=5;if(Sn>=1&&Ts<=0.5)s=7;return s}
 // date binare
-const CACHE=new Map();
-async function load(name,dir){dir=dir||'drumuri_tara';const key=dir+'/'+name;if(CACHE.has(key))return CACHE.get(key);
- const pr=(async()=>{const r=await fetch(dir+'/'+name+'?v='+encodeURIComponent(dir==='drumuri'?G.updated:S.updated));if(!r.ok)throw new Error(r.status);
+const CACHE=new Map(),CACHE_LIM={drumuri_tara:19,drumuri:4};   // țara ~4 MB/termen (toate 19), Galați ~18 MB/termen
+async function load(name,dir){dir=dir||'drumuri_tara';const key=dir+'/'+name;if(CACHE.has(key)){const v=CACHE.get(key);CACHE.delete(key);CACHE.set(key,v);return v}
+ const pr=(async()=>{if(typeof DecompressionStream==='undefined')throw new Error('Browserul nu suportă DecompressionStream (gzip)');
+  const r=await fetch(dir+'/'+name+'?v='+encodeURIComponent(dir==='drumuri'?G.updated:S.updated));if(!r.ok)throw new Error(r.status);
   const buf=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const dv=new DataView(buf);const hl=dv.getUint32(4,true);const hdr=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,8,hl)));
-  let off=8+hl;const n=hdr.h*hdr.w;hdr.F={};for(const [nm,sc] of hdr.f){hdr.F[nm]={a:new Int16Array(buf.slice(off,off+2*n)),sc};off+=2*n}return hdr})();
- CACHE.set(key,pr);pr.catch(()=>CACHE.delete(key));return pr}
+  let off=8+hl;const n=hdr.h*hdr.w,al=(off%2===0);hdr.F={};for(const [nm,sc] of hdr.f){hdr.F[nm]={a:al?new Int16Array(buf,off,n):new Int16Array(buf.slice(off,off+2*n)),sc};off+=2*n}return hdr})();
+ CACHE.set(key,pr);{const lim=CACHE_LIM[dir]||8,ks=[...CACHE.keys()].filter(k=>k.startsWith(dir+'/'));while(ks.length>lim)CACHE.delete(ks.shift())}pr.catch(()=>CACHE.delete(key));return pr}
 function g1(d,nm,i,j){const F=d.F[nm];if(!F||i<0||j<0||i>=d.h||j>=d.w)return null;const v=F.a[i*d.w+j];return v<=-32767?null:v/F.sc}
 const lead=()=>S.leads[li];
 // ---------- desen: grila de 2 km (rândul 0 la nord), redesenată pe proiecția hărții (Mercator) ----------
