@@ -2800,10 +2800,37 @@ def inca_extension(m, t, nc):
     return out
 
 
+_ZR = None      # relația intensitate → reflectivitate din imaginea radar de acum (potrivirea probabilităților)
+
+
+def zr_pmm(R, Z):
+    """relația Z–R a imaginii de acum prin potrivirea distribuțiilor (window probability matching, Rosenfeld et al.
+       1993, J. Appl. Meteor. 32): cuantilele intensității ↔ cuantilele reflectivității pe pixelii cu ecou. Iarna
+       (ninsoare, strat de topire) diferă mult de Marshall–Palmer pentru ploaie; 11.12.2026 reflectivitatea
+       prognozată după +2 h (din intensitate, cu Marshall–Palmer) avea jumătate din aria cu ≥ 20 dBZ de la +120 min"""
+    R = np.asarray(R, np.float64); Z = np.asarray(Z, np.float64)
+    m = np.isfinite(R) & (R >= 0.1) & np.isfinite(Z)
+    if m.sum() < 2000:
+        return None
+    q = np.linspace(0.0, 1.0, 201)
+    rq = np.maximum.accumulate(np.quantile(R[m], q)); zq = np.maximum.accumulate(np.quantile(Z[m], q))
+    return rq, zq
+
+
 def ext_dbz(R):
-    """reflectivitatea echivalentă a intensității (Marshall & Palmer 1948, Z = 200 R^1,6); sub 0,1 mm/h = fără ecou"""
+    """reflectivitatea echivalentă a intensității: relația Z–R a imaginii radar de acum (zr_pmm) când există, altfel
+       Marshall & Palmer (1948, Z = 200 R^1,6); în afara cuantilelor, panta Marshall–Palmer (16 dB pe decadă);
+       sub 0,1 mm/h = fără ecou"""
     R = np.asarray(R, np.float64)
-    return np.where(np.isfinite(R), np.where(R >= 0.1, 10 * np.log10(200.0 * np.maximum(R, 0.1) ** 1.6), -np.inf), np.nan).astype(np.float32)
+    Rc = np.maximum(R, 0.1)
+    if _ZR is not None:
+        rq, zq = _ZR
+        z = np.interp(Rc, rq, zq)
+        z = np.where(Rc > rq[-1], zq[-1] + 16.0 * np.log10(Rc / rq[-1]), z)
+        z = np.where(Rc < rq[0], zq[0] + 16.0 * np.log10(Rc / rq[0]), z)
+    else:
+        z = 10 * np.log10(200.0 * Rc ** 1.6)
+    return np.where(np.isfinite(R), np.where(R >= 0.1, z, -np.inf), np.nan).astype(np.float32)
 
 
 def save_ext_forecasts(m, ext):
@@ -5000,6 +5027,11 @@ def main():
                     ext["C"][L] = np.where(np.isfinite(ext["C"][L]), ext["C"][L] * Fy[PSL], np.nan).astype(np.float32)
     except Exception as e:
         log.warning("corecția intensității cu pluviometrele a eșuat (%s)", e); yw = None
+    try:                                              # relația Z–R a imaginii de acum, pentru reflectivitatea după +2 h
+        globals()["_ZR"] = zr_pmm(C["rate"], C["Z"])
+    except Exception as e:
+        log.info("relația Z–R din imaginea de acum nu a putut fi calculată (%s): Marshall–Palmer", e)
+        globals()["_ZR"] = None
     has_fc = bool(nc and nc.get("fc"))
     head, lines = bulletin(t, C, per, mot, a1, a1h)
     # completări: prognoza pentru Galați, riscuri, verificare
