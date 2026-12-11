@@ -129,7 +129,7 @@ function gVal(gd,p,i,j){const P=g1(gd,'stp',i,j)!==null;
  if(g1(gd,'st',i,j)===null)return null;               // aerul și vântul: doar pe celulele cu drumuri, ca pe țară
  if(p==='u'){const u=g1(gd,'u',i,j);return u===null?null:u*3.6}
  return g1(gd,p,i,j)}
-const BLANK='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const BLANK='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4XmNgYGBgAAAABQABGWkDzwAAAABJRU5ErkJggg==';
 function valOf(d,p,i,j){
  if(p==='st'||p==='rec'||p==='rst')return g1(d,p,i,j);
  if(p==='sn'){const s=g1(d,'sn',i,j);return s===null?null:snowCm(s,g1(d,'ta',i,j)??0)}

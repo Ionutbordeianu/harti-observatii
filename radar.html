@@ -276,7 +276,7 @@ async function render(){const f=curFrame();if(!f)return null;const p=PRODS.find(
   const o=4*(r*NC+j);px[o]=c[0];px[o+1]=c[1];px[o+2]=c[2];px[o+3]=a}}
  ctx.putImageData(im,0,0);return cv.toDataURL()}
 const COORDS=[[B[0],B[3]],[B[2],B[3]],[B[2],B[1]],[B[0],B[1]]];
-const BLANK='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const BLANK='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4XmNgYGBgAAAABQABGWkDzwAAAABJRU5ErkJggg==';
 let drawSeq=0;
 // avertizare: ultima imagine radar e mai veche de 25 de minute (sursa ANM sau procesarea au rămas în urmă)
 function staleNote(){const W=document.getElementById('when');const F=(S&&S.frames)||[];if(!F.length)return;

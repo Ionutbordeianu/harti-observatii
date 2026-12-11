@@ -3270,7 +3270,7 @@ def seamless(m, t, nc):
         # pe ~60 km, ca să nu rămână o „cusătură”
         vE = _boxmean(np.isfinite(E).astype(np.float64), 61)
         ws = w + (1 - w) * np.clip((1 - vE) * 2.0, 0.0, 1.0)
-        F = blend_edge(E, C, ws)
+        F = blend_edge(E, C, ws, w_out=w)
         F = sm_pm(F, E, C, w)
         out["f"][L] = F.astype(np.float32); out["E"][L] = np.asarray(E, np.float32); out["C"][L] = C; out["R"][L] = Rw
         out["w"][L] = round(w, 3); out["wsrc"] = src
@@ -3299,7 +3299,7 @@ def sm_blend_nowcast(nc, sm):
             F = nc["fc"][n].copy(); F[PSL] = sm["f"][L]; nc["fc"][n] = F
 
 
-def blend_edge(E, C, w):
+def blend_edge(E, C, w, w_out=None):
     """îmbinarea extrapolare radar (E) – model (C) cu ponderea modelului w, fără margini drepte (08.12.2026: unde
        extrapolarea nu avea date — originea în afara hărții sau a radarelor — se punea modelul 100 %, deci un bloc de
        ploaie cu laturi drepte lângă ploaia radar). Ca în STEPS/pysteps (Seed et al. 2013) ponderea radarului scade
@@ -3310,7 +3310,11 @@ def blend_edge(E, C, w):
     A = np.clip(distance_transform_edt(ok) / 30.0, 0.0, 1.0)
     wr = (1 - w) * A
     inside = np.where(np.isfinite(C), wr * np.nan_to_num(E) + (1 - wr) * np.nan_to_num(C), E)
-    return np.where(ok, inside, C if w >= 0.5 else np.nan)
+    # w poate fi un câmp (seamless: ponderea modelului crește spațial unde extrapolarea e nesigură); în afara zonei cu
+    # date decide ponderea temporală a termenului (scalară), w_out — 11.12.2026: comparația cu un câmp ridica
+    # ValueError și oprea toată prognoza +2…+6 h
+    wo = float(np.nanmean(w)) if w_out is None else float(w_out)
+    return np.where(ok, inside, C if wo >= 0.5 else np.nan)
 
 
 def sm_blend_z(nc, sm):
@@ -4449,6 +4453,8 @@ def publish():
     # pagina „Meteograme” (statică: datele se cer direct de la Open-Meteo, din browser)
     if os.path.exists(os.path.join(HERE, "meteograme.html")):
         mine.append(("meteograme.html", os.path.join(HERE, "meteograme.html")))
+    if os.path.exists(os.path.join(HERE, "meteograma.html")):          # meteograma (24 h măsurat + 10 zile, 7 modele)
+        mine.append(("meteograma.html", os.path.join(HERE, "meteograma.html")))
     # pagina „Prognoza lunară și sezonieră” (statică: EC46 și SEAS5 se cer direct de la Open-Meteo, din browser)
     if os.path.exists(os.path.join(HERE, "sezonier.html")):
         mine.append(("sezonier.html", os.path.join(HERE, "sezonier.html")))

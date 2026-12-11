@@ -122,7 +122,7 @@ const merc=la=>Math.log(Math.tan(Math.PI/4+la*Math.PI/360));
 const yT=merc(B[3]),yB=merc(B[1]);
 const ROWMAP=(()=>{const m=new Int32Array(N);for(let r=0;r<N;r++){const y=yT+(yB-yT)*(r+0.5)/N;const lat=360/Math.PI*Math.atan(Math.exp(y))-90;m[r]=Math.max(0,Math.min(N-1,Math.round(S.half-(lat-S.center[0])*S.ky)))}return m})();
 const C1=[[B[0],B[3]],[B[2],B[3]],[B[2],B[1]],[B[0],B[1]]];
-const BLANK='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const BLANK='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4XmNgYGBgAAAABQABGWkDzwAAAABJRU5ErkJggg==';
 function colorOf(p,v){if(v===null)return null;
  if(p==='st')return v>0?hex(S.stari_col[v]):(v===0?hex(S.stari_col[0]):null);
  if(p==='rec')return v>0?hex(S.recom_col[v]):null;
