@@ -118,7 +118,7 @@ const INST=window.INST||null;
 const LEADS=_LF&&_LF.nowcast?(_LF.leads||[10,20,30,40,50,60,70,80,90,100,110,120]).slice():[];
 // după +6 h: orele instabilitate.py (doar furtuni și parametri convectivi), până la +12 h de la ultima imagine radar
 if(_LF&&INST){const t0=new Date(_LF.t).getTime();const last=LEADS.length?LEADS[LEADS.length-1]:0;
- for(const o of INST.leads){const m=Math.round((new Date(o.t).getTime()-t0)/60e3);if(m>last&&m<=720)LEADS.push(m)}}
+ for(const o of INST.leads){const m=Math.round((new Date(o.t).getTime()-t0)/60e3);if(m>last&&m<=360)LEADS.push(m)}}
 const NFC=LEADS.length;
 const EXTW=L=>(_LF&&_LF.ext&&_LF.ext.w&&_LF.ext.w[L]!=null)?_LF.ext.w[L]:null;
 const fmtL=L=>L<=120?'+'+L+' min':'+'+Math.floor(L/60)+' h'+(L%60?' '+L%60+' min':'');
@@ -196,7 +196,7 @@ function cacheTrim(M,max,keepFn){while(M.size>max){let del=null;for(const k of M
 async function load(name){if(CACHE.has(name)){const v=CACHE.get(name);CACHE.delete(name);CACHE.set(name,v);return v}
  const pr=(async()=>{const r=await fetch('radar/'+name+'?v='+encodeURIComponent(S.updated));if(!r.ok)throw new Error(r.status);
   return unpackRgd(await gunzipBuf(r))})();
- CACHE.set(name,pr);cacheTrim(CACHE,CACHE_MAX,k=>k.startsWith('geo_'));pr.catch(()=>CACHE.delete(name));return pr}
+ CACHE.set(name,pr);cacheTrim(CACHE,CACHE_MAX,k=>k.startsWith('geo_')||(_LF&&k===_LF.key+'_N.dat'));pr.catch(()=>CACHE.delete(name));return pr}
 const MISS=-32768,UNDET=-32767;
 function val(d,nm,i,j){if(!d||!d.F[nm])return null;const r=i-d.r0,c=j-d.c0;if(r<0||c<0||r>=d.h||c>=d.w)return MISS;return d.F[nm].a[r*d.w+c]}
 function dataName(f,s){return f.key+'_'+s+'.dat'}
