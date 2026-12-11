@@ -169,7 +169,8 @@ async function siteDet(repo){const base=location.origin+"/"+repo+"/data/";
  const r0=Date.UTC(+run.slice(0,4),+run.slice(4,6)-1,+run.slice(6,8),+run.slice(8,10))/1000,hrs=meta.hours,pint=meta.pint,h0=pint[0][0]+1,h1=hrs[nh-1];
  const t2=S.t2m.map(x=>x),K=med(t2)>150;if(K)for(let n=0;n<nh;n++)t2[n]-=273.15;                   // ALARO: kelvin
  const ws=S.u10.map((u,n)=>Math.hypot(u,S.v10[n])*3.6);
- const gs=S.gust?S.gust.map((g,n)=>Math.max(g*3.6,ws[n])):(S.ug?S.ug.map((u,n)=>Math.max(Math.hypot(u,S.vg[n])*3.6,ws[n])):null);
+ const MS=new Set(meta.missing||[]);   // set redus ANM: rafalele lipsă nu se înlocuiesc cu vântul mediu
+ const gs=S.gust?S.gust.map((g,n)=>Math.max(g*3.6,ws[n])):(S.ug&&!MS.has('ug')?S.ug.map((u,n)=>Math.max(Math.hypot(u,S.vg[n])*3.6,ws[n])):null);
  const ps=S.mslp?(med(S.mslp)>2000?S.mslp.map(x=>x/100):S.mslp):null;
  const H={time:[],temperature_2m:[],wind_speed_10m:[],wind_gusts_10m:[],pressure_msl:[],cloud_cover:[],precipitation:[],snowfall:[]};
  for(let hh=h0;hh<=h1;hh++){H.time.push(r0+hh*3600);let n=hrs.findIndex(x=>x>=hh);const hb=hrs[n],ha=n?hrs[n-1]:hb,f=hb===ha?1:(hh-ha)/(hb-ha);
