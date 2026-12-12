@@ -4087,11 +4087,13 @@ def wx_nowcast(t, sm, nc, ftyp, Hz, now=None, leads=None):
         W[(ty == 4) & (rr >= 0.1)] = 5
         if cp is not None:
             # furtună: probabilitate ≥ 40% (mediu + celule); grindină / vijelie: ≥ 15% (pragul nivelului 1 ESTOFEX)
-            W[(rk >= 1) | (cp[0] >= 0.4) | (ty == 5)] = 6
+            # grindina/măzăriche la sol înseamnă furtună doar în mediu convectiv: iarna, în aer stabil, măzărichea (snow
+            # pellets) cade fără descărcări electrice (12.12.2026: „furtună” la −0,5…−7,5 °C, 11–37 dBZ, VIL < 1)
+            W[(rk >= 1) | (cp[0] >= 0.4) | ((ty == 5) & (cp[0] >= 0.1))] = 6
             W[(rk >= 2) | (gg >= 90.0) | (cp[1] >= 0.15) | (cp[2] >= 0.15)] = 7
             out["S"][L] = (100 * cp[0]).astype(np.float32); out["K"][L] = (100 * cp[1]).astype(np.float32); out["J"][L] = (100 * cp[2]).astype(np.float32)
         else:
-            W[(rk >= 1) | ((rr >= 5.0) & (ca >= 200.0)) | (ty == 5)] = 6
+            W[(rk >= 1) | ((rr >= 5.0) & (ca >= 200.0)) | ((ty == 5) & (ca >= 100.0))] = 6
             W[(rk >= 2) | (gg >= 90.0) | ((rr >= 10.0) & (ca >= 1000.0))] = 7
         out["T"][L] = T; out["G"][L] = G if G is not None else np.full(INSIDE.shape, np.nan, np.float32)
         out["W"][L] = np.where(np.isfinite(T), W, np.nan).astype(np.float32)
@@ -5051,6 +5053,33 @@ def main():
                     except Exception as e:
                         log.warning("%s: volumul complet nu poate fi citit (%s)", code, e)
             Hz = hazards(per, True)
+    if Hz is not None:
+        # produsele de volum doar unde compozitul vede precipitații (clasă ≥ 3, ≥ 20 dBZ, în cel mult 2 km): 12.12.2026
+        # MESH 6–15 mm și POH 58–100 % apăreau pe Carpați fără niciun ecou de precipitații (ecouri de sol la elevațiile
+        # superioare); MESH/POH cer ecouri ≥ 40/45 dBZ deasupra izotermei 0 °C (Witt et al. 1998; Waldvogel et al. 1979)
+        try:
+            from scipy.ndimage import maximum_filter
+            prc = C["valid"] & (C["cls"] >= 3) & (np.nan_to_num(C["Z"], nan=-99.0, neginf=-99.0) >= 20)
+            okc = maximum_filter(prc.astype(np.uint8), size=5) > 0
+            for k in ("vil", "mesh", "poh"):
+                Hz[k] = np.where(okc, Hz[k], np.where(np.isfinite(Hz[k]), 0.0, np.nan)).astype(np.float32)
+            for k in ("et18", "wg"):
+                Hz[k] = np.where(okc, Hz[k], np.nan).astype(np.float32)
+            core = np.nan_to_num(Hz["vil"]) >= 15
+            hail = np.zeros((GH, GW), np.uint8)
+            hail[(np.nan_to_num(Hz["poh"]) >= 50) & core] = 1
+            hail[(np.nan_to_num(Hz["mesh"]) >= 20) & core] = 2
+            hail[(np.nan_to_num(Hz["mesh"]) >= 50) & core] = 3
+            wind = np.zeros((GH, GW), np.uint8)
+            wind[np.nan_to_num(Hz["wg"]) >= 60] = 1
+            wind[np.nan_to_num(Hz["wg"]) >= 90] = 2
+            risk = np.zeros((GH, GW), np.uint8)
+            risk[hail == 1] = 1
+            risk[(hail == 2) | (wind == 1)] = 2
+            risk[(hail == 3) | (wind == 2)] = 3
+            Hz.update({"hail": hail, "wind": wind, "risk": risk})
+        except Exception as e:
+            log.info("filtrul produselor de volum fără precipitații a eșuat (%s)", e)
     # --- deplasare și prognoză 2 h ---
     nc = None
     try:
