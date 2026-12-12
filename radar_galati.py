@@ -3692,7 +3692,7 @@ def wx_analysis_st(models):
     for nm, M, col, lapse, sc in (("t", Tm, 2, 0.0065, 1.0), ("g", Gm, 1, 0.0, 3.6)):
         if M is None:
             continue
-        la, lo, dv, mar = [], [], [], []
+        la, lo, dv, mar, obs_px = [], [], [], [], []
         for s_ in st:
             r = store.get(s_[0], {}).get(key)
             if not r or len(r) <= col or r[col] is None:
@@ -3709,7 +3709,7 @@ def wx_analysis_st(models):
             # trebuie să arate exact măsurătoarea (ex.: Galați, stația la 69 m, relieful grilei 38 m)
             ms = mv - lapse * (s_[4] - zp) if abs(s_[4] - zp) > 150 else mv
             la.append(s_[3]); lo.append(s_[2]); dv.append(float(r[col]) * sc - ms)
-            mar.append(station_marina(s_))
+            mar.append(station_marina(s_)); obs_px.append((int(round(fr)), int(round(fc)), float(r[col]) * sc, bool(mar[-1])))
         if len(dv) < 10:
             continue
         la, lo, dv, mar = np.array(la), np.array(lo), np.array(dv), np.array(mar, bool)
@@ -3727,6 +3727,18 @@ def wx_analysis_st(models):
         out[nm] = (M + D).astype(np.float32)
         if nm == "g":
             out[nm] = np.maximum(out[nm], 0.0)
+        # pixelul fiecărei stații arată exact măsurătoarea (12.12.2026: Vârfu Omu −10,9 °C măsurat, −8,0 °C pe hartă,
+        # pentru că relieful pixelului de 1 km e cu ~450 m sub stație); în jur rămâne câmpul adus la relieful pixelilor
+        WMw = water_mask()
+        best = {}
+        for rr, cc, v, mm in obs_px:
+            if not (0 <= rr < out[nm].shape[0] and 0 <= cc < out[nm].shape[1]):
+                continue
+            wet = bool(WMw[PSL][rr, cc]) if WMw is not None else False
+            if (rr, cc) not in best or (mm == wet and best[(rr, cc)][1] != wet):     # două stații în același pixel:
+                best[(rr, cc)] = (v, mm)                                              # cea de pe același mediu (apă/uscat)
+        for (rr, cc), (v, mm) in best.items():
+            out[nm][rr, cc] = v
         out["n"] = max(out["n"], len(dv))
     if "t" not in out:
         return None
