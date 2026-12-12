@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Prognoza meteo lunară și sezonieră pentru România (până la 7 luni): ECMWF EC46 și SEAS5, anomalii de temperatură și precipitații.">
+<title>Prognoza lunară și sezonieră · ECMWF EC46 și SEAS5</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--panel:#f6f8fa;--line:#d9dee3;--ink:#111417;--muted:#566370;--accent:#0b7f8f;--body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace;
+ --warm:#c0392b;--cold:#2166ac;--wet:#1b7837;--dry:#8c510a}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--body)}
+header{display:flex;align-items:baseline;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font:600 19px var(--body);margin:0}.sub{color:var(--muted);font-size:13px}
+main{max-width:1180px;margin:0 auto;padding:14px 18px 40px}
+h2{font:600 16px var(--body);margin:26px 0 4px}h3{font:600 13px var(--body);margin:16px 0 4px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.lead{color:var(--muted);font-size:13px;margin:0 0 10px;max-width:900px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.bar input{font:14px var(--body);padding:6px 9px;border:1px solid var(--line);border-radius:7px;min-width:220px}
+button{font:13px var(--body);background:#fff;border:1px solid var(--line);border-radius:7px;padding:5px 10px;cursor:pointer;color:var(--ink)}
+button[aria-pressed=true]{background:#dcf0f3;border-color:#9fd0d8;color:#06424b;font-weight:600}
+#res{display:flex;gap:6px;flex-wrap:wrap}
+.loc{font-weight:600;font-size:15px}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:#fff}
+svg{display:block;width:100%;height:auto;font-family:var(--body)}
+svg text{font-size:13px;fill:#4a5763}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;font-size:13px;min-width:100%}td,th{padding:5px 7px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+th{color:var(--muted);font-weight:600;font-size:12px}td:first-child,th:first-child{text-align:left}
+.pill{display:inline-block;min-width:52px;border-radius:6px;padding:1px 6px;font-weight:600}
+.note{font-size:12px;color:var(--muted)}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;align-items:start}
+#maptip{position:fixed;pointer-events:none;background:#fff;border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12px;box-shadow:0 2px 8px #0002;display:none;z-index:9}
+.leg{display:flex;gap:2px;align-items:center;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:4px}.leg span.s{display:inline-block;width:26px;height:10px}
+.err{color:#b3261e}
+@media (max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}main{padding:10px}}
+</style>
+</head>
+<body>
+<header><h1>Prognoza lunară și sezonieră</h1><span class="sub">ECMWF · EC46 (46 de zile, rulat zilnic) și SEAS5 (7 luni, rulat lunar) · câte 51 de scenarii (ansamblu)</span><span class="sub" id="runs"></span></header>
+<main>
+<div class="bar"><span class="loc" id="lname">Galați</span><span class="note" id="lcoord"></span>
+ <input id="q" placeholder="Caută o localitate…" autocomplete="off"><div id="res"></div></div>
+<p class="note" style="margin:6px 2px 0">Sau alege un județ pe hartă (se folosește reședința județului).</p>
+
+<h2>Următoarele 46 de zile · EC46</h2>
+<p class="lead">Fiecare dintre cele 51 de scenarii ale ansamblului e o evoluție posibilă. Linia groasă e mediana, banda închisă cuprinde jumătate dintre scenarii (25–75 %), cea deschisă 80 % (10–90 %). Linia întreruptă e media normală a modelului pentru acea săptămână (din reprognozele lui pe anii trecuți), deci arată direct dacă perioada iese mai caldă sau mai rece decât de obicei. Cu cât banda se lărgește, cu atât prognoza e mai nesigură; după ~2 săptămâni contează abaterea față de normal, nu valoarea zilnică.</p>
+<div class="card"><h3>Temperatura medie zilnică (°C)</h3><div id="cT"></div></div>
+<div class="card"><h3>Precipitații cumulate din ziua 1 (mm) și probabilitatea unei zile cu cel puțin 1 mm</h3><div id="cP"></div></div>
+<div class="card"><h3>Pe săptămâni (de luni până duminică), față de normalul modelului</h3><div class="tw" id="tW"></div>
+ <p class="note" id="nW"></p></div>
+
+<h2>Lunile următoare · SEAS5</h2>
+<p class="lead">Abaterea mediei lunare față de normalul modelului, pentru fiecare dintre cele 51 de scenarii: cutia cuprinde jumătate dintre ele (25–75 %), mustățile 80 % (10–90 %), linia din cutie e mediana, punctul e media ansamblului. Deasupra: probabilitatea ca luna să fie peste normal (procentul scenariilor cu abatere pozitivă). La prognozele sezoniere pentru Europa, încrederea e de obicei mică: o probabilitate între 40 și 60 % înseamnă „nu se știe”.</p>
+<div class="card"><h3>Temperatura: abaterea lunară (°C)</h3><div id="sT"></div></div>
+<div class="card"><h3>Precipitațiile: abaterea lunară (mm)</h3><div id="sP"></div></div>
+<div class="card"><div class="tw" id="tM"></div><p class="note" id="nM"></p></div>
+
+<h2>Harta României</h2>
+<p class="lead">Abaterea față de normal în fiecare județ (la reședința județului). Atinge un județ ca să vezi graficele pentru el.</p>
+<div class="bar"><div class="seg" id="mvar"></div><div class="seg" id="mper"></div></div>
+<div class="card"><div id="map"></div><div class="leg" id="mleg"></div></div>
+
+<h2>Despre date</h2>
+<p class="note" id="about"></p>
+</main>
+<div id="maptip"></div>
+<script>
+const $=s=>document.querySelector(s);
+const OM='https://seasonal-api.open-meteo.com';
+const nf=(v,d=1)=>{if(v==null||!isFinite(v))return'–';const k=10**d;let x=Math.round(v*k)/k;if(x===0)x=0;return x.toLocaleString('ro-RO',{minimumFractionDigits:d,maximumFractionDigits:d})};
+const sg=(v,d=1)=>v==null||!isFinite(v)?'–':(v>0?'+':'')+nf(v,d);
+const dmy=s=>{const [y,m,d]=s.split('-');return d+'.'+m};
+const LUNI=['ianuarie','februarie','martie','aprilie','mai','iunie','iulie','august','septembrie','octombrie','noiembrie','decembrie'];
+let LOC={n:'Galați',lat:45.4353,lon:28.0080};
+try{const p=new URLSearchParams(location.search);if(p.get('lat')&&p.get('lon'))LOC={n:p.get('n')||'punct ales',lat:+p.get('lat'),lon:+p.get('lon')}}catch(e){}
+async function getJ(u){const r=await fetch(u);const j=await r.json();if(j.error)throw new Error(j.reason||'eroare');return j}
+// percentila p (0–100) dintr-un șir (fără valori lipsă), interpolare liniară
+function pct(a,p){const b=a.filter(x=>x!=null&&isFinite(x)).sort((x,y)=>x-y);if(!b.length)return null;const k=(b.length-1)*p/100,f=Math.floor(k),c=Math.ceil(k);return b[f]+(b[c]-b[f])*(k-f)}
+const mem=(d,k)=>Object.keys(d).filter(x=>x===k||x.startsWith(k+'_member')).map(x=>d[x]);
+// ---------- grafic SVG generic ----------
+function chart(el,o){const W=1100,H=o.h||300,L=50,R=o.r||14,T=o.t||14,B=34,pw=W-L-R,ph=H-T-B;
+ const n=o.n,x=i=>L+pw*(i+0.5)/n;const y0=o.ymin,y1=o.ymax,y=v=>T+ph*(1-(v-y0)/(y1-y0));
+ let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.label||''}">`;
+ // grila orizontală
+ const st=o.ystep;for(let v=Math.ceil(y0/st)*st;v<=y1+1e-9;v+=st){s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="${Math.abs(v)<1e-9&&o.zero?'#8a96a3':'#e6eaee'}" stroke-width="${Math.abs(v)<1e-9&&o.zero?1.2:1}"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${nf(v,st<1?1:0)}</text>`}
+ // etichete pe axa x
+ for(let i=0;i<n;i++){const lb=o.xl(i);if(lb)s+=`<line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${T+ph}" stroke="#eef1f4"/><text x="${x(i)}" y="${H-B+16}" text-anchor="middle">${lb}</text>`}
+ s+=o.draw({x,y,L,R,T,B,W,H,pw,ph,n});
+ return el.innerHTML=s+'</svg>'}
+// legenda unui grafic: elemente unul după altul (lățimea textului estimată), la (x0, y0)
+function legend(x0,y0,items){let x=0,s='';for(const it of items){s+=`<g transform="translate(${x},0)">${it.sym}<text x="${it.sym?18:0}" y="0">${it.t}</text></g>`;x+=(it.sym?18:0)+it.t.length*7.4+22}return `<g transform="translate(${x0},${y0})">${s}</g>`}
+const LB=c=>`<rect width="13" height="9" y="-8" fill="${c}"/>`,LL=(c,w,da)=>`<line x1="0" x2="14" y1="-4" y2="-4" stroke="${c}" stroke-width="${w}"${da?` stroke-dasharray="${da}"`:''}/>`;
+const path=(xs,ys)=>{let s='',pen=false;for(let i=0;i<xs.length;i++){if(ys[i]==null){pen=false;continue}s+=(pen?'L':'M')+xs[i].toFixed(1)+' '+ys[i].toFixed(1);pen=true}return s};
+const band=(xs,lo,hi)=>{const ok=xs.map((_,i)=>lo[i]!=null&&hi[i]!=null);let s='';let seg=[];const flush=()=>{if(seg.length>1){s+='M'+seg.map(i=>xs[i].toFixed(1)+' '+hi[i].toFixed(1)).join('L')+'L'+seg.slice().reverse().map(i=>xs[i].toFixed(1)+' '+lo[i].toFixed(1)).join('L')+'Z'}seg=[]};
+ xs.forEach((_,i)=>{if(ok[i])seg.push(i);else flush()});flush();return s};
+// ---------- EC46: zilnic + săptămânal ----------
+let EC=null,WK=null;
+// păstrează doar zilele în care cel puțin un scenariu are date (la început: zilele dinaintea rulării; la sfârșit: după orizont)
+function trimDaily(d){const ks=Object.keys(d).filter(k=>k!=='time');const ok=d.time.map((_,i)=>ks.some(k=>d[k][i]!=null));
+ const a=ok.indexOf(true),b=ok.lastIndexOf(true);for(const k of Object.keys(d))d[k]=a<0?[]:d[k].slice(a,b+1)}
+const RUN={ec46:null,seas5:null};
+async function loadEC(){const ll=`latitude=${LOC.lat}&longitude=${LOC.lon}`;
+ const [d,w]=await Promise.all([
+  getJ(`${OM}/v1/seasonal?${ll}&daily=temperature_2m_mean,temperature_2m_max,temperature_2m_min,precipitation_sum&models=ecmwf_ec46&forecast_days=60`),
+  getJ(`${OM}/v1/seasonal?${ll}&weekly=temperature_2m_mean,temperature_2m_anomaly,precipitation_mean,precipitation_anomaly,temperature_2m_anomaly_gt0,temperature_2m_anomaly_gt1,temperature_2m_anomaly_ltm1,precipitation_anomaly_gt0,temperature_2m_efi,precipitation_efi&models=ecmwf_ec46`)]);
+ trimDaily(d.daily);
+ // ziua rulării EC46: ultima zi cu date − 45 de zile (EC46 acoperă 46 de zile)
+ const last=d.daily.time.at(-1);if(last){const t=new Date(last+'T00:00:00Z');t.setUTCDate(t.getUTCDate()-45);RUN.ec46=t.toISOString().slice(0,10)}
+ EC=d;WK=w;showRuns();$('#lcoord').textContent=`${nf(LOC.lat,3)} N, ${nf(LOC.lon,3)} E · punctul de grilă al modelului: ${nf(d.latitude,2)} N, ${nf(d.longitude,2)} E, ${nf(d.elevation,0)} m`}
+function weeksOK(){const w=WK.weekly;return w.time.map((t,i)=>({t,i})).filter(o=>w.temperature_2m_anomaly[o.i]!=null)}
+function drawEC(){const d=EC.daily,n=d.time.length;
+ const TM=mem(d,'temperature_2m_mean'),TX=mem(d,'temperature_2m_max'),TN=mem(d,'temperature_2m_min'),PR=mem(d,'precipitation_sum');
+ const col=(A,i)=>A.map(a=>a[i]);
+ const q=(A,p)=>d.time.map((_,i)=>pct(col(A,i),p));
+ const t10=q(TM,10),t25=q(TM,25),t50=q(TM,50),t75=q(TM,75),t90=q(TM,90),tx50=q(TX,50),tn50=q(TN,50);
+ // normalul săptămânal al modelului = media − abaterea, pus pe zilele săptămânii lui
+ const w=WK.weekly,clim=d.time.map(t=>{const k=w.time.findIndex((s,j)=>t>=s&&(j===w.time.length-1||t<w.time[j+1]));return k>=0&&w.temperature_2m_mean[k]!=null&&w.temperature_2m_anomaly[k]!=null?w.temperature_2m_mean[k]-w.temperature_2m_anomaly[k]:null});
+ const all=[...t10,...t90,...tx50,...tn50,...clim].filter(v=>v!=null);const lo=Math.floor(Math.min(...all)/2)*2-1,hi=Math.ceil(Math.max(...all)/2)*2+1;
+ const xl=i=>{const t=d.time[i];return (i%7===0)?dmy(t):''};
+ chart($('#cT'),{n,t:36,ymin:lo,ymax:hi,ystep:hi-lo>24?4:2,zero:true,xl,label:'temperatura medie zilnică',draw:({x,y})=>{const X=d.time.map((_,i)=>x(i));const Y=a=>a.map(v=>v==null?null:y(v));
+  return `<path d="${band(X,Y(t10),Y(t90))}" fill="#e8a49c" opacity=".35"/><path d="${band(X,Y(t25),Y(t75))}" fill="#d9634f" opacity=".45"/>`+
+   `<path d="${path(X,Y(tx50))}" fill="none" stroke="#c0392b" stroke-width="1" stroke-dasharray="1 3"/><path d="${path(X,Y(tn50))}" fill="none" stroke="#2166ac" stroke-width="1" stroke-dasharray="1 3"/>`+
+   `<path d="${path(X,Y(clim))}" fill="none" stroke="#111" stroke-width="1.4" stroke-dasharray="6 4"/><path d="${path(X,Y(t50))}" fill="none" stroke="#9b1c10" stroke-width="2.4"/>`+
+   legend(x(0),24,[{sym:LB('#e4846f'),t:'25–75 %'},{sym:LB('#f2c9c2'),t:'10–90 %'},{sym:LL('#9b1c10',2.4),t:'mediana'},{sym:LL('#111',1.4,'6 4'),t:'normalul modelului'},{sym:LL('#c0392b',1.4,'1 3'),t:'maxima (mediana)'},{sym:LL('#2166ac',1.4,'1 3'),t:'minima (mediana)'}])}});
+ // precipitații cumulate pe fiecare scenariu
+ const cum=PR.map(a=>{let s=0;return a.map(v=>v==null?null:(s+=v))});
+ const c10=q(cum,10),c25=q(cum,25),c50=q(cum,50),c75=q(cum,75),c90=q(cum,90);
+ let cs=0;const ccl=d.time.map(t=>{const k=w.time.findIndex((s,j)=>t>=s&&(j===w.time.length-1||t<w.time[j+1]));if(k<0||w.precipitation_mean[k]==null||w.precipitation_anomaly[k]==null)return null;return cs+=(w.precipitation_mean[k]-w.precipitation_anomaly[k])/7});
+ const p1=d.time.map((_,i)=>{const v=col(PR,i).filter(x=>x!=null);return v.length?100*v.filter(x=>x>=1).length/v.length:null});
+ const phi=Math.max(10,Math.ceil(Math.max(...c90.filter(v=>v!=null),...ccl.filter(v=>v!=null))/10)*10);
+ chart($('#cP'),{n,t:36,ymin:0,ymax:phi,ystep:phi>100?20:10,xl,h:300,r:40,label:'precipitații cumulate',draw:({x,y,T,ph,W,R})=>{const X=d.time.map((_,i)=>x(i));const Y=a=>a.map(v=>v==null?null:y(v));const bw=(x(1)-x(0))*0.7;
+  let s=p1.map((p,i)=>p==null?'':`<rect x="${x(i)-bw/2}" y="${T+ph*(1-p/100)}" width="${bw}" height="${ph*p/100}" fill="#9ecae1" opacity=".55"><title>${dmy(d.time[i])}: ${nf(p,0)} % dintre scenarii au cel puțin 1 mm</title></rect>`).join('');
+  for(const v of [0,50,100])s+=`<text x="${W-R+4}" y="${T+ph*(1-v/100)+4}">${v} %</text>`;
+  return s+`<path d="${band(X,Y(c10),Y(c90))}" fill="#a6d96a" opacity=".35"/><path d="${band(X,Y(c25),Y(c75))}" fill="#1b7837" opacity=".35"/><path d="${path(X,Y(ccl))}" fill="none" stroke="#111" stroke-width="1.4" stroke-dasharray="6 4"/><path d="${path(X,Y(c50))}" fill="none" stroke="#0b4d1f" stroke-width="2.4"/>`+
+   legend(x(0),24,[{sym:LB('#76ad85'),t:'25–75 %'},{sym:LB('#d3ecb5'),t:'10–90 %'},{sym:LL('#0b4d1f',2.4),t:'mediana'},{sym:LL('#111',1.4,'6 4'),t:'normalul modelului (cumulat)'},{sym:LB('#9ecae1'),t:'zi cu ≥ 1 mm (axa din dreapta, %)'}])}});
+ // tabelul săptămânal
+ const W_=weeksOK();
+ const tcol=a=>a>=2?'#b2182b':a>=1?'#ef8a62':a>=0.5?'#fddbc7':a<=-2?'#2166ac':a<=-1?'#67a9cf':a<=-0.5?'#d1e5f0':'#f2f2f2';
+ const pcol=a=>a>=10?'#1b7837':a>=4?'#7fbf7b':a<=-10?'#8c510a':a<=-4?'#dfc27d':'#f2f2f2';
+ const ink=c=>['#b2182b','#2166ac','#1b7837','#8c510a'].includes(c)?'#fff':'#111';
+ const pl=(v,c,d=1,u='')=>`<span class="pill" style="background:${c};color:${ink(c)}">${sg(v,d)}${u}</span>`;
+ const efi=v=>v==null?'–':(Math.abs(v)>=0.5?'<b>':'')+sg(v,2)+(Math.abs(v)>=0.5?'</b>':'');
+ $('#tW').innerHTML='<table><tr><th>Săptămâna</th><th>Temp. medie</th><th>Abatere</th><th>Peste normal</th><th>≥ +1 °C</th><th>≤ −1 °C</th><th>EFI temp.</th><th>Precipitații</th><th>Abatere</th><th>Peste normal</th><th>EFI precip.</th></tr>'+
+  W_.map(({t,i},k)=>{const e=new Date(t+'T00:00:00Z');e.setUTCDate(e.getUTCDate()+6);const te=e.toISOString().slice(0,10);
+   return `<tr><td><b>${k+1}</b> · ${dmy(t)}–${dmy(te)}</td><td>${nf(w.temperature_2m_mean[i])} °C</td><td>${pl(w.temperature_2m_anomaly[i],tcol(w.temperature_2m_anomaly[i]),1,' °C')}</td><td>${nf(w.temperature_2m_anomaly_gt0[i],0)} %</td><td>${nf(w.temperature_2m_anomaly_gt1[i],0)} %</td><td>${nf(w.temperature_2m_anomaly_ltm1[i],0)} %</td><td>${efi(w.temperature_2m_efi[i])}</td>`+
+    `<td>${nf(w.precipitation_mean[i])} mm</td><td>${pl(w.precipitation_anomaly[i],pcol(w.precipitation_anomaly[i]),1,' mm')}</td><td>${nf(w.precipitation_anomaly_gt0[i],0)} %</td><td>${efi(w.precipitation_efi[i])}</td></tr>`}).join('')+'</table>';
+ $('#nW').innerHTML='Temperatura și precipitațiile săptămânii: media celor 51 de scenarii (precipitațiile: totalul săptămânii). Abaterea: față de media acelorași săptămâni în reprognozele modelului. „Peste normal”, „≥ +1 °C”, „≤ −1 °C”: procentul scenariilor. <b>EFI</b> (Extreme Forecast Index, ECMWF): de la −1 la +1; cât de departe e distribuția prognozei față de climatologia modelului; în modul peste 0,5 (îngroșat) semnalează o săptămână neobișnuită (ECMWF folosește 0,5–0,8 pentru avertizări). Săptămâna 1 începe în ziua rulării ('+dmy(w.time[0])+'), deci cuprinde și zile deja trecute.'}
+// ---------- SEAS5: lunar ----------
+let S5=null,S5M=null;
+async function loadS5(){const ll=`latitude=${LOC.lat}&longitude=${LOC.lon}`;
+ // SEAS5 rulează la 1 ale lunii (publicat în jur de 5): cu 45 de zile în urmă, prima zi cu date e ziua rulării,
+ // deci lunile au toate zilele lor
+ const [d,m]=await Promise.all([getJ(`${OM}/v1/seasonal?${ll}&daily=temperature_2m_mean,precipitation_sum&models=ecmwf_seas5&past_days=45&forecast_days=217`),
+  getJ(`${OM}/v1/seasonal?${ll}&monthly=temperature_2m_mean,temperature_2m_anomaly,precipitation_mean,precipitation_anomaly&models=ecmwf_seas5`)]);
+ trimDaily(d.daily);RUN.seas5=d.daily.time[0]||null;S5=d;S5M=m;showRuns()}
+function monthStats(){const d=S5.daily,m=S5M.monthly;const TM=mem(d,'temperature_2m_mean'),PR=mem(d,'precipitation_sum');const out=[];
+ m.time.forEach((t,k)=>{const ym=t.slice(0,7);const ii=d.time.map((s,i)=>s.startsWith(ym)?i:-1).filter(i=>i>=0);const y=+ym.slice(0,4),mo=+ym.slice(5,7);const nd=new Date(Date.UTC(y,mo,0)).getUTCDate();
+  const r={t,ym,mean:m.temperature_2m_mean[k],an:m.temperature_2m_anomaly[k],pm:m.precipitation_mean[k],pa:m.precipitation_anomaly[k],full:ii.length===nd};
+  r.climT=r.mean!=null&&r.an!=null?r.mean-r.an:null;r.climP=r.pm!=null&&r.pa!=null?r.pm-r.pa:null;
+  if(r.full&&r.climT!=null){
+   // fiecare scenariu: media lunii (din valorile zilnice) − normalul modelului
+   const aT=TM.map(a=>{const v=ii.map(i=>a[i]).filter(x=>x!=null);return v.length===ii.length?v.reduce((s,x)=>s+x,0)/v.length-r.climT:null}).filter(x=>x!=null);
+   const aP=PR.map(a=>{const v=ii.map(i=>a[i]).filter(x=>x!=null);return v.length===ii.length?v.reduce((s,x)=>s+x,0)-r.climP:null}).filter(x=>x!=null);
+   r.T=[10,25,50,75,90].map(p=>pct(aT,p));r.P=[10,25,50,75,90].map(p=>pct(aP,p));r.nT=aT.length;
+   r.pT=aT.length?100*aT.filter(x=>x>0).length/aT.length:null;r.pP=aP.length?100*aP.filter(x=>x>0).length/aP.length:null;
+   r.mT=aT.reduce((s,x)=>s+x,0)/aT.length;r.mP=aP.reduce((s,x)=>s+x,0)/aP.length}
+  out.push(r)});return out}
+function drawS5(){const M=monthStats();const lab=i=>{const [y,mo]=M[i].ym.split('-');return LUNI[+mo-1].slice(0,3)+' '+y.slice(2)};
+ const box=(el,key,pkey,mkey,col,unit,step)=>{const vals=M.flatMap(r=>r[key]||[]).concat(M.map(r=>r[mkey]));const ok=vals.filter(v=>v!=null&&isFinite(v));
+  const lim=Math.max(step*2,Math.ceil(Math.max(...ok.map(Math.abs))/step)*step);
+  chart(el,{n:M.length,t:30,ymin:-lim,ymax:lim,ystep:step,zero:true,h:280,xl:lab,label:key,draw:({x,y,T})=>M.map((r,i)=>{if(!r[key])return `<text x="${x(i)}" y="${y(0)-6}" text-anchor="middle">luna nu e întreagă</text>`;const [a,b,c,dd,e]=r[key],bw=40;
+   const pc=r[pkey];const pcl=pc>=60?col[1]:pc<=40?col[0]:'#566370';
+   return `<line x1="${x(i)}" x2="${x(i)}" y1="${y(e)}" y2="${y(a)}" stroke="#566370"/><line x1="${x(i)-10}" x2="${x(i)+10}" y1="${y(e)}" y2="${y(e)}" stroke="#566370"/><line x1="${x(i)-10}" x2="${x(i)+10}" y1="${y(a)}" y2="${y(a)}" stroke="#566370"/>`+
+    `<rect x="${x(i)-bw/2}" y="${y(dd)}" width="${bw}" height="${Math.max(1,y(b)-y(dd))}" fill="${c>=0?col[1]:col[0]}" opacity=".55" stroke="#566370"/><line x1="${x(i)-bw/2}" x2="${x(i)+bw/2}" y1="${y(c)}" y2="${y(c)}" stroke="#111" stroke-width="2"/><circle cx="${x(i)}" cy="${y(r[mkey])}" r="3.5" fill="#111"/>`+
+    `<text x="${x(i)}" y="${T-10}" text-anchor="middle" style="font-weight:700;fill:${pcl}">${nf(pc,0)} % peste normal</text><title>${lab(i)}: mediana ${sg(c)} ${unit}, 10–90 %: ${sg(a)}…${sg(e)} ${unit}</title>`}).join('')})};
+ box($('#sT'),'T','pT','mT',['#2166ac','#c0392b'],'°C',1);box($('#sP'),'P','pP','mP',['#8c510a','#1b7837'],'mm',10);
+ $('#tM').innerHTML='<table><tr><th>Luna</th><th>Temp. medie</th><th>Normal (model)</th><th>Abatere</th><th>Scenarii peste normal</th><th>Precipitații</th><th>Normal (model)</th><th>Abatere</th><th>Scenarii peste normal</th></tr>'+
+  M.map((r,i)=>`<tr><td>${LUNI[+r.ym.slice(5,7)-1]} ${r.ym.slice(0,4)}</td><td>${nf(r.mean)} °C</td><td>${nf(r.climT)} °C</td><td><b>${sg(r.an)} °C</b></td><td>${r.pT==null?'–':nf(r.pT,0)+' %'}</td><td>${nf(r.pm,0)} mm</td><td>${nf(r.climP,0)} mm</td><td><b>${sg(r.pa,0)} mm</b></td><td>${r.pP==null?'–':nf(r.pP,0)+' %'}</td></tr>`).join('')+'</table>';
+ $('#nM').innerHTML='Valorile lunii: media celor 51 de scenarii, pentru luna întreagă (prognoza pornește la '+(RUN.seas5?dmy(RUN.seas5)+'.'+RUN.seas5.slice(0,4):'–')+', deci prima lună include și zilele deja trecute, așa cum le-a prognozat modelul). Normalul: media acelorași luni în reprognozele modelului; diferențele față de normal sunt mai de încredere decât valorile absolute (modelul are erori sistematice, mai ales la relief).'}
+// ---------- harta județelor ----------
+let RO=null,PTS=null,MW=null,MM=null,mvar='ta',mper='w0';
+// reședințele de județ (și Bucureștiul); fiecare se potrivește cu poligonul cel mai mic care o conține (Ilfov îl înconjoară pe București)
+const SEDII=[["Alba Iulia",46.067,23.570],["Arad",46.176,21.319],["Pitești",44.857,24.869],["Bacău",46.567,26.914],["Oradea",47.072,21.921],["Bistrița",47.133,24.500],
+ ["Botoșani",47.746,26.666],["Brașov",45.657,25.601],["Brăila",45.270,27.957],["Buzău",45.150,26.823],["Reșița",45.300,21.889],["Călărași",44.200,27.330],["Cluj-Napoca",46.770,23.590],
+ ["Constanța",44.173,28.638],["Sfântu Gheorghe",45.865,25.788],["Târgoviște",44.925,25.457],["Craiova",44.330,23.795],["Galați",45.435,28.008],["Giurgiu",43.904,25.970],
+ ["Târgu Jiu",45.044,23.274],["Miercurea Ciuc",46.358,25.802],["Deva",45.883,22.900],["Slobozia",44.564,27.363],["Iași",47.158,27.601],["Buftea",44.561,25.948],
+ ["Baia Mare",47.657,23.568],["Drobeta-Turnu Severin",44.627,22.656],["Târgu Mureș",46.542,24.557],["Piatra-Neamț",46.927,26.371],["Slatina",44.430,24.364],["Ploiești",44.946,26.036],
+ ["Satu Mare",47.792,22.885],["Zalău",47.181,23.057],["Sibiu",45.793,24.152],["Suceava",47.651,26.255],["Alexandria",43.969,25.333],["Timișoara",45.749,21.208],["Tulcea",45.179,28.805],
+ ["Vaslui",46.640,27.729],["Râmnicu Vâlcea",45.100,24.369],["Focșani",45.697,27.186],["București",44.432,26.104]];
+function judeteSedii(){const R=window.RO_MAP;const inPoly=(x,y,ring)=>{let c=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const [xi,yi]=ring[i],[xj,yj]=ring[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c};
+ const rings=f=>f.geometry.type==='Polygon'?[f.geometry.coordinates[0]]:f.geometry.coordinates.map(p=>p[0]);
+ const area=rs=>rs.reduce((S,r)=>{let a=0;for(let i=0,j=r.length-1;i<r.length;j=i++)a+=(r[j][0]-r[i][0])*(r[j][1]+r[i][1]);return S+Math.abs(a/2)},0);
+ const P=R.judete.features.map(f=>{const rs=rings(f);return {f,rs,a:area(rs),lon:null,lat:null,n:'?'}});
+ for(const [n,la,lo] of SEDII){const c=P.filter(o=>o.rs.some(r=>inPoly(lo,la,r))).sort((x,y)=>x.a-y.a)[0];if(c&&c.n==='?'){c.n=n;c.lat=la;c.lon=lo}}
+ return P}
+async function loadMap(){if(!window.RO_MAP){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='radar/harta_ro.js?v=4';s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+ RO=judeteSedii().filter(o=>o.lat!=null);const lat=RO.map(o=>o.lat.toFixed(3)).join(','),lon=RO.map(o=>o.lon.toFixed(3)).join(',');
+ const [w,m]=await Promise.all([getJ(`${OM}/v1/seasonal?latitude=${lat}&longitude=${lon}&weekly=temperature_2m_anomaly,precipitation_anomaly,temperature_2m_anomaly_gt0&models=ecmwf_ec46`),
+  getJ(`${OM}/v1/seasonal?latitude=${lat}&longitude=${lon}&monthly=temperature_2m_anomaly,precipitation_anomaly&models=ecmwf_seas5`)]);MW=w;MM=m;drawMapCtl();drawMap()}
+const TB=[-4,-3,-2,-1,-0.5,0.5,1,2,3,4],TC=['#053061','#2166ac','#4393c3','#92c5de','#d1e5f0','#f7f7f7','#fddbc7','#f4a582','#d6604d','#b2182b','#67001f'];
+const PB=[-30,-20,-10,-5,-2,2,5,10,20,30],PC=['#543005','#8c510a','#bf812d','#dfc27d','#f6e8c3','#f5f5f5','#c7eae5','#80cdc1','#35978f','#01665e','#003c30'];
+const QB=[10,20,30,40,60,70,80,90],QC=['#2166ac','#4393c3','#92c5de','#d1e5f0','#f7f7f7','#fddbc7','#f4a582','#d6604d','#b2182b'];
+const binc=(B,C,v)=>{let k=0;while(k<B.length&&v>=B[k])k++;return C[k]};
+function drawMapCtl(){const V=[['ta','Temperatura: abaterea (°C)'],['pa','Precipitațiile: abaterea (mm)'],['tp','Probabilitatea peste normal (temperatură)']];
+ const w=MW[0]?MW[0].weekly:MW.weekly,m=MM[0]?MM[0].monthly:MM.monthly;
+ const P=w.time.map((t,i)=>['w'+i,'săpt. '+(i+1)+' ('+dmy(t)+')',i]).filter(o=>w.temperature_2m_anomaly[o[2]]!=null).concat(m.time.map((t,i)=>['m'+i,LUNI[+t.slice(5,7)-1],i]));
+ if(mvar==='tp')for(let i=P.length-1;i>=0;i--)if(P[i][0][0]==='m')P.splice(i,1);
+ if(!P.some(p=>p[0]===mper))mper=P[0][0];
+ $('#mvar').innerHTML=V.map(v=>`<button aria-pressed="${v[0]===mvar}" data-v="${v[0]}">${v[1]}</button>`).join('');
+ $('#mper').innerHTML=P.map(p=>`<button aria-pressed="${p[0]===mper}" data-p="${p[0]}">${p[1]}</button>`).join('');
+ document.querySelectorAll('#mvar button').forEach(b=>b.onclick=()=>{mvar=b.dataset.v;drawMapCtl();drawMap()});
+ document.querySelectorAll('#mper button').forEach(b=>b.onclick=()=>{mper=b.dataset.p;drawMapCtl();drawMap()})}
+function mval(k){const arr=(Array.isArray(MW)?MW:[MW]),arm=(Array.isArray(MM)?MM:[MM]);const i=+mper.slice(1);
+ if(mper[0]==='w'){const w=arr[k].weekly;return mvar==='ta'?w.temperature_2m_anomaly[i]:mvar==='pa'?w.precipitation_anomaly[i]:w.temperature_2m_anomaly_gt0[i]}
+ const m=arm[k].monthly;return mvar==='ta'?m.temperature_2m_anomaly[i]:m.precipitation_anomaly[i]}
+function drawMap(){const W=900,H=560,lo0=20.1,lo1=29.8,la0=43.55,la1=48.35,kx=Math.cos(46*Math.PI/180);const sc=Math.min(W/((lo1-lo0)*kx),H/(la1-la0));
+ const X=lo=>(lo-lo0)*kx*sc,Y=la=>(la1-la)*sc;const vh=Math.ceil((la1-la0)*sc);
+ let s=`<svg viewBox="0 0 ${Math.ceil((lo1-lo0)*kx*sc)} ${vh}">`;
+ const [B,C,u,d]=mvar==='ta'?[TB,TC,' °C',1]:mvar==='pa'?[PB,PC,' mm',0]:[QB,QC,' %',0];
+ const fv=v=>mvar==='tp'?nf(v,0):sg(v,d);            // probabilitățile fără semn
+ RO.forEach((o,k)=>{const v=mval(k);const c=v==null?'#eee':binc(B,C,v);
+  s+=`<path d="${o.rs.map(r=>'M'+r.map(p=>X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('L')+'Z').join('')}" fill="${c}" stroke="#555" stroke-width=".7" data-k="${k}" style="cursor:pointer"><title>${o.n}: ${v==null?'–':fv(v)+u}</title></path>`});
+ RO.forEach((o,k)=>{const v=mval(k);if(v==null||o.lon==null)return;s+=`<text x="${X(o.lon)}" y="${Y(o.lat)+4}" text-anchor="middle" style="font-size:12px;font-weight:600;fill:#111;paint-order:stroke;stroke:#fff;stroke-width:3px;pointer-events:none">${fv(v)}</text>`});
+ $('#map').innerHTML=s+'</svg>';
+ document.querySelectorAll('#map path').forEach(p=>p.onclick=()=>{const o=RO[+p.dataset.k];setLoc({n:o.n,lat:o.lat,lon:o.lon});window.scrollTo({top:0,behavior:'smooth'})});
+ $('#mleg').innerHTML=C.map((c,i)=>`<span class="s" style="background:${c}" title="${i===0?'< '+B[0]:i===C.length-1?'≥ '+B[B.length-1]:B[i-1]+' … '+B[i]}"></span>`).join('')+' <span style="margin-left:6px">'+B.map(b=>mvar==='tp'?nf(b,0):sg(b,mvar==='ta'?1:0)).join(' · ')+u+'</span>'}
+// ---------- căutare ----------
+let qt=null;
+$('#q').addEventListener('input',e=>{clearTimeout(qt);const v=e.target.value.trim();if(v.length<2){$('#res').innerHTML='';return}
+ qt=setTimeout(async()=>{try{const j=await getJ('https://geocoding-api.open-meteo.com/v1/search?count=8&language=ro&name='+encodeURIComponent(v));
+  $('#res').innerHTML=(j.results||[]).map((r,i)=>`<button data-i="${i}">${r.name}${r.admin1?', '+r.admin1:''}${r.country_code&&r.country_code!=='RO'?' ('+r.country_code+')':''}</button>`).join('')||'<span class="note">nimic găsit</span>';
+  document.querySelectorAll('#res button').forEach(b=>b.onclick=()=>{const r=j.results[+b.dataset.i];$('#res').innerHTML='';$('#q').value='';setLoc({n:r.name,lat:r.latitude,lon:r.longitude})})}catch(err){$('#res').innerHTML='<span class="err">căutarea nu merge acum</span>'}},300)});
+async function setLoc(l){LOC=l;$('#lname').textContent=l.n;try{history.replaceState(null,'','?n='+encodeURIComponent(l.n)+'&lat='+l.lat+'&lon='+l.lon)}catch(e){}await loadAll()}
+async function loadAll(){for(const id of ['#cT','#cP','#tW','#sT','#sP','#tM'])$(id).innerHTML='<span class="note">se încarcă…</span>';
+ try{await loadEC();drawEC()}catch(e){$('#cT').innerHTML=$('#cP').innerHTML=$('#tW').innerHTML='<span class="err">EC46 indisponibil acum ('+e.message+')</span>'}
+ try{await loadS5();drawS5()}catch(e){$('#sT').innerHTML=$('#sP').innerHTML=$('#tM').innerHTML='<span class="err">SEAS5 indisponibil acum ('+e.message+')</span>'}}
+function showRuns(){const F=s=>s?dmy(s)+'.'+s.slice(0,4):'–';$('#runs').textContent='rulări: EC46 din '+F(RUN.ec46)+' · SEAS5 din '+F(RUN.seas5)}
+$('#about').innerHTML='Sursa: ECMWF, prin Open-Meteo (API-ul sezonier, datele brute ale modelelor, fără corecții). <b>EC46</b> (extended range, ensemble de 46 de zile al ECMWF, rulat zilnic; din 100 de scenarii, Open-Meteo dă 51) și <b>SEAS5</b> (sistemul sezonier 5 al ECMWF, rulat o dată pe lună, la 1, publicat pe 5; 51 de scenarii, 7 luni). Abaterile, probabilitățile săptămânale și EFI vin direct din API, față de climatologia modelului din reprognoze; cutiile lunare sunt calculate aici din cele 51 de scenarii zilnice (verificat: media lor reproduce media lunară a API-ului). Rezoluția modelelor e de ordinul a 30–40 km, deci în munți și pe litoral valoarea punctului poate diferi de cea locală; de aceea pagina pune accentul pe abateri, ca centrele de prognoză (ECMWF, DWD, Météo-France publică anomalii și probabilități, nu valori zilnice, peste ~2 săptămâni).';
+(async()=>{$('#lname').textContent=LOC.n;await loadAll();try{await loadMap()}catch(e){$('#map').innerHTML='<span class="err">harta nu poate fi încărcată ('+e.message+')</span>'}})();
+</script>
+</body>
+</html>
