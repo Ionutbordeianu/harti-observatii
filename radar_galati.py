@@ -1527,6 +1527,61 @@ def adjust_hour_1km(a, key):
         return a, None
 
 
+def a24_context(a24, he, t0):
+    """pentru „Cumul ultimele 24 h” în prognoză: cele mai vechi 8 ore ale ferestrei de acum (ies din fereastră pe măsură
+       ce termenul avansează, până la +7 h) și precipitațiile radar dintre ultima oră încheiată și imaginea de acum
+       (din compozitele de 5 minute); fiecare oră cu aceeași corecție cu pluviometrele ca cumulul de 24 h"""
+    if a24 is None or he is None:
+        return None
+    keep = ACC_ADJ.get(1)
+    try:
+        olds = []
+        for i in range(8):
+            end = he - timedelta(hours=23 - i)
+            a, he2, _ = accum_1km(1, end)
+            if a is None or he2 != end:
+                return None
+            olds.append(a)
+    finally:
+        if keep is None:
+            ACC_ADJ.pop(1, None)
+        else:
+            ACC_ADJ[1] = keep
+    gap = np.zeros((GH, GW), np.float32); seen = np.ones((GH, GW), bool)
+    for nm in sorted(os.listdir(CACHE)):
+        mm = re.match(r"comp_(\d{12})\.npy$", nm)
+        if not mm:
+            continue
+        tm = datetime.strptime(mm.group(1), "%Y%m%d%H%M").replace(tzinfo=timezone.utc)
+        if he < tm <= t0:
+            R = load_comp(mm.group(1))
+            if R is None:
+                return None
+            gap += np.nan_to_num(R) * 5.0 / 60.0; seen &= np.isfinite(R)
+    return {"base": a24, "he": he, "t0": t0, "olds": olds, "gap": np.where(seen, gap, np.nan)}
+
+
+def a24_forecast(ctx, rates):
+    """cumulul ultimelor 24 h la termenele prognozei: cumulul de acum − orele care ies din fereastră + precipitațiile
+       radar de după ultima oră încheiată + prognoza cumulată (rates: listă (termen în min, pas în min, intensitate))"""
+    out = {}
+    if not ctx:
+        return out
+    base = ctx["base"][PSL]; gap = ctx["gap"][PSL]; olds = [o[PSL] for o in ctx["olds"]]
+    off = (ctx["t0"] - ctx["he"]).total_seconds() / 60.0
+    P = np.zeros(base.shape, np.float32)
+    for L, dt, R in rates:
+        P = P + np.nan_to_num(R) * dt / 60.0
+        D = (off + L) / 60.0                     # ore din vechea fereastră care au ieșit
+        k = int(D); fr = D - k
+        if k >= len(olds):
+            continue
+        drop = sum(olds[:k]) if k else 0.0
+        drop = drop + olds[k] * fr
+        out[L] = np.where(np.isfinite(base) & np.isfinite(gap), np.maximum(base - drop + gap + P, 0.0), np.nan).astype(np.float32)
+    return out
+
+
 def accum_1km(n_hours, now):
     """suma ultimelor n ore încheiate (1 km); NaN unde lipsește vreo oră; fiecare oră corectată cu pluviometrele
        când analiza orară există (ACC_ADJ[n_hours] = câte ore au fost corectate)"""
@@ -1971,7 +2026,7 @@ def doppler_line(per, Hz):
 HZ_FC = (("mesh", 10), ("poh", 1), ("wg", 1), ("vil", 10), ("et18", 10), ("risk", 1))
 
 
-def write_nowcast(key, nc, Hz, ftyp=None, ext=None, wx=None):
+def write_nowcast(key, nc, Hz, ftyp=None, ext=None, wx=None, a24ctx=None):
     """prognoza: intensitatea (f), reflectivitatea (z) și tipul la sol (t) la +10 … +120 min (radar) și, cu ext,
        la +150 … +360 min (îmbinarea INCA radar + ALADIN; reflectivitatea echivalentă Marshall–Palmer);
        produsele de volum și zonele de risc mutate cu celulele (persistență lagrangiană, ca TRT) la +10 … +60 min"""
@@ -1984,6 +2039,17 @@ def write_nowcast(key, nc, Hz, ftyp=None, ext=None, wx=None):
                 fields.append(("z%d" % lead, nc["fz"][lead // NC_DT - 1][PSL], 2))
             if lead in ftyp:
                 fields.append(("t%d" % lead, ftyp[lead], 1))
+    if a24ctx and nc and nc.get("fc"):              # „Cumul ultimele 24 h” și în prognoză (la 10 min până la +2 h, apoi la 30 min)
+        try:
+            rates = [((k + 1) * NC_DT, NC_DT, nc["fc"][k][PSL]) for k in range(len(nc["fc"]))]
+            if ext:
+                rates += [(L, 30, ext["f"][L]) for L in EXT_LEADS if L in ext["f"]]
+            A = a24_forecast(a24ctx, rates)
+            for L in sorted(A):
+                if (L <= 120 and L % 10 == 0) or L % 30 == 0:
+                    fields.append(("A%d" % L, A[L], 10))
+        except Exception as e:
+            log.info("cumulul de 24 h în prognoză nu a putut fi calculat (%s)", e)
     if ext:
         for lead in EXT_LEADS:
             fields.append(("f%d" % lead, ext["f"][lead], 100))
@@ -5126,7 +5192,11 @@ def main():
             sm_blend_z(nc, ext)
         except Exception as e:
             log.warning("îmbinarea reflectivității cu modelele a eșuat (%s)", e)
-        write_nowcast(key, nc, Hz, ftyp, ext, wx)
+        try:
+            a24ctx = a24_context(a24, a24h, t)
+        except Exception as e:
+            log.info("cumulul de 24 h în prognoză: contextul nu a putut fi pregătit (%s)", e); a24ctx = None
+        write_nowcast(key, nc, Hz, ftyp, ext, wx, a24ctx)
     lines = [ro_num(l) for l in lines]; head = ro_num(head)
     frame = {"key": key, "t": t.strftime("%Y-%m-%dT%H:%MZ"), "head": head, "lines": lines,
              "radars": {k: {"t": ts_time(v["ts"]).strftime("%H:%M"), "lat": v["lat"], "lon": v["lon"], "el": v["elev"],

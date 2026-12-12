@@ -125,7 +125,7 @@ const fmtL=L=>L<=120?'+'+L+' min':'+'+Math.floor(L/60)+' h'+(L%60?' '+L%60+' min
 const isFc=()=>fi>=frames.length;const lead=()=>LEADS[fi-frames.length];
 const curFrame=()=>isFc()?frames[frames.length-1]:frames[fi];
 // prognoză: reflectivitate și intensitate S-PROG (+10…+120), tip la sol INCA (+10…+120), produse de celulă mutate ca TRT (+10…+60)
-const FCMAP={dbz:'z',rate:'f',sfc:'t',risk:'r',mesh:'mesh',poh:'poh',wg:'wg',vil:'vil',wx:'W',t2:'T',gst:'G',pst:'S',phl:'K',pvj:'J',cvp:'-'};
+const FCMAP={dbz:'z',rate:'f',a24:'A',sfc:'t',risk:'r',mesh:'mesh',poh:'poh',wg:'wg',vil:'vil',wx:'W',t2:'T',gst:'G',pst:'S',phl:'K',pvj:'J',cvp:'-'};
 const CONVP=new Set(['pst','phl','pvj','cvp']);   // furtunile 0–12 h și parametrii convectivi (instabilitate.py)
 // parametrii convectivi: [cheie, nume, unitate, zecimale, explicație, pragurile, culorile, semn]
 const CVPAR=[
@@ -171,7 +171,7 @@ const PROBPAL=[[2,5,10,15,30,45,60,75,90],['#dbeffa','#b3dcf2','#86c6e8','#9bd54
 const FCONLY=new Set(['wx','t2','gst']);   // temperatura, rafala, riscurile: la 30 de minute, doar în prognoză
 const FC60=new Set(['risk','mesh','poh','wg','vil']);
 const FCOK=new Set(Object.keys(FCMAP));
-const fcName=(p,L)=>FCONLY.has(p)?FCMAP[p]+Math.min(360,Math.max(30,Math.round(L/30)*30)):FCMAP[p]+L;
+const fcName=(p,L)=>p==='a24'?'A'+(L<=120?Math.max(10,Math.round(L/10)*10):Math.min(360,Math.round(L/30)*30)):FCONLY.has(p)?FCMAP[p]+Math.min(360,Math.max(30,Math.round(L/30)*30)):FCMAP[p]+L;
 if(!frames.length){document.getElementById('bul').innerHTML='<p>Nu există încă date radar. Rulează radar_acum.bat.</p>'}
 document.getElementById('src').innerHTML='<option value="C">Compozit '+RC.length+' radare (fasciculul cel mai jos)</option>'+RC.map(k=>`<option value="${k}">${NAMES[k]}</option>`).join('');
 const pbox=document.getElementById('prods');
