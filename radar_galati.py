@@ -5065,6 +5065,23 @@ def main():
                 Hz[k] = np.where(okc, Hz[k], np.where(np.isfinite(Hz[k]), 0.0, np.nan)).astype(np.float32)
             for k in ("et18", "wg"):
                 Hz[k] = np.where(okc, Hz[k], np.nan).astype(np.float32)
+            # grindina și rafalele din volum doar în celule convective: ecou ≥ 30 dBZ în cel mult 2 km (pragul minim
+            # al celulelor SCIT, Johnson et al. 1998); 12.12.2026: MESH 2–6 mm lângă ninsoare de 20–25 dBZ
+            cel = maximum_filter((C["valid"] & (C["cls"] >= 3) &
+                                  (np.nan_to_num(C["Z"], nan=-99.0, neginf=-99.0) >= 30)).astype(np.uint8), size=5) > 0
+            for k in ("mesh", "poh"):
+                Hz[k] = np.where(cel, Hz[k], np.where(np.isfinite(Hz[k]), 0.0, np.nan)).astype(np.float32)
+            Hz["wg"] = np.where(cel, Hz["wg"], np.nan).astype(np.float32)
+            # vârful ecoului: pixelii izolați cu peste 3 km deasupra medianei vecinilor (5×5) sunt artefacte de volum
+            # (12.12.2026: 9,1 km lângă vârfuri de 1,7–3,2 km); fără vecini valizi, pixelul izolat se elimină
+            e18 = Hz["et18"]
+            for rr_, cc_ in zip(*np.where(np.nan_to_num(e18, nan=0.0) > 3.0)):
+                w_ = e18[max(rr_ - 2, 0):rr_ + 3, max(cc_ - 2, 0):cc_ + 3].copy()
+                w_[min(rr_, 2), min(cc_, 2)] = np.nan
+                nb = w_[np.isfinite(w_)]
+                if nb.size < 3 or e18[rr_, cc_] - float(np.median(nb)) > 3.0:
+                    e18[rr_, cc_] = np.nan
+            Hz["et18"] = e18
             core = np.nan_to_num(Hz["vil"]) >= 15
             hail = np.zeros((GH, GW), np.uint8)
             hail[(np.nan_to_num(Hz["poh"]) >= 50) & core] = 1
