@@ -5069,8 +5069,13 @@ def main():
             # al celulelor SCIT, Johnson et al. 1998); 12.12.2026: MESH 2–6 mm lângă ninsoare de 20–25 dBZ
             cel = maximum_filter((C["valid"] & (C["cls"] >= 3) &
                                   (np.nan_to_num(C["Z"], nan=-99.0, neginf=-99.0) >= 30)).astype(np.uint8), size=5) > 0
+            # grindina cere în plus un nucleu ≥ 40 dBZ în cel mult 2 km (SHI/MESH folosesc doar ecourile ≥ 40 dBZ,
+            # Witt et al. 1998): 12.12.2026, 19:40 UTC, POH 52–54 % și MESH 3 mm în măzăriche de iarnă de 18–32 dBZ,
+            # cu vârful ecoului de 18 dBZ la 1,6 km — imposibil fizic (ecoul de 45 dBZ nu poate fi mai sus)
+            hc = maximum_filter((C["valid"] & (C["cls"] >= 3) &
+                                 (np.nan_to_num(C["Z"], nan=-99.0, neginf=-99.0) >= 40)).astype(np.uint8), size=5) > 0
             for k in ("mesh", "poh"):
-                Hz[k] = np.where(cel, Hz[k], np.where(np.isfinite(Hz[k]), 0.0, np.nan)).astype(np.float32)
+                Hz[k] = np.where(hc, Hz[k], np.where(np.isfinite(Hz[k]), 0.0, np.nan)).astype(np.float32)
             Hz["wg"] = np.where(cel, Hz["wg"], np.nan).astype(np.float32)
             # vârful ecoului: pixelii izolați cu peste 3 km deasupra medianei vecinilor (5×5) sunt artefacte de volum
             # (12.12.2026: 9,1 km lângă vârfuri de 1,7–3,2 km); fără vecini valizi, pixelul izolat se elimină
