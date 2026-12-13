@@ -45,7 +45,7 @@ th{color:var(--muted);font-weight:600}
 <header><h1>Drumuri România · starea carosabilului</h1><span class="sub" id="upd">se încarcă…</span><a class="sub" href="drumuri.html">Galați la 1 km (cu podurile și inundațiile locale) →</a><span class="sub">treci cu mouse-ul peste hartă (pe telefon: atinge harta) pentru valori</span></header>
 <main>
 <aside>
- <div class="note">Toată țara · drumurile naționale și județene (OpenStreetMap: autostrăzi, drumuri expres, principale, secundare, terțiare) · celule de 2 km; zona Galați la 1 km</div>
+ <div class="note">Toată țara · drumurile naționale, județene și comunale (OpenStreetMap), colorate după starea carosabilului; drumurile mai mici apar pe măsură ce mărești harta · celule de 2 km; zona Galați la 1 km</div>
  <h2>Hartă</h2>
  <div id="prods"></div>
  <label id="wctl"><input type="checkbox" id="wani"> Vântul animat: direcția și rafala</label>
@@ -53,8 +53,6 @@ th{color:var(--muted);font-weight:600}
  <input type="range" id="op" min="30" max="100" value="85" style="width:100%">
  <h2>Toată țara · următoarele 12 ore</h2>
  <div id="sum"></div>
- <h2>Cum se calculează</h2>
- <div class="note" id="about"></div>
 </aside>
 <div id="split" title="trage ca să mărești sau să micșorezi panoul (dublu clic: lat / îngust)"></div>
 <div id="wrap"><div id="map"></div><canvas id="wind"></canvas><div id="hov"></div><div id="msg">se încarcă…</div></div>
@@ -158,13 +156,45 @@ async function render(){const d=await load(lead().f);const op=+document.getEleme
 // rândurile grilei Galațiului pe proiecția hărții
 const GB=G?G.bounds:null,GC=G?[[GB[0],GB[3]],[GB[2],GB[3]],[GB[2],GB[1]],[GB[0],GB[1]]]:null;
 const GROW=G?(()=>{const t=merc(GB[3]),b=merc(GB[1]);const m=new Int32Array(GN);for(let r=0;r<GN;r++){const y=t+(b-t)*(r+0.5)/GN;const lat=360/Math.PI*Math.atan(Math.exp(y))-90;m[r]=Math.max(0,Math.min(GN-1,Math.round(G.half-(lat-G.center[0])*G.ky)))}return m})():null;
+// ---------- drumurile colorate după starea carosabilului, cu ierarhia pe zoom (ca la wrf.one / RoadSurf) ----------
+// geometria din harta de bază (OpenStreetMap, OpenMapTiles); culoarea din celula de 2 km (sau 1 km în zona Galați) în
+// care cade fiecare bucată de drum (bucăți de cel mult ~0,5 km). Ierarhia: autostrăzi, drumuri expres și europene →
+// naționale → județene → comunale → străzi, pe măsură ce se mărește harta
+const ROADP=new Set(['st','rec','rst','sn','tro']);
+// pragurile de zoom urmează conținutul plăcilor OpenMapTiles: drumurile principale apar de la 7, secundare de la 9,
+// terțiare de la 11, străzile de la 12 (verificat 13.12.2026)
+const RCLS=[['motorway',0],['trunk',0],['primary',7],['secondary',9],['tertiary',11],['minor',12.5]];
+const RANK={};RCLS.forEach(([c,z],k)=>RANK[c]=[z,0,Math.max(0,k-1)]);let BASE_RD=null;
+let rSeq=0,rCur=null;
+function rColor(lat,lng){const c=rCur;if(!c)return null;let v=null;
+ if(c.gd&&inZon(c.gd,lat,lng)){const [i,j]=gIJ(lat,lng);v=gVal(c.gd,prod,i,j)}
+ else{const i=Math.floor((S.north-lat)*S.ky/S.res),j=Math.floor((lng-S.west)*S.kx/S.res);v=valOf(c.d,prod,i,j)}
+ const col=colorOf(prod,v);return col?'#'+col.slice(0,3).map(x=>Math.round(x).toString(16).padStart(2,'0')).join(''):null}
+function rPieces(coords,cls,eroad,out){const step=0.5;let cur=[coords[0]],cc=rColor(coords[0][1],coords[0][0]);
+ const push=()=>{if(cur.length>1&&cc)out.push({type:'Feature',properties:{c:cc,k:RANK[cls]?RANK[cls][2]:5,e:eroad?1:0},geometry:{type:'LineString',coordinates:cur}})};
+ for(let q=1;q<coords.length;q++){const a=coords[q-1],b=coords[q];const dk=Math.hypot((b[0]-a[0])*S.kx,(b[1]-a[1])*S.ky),n=Math.max(1,Math.ceil(dk/step));
+  for(let m=1;m<=n;m++){const p=[a[0]+(b[0]-a[0])*m/n,a[1]+(b[1]-a[1])*m/n],c=rColor(p[1],p[0]);
+   if(c!==cc){cur.push(p);push();cur=[p];cc=c}else if(m===n)cur.push(p)}}
+ push()}
+function roadsUpdate(){if(!map||!map.getSource('rd'))return;const on=ROADP.has(prod);
+ for(const id of ['rd-c','rd'])map.setLayoutProperty(id,'visibility',on?'visible':'none');
+ // drumurile hărții de bază se ascund (rămân căile ferate): pe hartă se văd doar drumurile colorate după stare
+ if(!BASE_RD)BASE_RD=map.getStyle().layers.filter(l=>l['source-layer']==='transportation'&&l.type==='line'&&!/rail|ferry|transit|aeroway|pier/.test(l.id)).map(l=>l.id);
+ for(const id of BASE_RD)if(map.getLayer(id))map.setLayoutProperty(id,'visibility',on?'none':'visible');
+ map.setPaintProperty('ov','raster-opacity',on?0:1);if(map.getLayer('ovg'))map.setPaintProperty('ovg','raster-opacity',on?0:1);
+ if(!on||!rCur)return;const z=map.getZoom(),out=[];
+ const lines=f=>f.geometry.type==='LineString'?[f.geometry.coordinates]:(f.geometry.type==='MultiLineString'?f.geometry.coordinates:[]);
+ for(const f of map.querySourceFeatures('openmaptiles',{sourceLayer:'transportation'})){const cl=String(f.properties.class||'');const R=RANK[cl];
+  if(!R||z<R[0]||/construction/.test(cl)||f.properties.brunnel==='tunnel')continue;for(const l of lines(f))rPieces(l,cl,false,out)}
+ map.getSource('rd').setData({type:'FeatureCollection',features:out})}
+let rT=null;const roadsSoon=()=>{clearTimeout(rT);rT=setTimeout(roadsUpdate,120)};
 let seq=0;
 async function show(){const L=lead();document.getElementById('slider').value=li;
  document.getElementById('when').innerHTML=(L.L===0?'<b>Acum</b> · ':'<b>Prognoză +'+(L.L<60?L.L+' min':nf(L.L/60,L.L%60?1:0)+' h')+'</b> · ')+fmt.format(new Date(L.t));
  PRODS.forEach(p=>document.getElementById('p-'+p[0]).setAttribute('aria-pressed',p[0]===prod));legend();summary();
  windLoad();
  if(!map||!map.getSource('ov'))return;const my=++seq;const msg=document.getElementById('msg');msg.textContent='se calculează…';msg.style.display='block';
- try{const [url,co,gimg]=await render();if(my!==seq)return;map.getSource('ov').updateImage({url,coordinates:co});if(map.getSource('ovg'))map.getSource('ovg').updateImage({url:gimg||BLANK,coordinates:GC});msg.style.display='none'}
+ try{const [url,co,gimg]=await render();if(my!==seq)return;{const GD=await gData();rCur={d:await load(lead().f),gd:GD&&GD.d}}roadsUpdate();map.getSource('ov').updateImage({url,coordinates:co});if(map.getSource('ovg'))map.getSource('ovg').updateImage({url:gimg||BLANK,coordinates:GC});msg.style.display='none'}
  catch(e){if(my===seq){msg.textContent='date indisponibile ('+e.message+')'}}}
 function legend(){const el=document.getElementById('leg');let h='';
  if(prod==='st')h=S.stari.map((n,k)=>`<span><span class="sw" style="background:${S.stari_col[k]}"></span>${n}</span>`).join(' ');
@@ -174,7 +204,7 @@ function legend(){const el=document.getElementById('leg');let h='';
  else if(prod==='tro')h='Troiene posibile la obstacole (cm; drum perpendicular pe vânt): <span><span class="sw" style="background:#d6e2ec"></span>doar spulberare</span> '+TB.map((b,k)=>`<span><span class="sw" style="background:${TC[k]}"></span>${k===TB.length-1?'≥ '+b:b+'–'+TB[k+1]}</span>`).join(' ')+(S.troiene&&!S.troiene.zapada_ok?' <b>· stratul de zăpadă din modele e indisponibil acum: se calculează doar zăpada care cade</b>':'');
  else h='Zăpadă pe carosabil (cm, aprox.): <span><span class="sw" style="background:#c8cdd2"></span>fără</span> '+SB.map((b,k)=>`<span><span class="sw" style="background:${SC[k]}"></span>${k===SB.length-1?'≥ '+b:b+'–'+SB[k+1]}</span>`).join(' ');
  if(document.getElementById('wani').checked)h+=' <span style="margin-left:10px">· Vânt animat, rafala (km/h): </span>'+WB.map((b,k)=>`<span><span class="sw" style="background:${WC[k]}"></span>${k===WB.length-1?'≥ '+b:b+'–'+WB[k+1]}</span>`).join(' ');
- el.innerHTML=h+' <span class="note" style="margin-left:8px">· '+(['ta','u','g'].includes(prod)?'toată țara, celule de 2 km (media celor 4 celule de 1 km; peste drumuri, valoarea din celula drumului), iar în zona Galați (municipiul și 40 km în jur) 1 km':'doar celulele prin care trece un drum național sau județean; 2 km, iar în zona Galați (municipiul și 40 km în jur) 1 km')+(G&&!gLead()?' <b>(harta de 1 km a Galațiului nu are acum un termen apropiat de această oră: în zona ei se arată celulele de 2 km)</b>':'')+'</span>'}
+ el.innerHTML=h+' <span class="note" style="margin-left:8px">· '+(['ta','u','g'].includes(prod)?'toată țara, celule de 2 km (media celor 4 celule de 1 km; peste drumuri, valoarea din celula drumului), iar în zona Galați (municipiul și 40 km în jur) 1 km':'starea din celula de 2 km în care e drumul (zona Galați: 1 km)')+(G&&!gLead()?' <b>(harta de 1 km a Galațiului nu are acum un termen apropiat de această oră: în zona ei se arată celulele de 2 km)</b>':'')+'</span>'}
 // ---------- valori la mouse / atingere ----------
 const hov=document.getElementById('hov');let lastE=null;
 async function hover(e){lastE=e;const ll=e.lngLat;const d=await load(lead().f);const GD=await gData();if(e!==lastE)return;let rows=[];
@@ -183,7 +213,7 @@ async function hover(e){lastE=e;const ll=e.lngLat;const d=await load(lead().f);c
  if(i<0||j<0||i>=S.h||j>=S.w){hov.style.display='none';return}
  const st=g1(d,'st',i,j),ta=g1(d,'ta',i,j),td=g1(d,'td',i,j);
  // starea drumului: doar celulele cu drum; aerul, vântul și precipitațiile: toată țara
- if(st===null)rows.push('<span class="m">'+(ta===null?'în afara României: fără date':'fără drum național sau județean în această celulă de 2 km')+'</span>');
+ if(st===null)rows.push('<span class="m">'+(ta===null?'în afara României: fără date':'fără drum național, județean sau comunal în această celulă de 2 km')+'</span>');
  else{const ts=g1(d,'rst',i,j),sn=g1(d,'sn',i,j),rec=g1(d,'rec',i,j);
   rows.push(`<b>${S.stari[st]}</b>, carosabil <b>${ts===null?'–':nf(ts,1)+' °C'}</b>`+(sn>=0.05?`, zăpadă ${nf(snowCm(sn,ta??0),1)} cm`:''));
   if(rec>0)rows.push(`<span class="rec${rec}">${S.recom[rec]}</span> (în 3 h)`)}
@@ -294,13 +324,19 @@ async function init(){const pb=document.getElementById('prods');
  document.getElementById('wani').onchange=()=>{windOn();legend()};
  splitter();
  document.getElementById('upd').textContent='actualizat '+fmt.format(new Date(S.updated))+' · analiza stațiilor '+fmtH.format(new Date(S.an));
- document.getElementById('about').innerHTML='Aceeași fizică și aceleași date ca harta de 1 km a Galațiului: temperatura carosabilului e <b>calculată</b> cu un model de bilanț energetic al drumului (ca METRo, Canada): radiație solară și infraroșie, vânt, căldura din straturile drumului, apă / gheață / zăpadă pe carosabil. Aerul, punctul de rouă și vântul: modelele ALADIN, ALARO, ICON, ECMWF (ultimele două rulări ale fiecăruia), combinate cu ponderi după eroarea lor la stațiile ANM, apoi corectate cu toate stațiile ANM (ca INCA); precipitațiile: radarul (cele 7 radare ANM) corectat cu pluviometrele, tipul lor după temperatura umedă și stratul cald din ICON; prognoza 0–6 h din prognoza radar, apoi modelele. Troienele: ca pe harta Galațiului (Li &amp; Pomeroy 1997; Tabler 2003), cu stratul de zăpadă de pe câmp din ICON-EU și ECMWF pe o grilă de 0,5°.<br><b>Rezoluție:</b> celule de 2 km, iar în zona Galați (municipiul și 40 km în jur) celulele de 1 km ale hărții Galațiului, cu podurile; în fiecare celulă de 2 km, modelul rulează pe kilometrul pătrat cu drumul cel mai important (autostradă &gt; drum principal &gt; secundar &gt; terțiar). Drumurile: OpenStreetMap (extrasul Geofabrik pentru România), '+(S.clase?S.clase.slice(1).reduce((a,b)=>a+b,0).toLocaleString('ro-RO'):'–')+' celule.<br><b>Limite:</b> drum netratat (fără sare), fără poduri (sunt doar pe harta Galațiului); temperatura și vântul vin din modele corectate cu stațiile ANM, deci în munți (văi înguste, pasuri) detaliul real e mai mic decât celula; relieful folosit e cel al modelului ALADIN (2,3 km), nu cota exactă a drumului. Pentru Municipiul Galați, harta de 1 km e mai detaliată.';
+
  summary();
  map=new maplibregl.Map({container:'map',style:await getStyle(),center:[25.0,45.9],zoom:6.2,minZoom:5,maxBounds:[[S.bounds[0]-3,S.bounds[1]-2],[S.bounds[2]+3,S.bounds[3]+2]],attributionControl:{compact:true,customAttribution:'ANM · OpenStreetMap (Geofabrik) · OpenFreeMap · Open-Meteo'}});
  map.addControl(new maplibregl.NavigationControl(),'top-left');map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-right');
  map.on('style.load',()=>{const first=(map.getStyle().layers.find(l=>l.type==='symbol')||{}).id;
   map.addSource('ov',{type:'image',url:BLANK,coordinates:C1});map.addLayer({id:'ov',type:'raster',source:'ov',paint:{'raster-resampling':'nearest','raster-fade-duration':0}},first);
-  if(GC){map.addSource('ovg',{type:'image',url:BLANK,coordinates:GC});map.addLayer({id:'ovg',type:'raster',source:'ovg',paint:{'raster-resampling':'nearest','raster-fade-duration':0}},first)}addRo();show()});
+  if(GC){map.addSource('ovg',{type:'image',url:BLANK,coordinates:GC});map.addLayer({id:'ovg',type:'raster',source:'ovg',paint:{'raster-resampling':'nearest','raster-fade-duration':0}},first)}
+  map.addSource('rd',{type:'geojson',data:{type:'FeatureCollection',features:[]},tolerance:0.2});
+  const W_=k=>['interpolate',['linear'],['zoom'],5,['match',['get','k'],0,2.2,1,1.6,1.2],8,['match',['get','k'],0,3.6,1,2.8,2,2.0,1.4],12,['match',['get','k'],0,6.5,1,5.5,2,4.5,3,3.5,2.4],15,['match',['get','k'],0,11,1,9.5,2,8,3,6,4.5]];
+  map.addLayer({id:'rd-c',type:'line',source:'rd',layout:{'line-join':'round','line-cap':'round','line-sort-key':['-',10,['get','k']]},paint:{'line-color':'#1b2127','line-opacity':0.55,'line-width':['+',W_(),1.6]}},first);
+  map.addLayer({id:'rd',type:'line',source:'rd',layout:{'line-join':'round','line-cap':'round','line-sort-key':['-',10,['get','k']]},paint:{'line-color':['get','c'],'line-width':W_()}},first);
+  map.on('moveend',roadsSoon);map.on('sourcedata',e=>{if(e.sourceId==='openmaptiles'&&e.isSourceLoaded)roadsSoon()});
+  addRo();show()});
  windInit();
  map.on('mousemove',hover);map.on('click',hover);map.on('mouseout',()=>{lastE=null;hov.style.display='none'})}
 if(S)init();else document.getElementById('msg').textContent='datele nu sunt încă disponibile (prima rulare descarcă rețeaua de drumuri)';

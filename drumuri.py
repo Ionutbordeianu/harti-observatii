@@ -831,7 +831,7 @@ def main():
 def cells_tara():
     """celulele de 2 km cu drumuri (OSM: autostrăzi, drumuri expres, principale, secundare, terțiare — aproximativ DN și
        DJ): pentru fiecare, celula de 1 km cu drumul cel mai important din ea (pe care rulează modelul de drum)"""
-    R = np.load(os.path.join(DT, "drumuri_tara_1km.npz"))
+    R = np.load(os.path.join(DT, "drumuri_tara_1km_v2.npz"))
     road = R["road"]
     if road.shape != (NY, NX) or int(R["pr0"]) != rg.PR0 or int(R["pc0"]) != rg.PC0:
         raise RuntimeError("rețeaua de drumuri e pe altă fereastră (%s); trebuie refăcută" % (road.shape,))

@@ -16,9 +16,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 log = logging.getLogger("drumuri_tara_date")
 DT = os.path.join(HERE, "drumuri_date", "tara")
-OUTP = os.path.join(DT, "drumuri_tara_1km.npz")
+OUTP = os.path.join(DT, "drumuri_tara_1km_v2.npz")   # v2 (13.12.2026): și drumurile comunale (unclassified)
 PBF_URL = "https://download.geofabrik.de/europe/romania-latest.osm.pbf"
-CLS = {"motorway": 1, "trunk": 1, "primary": 2, "secondary": 3, "tertiary": 4}
+CLS = {"motorway": 1, "trunk": 1, "primary": 2, "secondary": 3, "tertiary": 4, "unclassified": 5}
+# 13.12.2026: + drumurile comunale (OSM „unclassified”), ca pagina să poată colora după stare și drumurile mici la zoom mare
 
 
 def need():
