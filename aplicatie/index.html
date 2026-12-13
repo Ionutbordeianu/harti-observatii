@@ -421,7 +421,15 @@ function render(){if(!RES)return;const {comb}=RES;
   const wet=pd?pd.p>=50:ps>=1;const dayIcon=icon({P:wet?Math.max(ps/24,0.1):0,S:wet&&ps>0?ss/24*Math.max(ps/24,0.1)/(ps/24):null,T:median(a.map(x=>x.T)),C:median(a.filter(x=>!isNight(x.t)).map(x=>x.C))??mid.C},a.every(x=>isNight(x.t)),dcd);
   return {d,a,tx,tn,ps,ss,pd,gx,dayIcon,part:a.length<24}});
  DAYS=rows;if(SELDAY==null||SELDAY>=rows.length)SELDAY=0;renderDays();
- drawChart();sources();alertsRender()}
+ drawChart();sources();alertsRender();portalPost()}
+// în portal (aplicatie/?portal, într-un cadru ascuns): aceleași valori ca pe ecran, trimise paginii-mamă (aceeași origine)
+const PORTAL=new URLSearchParams(location.search).has("portal")&&window.parent!==window;
+function portalPost(){if(!PORTAL||!RES||!DAYS)return;const nowH=Math.floor(Date.now()/3600000)*3600;const C0=RES.comb.filter(x=>x.t>=nowH);const o=(C0.length?C0:RES.comb)[0];if(!o)return;
+ const tx0=TEXT[iconCode(o,isNight(o.t),CD(o.t))];
+ const days=DAYS.slice(0,5).map((r,i)=>{const d=new Date(r.a[0].t*1000);return {wd:i===0?"Azi":new Intl.DateTimeFormat("ro-RO",{timeZone:TZ,weekday:"short"}).format(d).replace(".",""),
+  dt:new Intl.DateTimeFormat("ro-RO",{timeZone:TZ,day:"numeric",month:"short"}).format(d).replace(".",""),part:!!r.part,ic:r.dayIcon,tx:fmt(r.tx,0),tn:fmt(r.tn,0)}});
+ window.parent.postMessage({src:"meteo-app",v:1,loc:LOC.n,lat:LOC.lat,lon:LOC.lon,t:o.t,offline:!!RES.offline,
+  now:{ic:icon(o,isNight(o.t),CD(o.t)),T:fmt(o.T,0),fl:fmt(feels(o),0),desc:tx0.charAt(0).toUpperCase()+tx0.slice(1),R:fmt(o.R,0),W:fmt(o.W,0),dir:dirOf(o)||"",G:fmt(o.G,0),M:fmt(o.M,0)},days},location.origin)}
 // ---------- graficul pe 48 de ore: temperatura (curbă), precipitațiile orare (bare), noaptea (fundal), 0 °C ----------
 function draw48(a){const el=$("#h48");if(!el)return;if(a.length<2){el.innerHTML="";return}
  const W=480,H=200,L=6,R=30,TOP=34,TB=128,PB=162,n=a.length,dx=(W-L-R)/(n-1),X=i=>L+i*dx;
@@ -671,7 +679,9 @@ function installRender(){const el=$("#inst");if(!el)return;const ios=/iPhone|iPa
 window.addEventListener("resize",()=>{if(RES&&TAB==="prog")drawChart();if(TAB==="harti")sizeMap()});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(RES&&(RES.offline||Date.now()/1000-RES.now>3600))load();else loadAlerts()}});
 window.addEventListener("online",()=>{if(RES&&RES.offline)load()});
-if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker" in navigator&&!PORTAL)navigator.serviceWorker.register("sw.js").catch(()=>{});
+// pagina deschisă direct pe o filă (ex. din portal: aplicatie/?tab=alerte)
+{const t=new URLSearchParams(location.search).get("tab");if(t&&document.getElementById("t-"+t))tab(t)}
 load();
 </script>
 </body>

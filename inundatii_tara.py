@@ -17,7 +17,8 @@ pentru următoarele 12 ore. Aceeași metodă ca harta Galațiului (drumuri_inund
      (idf_ro.py). Văile luate în calcul: bazin între 10 și 1000 km², întreg în fereastră (râurile mari: GloFAS, pe
      aceeași pagină). Ploaia de 1 km se ia în fiecare celulă de 15" din celula de 1 km în care cade; pe hartă, în
      fiecare celulă de 1 km se arată valea cu raportul cel mai mare. Se păstrează doar văile confirmate de un curs de
-     apă natural cartat în OpenStreetMap (waterway=river sau stream, la cel mult OSM_DIST_M de centrul celulei de 15"):
+     apă natural cartat în OpenStreetMap (waterway=river sau stream, la cel mult OSM_DIST_M de centrul celulei de 15"),
+     doar în câmpie (panta medie a celulei de 1 km sub OSM_PANTA):
      în câmpiile foarte plate (Bărăgan) relieful nu mai arată scurgerea, iar direcțiile HydroSHEDS trasează acolo și
      drumuri prin depresiuni fără niciun curs de apă; canalele de irigații și desecare (canal, drain, ditch) nu contează.
   4. În orașe (gradul de urbanizare Eurostat din GHSL, GHS-SMOD R2023A v2, 1 km: orașe și suburbii, codurile
@@ -103,6 +104,9 @@ OSM_V = 1
 OSM_TIP = ("river", "stream")          # doar cursurile naturale; canalele de irigații / desecare nu confirmă o vale
 OSM_DIST_M = 600.0                     # alegere: ~1,5 celule de 15" (460 × 330 m), cât pot diferi traseul HydroSHEDS și cel cartat
 OSM_ZILE = 30                          # extrasul se reîmprospătează lunar
+OSM_PANTA = 2.0                        # filtrul doar în câmpie: panta medie a celulei de 1 km sub 2° (la deal și la munte
+                                       # rețeaua HydroSHEDS e sigură, iar OSM nu are toate pâraiele: prima rulare ar fi
+                                       # ascuns 27 % din văile de peste 5°)
 
 
 def dem():
@@ -484,11 +488,11 @@ class HidroTara:
         n0 = self.chan.copy()
         try:
             near, date, nlin = osm_aproape()
-            self.chan &= near.ravel()
             sl = self.slope[winc]
+            self.chan &= near.ravel() | (sl >= OSM_PANTA)
             cls = [("sub 2°", sl < 2), ("2–5°", (sl >= 2) & (sl < 5)), ("peste 5°", sl >= 5)]
             self.osm = {"data": date, "cursuri": nlin, "tip": list(OSM_TIP), "dist_m": OSM_DIST_M,
-                        "vai_15s_toate": int(n0.sum()),
+                        "vai_15s_toate": int(n0.sum()), "panta_max": OSM_PANTA,
                         "pe_panta": [[nm, int((n0 & c).sum()), int((self.chan & c).sum())] for nm, c in cls]}
             log.info("văi confirmate de OpenStreetMap: %d din %d celule de 15\" (panta medie pe 1 km: %s)", int(self.chan.sum()),
                      int(n0.sum()), "; ".join("%s %d→%d" % tuple(x) for x in self.osm["pe_panta"]))
