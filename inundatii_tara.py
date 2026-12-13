@@ -16,7 +16,10 @@ pentru următoarele 12 ore. Aceeași metodă ca harta Galațiului (drumuri_inund
      curbele IDF ale României (Sîrbu, Racovițeanu & Drobot, 2026, Climate 14(1):7), cu zona fiecărui punct
      (idf_ro.py). Văile luate în calcul: bazin între 10 și 1000 km², întreg în fereastră (râurile mari: GloFAS, pe
      aceeași pagină). Ploaia de 1 km se ia în fiecare celulă de 15" din celula de 1 km în care cade; pe hartă, în
-     fiecare celulă de 1 km se arată valea cu raportul cel mai mare.
+     fiecare celulă de 1 km se arată valea cu raportul cel mai mare. Se păstrează doar văile confirmate de un curs de
+     apă natural cartat în OpenStreetMap (waterway=river sau stream, la cel mult OSM_DIST_M de centrul celulei de 15"):
+     în câmpiile foarte plate (Bărăgan) relieful nu mai arată scurgerea, iar direcțiile HydroSHEDS trasează acolo și
+     drumuri prin depresiuni fără niciun curs de apă; canalele de irigații și desecare (canal, drain, ditch) nu contează.
   4. În orașe (gradul de urbanizare Eurostat din GHSL, GHS-SMOD R2023A v2, 1 km: orașe și suburbii, codurile
      21–30): ploaia din fiecare celulă în 1 h și 3 h, comparată cu aceleași praguri (canalizarea pluvială se
      dimensionează, după EN 752, pentru ploi de 1:1–1:10 ani, după tipul zonei).
@@ -93,6 +96,13 @@ HY = int(round((TOP - math.floor(_LA_S * HS) / HS) * HS)); HX = int(round((math.
 HN = HY * HX
 HS_URL = "https://data.hydrosheds.org/file/hydrosheds-v1-dir/hyd_eu_dir_15s.zip"
 DIRS = {1: (0, 1), 2: (1, 1), 4: (1, 0), 8: (1, -1), 16: (0, -1), 32: (-1, -1), 64: (-1, 0), 128: (-1, 1)}
+# cursurile de apă cartate (OpenStreetMap, extrasul Geofabrik pentru România; © contribuitorii OpenStreetMap, ODbL)
+OSM_URL = "https://download.geofabrik.de/europe/romania-latest.osm.pbf"
+OSM_NPZ = os.path.join(DIR, "osm_rauri.npz")
+OSM_V = 1
+OSM_TIP = ("river", "stream")          # doar cursurile naturale; canalele de irigații / desecare nu confirmă o vale
+OSM_DIST_M = 600.0                     # alegere: ~1,5 celule de 15" (460 × 330 m), cât pot diferi traseul HydroSHEDS și cel cartat
+OSM_ZILE = 30                          # extrasul se reîmprospătează lunar
 
 
 def dem():
@@ -297,6 +307,124 @@ def smod_1km():
     return out
 
 
+def _download(url, path, timeout=900):
+    """descarcă în fișier (pe bucăți), cu 3 încercări"""
+    for i in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r, open(path, "wb") as fh:
+                while True:
+                    b = r.read(1 << 22)
+                    if not b:
+                        break
+                    fh.write(b)
+            return
+        except Exception:
+            if i == 2:
+                raise
+            time.sleep(5 * (i + 1))
+
+
+def osm_lines(path):
+    """liniile waterway=river|stream din fișierul OSM: (lon, lat) pentru fiecare, plus data datelor"""
+    try:
+        import osmium
+    except ImportError:
+        import subprocess
+        subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "osmium"], check=True)
+        import osmium
+    fp = osmium.FileProcessor(path)
+    date = fp.header.get("osmosis_replication_timestamp", "")
+    fp = (osmium.FileProcessor(path).with_locations()                 # pozițiile nodurilor se rețin înaintea filtrelor
+          .with_filter(osmium.filter.EntityFilter(osmium.osm.WAY))
+          .with_filter(osmium.filter.TagFilter(*[("waterway", t) for t in OSM_TIP])))
+    lines = []
+    for w in fp:
+        c = [(n.lon, n.lat) for n in w.nodes if n.location.valid()]
+        if len(c) >= 2:
+            lines.append(np.array(c, np.float64))
+    return lines, date
+
+
+def raster_lines(lines):
+    """celulele de 15" prin care trece cel puțin o linie (eșantionare la 1/50 de celulă: scapă doar colțuri tăiate
+       pe mai puțin de atât)"""
+    m = np.zeros(HN, bool)
+    if not lines:
+        return m.reshape(HY, HX)
+    P = np.concatenate(lines); n = np.array([len(l) for l in lines])
+    same = np.ones(len(P) - 1, bool); same[np.cumsum(n)[:-1] - 1] = False      # segmentele din aceeași linie
+    col = (P[:, 0] - LEFT) * HS; row = (TOP - P[:, 1]) * HS
+    I0 = np.flatnonzero(same)
+    for a in range(0, I0.size, 200000):                  # pe bucăți, ca memoria să rămână mică
+        i0 = I0[a:a + 200000]
+        c0, r0, dc, dr = col[i0], row[i0], col[i0 + 1] - col[i0], row[i0 + 1] - row[i0]
+        k = np.ceil(50.0 * np.maximum(np.abs(dc), np.abs(dr))).astype(np.int64) + 1
+        seg = np.repeat(np.arange(i0.size), k)
+        j = np.arange(seg.size) - np.repeat(np.cumsum(k) - k, k)
+        f = j / np.maximum(k[seg] - 1, 1)
+        cc = np.floor(c0[seg] + f * dc[seg]).astype(np.int64); rr = np.floor(r0[seg] + f * dr[seg]).astype(np.int64)
+        ok = (rr >= 0) & (rr < HY) & (cc >= 0) & (cc < HX)
+        m[rr[ok] * HX + cc[ok]] = True
+    return m.reshape(HY, HX)
+
+
+def near_mask(m, dist=None):
+    """celulele cu centrul la cel mult dist metri de centrul unei celule marcate; pe benzi de latitudine, fiecare cu
+       pasul est–vest al centrului ei (în bandă pasul variază cu sub 0,5 %), cu margini cât distanța"""
+    from scipy.ndimage import distance_transform_edt
+    dist = OSM_DIST_M if dist is None else dist
+    dy = 111132.0 / HS
+    mg = int(math.ceil(dist / dy)) + 1
+    out = np.zeros(m.shape, bool)
+    for a in range(0, HY, 64):
+        b = min(HY, a + 64); a0 = max(0, a - mg); b0 = min(HY, b + mg)
+        dx = 111320.0 / HS * math.cos(math.radians(TOP - (a + b) / 2.0 / HS))
+        d = distance_transform_edt(~m[a0:b0], sampling=(dy, dx))
+        out[a:b] = d[a - a0:b - a0] <= dist
+    return out
+
+
+def osm_aproape():
+    """celulele de 15" aflate la cel mult OSM_DIST_M de un curs de apă natural cartat; păstrat în inundatii/osm_rauri.npz
+       și reîmprospătat lunar (dacă reîmprospătarea eșuează, rămâne cel vechi)"""
+    old = None
+    try:
+        S = np.load(OSM_NPZ)
+        if int(S["v"]) == OSM_V and tuple(S["hshape"]) == (HY, HX) and float(S["top"]) == TOP and float(S["left"]) == LEFT:
+            old = S
+    except Exception:
+        pass
+    if old is not None and time.time() - float(old["t"]) < OSM_ZILE * 86400:
+        return old["near"], str(old["date"]), int(old["nlin"])
+    try:
+        t0 = time.time()
+        os.makedirs(DIR, exist_ok=True)
+        pbf = os.path.join(DIR, "_romania.osm.pbf")
+        _download(OSM_URL, pbf)
+        try:
+            lines, date = osm_lines(pbf)
+        finally:
+            try:
+                os.remove(pbf)
+            except OSError:
+                pass
+        if len(lines) < 10000:
+            raise RuntimeError("prea puține cursuri de apă în extrasul OSM (%d)" % len(lines))
+        m = raster_lines(lines)
+        near = near_mask(m)
+        np.savez_compressed(OSM_NPZ + ".tmp.npz", v=OSM_V, hshape=np.array([HY, HX]), top=TOP, left=LEFT, t=time.time(),
+                            date=date, nlin=len(lines), near=near)
+        os.replace(OSM_NPZ + ".tmp.npz", OSM_NPZ)
+        log.info("OpenStreetMap: %d cursuri de apă (%s), %d celule de 15\" atinse, %.0f s",
+                 len(lines), date, int(m.sum()), time.time() - t0)
+        return near, date, len(lines)
+    except Exception as e:
+        if old is not None:
+            log.warning("OpenStreetMap: reîmprospătarea a eșuat (%s); rămân datele din %s", e, str(old["date"]))
+            return old["near"], str(old["date"]), int(old["nlin"])
+        raise
+
+
 def build_static():
     t0 = time.time()
     z, has, smean, f15, f25 = dem()
@@ -352,6 +480,21 @@ class HidroTara:
         winc = np.where(ins, self.win, 0)
         # văile: celulele de 15" cu bazinul de 10–1000 km², întreg în fereastră, cu centrul în România
         self.chan = (self.area >= A_MIN) & (self.area <= A_MAX) & ~self.edge & ins & self.ro[winc]
+        # doar văile confirmate de un curs de apă natural cartat în OpenStreetMap
+        n0 = self.chan.copy()
+        try:
+            near, date, nlin = osm_aproape()
+            self.chan &= near.ravel()
+            sl = self.slope[winc]
+            cls = [("sub 2°", sl < 2), ("2–5°", (sl >= 2) & (sl < 5)), ("peste 5°", sl >= 5)]
+            self.osm = {"data": date, "cursuri": nlin, "tip": list(OSM_TIP), "dist_m": OSM_DIST_M,
+                        "vai_15s_toate": int(n0.sum()),
+                        "pe_panta": [[nm, int((n0 & c).sum()), int((self.chan & c).sum())] for nm, c in cls]}
+            log.info("văi confirmate de OpenStreetMap: %d din %d celule de 15\" (panta medie pe 1 km: %s)", int(self.chan.sum()),
+                     int(n0.sum()), "; ".join("%s %d→%d" % tuple(x) for x in self.osm["pe_panta"]))
+        except Exception as e:
+            log.exception("OpenStreetMap indisponibil (%s): văile nu sunt filtrate", e)
+            self.osm = {"eroare": "%s: %s" % (type(e).__name__, str(e)[:200]), "vai_15s_toate": int(n0.sum())}
         self.ci = np.flatnonzero(self.chan)
         self.dur = np.array([next((d for d in DURS if d >= t), DURS[-1]) for t in self.tc[self.ci]])
         self.winc = winc
@@ -502,7 +645,7 @@ def main():
             "ploaie": src, "leads": files, "h": NY, "w": NX, "north": north, "west": west, "kx": KX, "ky": KY,
             "bounds": [west, north - NY / KY, west + NX / KX, north], "durate": DURS, "T": TS,
             "a_min": A_MIN, "a_max": A_MAX, "vai_n": int(vcell.sum()), "vai_15s": int(H.ci.size), "orase_n": int(H.urb.sum()),
-            "relief": H.src, "rezumat": rez}
+            "relief": H.src, "osm": H.osm, "rezumat": rez}
     with open(os.path.join(OUT, "index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.INUNDT=" + json.dumps(meta, ensure_ascii=False) + ";\n")
     os.replace(os.path.join(OUT, "index.js.tmp"), os.path.join(OUT, "index.js"))

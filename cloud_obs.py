@@ -96,7 +96,7 @@ _fl = os.path.join("drumuri_date", "tara", "ploaie_flux_tara.npz")
 _mi = os.path.join("inundatii", "_ultima_tara.txt")
 if os.path.exists("inundatii_tara.py") and os.path.exists(_fl) and \
         (not os.path.exists(_mi) or os.path.getmtime(_fl) > os.path.getmtime(_mi)):
-    run("inundatii_tara.py", 6 * 60)
+    run("inundatii_tara.py", 9 * 60)       # prima dată și o dată pe lună: și extrasul OpenStreetMap (~330 MB)
     os.makedirs("inundatii", exist_ok=True)
     open(_mi, "w").write(str(time.time()))
 # 1b. inundațiile (o dată pe oră; publicarea o face radarul)
