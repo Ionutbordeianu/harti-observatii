@@ -4674,7 +4674,12 @@ def light_frame(m, C, per):
 
 
 # ---------------- principal ----------------
-def obs_page_refresh(newest):
+def _obs_count(store, key):
+    """câte stații au temperatura în ora `key` în arhiva orară"""
+    return sum(1 for v in store.values() if key in v and len(v[key]) > 2 and v[key][2] is not None)
+
+
+def obs_page_refresh(newest, store=None):
     """pagina de observații se refăcea doar la :55, iar ora nouă de la stații apare la ~:15–:40, deci pagina putea
        rămâne cu o oră în urmă. Dacă arhiva are o oră mai nouă decât pagina, se pornește obs_harti.py (separat,
        cel mult o dată la 15 minute; obs_harti.py are propriul blocaj contra rulărilor suprapuse)."""
@@ -4685,7 +4690,18 @@ def obs_page_refresh(newest):
         run = datetime.strptime(m["run"], "%Y%m%d%H").replace(tzinfo=timezone.utc)
         last = (run + timedelta(hours=max(m["hours"]))).strftime("%Y-%m-%dT%H")
         if last >= newest:
-            return
+            # ora e pe pagină, dar poate cu doar o parte din stații: măsurătorile întârziate (12.12.2026, ora 22 UTC
+            # publicată cu 84 de stații din 158) se aduc pe pagină dacă arhiva are cu cel puțin 3 stații mai mult
+            if store is None:
+                return
+            try:
+                sj = open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read()
+                sh = json.loads(sj.split("=", 1)[1].rstrip().rstrip(";\n").rstrip(";"))["h"].get(newest)
+                npage = sum(1 for v in (sh or {}).get("t", []) if v is not None)
+            except Exception:
+                return
+            if _obs_count(store, newest) - npage < 3:
+                return
         mark = os.path.join(CACHE, "obs_pornit.txt")
         if os.path.exists(mark) and time.time() - os.path.getmtime(mark) < 15 * 60:
             return
@@ -4728,15 +4744,21 @@ def refresh_stations(now):
             return max((k for k, n in cnt.items() if n >= 15), default="")
         newest = newest_full(store)
         if newest >= now.strftime("%Y-%m-%dT%H"):
-            obs_page_refresh(newest)
-            return
+            # ora curentă e în arhivă; se recitește totuși dacă are cu mult mai puține stații decât orele anterioare
+            # (măsurătorile întârziate sosesc până la ~:45)
+            ref = [_obs_count(store, (now - timedelta(hours=k)).strftime("%Y-%m-%dT%H")) for k in range(1, 7)]
+            ref = sorted(ref)[len(ref) // 2] if ref else 0
+            if _obs_count(store, newest) >= 0.95 * ref:
+                obs_page_refresh(newest, store)
+                return
         open(mark, "w").write(now.isoformat())
         import obs_harti
         st = obs_harti.update_store()
         newest2 = newest_full(st)
         _MET.clear()
-        log.info("stații: arhiva orară reîmprospătată pentru tipul la sol (ultima oră %s → %s)", newest[-5:], newest2[-5:])
-        obs_page_refresh(newest2)
+        log.info("stații: arhiva orară reîmprospătată pentru tipul la sol (ultima oră %s → %s, %d stații)",
+                 newest[-5:], newest2[-5:], _obs_count(st, newest2))
+        obs_page_refresh(newest2, st)
     except Exception as e:
         log.warning("stațiile nu au putut fi reîmprospătate (%s); rămân datele de la %s", e, "ultima citire")
 

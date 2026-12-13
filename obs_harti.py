@@ -250,6 +250,8 @@ def edr_station(wsi):
         g1 = vals("wind_speed_of_gust:10.0:point:PT1H", t)
         gs = g1 or vals("wind_speed_of_gust:10.0:point:PT10M", t)
         gp = [v for per in ("PT10M", "PT1H", "PT3H", "PT6H") for v in vals("wind_speed_of_gust:10.0:point:" + per, t)]
+        g3 = vals("wind_speed_of_gust:10.0:point:PT3H", t)
+        g6 = vals("wind_speed_of_gust:10.0:point:PT6H", t)
         ta = vals("air_temperature:", t)
         td = vals("dew_point_temperature:", t)
         wd = vals("wind_from_direction:10.0", t)
@@ -260,7 +262,7 @@ def edr_station(wsi):
         if ws or gs or gp or ta or pr or q3:
             rows[t] = [max(ws) if ws else None, max(gs) if gs else None, ta[0] if ta else None,
                        wd[0] if wd else None, max(0.0, pr[0]) if pr else None, td[0] if td else None,
-                       max(gp) if gp else None]
+                       max(gp) if gp else None, max(g3) if g3 else None, max(g6) if g6 else None]
     # la orele sinoptice (00, 03, … UTC) stațiile ANM raportează cantitatea pe 3 ore în locul celei orare:
     # ora lipsă = cantitatea pe 3 ore − cele două ore anterioare (cunoscute); 0 pe 3 ore = 0 în fiecare oră
     for k3, v3 in p3.items():
@@ -349,11 +351,13 @@ def cal_t0(d):
     return datetime(d.year, d.month, d.day, tzinfo=timezone.utc) - timedelta(hours=CAL_OFFSET_H)
 
 
-def temp_daily(store, d):
-    """temperatura maximă și minimă a zilei calendaristice d (00–24, UTC+2) din valorile orare la stații, doar pentru
-       stațiile cu cel puțin CAL_MIN_H ore; valorile sunt instantanee la ora fixă, deci extremele reale pot fi puțin
-       mai mari / mai mici (ANM nu publică prin EUMETNET maxima și minima orară)"""
-    t0 = cal_t0(d)
+def temp_daily(store, d, utc=False):
+    """temperatura maximă și minimă a zilei d din valorile orare la stații, doar pentru stațiile cu cel puțin
+       CAL_MIN_H ore; utc=True: ziua ANM 00–24 UTC (valorile orare 01 … 24 UTC), altfel ziua 00–24 UTC+2.
+       Valorile sunt instantanee la ora fixă, deci extremele reale pot fi puțin mai mari / mai mici (13.12.2026:
+       maxima ANM a ieșit în medie cu 0,3 °C, cel mult 1,8 °C, peste maxima valorilor orare) — de aceea se afișează
+       extremele oficiale ANM imediat ce sunt publicate, iar acestea sunt doar provizorii până atunci"""
+    t0 = datetime(d.year, d.month, d.day, tzinfo=timezone.utc) if utc else cal_t0(d)
     keys = [(t0 + timedelta(hours=k)).strftime("%Y-%m-%dT%H") for k in range(1, 25)]
     res = {}
     for wsi, rows in store.items():
@@ -364,22 +368,39 @@ def temp_daily(store, d):
 
 
 def wind_daily(store, d, closed=True):
-    """vânt maxim și rafală maximă (km/h) pe ziua calendaristică d (00–24, UTC+2); și numărul de ore acoperite"""
+    """vânt maxim și rafală maximă (km/h) pe ziua calendaristică d (00–24, UTC+2); și numărul de ore acoperite.
+       Rafala: ANM nu raportează rafala în fiecare oră (12.12.2026: lipsă în 46 % din orele cu vânt, chiar la 15 m/s),
+       dar la orele sinoptice dă maximele pe 3 și 6 ore. O oră e „acoperită” dacă are rafala orei sau intră în
+       fereastra unei maxime pe 3 / 6 ore; o maximă pe 3 / 6 ore intră în ziua d doar dacă toată fereastra ei e în zi
+       (altfel ar putea aduce rafala din ziua anterioară)."""
     t0 = cal_t0(d)
     keys = [(t0 + timedelta(hours=k)).strftime("%Y-%m-%dT%H") for k in range(1, 25)]
     res = {}
     for wsi, rows in store.items():
         ws = [rows[k][0] for k in keys if k in rows and rows[k][0] is not None]
-        gs = [max(v for v in (rows[k][1], rows[k][6] if len(rows[k]) > 6 else None) if v is not None and gust_ok(v, rows[k][0]))
-              for k in keys if k in rows and any(v is not None and gust_ok(v, rows[k][0])
-                                                 for v in (rows[k][1], rows[k][6] if len(rows[k]) > 6 else None))]
+        gs, cov = [], set()
+        for i, k in enumerate(keys):
+            r = rows.get(k)
+            if not r:
+                continue
+            w0 = r[0]
+            cand = [(r[1], 1)]
+            if len(r) > 8:
+                cand += [(r[7], 3), (r[8], 6)]
+            elif len(r) > 6:
+                cand += [(r[6], 1)]                 # arhiva veche: perioada maximei nu e cunoscută
+            for v, per in cand:
+                if v is None or not gust_ok(v, w0) or i + 1 - per < 0:
+                    continue
+                gs.append(v)
+                cov.update(range(i + 1 - per, i + 1))
         nh = sum(1 for k in keys if k in rows)
         # ca la temperatură: pe o zi încheiată, maximul se dă doar cu cel mult 3 ore lipsă (altfel ar fi subestimat);
         # ziua în curs se arată provizoriu, marcată „parțial”
         if closed:
             if len(ws) < CAL_MIN_H:
                 ws = []
-            if len(gs) < CAL_MIN_H:
+            if len(cov) < CAL_MIN_H:
                 gs = []
         if ws or gs:
             res[wsi] = (max(ws) * 3.6 if ws else None, max(max(gs), max(ws) if ws else 0) * 3.6 if gs else None, nh)
@@ -782,8 +803,26 @@ def ro_mask():
     raise RuntimeError("masca României nu poate fi construită (gridul ANM nu e disponibil)")
 
 
+_ST_CELLS = None          # celulele stațiilor ANM: rămân pe hartă chiar dacă masca gridului ANM le lasă afară
+
+
+def set_station_cells(st):
+    """12.12.2026: Sulina și Constanța Dig cădeau în afara măștii (celule de mare în gridul ANM), deci harta nu arăta
+       în punctul lor valoarea măsurată (câmpul era gol acolo)"""
+    global _ST_CELLS
+    m = np.zeros(GLON.shape, bool)
+    for s in st:
+        i = int(round((s["lon"] - LON0) / DLON)); j = int(round((s["lat"] - LAT0) / DLAT))
+        if 0 <= i < CW and 0 <= j < CH:
+            m[j, i] = True
+    _ST_CELLS = m
+
+
 def clip_ro(a):
-    return None if a is None else np.where(ro_mask(), a, np.nan).astype(np.float32)
+    if a is None:
+        return None
+    m = ro_mask() if _ST_CELLS is None else (ro_mask() | _ST_CELLS)
+    return np.where(m, a, np.nan).astype(np.float32)
 
 
 # ---------------- precipitații radar: estimarea polarimetrică proprie + compozitul ANM ----------------
@@ -1195,10 +1234,16 @@ def quick_hours(store, st, zf):
     for k in range(3, -1, -1):
         T = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=k)
         key = T.strftime("%Y-%m-%dT%H")
-        if key <= last:
-            continue
         rows = [store.get(s["id"], {}).get(key) for s in st]
-        if sum(1 for x in rows if x and len(x) > 2 and x[2] is not None) < 20:
+        nst_ = sum(1 for x in rows if x and len(x) > 2 and x[2] is not None)
+        if key <= last:
+            # ora e deja pe pagină: se republică doar dacă între timp au sosit măsurătorile întârziate ale altor
+            # stații (12.12.2026: ora 22 UTC publicată la 22:19 cu 84 de stații din 158, restul au sosit după)
+            old_ = sth.get(key)
+            nold = sum(1 for v in (old_ or {}).get("t", []) if v is not None) if old_ else 0
+            if key not in sth or nst_ - nold < 3:
+                continue
+        if nst_ < 20:
             continue
         col = lambda n: [(x[n] if x and len(x) > n and x[n] is not None else np.nan) for x in rows]
         ta, ws, gs, wd = col(2), col(0), col(1), col(3)
@@ -1233,7 +1278,23 @@ def quick_hours(store, st, zf):
         for fk, arr in e["f"].items():
             k0, stp, dd = enc_field(arr, STEP[fk])
             out["f"][fk] = {"k0": k0, "st": stp, "d": dd}
-        write_js(os.path.join(DATA, "h%02d.js" % h), "ALARO_DATA", h, out)
+        hp_ = os.path.join(DATA, "h%02d.js" % h)
+        if os.path.exists(hp_):
+            # la republicarea unei ore se păstrează câmpurile calculate de rularea completă (precipitațiile radar +
+            # pluviometre, valorile zilei), care aici nu se recalculează
+            try:
+                txt_ = open(hp_, encoding="utf-8").read()
+                prev_ = json.loads(txt_[txt_.index("]=") + 2:].rstrip().rstrip(";"))
+                for fk, fv in (prev_.get("f") or {}).items():
+                    if fk not in out["f"]:
+                        out["f"][fk] = fv
+                        if fk in (prev_.get("src") or {}):
+                            out["src"][fk] = prev_["src"][fk]
+                if prev_.get("day"):
+                    out["day"] = prev_["day"]
+            except Exception as ex_:
+                log.info("ora %s: fișierul publicat nu poate fi citit pentru completare (%s)", key, ex_)
+        write_js(hp_, "ALARO_DATA", h, out)
         gp = col(4)
         sth[key] = {"t": [r1(v) for v in ta], "w": [r1(v * 3.6, 0) for v in ws], "g": [r1(v * 3.6, 0) for v in gs],
                     "wd": [r1(v, 0) for v in wd], "pr": [r1(v) for v in gp]}
@@ -1259,6 +1320,7 @@ def quick_hours(store, st, zf):
 def update():
     zf = relief()
     st = stations()
+    set_station_cells(st)
     now = datetime.now(timezone.utc)
     today = now.date()
     days = [today - timedelta(days=k) for k in range(DAYS - 1, -1, -1)]
@@ -1376,12 +1438,36 @@ def update():
             g = ok_grid(slon, slat, g_r)
             if g is not None:
                 f["p24"] = np.maximum(g, 0); src["p24"] = "statii"
-        td_ = temp_daily(store, d)
-        cal_closed = now >= cal_t0(d) + timedelta(days=1, minutes=30)
+        # Tmax/Tmin: extremele oficiale ANM (măsurate continuu, ziua 00–24 UTC; date zilnice opendata, validate qc = 0),
+        # imediat ce ANM publică ziua; până atunci, provizoriu, extremele valorilor orare pe aceeași zi 00–24 UTC.
+        # Verificat 13.12.2026 pe 10–11.12 (158 de stații): fereastra valorilor orare 01…24 UTC e singura în care nicio
+        # valoare orară nu depășește maxima oficială și nu coboară sub minima oficială
+        anm_t = {s["id"]: (rec[s["id"]].get("tx"), rec[s["id"]].get("tn")) for s in st}
+        use_anm = sum(1 for v in anm_t.values() if v[0] is not None and v[1] is not None) >= MIN_ST
+        if use_anm:
+            # control: extrema oficială trebuie să cuprindă valorile orare ale aceleiași zile (măsurate de același
+            # senzor); o depășire de peste 1 °C înseamnă o valoare oficială greșită → se ia extrema orară
+            hrly = temp_daily(store, d, utc=True)
+            td_, nbad = {}, 0
+            for k, (tx_, tn_) in anm_t.items():
+                hx = hrly.get(k)
+                if hx is not None:
+                    if tx_ is not None and hx[0] > tx_ + 1.0:
+                        tx_ = hx[0]; nbad += 1
+                    if tn_ is not None and hx[1] < tn_ - 1.0:
+                        tn_ = hx[1]; nbad += 1
+                if tx_ is not None or tn_ is not None:
+                    td_[k] = (tx_, tn_)
+            if nbad:
+                log.warning("%s: %d extreme oficiale ANM contrazise de valorile orare (> 1 °C) — înlocuite cu extrema orară", ds, nbad)
+            cal_closed = True
+        else:
+            td_ = temp_daily(store, d, utc=True)
+            cal_closed = now >= datetime(d.year, d.month, d.day, tzinfo=timezone.utc) + timedelta(days=1, minutes=30)
         for key, col in (("tx", 0), ("tn", 1)):
             if not cal_closed:
                 continue                          # ziua nu s-a încheiat: extremele nu sunt definitive
-            vals = [td_[s["id"]][col] if s["id"] in td_ else np.nan for s in st]
+            vals = [td_[s["id"]][col] if s["id"] in td_ and td_[s["id"]][col] is not None else np.nan for s in st]
             if sum(1 for v in vals if np.isfinite(v)) < MIN_ST:
                 continue
             m = rk_fit(slon, slat, sz, vals)
@@ -1405,7 +1491,7 @@ def update():
                 log.info("%s %s: validarea nu a putut fi făcută (%s)", key, ds, e)
                 gr = rk_grid(m, zf)
             if key not in f:
-                f[key] = gr; src[key] = "statii"
+                f[key] = gr; src[key] = "anm" if use_anm else "statii"
         wd = wind_daily(store, d, closed=now >= cal_t0(d) + timedelta(days=1, hours=1))
         for key, n in (("wx", 0), ("gx", 1)):
             vals = [(wd[s["id"]][n] if s["id"] in wd and wd[s["id"]][n] is not None else np.nan) for s in st]
@@ -1418,7 +1504,8 @@ def update():
         for s in st:
             r = rec[s["id"]]
             tt = td_.get(s["id"]) if cal_closed else None
-            sv["tx"].append(r1(tt[0]) if tt else None); sv["tn"].append(r1(tt[1]) if tt else None)
+            sv["tx"].append(r1(tt[0]) if tt and tt[0] is not None else None)
+            sv["tn"].append(r1(tt[1]) if tt and tt[1] is not None else None)
             sv["r"].append(r1(r.get("r")))
             w = wd.get(s["id"])
             sv["wx"].append(r1(w[0], 0) if w and w[0] is not None else None)
@@ -1718,11 +1805,10 @@ def publish(force=False):
                 com = gh(conf, "GET", "/git/commits/" + ref["object"]["sha"])
                 t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
                 existing = {e["sha"]: True for e in t.get("tree", []) if e.get("type") == "blob"}
-                radar_keep = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob" and e["path"].startswith(("radar", "drumuri", "inundatii", "evaluare", "meteogram", "satelit", "sezonier", "aplicatie/"))}
+                radar_keep = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob" and e["path"].startswith(("radar", "drumuri", "inundatii", "evaluare", "meteograme", "aplicatie/"))}
         except Exception as e:
             log.warning("nu pot citi ce e publicat (%s)", e)
-        # fișierele publicate de radar_galati.py (radar, drumuri, inundații, evaluare, meteograme și meteograma, satelit,
-        # sezonier, aplicația) rămân; 11.12.2026: satelit, sezonier și meteograma lipseau din listă și dispăreau de pe site
+        # fișierele publicate de radar_galati.py (radar, drumuri, inundații, evaluare, meteograme, aplicația) rămân;
         # fără meteograme și aplicatie/ aici, paginile dispăreau de pe site la fiecare publicare a observațiilor
         tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s_} for p, s_ in radar_keep.items()]
         tree += [{"path": ".nojekyll", "mode": "100644", "type": "blob", "sha": nojk}]
