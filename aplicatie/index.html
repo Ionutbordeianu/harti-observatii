@@ -385,7 +385,9 @@ function iconCode(o,night,cd){const p=o.P||0,c=o.C==null?50:o.C;
  if(cd&&cd.fog>=2)return"fog";
  if(c<20)return night?"moon":"sun";if(c<50)return night?"moonc":"sunc";if(c<80)return night?"moonc":"pc";return"cloud"}
 const icon=(o,night,cd)=>svgIcon(iconCode(o,night,cd));
-const isNight=t=>{const h=+hourF.format(new Date(t*1000));return h<7||h>=18};
+function sunEl(t,lat,lon){const R=Math.PI/180,d=t/86400-10957.5,g=(357.529+0.98560028*d)*R,q=280.459+0.98564736*d,L=(q+1.915*Math.sin(g)+0.020*Math.sin(2*g))*R,e=(23.439-3.6e-7*d)*R;const ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L)),dec=Math.asin(Math.sin(e)*Math.sin(L)),ha=(((18.697374558+24.06570982441908*d)%24)*15+lon)*R-ra;return Math.asin(Math.sin(lat*R)*Math.sin(dec)+Math.cos(lat*R)*Math.cos(dec)*Math.cos(ha))/R}
+// noapte = soarele sub orizont (-0,833°, cu refracția), pentru locul prognozei
+const isNight=t=>{const l=(RES&&RES.loc)||LOC;return sunEl(t,l.lat,l.lon)<-0.833};
 const CD=t=>RES&&RES.codes?RES.codes[t]:null;
 function render(){if(!RES)return;const {comb}=RES;
  $("#offl").style.display=RES.offline?"block":"none";
@@ -416,7 +418,7 @@ function render(){if(!RES)return;const {comb}=RES;
   const ps=a.reduce((s,x)=>s+(x.P||0),0),ss=a.reduce((s,x)=>s+(x.S||0),0);const pd=a.length>=24?(RES.dayp[d]||null):null;const gx=Math.max(...a.map(x=>x.G||0));
   const mid=a.find(x=>+hourF.format(new Date(x.t*1000))===13)||a[Math.floor(a.length/2)];
   const cds=a.map(x=>CD(x.t)).filter(Boolean);const dcd={fz:cds.some(c=>c.fz>=2)?2:0,th:cds.some(c=>c.th>=2)?2:0,fog:0};
-  const wet=pd?pd.p>=50:ps>=1;const dayIcon=icon({P:wet?Math.max(ps/24,0.1):0,S:wet&&ps>0?ss/24*Math.max(ps/24,0.1)/(ps/24):null,T:median(a.map(x=>x.T)),C:median(a.filter(x=>!isNight(x.t)).map(x=>x.C))??mid.C},false,dcd);
+  const wet=pd?pd.p>=50:ps>=1;const dayIcon=icon({P:wet?Math.max(ps/24,0.1):0,S:wet&&ps>0?ss/24*Math.max(ps/24,0.1)/(ps/24):null,T:median(a.map(x=>x.T)),C:median(a.filter(x=>!isNight(x.t)).map(x=>x.C))??mid.C},a.every(x=>isNight(x.t)),dcd);
   return {d,a,tx,tn,ps,ss,pd,gx,dayIcon,part:a.length<24}});
  DAYS=rows;if(SELDAY==null||SELDAY>=rows.length)SELDAY=0;renderDays();
  drawChart();sources();alertsRender()}
