@@ -343,6 +343,8 @@ def descopera_puncte(day, budget_s=240):
     for inf in found.values():
         st = inf["statie_en"]
         rau = RAURI.get(inf["rau_en"], inf["rau_en"])
+        if inf["arie"] and inf["arie"] >= 500000:       # GloFAS v5 (13.12.2026) dă râul „Ialomița” la Ceatal Izmail, bazin 807 000 km²
+            rau = "Dunărea"
         if not st or st.upper() in ("NA", "N/A", "-"):
             st = "lângă %s (%s° N, %s° E)" % (rau, ("%.2f" % inf["lat"]).replace(".", ","), ("%.2f" % inf["lon"]).replace(".", ","))
         pts.append({"id": inf["id"], "statie": NUME_ST.get(st, st), "rau": rau, "tara": TARI.get(inf["tara_en"], inf["tara_en"]),
@@ -419,14 +421,31 @@ def glofas(budget_s=300):
         log.info("GloFAS: straturile serviciului nu au putut fi citite (%s)", e)
     vechi = not P.get("puncte") or (sig and P.get("semnatura") != sig) or \
         (datetime.now(timezone.utc) - datetime.fromisoformat(P.get("t", "2000-01-01T00:00:00+00:00"))).days >= REDESCOPERA_ZILE
-    day = None
-    for dd in (today, today - timedelta(days=1)):
-        ref = (P.get("puncte") or [{"id": r[0], "lat": r[4], "lon": r[5]} for r in PUNCTE_REZERVA])[0]
-        try:
-            if glofas_punct(ref, dd.isoformat()) is not None:
-                day = dd.isoformat(); break
-        except Exception as e:
-            log.info("GloFAS %s: %s", dd, e)
+    def probe(lst):
+        ref = (lst or [{"id": r[0], "lat": r[4], "lon": r[5]} for r in PUNCTE_REZERVA])[0]
+        for dd in (today, today - timedelta(days=1)):
+            try:
+                if glofas_punct(ref, dd.isoformat()) is not None:
+                    return dd.isoformat()
+            except Exception as e:
+                log.info("GloFAS %s: %s", dd, e)
+        return None
+    day = probe(P.get("puncte"))
+    if day is None:
+        # 13.12.2026: din 09.12 GloFAS a schimbat identificatorii și pozițiile punctelor (trecerea la v5), iar punctul de
+        # probă nu mai era găsit, deci prognoza rămânea blocată pe 08.12. Când proba eșuează, punctele se caută din nou.
+        for dd in (today, today - timedelta(days=1)):
+            try:
+                pts = descopera_puncte(dd.isoformat())
+            except Exception as e:
+                log.warning("GloFAS: căutarea punctelor pentru %s a eșuat (%s)", dd, e)
+                continue
+            if len(pts) >= 5 and probe(pts):
+                P = {"t": datetime.now(timezone.utc).isoformat(), "semnatura": sig, "versiune": ver, "puncte": pts}
+                _scrie(PUNCTE_F, P)
+                day = probe(pts); vechi = False
+                log.info("GloFAS: lista punctelor refăcută (%d puncte, identificatori noi)", len(pts))
+                break
     if day is None:
         raise RuntimeError("prognoza GloFAS nu e disponibilă pentru azi sau ieri")
     if vechi:
