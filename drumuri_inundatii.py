@@ -2,11 +2,12 @@
 """Inundații locale și viituri rapide (zona Galați, aceeași fereastră și aceleași ore ca pagina de drumuri).
 
 Metoda (pe scurt, fiecare pas din literatură):
-  1. Relieful: Copernicus DEM GLO-90 (ESA/Airbus, ~90 m, publicat 2021; copia publică de pe AWS), adus pe o grilă
-     de ~220 m (dacă nu se poate descărca: AWS Terrain Tiles, Mapzen, ~110 m). E un model de suprafață (include
-     clădirile și pădurile), ca toate modelele globale. Depresiunile se umplu cu algoritmul Priority-Flood (Barnes, Lehman & Mulla,
-     2014, Computers & Geosciences 62), apoi scurgerea merge pe direcția celei mai mari pante (D8, O'Callaghan &
-     Mark, 1984). Rezultă rețeaua de văi, suprafața bazinului din amonte și lungimea și panta cursului principal.
+  1. Rețeaua de văi: direcțiile de scurgere HydroSHEDS v1.1 la 15" (Lehner, Verdin & Jarvis, 2008: relieful SRTM
+     condiționat hidrologic, cu râurile cartate „arse”), decupate din rețeaua pe țară (inundatii_tara.py), cu
+     suprafața bazinului din amonte și lungimea și panta cursului principal (cotele: Copernicus DEM GLO-90). Până la
+     13.12.2026 rețeaua se calcula aici cu D8 pe relieful Copernicus (~220 m, depresiunile umplute cu Priority-Flood,
+     Barnes et al., 2014), dar în câmpie (Brăila, Siretul inferior) ieșeau văi drepte care nu există; varianta veche
+     se folosește doar dacă rețeaua pe țară nu e încă gata.
   2. Timpul de concentrare al fiecărui bazin: formula Témez (norma spaniolă 5.2-IC), Tc = 0,3·(L/J^0,25)^0,76
      (ore; L în km, J pantă în m/m). Durata ploii luate în calcul = Tc (rotunjită la 1, 2, 3, 4, 6, 9 sau 12 h).
   3. Pericolul de viitură rapidă ca în metoda ERICHA (Corral et al., 2019, Journal of Hydrology 572 — sistemul
@@ -37,7 +38,7 @@ import idf_ro
 
 log = logging.getLogger("drumuri")
 
-VERSION = 1
+VERSION = 2                         # 2: rețeaua HydroSHEDS 15" (din inundatii_tara.py), în locul D8 pe relief
 TILE_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 COP_URL = "https://copernicus-dem-90m.s3.amazonaws.com/{n}/{n}.tif"
 Z = 10
@@ -243,20 +244,66 @@ def build_static(center, path, get=None):
     log.info("inundații locale: relieful (%s) și rețeaua de scurgere calculate (%d×%d celule)", src, ny, nx)
 
 
+NAT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "inundatii", "hidro_tara.npz")
+
+
+def build_static_hs(center, path, nat=None):
+    """rețeaua de scurgere a zonei Galațiului decupată din rețeaua pe țară (inundatii_tara.py): direcțiile HydroSHEDS
+       la 15" (relieful SRTM condiționat, cu râurile cartate „arse”, deci văile urmează râurile reale și în câmpie,
+       unde D8 pe relieful Copernicus dădea văi drepte și false), cu suprafața bazinelor și timpul de concentrare
+       Témez calculate pe toată rețeaua; bazinele care încep în afara decupajului sunt marcate"""
+    nat = nat or NAT
+    S = np.load(nat)
+    HYn, HXn = (int(v) for v in S["hshape"]); top = float(S["top"]); left = float(S["left"])
+    hs = 240
+    lat_c, lon_c = center
+    dlat = R_DOM_KM / 110.57; dlon = R_DOM_KM / (111.32 * math.cos(math.radians(lat_c)))
+    r0 = max(0, int(math.floor((top - (lat_c + dlat)) * hs))); r1 = min(HYn, int(math.ceil((top - (lat_c - dlat)) * hs)))
+    c0 = max(0, int(math.floor((lon_c - dlon - left) * hs))); c1 = min(HXn, int(math.ceil((lon_c + dlon - left) * hs)))
+    ny, nx = r1 - r0, c1 - c0
+    G = ((r0 + np.arange(ny))[:, None] * HXn + (c0 + np.arange(nx))[None, :]).ravel()
+    rec_g = S["rec"].astype(np.int64); lvl_g = S["lvl"].astype(np.int64)
+    loc = np.full(rec_g.size, -1, np.int64); loc[G] = np.arange(G.size)
+    rg_ = rec_g[G]
+    rec = np.where(rg_ >= 0, loc[np.maximum(rg_, 0)], -1)
+    edge = S["edge"][G].copy()
+    src_out = np.flatnonzero((loc < 0) & (rec_g >= 0))
+    tgt = loc[rec_g[src_out]]
+    edge[tgt[tgt >= 0]] = True
+    lvl = lvl_g[G]
+    has = (rec >= 0) & (lvl >= 0)
+    o = np.argsort(lvl, kind="stable"); o = o[has[o]]
+    for g in np.split(o, np.nonzero(np.diff(lvl[o]))[0] + 1):
+        np.logical_or.at(edge, rec[g], edge[g])
+    lats = top - (r0 + np.arange(ny) + 0.5) / hs
+    lons = left + (c0 + np.arange(nx) + 0.5) / hs
+    np.savez_compressed(path + ".tmp.npz", v=VERSION, center=np.array(center), lats=lats, lons=lons, rec=rec.astype(np.int32),
+                        area=S["area"][G], tc=S["tc"][G], edge=edge, lvl=lvl.astype(np.int32),
+                        src="HydroSHEDS v1.1 15\" (rețeaua pe țară)", nat_mtime=os.path.getmtime(nat))
+    os.replace(path + ".tmp.npz", path)
+    log.info("inundații locale: rețeaua HydroSHEDS decupată din cea pe țară (%d×%d celule de 15\")", ny, nx)
+
+
 class Hidro:
     def __init__(self, path, GL, GO, center, get=None):
+        hs = os.path.exists(NAT)
         try:
             S = np.load(path)
             ok = int(S["v"]) == VERSION and np.allclose(S["center"], center, atol=1e-3)
+            if hs:
+                ok = ok and "nat_mtime" in S.files and abs(float(S["nat_mtime"]) - os.path.getmtime(NAT)) < 1.0
         except Exception:
             ok = False
         if not ok:
-            build_static(center, path, get=get)
+            if hs:
+                build_static_hs(center, path)
+            else:                      # rețeaua pe țară nu e încă gata: relieful Copernicus și D8, ca înainte
+                build_static(center, path, get=get)
             S = np.load(path)
         self.lats, self.lons = S["lats"], S["lons"]
         self.src = str(S["src"]) if "src" in S.files else "AWS Terrain Tiles (Mapzen)"
         self.rec = S["rec"].astype(np.int64); self.area = S["area"].astype(np.float64)
-        self.tc = S["tc"].astype(np.float64); self.Lk = S["Lk"]; self.J = S["J"]; self.edge = S["edge"]
+        self.tc = S["tc"].astype(np.float64); self.edge = S["edge"]
         ny, nx = len(self.lats), len(self.lons)
         self.n = ny * nx
         LA, LO = np.meshgrid(self.lats, self.lons, indexing="ij")
@@ -272,7 +319,7 @@ class Hidro:
         # acumularea pe rețea, nivel cu nivel (nivelul = cel mai lung drum de celule din amonte): la fiecare nivel
         # toate celulele din amonte sunt deja complete
         lvl = S["lvl"].astype(np.int64)
-        has = self.rec >= 0
+        has = (self.rec >= 0) & (lvl >= 0)
         o = np.argsort(lvl, kind="stable"); o = o[has[o]]
         lv = lvl[o]
         cut = np.nonzero(np.diff(lv))[0] + 1
