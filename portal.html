@@ -4,223 +4,267 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Meteo România: prognoze din modelele ALADIN, ALARO, ICON și ECMWF, radar ANM la 5 minute, satelit Meteosat-12, observații de la stațiile ANM, riscuri pe drumuri și inundații.">
-<meta name="theme-color" content="#0b2a3a">
+<meta name="theme-color" content="#07193d">
 <title>Meteo România · prognoze, radar, satelit, observații</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
 <style>
-:root{--bg:#ffffff;--panel:#f4f7f9;--line:#dde3e8;--ink:#0f1a22;--muted:#5a6872;--accent:#0b7f8f;--accent2:#0a5f6d;--deep:#0b2a3a;--warn:#b3261e;color-scheme:light;
- --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-*{box-sizing:border-box}html,body{margin:0;height:100%}
-body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);display:flex;flex-direction:column}
-a{color:var(--accent2)}
-/* ---------- antet ---------- */
-.top{background:var(--deep);color:#fff;position:relative;z-index:20}
-.top .in{display:flex;align-items:center;gap:6px;padding:0 14px;height:56px;max-width:none}
-.brand{display:flex;align-items:center;gap:9px;text-align:left;line-height:1.25;color:#fff;text-decoration:none;font-weight:600;font-size:17px;margin-right:14px;white-space:nowrap;cursor:pointer;background:none;border:0;font-family:inherit;padding:0}
-.brand svg{width:28px;height:28px}
-.brand small{display:block;font-weight:400;font-size:11px;color:#9fc3cf;letter-spacing:.03em;margin-top:-2px}
-.menu{display:flex;align-items:center;gap:2px;flex:1}
-.menu>.it{position:relative}
-.menu button.m,.menu a.m{background:none;border:0;color:#dbe9ee;font:500 14px var(--body);padding:8px 12px;border-radius:8px;cursor:pointer;white-space:nowrap;text-decoration:none;display:flex;align-items:center;gap:5px}
-.menu button.m:hover,.menu a.m:hover,.menu .it.open>button.m{background:rgba(255,255,255,.09);color:#fff}
-.menu button.m[aria-current=true]{background:rgba(255,255,255,.14);color:#fff}
-.menu button.m .car{font-size:10px;opacity:.7}
-.dd{position:absolute;top:calc(100% + 6px);left:0;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(11,42,58,.18);padding:6px;min-width:290px;display:none}
-.it.open .dd{display:block}
-.dd button,.dd a{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px 10px;cursor:pointer;font:inherit;color:inherit;text-decoration:none}
-.dd button:hover,.dd a:hover{background:var(--panel)}
-.dd b{display:block;font-weight:600;font-size:14px}.dd span{display:block;font-size:12.5px;color:var(--muted)}
-.dd svg{flex:0 0 20px;width:20px;height:20px;margin-top:2px;color:var(--accent)}
-.top .sp{flex:1}
-.newtab{color:#9fc3cf;font-size:13px;text-decoration:none;white-space:nowrap;padding:6px 8px}
-.newtab:hover{color:#fff}
-.burger{display:none;background:none;border:0;color:#fff;padding:8px;cursor:pointer;margin-left:auto}
-.burger svg{width:24px;height:24px}
-/* ---------- pagina de start ---------- */
-#home{flex:1;overflow:auto;display:none}
-.hero{background:linear-gradient(135deg,#0b2a3a 0%,#0f3d52 55%,#125468 100%);color:#fff}
-.hero .in{max-width:1200px;margin:0 auto;padding:34px 20px 38px;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:30px;align-items:center}
-.hero h1{font:600 34px/1.15 var(--body);margin:0 0 10px;letter-spacing:-.01em}
-.hero p.l{color:#c7dfe7;font-size:16px;margin:0 0 20px;max-width:560px}
-.now{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:14px 16px;display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
-.now .t{font:600 44px/1 var(--body);letter-spacing:-.02em}
-.now .w{font-size:14px;color:#dbe9ee}.now .w b{color:#fff}
-.now .lbl{font-size:12px;color:#9fc3cf;text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px}
-.cta{display:flex;gap:10px;flex-wrap:wrap}
-.btn{display:inline-flex;align-items:center;gap:7px;border-radius:10px;padding:10px 16px;font:600 14px var(--body);cursor:pointer;border:1px solid transparent;text-decoration:none}
-.btn.p{background:#2bb3c6;color:#062530}.btn.p:hover{background:#4cc6d6}
-.btn.s{background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.25)}.btn.s:hover{background:rgba(255,255,255,.16)}
-.sat{position:relative;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,.18);background:#0a1f2b;aspect-ratio:16/10;cursor:pointer;box-shadow:0 20px 40px rgba(0,0,0,.25)}
-.sat img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.sat svg.ol{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.sat .cap{position:absolute;left:0;right:0;bottom:0;padding:10px 14px;background:linear-gradient(transparent,rgba(0,0,0,.7));font-size:13px;color:#e6f1f4;display:flex;justify-content:space-between;gap:10px}
-.wrap{max-width:1200px;margin:0 auto;padding:0 20px}
-.status{margin-top:-22px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;position:relative}
-.stc{background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px 15px;box-shadow:0 6px 20px rgba(11,42,58,.08);cursor:pointer;text-align:left;font:inherit;color:inherit;display:flex;flex-direction:column;gap:4px;min-height:108px}
-.stc:hover{border-color:var(--accent)}
-.stc .h{display:flex;align-items:center;gap:7px;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
-.stc .h i{width:9px;height:9px;border-radius:50%;background:#2e9e5b;display:inline-block}
-.stc .h i.y{background:#e0a72a}.stc .h i.r{background:#d0302a}.stc .h i.g{background:#9aa5b1}
-.stc .v{font-size:14px;line-height:1.4}
-section{padding:34px 0 6px}
-section h2{font:600 22px var(--body);margin:0 0 4px;letter-spacing:-.01em}
-section .sub{color:var(--muted);margin:0 0 16px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
-.tile{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;cursor:pointer;text-align:left;font:inherit;color:inherit;display:flex;flex-direction:column;gap:8px;transition:box-shadow .15s,border-color .15s,transform .15s;text-decoration:none}
-.tile:hover{border-color:var(--accent);box-shadow:0 10px 26px rgba(11,127,143,.13);transform:translateY(-1px)}
-.tile .ti{display:flex;align-items:center;gap:10px}
-.tile .ti span.ic{width:38px;height:38px;border-radius:10px;background:#e5f3f5;color:var(--accent2);display:flex;align-items:center;justify-content:center;flex:0 0 38px}
-.tile .ti span.ic svg{width:21px;height:21px}
-.tile h3{font:600 16px var(--body);margin:0}
-.tile p{margin:0;color:var(--muted);font-size:13.5px}
-.tile .st{margin-top:auto;font-size:12.5px;color:#3e4b55;border-top:1px solid var(--line);padding-top:8px}
-.tile .st b{color:var(--ink);font-weight:600}
-.chips{display:flex;gap:6px;flex-wrap:wrap}
-.chips span{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 10px;font-size:12.5px;cursor:pointer}
-.chips span:hover{border-color:var(--accent);color:var(--accent2)}
-.tag{display:inline-block;font-size:11px;font-weight:600;color:#06424b;background:#dcf0f3;border-radius:999px;padding:1px 8px;margin-left:auto}
-.tips{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;color:var(--muted);font-size:13.5px;margin-top:30px}
-.tips b{color:var(--ink)}
-footer{margin-top:40px;background:#f0f4f6;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
-footer .in{max-width:1200px;margin:0 auto;padding:26px 20px;display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:26px}
-footer h4{margin:0 0 8px;color:var(--ink);font-size:13px;text-transform:uppercase;letter-spacing:.07em}
-footer ul{list-style:none;margin:0;padding:0}footer li{margin:3px 0}
-footer button{background:none;border:0;padding:0;color:var(--accent2);cursor:pointer;font:inherit}
-footer .low{border-top:1px solid var(--line);padding:12px 20px;text-align:center;font-size:12px}
-#frame{flex:1;border:0;width:100%;display:none;background:var(--bg)}
+:root{--bg:#07193d;--bg2:#0b2a63;--card:rgba(16,46,108,.62);--card2:rgba(10,32,82,.75);--line:rgba(120,166,236,.28);--ink:#fff;--mut:#a9c2ea;
+ --acc:#2f7df6;--acc2:#1d5fd6;--warn:#ffb35c;--bad:#ff6b5e;--ok:#3ccf7a;--body:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html,body{margin:0;height:100%}
+body{background:radial-gradient(1200px 700px at 70% -10%,#16408f 0%,transparent 60%),linear-gradient(180deg,var(--bg2),var(--bg) 60%);background-color:var(--bg);color:var(--ink);font:15px/1.5 var(--body);display:flex;flex-direction:column}
+a{color:#9cc4ff}button{font-family:inherit}
+:focus-visible{outline:3px solid #ffd45c;outline-offset:2px}
 .warn{color:var(--warn);font-weight:600}
-@media (max-width:980px){.hero .in{grid-template-columns:minmax(0,1fr)}.status{grid-template-columns:repeat(2,minmax(0,1fr))}footer .in{grid-template-columns:1fr}}
-@media (max-width:860px){
- .burger{display:block}.newtab{display:none}
- .menu{display:none;position:absolute;top:56px;left:0;right:0;background:var(--deep);flex-direction:column;align-items:stretch;padding:8px 10px 14px;gap:0;max-height:calc(100vh - 56px);overflow:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* ---------- antet ---------- */
+.top{position:relative;z-index:30;border-bottom:1px solid var(--line);background:rgba(5,18,48,.55);backdrop-filter:blur(6px)}
+.top .in{display:flex;align-items:center;gap:14px;padding:10px 18px;min-height:76px}
+.brand{display:flex;align-items:center;gap:12px;color:#fff;text-decoration:none;background:none;border:0;padding:0;cursor:pointer;text-align:left;margin-right:10px}
+.brand svg{width:50px;height:42px;flex:0 0 50px}
+.brand b{display:block;font:700 26px/1.1 var(--body);letter-spacing:-.01em;white-space:nowrap}
+.brand small{display:block;font-size:13.5px;color:var(--mut)}
+.menu{display:flex;align-items:center;gap:10px;flex:1}
+.menu>.it{position:relative}
+.menu button.m{display:flex;align-items:center;gap:10px;height:54px;padding:0 22px;border-radius:12px;border:1px solid var(--line);background:rgba(16,46,108,.55);color:#fff;font:600 17px var(--body);cursor:pointer;white-space:nowrap}
+.menu button.m:hover,.menu .it.open>button.m{background:rgba(40,90,190,.6)}
+.menu button.m[aria-current=true]{background:linear-gradient(180deg,#2f7df6,#1a56c9);border-color:#5d9bff}
+.menu button.m svg{width:24px;height:24px}
+.dd{position:absolute;top:calc(100% + 8px);left:0;background:#0d2457;border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,.45);padding:6px;min-width:300px;display:none}
+.it.open .dd{display:block}
+.dd button,.dd a{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-radius:9px;padding:9px 10px;cursor:pointer;font:inherit;color:#fff;text-decoration:none}
+.dd button:hover,.dd a:hover{background:rgba(47,125,246,.25)}
+.dd b{display:block;font-weight:600;font-size:14.5px}.dd span{display:block;font-size:12.5px;color:var(--mut)}
+.dd svg{flex:0 0 20px;width:20px;height:20px;margin-top:2px;color:#7fb2ff}
+.upd{display:flex;align-items:center;gap:10px;margin-left:auto;font-size:14px;color:#dbe7fb;line-height:1.35;white-space:nowrap}
+.upd i{width:12px;height:12px;border-radius:50%;background:var(--ok);flex:0 0 12px}.upd i.y{background:var(--warn)}.upd i.r{background:var(--bad)}
+.upd button{background:none;border:0;color:#9cc4ff;cursor:pointer;padding:10px;border-radius:10px;display:flex}
+.upd button:hover{background:rgba(47,125,246,.25)}
+.upd button svg{width:24px;height:24px}
+.newtab{color:var(--mut);font-size:13px;text-decoration:none;white-space:nowrap;padding:6px 8px;visibility:hidden}
+.burger{display:none;background:none;border:0;color:#fff;padding:10px;cursor:pointer}
+.burger svg{width:26px;height:26px}
+/* ---------- corpul: meniul lateral + pagina de start / pagina deschisă ---------- */
+.body{flex:1;min-height:0;display:flex}
+#side{display:none;flex:0 0 232px;flex-direction:column;gap:4px;padding:14px 12px;border-right:1px solid var(--line);background:rgba(8,26,66,.55);overflow:auto}
+body.vh #side{display:flex}
+#side button,#side a{display:flex;align-items:center;gap:14px;width:100%;min-height:48px;padding:8px 14px;border:0;border-radius:12px;background:none;color:#e6efff;font:500 15.5px var(--body);text-align:left;cursor:pointer;text-decoration:none}
+#side button:hover,#side a:hover{background:rgba(47,125,246,.2)}
+#side [aria-current=true]{background:linear-gradient(180deg,#2f7df6,#1a56c9);color:#fff}
+#side svg{width:26px;height:26px;flex:0 0 26px;color:#bcd5ff}
+#side [aria-current=true] svg{color:#fff}
+#side hr{border:0;border-top:1px solid var(--line);margin:10px 4px}
+#side .tag{margin-top:auto;padding:16px 10px 8px;font:italic 500 17px/1.3 var(--body);color:#e6efff;transform:rotate(-4deg)}
+#side .tag svg{width:150px;height:14px;display:block;margin-top:6px;color:#ffc531}
+#home{flex:1;overflow:auto;display:none}
+#frame{flex:1;border:0;width:100%;display:none;background:#fff}
+/* ---------- tabloul ---------- */
+.dash{padding:16px;display:grid;grid-template-columns:minmax(0,2.35fr) minmax(300px,1fr);gap:16px;max-width:1500px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.25);overflow:hidden}
+.mapc{position:relative;height:500px}
+#map{position:absolute;inset:0;background:#0a2350}
+.mapc .ov{position:absolute;z-index:2}
+.seg{top:14px;left:14px;display:flex;background:rgba(6,22,58,.85);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px}
+.seg button{display:flex;align-items:center;gap:8px;height:44px;padding:0 16px;border:0;border-radius:9px;background:none;color:#e6efff;font:600 16px var(--body);cursor:pointer}
+.seg button[aria-pressed=true]{background:linear-gradient(180deg,#2f7df6,#1a56c9);color:#fff}
+.seg svg{width:22px;height:22px}
+.legend{left:14px;bottom:14px;background:rgba(6,22,58,.85);border:1px solid var(--line);border-radius:12px;padding:10px 14px 8px;font-size:13px;min-width:260px}
+.legend .bar{height:14px;border-radius:7px;margin:6px 0 4px}
+.legend .lb{display:flex;justify-content:space-between;color:#dbe7fb;font-size:12.5px}
+.mcap{right:60px;bottom:14px;background:rgba(6,22,58,.85);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13px;color:#dbe7fb;max-width:50%}
+.maplibregl-ctrl-group{background:rgba(6,22,58,.9)!important;border:1px solid var(--line);border-radius:12px!important}
+.maplibregl-ctrl-group button{width:40px!important;height:40px!important}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}
+.maplibregl-ctrl-group button+button{border-top:1px solid var(--line)!important}
+.maplibregl-ctrl-attrib{background:rgba(6,22,58,.7)!important;color:#cfe0fb}.maplibregl-ctrl-attrib a{color:#cfe0fb}
+.cityc{padding:20px 20px 16px;display:flex;flex-direction:column}
+.cityc .loc{display:flex;align-items:center;gap:10px;font:700 20px var(--body)}
+.cityc .loc svg{width:22px;height:22px;color:#fff}
+.cityc .now{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
+.cityc .t{font:700 76px/1 var(--body);letter-spacing:-.04em}.cityc .t small{font-size:36px;vertical-align:top;margin-left:4px;letter-spacing:0}
+.cityc .fl{font-size:19px;color:#9cc4ff;font-weight:500}
+.cityc .ic{width:132px;height:110px;flex:0 0 132px}.cityc .ic svg{width:100%;height:100%}
+.cityc .ds{text-align:center;font-size:16px;margin:8px 0 12px}
+.cityc .st3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0}
+.cityc .st3 div{padding:0 10px;font-size:13px;color:var(--mut)}.cityc .st3 div+div{border-left:1px solid var(--line)}
+.cityc .st3 b{display:block;color:#fff;font-size:17px;font-weight:600;margin-top:2px}
+.cityc .d4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:12px;text-align:center}
+.cityc .d4 div{padding:2px 4px}.cityc .d4 div+div{border-left:1px solid var(--line)}
+.cityc .d4 b{display:block;font-size:16px}.cityc .d4 small{display:block;color:var(--mut);font-size:12.5px}
+.cityc .d4 .di{width:52px;height:44px;margin:4px auto}.cityc .d4 .di svg{width:100%;height:100%}
+.cityc .d4 .tt{font-weight:600;font-size:16px}
+.cityc .msg{color:var(--mut);font-size:14px;margin:auto 0}
+.cityc .go{margin-top:12px;font-size:14px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.row3{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.pc .hd{display:flex;align-items:center;gap:12px;padding:12px 18px;font:700 20px var(--body)}
+.pc .hd svg{width:30px;height:30px}
+.pc.b .hd{background:linear-gradient(180deg,rgba(47,125,246,.35),rgba(47,125,246,.12))}
+.pc.g{background:rgba(10,70,52,.6)}.pc.g .hd{background:linear-gradient(180deg,rgba(40,170,110,.45),rgba(40,170,110,.15))}
+.pc.v{background:rgba(44,32,110,.6)}.pc.v .hd{background:linear-gradient(180deg,rgba(130,110,255,.42),rgba(130,110,255,.12))}
+.pc .tabs{display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.pc .tabs button{min-height:40px;padding:0 14px;border:0;border-radius:9px;background:none;color:#e6efff;font:600 15px var(--body);cursor:pointer}
+.pc .tabs button[aria-pressed=true]{background:#dbe8ff;color:#0b2a63}
+.pc .bd{display:flex;gap:14px;padding:12px 14px 14px;align-items:stretch}
+.pc .th{flex:1 1 60%;position:relative;border-radius:12px;overflow:hidden;background:#06183f;aspect-ratio:1.5}
+.pc .th canvas,.pc .th img,.pc .th svg.ol{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pc .th img{object-fit:fill}
+.pc .side{flex:1 1 40%;display:flex;flex-direction:column;gap:6px;font-size:14px;color:#dbe7fb}
+.pc .side .big{font:700 30px/1.1 var(--body);color:#fff}
+.pc .side .lab{color:var(--mut);font-size:13px}
+.pc .side .btn{margin-top:auto;align-self:flex-start;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--acc2);color:#fff;font:600 14.5px var(--body);cursor:pointer}
+.pc .side .btn:hover{background:var(--acc)}
+.pc .cap{padding:0 14px 12px;font-size:12.5px;color:var(--mut)}
+.pc .lg{display:flex;height:10px;border-radius:5px;overflow:hidden;margin-top:4px}.pc .lg i{flex:1}
+/* ---------- starea de acum ---------- */
+.stat{grid-column:1/-1;padding:16px 18px}
+.stat h2{margin:0 0 10px;font-size:18px}
+.sg{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.stc{display:flex;flex-direction:column;gap:3px;text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:11px 13px;color:#fff;font:inherit;cursor:pointer}
+.stc:hover{border-color:#5d9bff}
+.stc .h{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--mut)}
+.stc .h i{width:10px;height:10px;border-radius:50%;background:var(--ok)}.stc .h i.y{background:var(--warn)}.stc .h i.r{background:var(--bad)}.stc .h i.g{background:#7f8da3}
+.stc .v{font-size:14px;line-height:1.45}
+.mount{grid-column:1/-1;width:calc(100% + 32px);height:90px;margin:0 -16px -16px;opacity:.9;display:block}
+footer{border-top:1px solid var(--line);color:var(--mut);font-size:13.5px;background:rgba(4,14,38,.6)}
+footer .in{max-width:1500px;padding:22px 18px;display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:24px}
+footer h3{margin:0 0 6px;color:#fff;font-size:14px}
+footer b{color:#fff}
+footer button{background:none;border:0;padding:0;color:#9cc4ff;cursor:pointer;font:inherit}
+footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
+@media (max-width:1180px){.dash{grid-template-columns:minmax(0,1fr)}.row3{grid-template-columns:minmax(0,1fr)}.mapc{height:440px}.brand b{font-size:22px}.menu button.m{padding:0 14px;font-size:16px}}
+@media (max-width:900px){
+ .burger{display:block;margin-left:auto}.upd{display:none}.newtab{display:none}
+ .menu{display:none;position:absolute;top:100%;left:0;right:0;background:#0b2253;flex-direction:column;align-items:stretch;padding:10px;gap:6px;max-height:calc(100vh - 80px);overflow:auto}
  .top.open .menu{display:flex}
- .menu button.m,.menu a.m{width:100%;padding:11px 12px;font-size:15px}
- .dd{position:static;display:block;background:transparent;border:0;box-shadow:none;padding:0 0 6px 12px;min-width:0;color:#dbe9ee}
- .dd b{color:#fff}.dd span{color:#9fc3cf}.dd button:hover,.dd a:hover{background:rgba(255,255,255,.07)}
- .menu>.it>button.m .car{display:none}
- .hero h1{font-size:27px}.hero .in{padding:24px 16px 34px}.now .t{font-size:38px}
- .status{grid-template-columns:minmax(0,1fr)}}
+ .dd{position:static;display:block;border:0;box-shadow:none;background:transparent;padding:0 0 6px 10px;min-width:0}
+ .body{flex-direction:column}body.vh #side{flex:0 0 auto;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:8px}
+ #side button,#side a{width:auto;white-space:nowrap;flex:0 0 auto}#side hr,#side .tag{display:none}
+ #home{overflow:visible}.body{overflow:auto}
+ .brand b{font-size:20px}.brand small{display:none}.mapc{height:420px}.mcap{left:14px;right:auto;bottom:auto;top:72px;max-width:calc(100% - 28px)}.legend{min-width:0;right:64px}.pc .bd{flex-direction:column}.cityc .t{font-size:60px}
+ footer .in{grid-template-columns:1fr}}
 </style>
 </head>
-<body>
+<body class="vh">
 <header class="top" id="top"><div class="in">
  <button class="brand" id="brand" aria-label="Pagina de start">
-  <svg viewBox="0 0 32 32" fill="none"><circle cx="12" cy="13" r="6" fill="#ffd24d"/><path d="M9 25h14a5 5 0 0 0 0-10 7 7 0 0 0-13.4 2.2A4 4 0 0 0 9 25z" fill="#e8f4f7"/></svg>
-  <span>Meteo România<small>prognoze · radar · satelit · observații</small></span></button>
- <nav class="menu" id="menu">
-  <div class="it"><button class="m" data-g="prog">Prognoze <span class="car">▾</span></button>
+  <svg viewBox="0 0 50 42" aria-hidden="true"><g stroke="#ffc531" stroke-width="2.4" stroke-linecap="round"><path d="M30 3v5M42 9l-3.5 3.5M47 21h-5M18 9l3.5 3.5"/></g><circle cx="30" cy="20" r="8" fill="#ffc531"/><path d="M10 38h26a8 8 0 0 0 0-16 11 11 0 0 0-21 3.6A6.3 6.3 0 0 0 10 38z" fill="#eaf2ff" stroke="#07193d" stroke-width="1.6"/></svg>
+  <span><b>Meteo România</b><small>Portal de prognoză și observații</small></span></button>
+ <nav class="menu" id="menu" aria-label="Meniu principal">
+  <div class="it"><button class="m" data-g="prog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="4" fill="#ffc531"/><path d="M7 20h11a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.6 1.8A3.2 3.2 0 0 0 7 20z" fill="#eaf2ff"/></svg>Prognoze</button>
    <div class="dd">
     <button data-v="prog-aladin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><div><b>ALADIN 2,3 km</b><span>modelul ČHMÚ (Cehia), cel mai fin pe România</span></div></button>
     <button data-v="prog-alaro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><div><b>ALARO-4</b><span>modelul ANM de 4 km</span></div></button>
     <button data-v="prog-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><div><b>ICON</b><span>DWD, EU + global, până la 180 h</span></div></button>
     <button data-v="prog-ecmwf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><div><b>ECMWF</b><span>Centrul European, până la 240 h</span></div></button>
-    <button data-v="cmp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg><div><b>Comparare modele</b><span>hărți sincronizate, evoluția prognozei</span></div></button>
-    <button data-v="mgr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4v16h18M7 14l3-4 3 2 5-6"/></svg><div><b>Meteograma</b><span>24 h măsurat + 10 zile, 7 modele</span></div></button> <button data-v="mg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18M4 16l5-6 4 3 7-8"/></svg><div><b>Meteograme și ansambluri</b><span>orice localitate, 15 zile, toate modelele</span></div></button>
-    <button data-v="sez"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><div><b>Prognoza lunară și sezonieră</b><span>ECMWF EC46 (46 de zile) și SEAS5 (6 luni)</span></div></button>
+    <button data-v="cmp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg><div><b>Comparare modele</b><span>hărți sincronizate, față de stațiile ANM</span></div></button>
+    <button data-v="mgr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4v16h18M7 14l3-4 3 2 5-6"/></svg><div><b>Meteograma</b><span>24 h măsurat + 10 zile, 7 modele</span></div></button>
+    <button data-v="mg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18M4 16l5-6 4 3 7-8"/></svg><div><b>Meteograme și ansambluri</b><span>pentru orice localitate</span></div></button>
+    <button data-v="sez"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><div><b>Prognoza lunară și sezonieră</b><span>ECMWF EC46 și SEAS5</span></div></button>
+    <button data-v="eval"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><div><b>Evaluarea prognozelor</b><span>erorile modelelor față de stațiile ANM</span></div></button>
    </div></div>
-  <div class="it"><button class="m" data-g="obs">Observații <span class="car">▾</span></button>
+  <div class="it"><button class="m" data-g="obs"><svg viewBox="0 0 24 24" aria-hidden="true" fill="#eaf2ff"><rect x="3" y="11" width="4" height="9" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><rect x="17" y="8" width="4" height="12" rx="1"/></svg>Observații</button>
    <div class="dd">
-    <button data-v="radar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/></svg><div><b>Radar România</b><span>7 radare ANM, la 5 minute, prognoză 0–12 h</span></div></button>
-    <button data-v="sat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 7l4 4M13 13l4 4"/><rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><path d="M4 9l3-3 3 3-3 3zM14 19l3-3 3 3-3 3z"/></svg><div><b>Satelit</b><span>Meteosat-12, la 10 minute, fulgere</span></div></button>
+    <button data-v="radar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/></svg><div><b>Radar România</b><span>7 radare ANM, la 5 minute, prognoza 0–12 h</span></div></button>
+    <button data-v="sat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 7l4 4M13 13l4 4"/><rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><path d="M4 9l3-3 3 3-3 3zM14 19l3-3 3 3-3 3z"/></svg><div><b>Satelit</b><span>Meteosat-12 la 10 minute</span></div></button>
     <button data-v="obs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0z"/></svg><div><b>Observații ANM</b><span>temperatură, vânt, precipitații, 10 zile</span></div></button>
    </div></div>
-  <div class="it"><button class="m" data-g="risc">Riscuri <span class="car">▾</span></button>
+  <div class="it"><button class="m" data-g="risc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" fill="#ff5b4f"/><path d="M12 9v6M12 17.5v.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>Riscuri</button>
    <div class="dd">
+    <button data-v="alerte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><div><b>Avertizări ANM</b><span>codurile în vigoare, pe județe</span></div></button>
     <button data-v="drum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3"/></svg><div><b>Drumuri Galați</b><span>1 km, poduri, inundații locale, 0–12 h</span></div></button>
     <button data-v="drumro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3"/></svg><div><b>Drumuri România</b><span>drumuri naționale și județene, 2 km</span></div></button>
-    <button data-v="inund"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 16c2 0 2-1.5 4.5-1.5S10 16 12 16s2.5-1.5 4.5-1.5S19 16 21 16M3 20c2 0 2-1.5 4.5-1.5S10 20 12 20s2.5-1.5 4.5-1.5S19 20 21 20M12 3l-4 7h8z"/></svg><div><b>Inundații</b><span>GloFAS pe toată țara, avertizări INHGA</span></div></button>
+    <button data-v="inund"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 16c2 0 2-1.5 4.5-1.5S10 16 12 16s2.5-1.5 4.5-1.5S19 16 21 16M3 20c2 0 2-1.5 4.5-1.5S10 20 12 20s2.5-1.5 4.5-1.5S19 20 21 20M12 3l-4 7h8z"/></svg><div><b>Inundații</b><span>GloFAS, INHGA, viituri rapide, ploaia în orașe</span></div></button>
    </div></div>
-  <div class="it"><button class="m" data-v="eval">Evaluare</button></div>
-  <div class="it"><a class="m" href="https://ionutbordeianu.github.io/harti-observatii/aplicatie/" target="_blank" rel="noopener">Aplicația</a></div>
-  <span class="sp"></span>
   <a id="newtab" class="newtab" href="#" target="_blank" rel="noopener" title="Deschide pagina curentă separat">↗ fereastră nouă</a>
  </nav>
+ <div class="upd"><i id="upd-d" class="y"></i><span>Ultima actualizare:<br><b id="upd-t">se citește…</b></span>
+  <button id="refresh" aria-label="Reîncarcă datele"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></div>
  <button class="burger" id="burger" aria-label="Meniu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 </div></header>
 
+<div class="body">
+<nav id="side" aria-label="Secțiuni">
+ <button data-v="home"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z"/></svg>Acasă</button>
+ <button data-v="prog-aladin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/></svg>Modele numerice</button>
+ <button data-v="radar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg>Radar</button>
+ <button data-v="sat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 7l4 4M13 13l4 4"/><rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><path d="M4 9l3-3 3 3-3 3zM14 19l3-3 3 3-3 3z"/></svg>Satelit</button>
+ <button data-v="obs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0z"/></svg>Observații ANM</button>
+ <button data-v="alerte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>Avertizări</button>
+ <button data-v="drum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3"/></svg>Drumuri și inundații</button>
+ <button data-v="despre"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>Despre portal</button>
+ <hr>
+ <a href="https://ionutbordeianu.github.io/harti-observatii/aplicatie/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>Aplicația de telefon</a>
+ <div class="tag">Vremea în România, la un click distanță!<svg viewBox="0 0 150 14" preserveAspectRatio="none" aria-hidden="true"><path d="M2 12C40 4 90 2 148 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div>
+</nav>
+
 <main id="home">
- <div class="hero"><div class="in">
-  <div>
-   <h1>Vremea în România, din datele centrelor meteorologice</h1>
-   <p class="l">Radarele ANM la 5 minute, imaginile Meteosat-12 la 10 minute, modelele ALADIN, ALARO, ICON și ECMWF, stațiile meteo, starea drumurilor și a râurilor — actualizate automat.</p>
-   <div class="now" id="now">
-    <div><div class="lbl">Galați · stația ANM</div><div class="t" id="now-t">–</div></div>
-    <div class="w" id="now-w">se citesc măsurătorile…</div>
+ <div class="dash">
+  <section class="card mapc" aria-label="Harta României: radar și satelit">
+   <div id="map" role="region" aria-label="Hartă"></div>
+   <div class="ov seg" role="group" aria-label="Stratul hărții">
+    <button id="l-radar" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="10"/></svg>Radar</button>
+    <button id="l-sat" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 7l4 4M13 13l4 4"/><rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><path d="M4 9l3-3 3 3-3 3zM14 19l3-3 3 3-3 3z"/></svg>Satelit</button>
    </div>
-   <div class="cta">
-    <button class="btn p" data-v="radar">Radarul acum</button>
-    <button class="btn s" data-v="prog-aladin">Prognoze pe hartă</button>
-    <button class="btn s" data-v="drum">Drumuri</button>
+   <div class="ov legend" id="legend"><div>Reflectivitate (dBZ)</div><div class="bar" id="lg-bar"></div><div class="lb" id="lg-lb"></div></div>
+   <div class="ov mcap" id="mcap">se încarcă…</div>
+  </section>
+
+  <section class="card cityc" id="city" aria-live="polite">
+   <div class="loc"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span id="c-loc">Prognoza combinată</span></div>
+   <div class="msg" id="c-msg">Se calculează prognoza din toate modelele…</div>
+  </section>
+
+  <div class="row3">
+   <section class="card pc b" aria-label="Prognoze">
+    <div class="hd"><svg viewBox="0 0 32 32" aria-hidden="true"><g stroke="#ffc531" stroke-width="2.4" stroke-linecap="round"><path d="M16 2v4M16 26v4M2 16h4M26 16h4M6 6l3 3M23 23l3 3M6 26l3-3M23 9l3-3"/></g><circle cx="16" cy="16" r="7" fill="#ffc531"/></svg>Prognoze</div>
+    <div class="tabs" role="group" aria-label="Modelul"><button data-pm="aladin" aria-pressed="true">ALADIN</button><button data-pm="alaro" aria-pressed="false">ALARO</button><button data-pm="icon" aria-pressed="false">ICON</button><button data-pm="ecmwf" aria-pressed="false">ECMWF</button></div>
+    <div class="bd"><div class="th"><canvas id="pm-cv" width="540" height="360" aria-label="Harta temperaturii prognozate"></canvas><svg class="ol" id="pm-ol" viewBox="0 0 540 360" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+     <div class="side"><span class="lab" id="pm-when">Temperatura</span><span class="big" id="pm-rng">…</span><span class="lab" id="pm-run"></span><div class="lg" id="pm-lg"></div>
+      <button class="btn" id="pm-go">Vezi prognoza →</button></div></div>
+   </section>
+
+   <section class="card pc g" aria-label="Observații">
+    <div class="hd"><svg viewBox="0 0 32 32" aria-hidden="true" fill="#eaf2ff"><rect x="4" y="15" width="6" height="13" rx="1.5"/><rect x="13" y="5" width="6" height="23" rx="1.5"/><rect x="22" y="10" width="6" height="18" rx="1.5"/></svg>Observații</div>
+    <div class="tabs" role="group" aria-label="Sursa"><button data-po="st" aria-pressed="true">Stații ANM</button><button data-po="rad" aria-pressed="false">Radar</button><button data-po="ir" aria-pressed="false">Satelit</button></div>
+    <div class="bd"><div class="th"><canvas id="po-cv" width="540" height="360" aria-label="Harta observațiilor"></canvas><img id="po-img" alt="" hidden><svg class="ol" id="po-ol" viewBox="0 0 540 360" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+     <div class="side"><span class="lab" id="po-l1">Stații cu date</span><span class="big" id="po-big">…</span><span id="po-l2"></span><div class="lg" id="po-lg"></div>
+      <button class="btn" id="po-go">Vezi observațiile →</button></div></div>
+   </section>
+
+   <section class="card pc v" aria-label="Imaginea de satelit în vizibil">
+    <div class="hd"><svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#d9d2ff" stroke-width="2.2"><path d="M9 9l5 5M18 18l5 5"/><rect x="12" y="12" width="8" height="8" rx="1.5" transform="rotate(45 16 16)"/><path d="M5 12l4-4 4 4-4 4zM19 26l4-4 4 4-4 4z"/></svg>Satelit · vizibil 0,6 µm</div>
+    <div class="bd"><div class="th" style="flex-basis:100%"><img id="v6-img" alt="Meteosat-12, canalul vizibil 0,6 µm, deasupra României"><svg class="ol" id="v6-ol" viewBox="0 0 540 360" preserveAspectRatio="none" aria-hidden="true"></svg></div></div>
+    <div class="cap" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span id="v6-cap">se încarcă…</span><button class="btn" style="border:0;background:none;color:#cfc6ff;font:600 13.5px var(--body);cursor:pointer;padding:0" data-v="sat">pagina Satelit →</button></div>
+   </section>
+  </div>
+
+  <section class="card stat" aria-label="Starea de acum">
+   <h2>Acum, pe scurt</h2>
+   <div class="sg">
+    <button class="stc" data-v="radar"><span class="h"><i id="d-radar" class="g"></i>Radar</span><span class="v" id="st-radar">Se citește ultimul buletin…</span></button>
+    <button class="stc" data-v="radar"><span class="h"><i id="d-furt" class="g"></i>Furtuni 0–12 h</span><span class="v" id="st-furt">Se citește…</span></button>
+    <button class="stc" data-v="alerte"><span class="h"><i id="d-av" class="g"></i>Avertizări ANM</span><span class="v" id="st-av">Se citește…</span></button>
+    <button class="stc" data-v="drum"><span class="h"><i id="d-drum" class="g"></i>Drumuri Galați</span><span class="v" id="st-drum">Se citește starea…</span></button>
+    <button class="stc" data-v="drumro"><span class="h"><i class="g" id="d-drumro"></i>Drumuri România</span><span class="v" id="st-drumro">Se citește…</span></button>
+    <button class="stc" data-v="inund"><span class="h"><i id="d-inund" class="g"></i>Râuri</span><span class="v" id="st-inund">Se citește starea…</span></button>
+    <button class="stc" data-v="prog-aladin"><span class="h"><i class="g" id="d-prog"></i>Rulările modelelor</span><span class="v" id="st-prog">Se verifică rulările…</span></button>
+    <button class="stc" data-v="obs"><span class="h"><i class="g" id="d-obs"></i>Observații ANM</span><span class="v" id="st-obs">Se verifică datele…</span></button>
+    <button class="stc" data-v="eval"><span class="h"><i class="g" id="d-eval"></i>Evaluarea prognozelor</span><span class="v" id="st-eval">Se citește evaluarea…</span></button>
    </div>
-  </div>
-  <div class="sat" id="sat" role="button" tabindex="0" aria-label="Imaginea de satelit: deschide pagina Satelit">
-   <img id="sat-img" alt="Imaginea Meteosat-12 deasupra României" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
-   <svg class="ol" id="sat-ol" viewBox="0 0 1000 625" preserveAspectRatio="none"></svg>
-   <div class="cap"><span id="sat-cap">Meteosat-12 · infraroșu 10,5 µm</span><span>pagina Satelit →</span></div>
-  </div>
- </div></div>
-
- <div class="wrap">
-  <div class="status">
-   <button class="stc" data-v="radar"><div class="h"><i id="d-radar" class="g"></i>Radar</div><div class="v" id="st-radar">Se citește ultimul buletin…</div></button>
-   <button class="stc" data-v="radar"><div class="h"><i id="d-furt" class="g"></i>Furtuni 0–12 h</div><div class="v" id="st-furt">Se citește…</div></button>
-   <button class="stc" data-v="drum"><div class="h"><i id="d-drum" class="g"></i>Drumuri Galați</div><div class="v" id="st-drum">Se citește starea…</div></button>
-   <button class="stc" data-v="inund"><div class="h"><i id="d-inund" class="g"></i>Râuri</div><div class="v" id="st-inund">Se citește starea…</div></button>
-  </div>
-
-  <section><h2>Prognoze</h2><p class="sub">De la următoarele ore până la următoarele 6 luni.</p>
-   <div class="tiles">
-    <button class="tile" data-v="prog-aladin"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg></span><h3>Hărți de prognoză</h3></div>
-     <p>Temperatură, precipitații, vânt, nori, ninsoare, altitudine, pe relieful de 2,3 km; la click, meteogramă și sondaj aerologic (Skew-T).</p>
-     <div class="chips"><span data-m="aladin">ALADIN</span><span data-m="alaro">ALARO-4</span><span data-m="icon">ICON</span><span data-m="ecmwf">ECMWF</span></div>
-     <div class="st" id="st-prog">Se verifică rulările…</div></button>
-    <button class="tile" data-v="mgr"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4v16h18M7 14l3-4 3 2 5-6"/></svg></span><h3>Meteograma</h3></div>
-     <p>Ultimele 24 de ore măsurate la stația ANM și prognoza pe 10 zile din 7 modele (ALADIN, ALARO-4, ICON, ECMWF, ARPEGE, UKMO, GFS), cu prognoza combinată, intervalul 10–90 % și probabilitatea precipitațiilor; cu zoom.</p></button>
-    <button class="tile" data-v="mg"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18M4 16l5-6 4 3 7-8"/></svg></span><h3>Meteograme și ansambluri</h3></div>
-     <p>Pentru orice localitate: ansamblurile ECMWF, AIFS, UKMO, GEFS, ICON-EPS și modelele deterministe, plus prognoza combinată, ponderată după fiabilitate.</p></button>
-    <button class="tile" data-v="cmp"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg></span><h3>Comparare modele</h3></div>
-     <p>1–4 hărți sincronizate: același parametru și aceeași oră, rulări diferite, comparate cu ce s-a măsurat la stațiile ANM.</p></button>
-    <button class="tile" data-v="sez"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><h3>Lunar și sezonier</h3><span class="tag">nou</span></div>
-     <p>ECMWF EC46 (46 de zile) și SEAS5 (6 luni): abaterile față de normal, probabilitățile, harta pe județe.</p></button>
-    <a class="tile" href="https://ionutbordeianu.github.io/harti-observatii/aplicatie/" target="_blank" rel="noopener"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg></span><h3>Aplicația de telefon</h3></div>
-     <p>Prognoza combinată din toate modelele pentru orice localitate: acum, 48 de ore, zilele următoare, meteogramă. Se adaugă pe ecranul telefonului din meniul browserului.</p></a>
-   </div></section>
-
-  <section><h2>Observații</h2><p class="sub">Ce se întâmplă acum, măsurat de radare, sateliți și stații.</p>
-   <div class="tiles">
-    <button class="tile" data-v="radar"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/></svg></span><h3>Radar România</h3></div>
-     <p>Toate cele 7 radare ANM, la 5 minute: intensitatea, cumulurile corectate cu pluviometrele, tipul la sol, grindina, Doppler; furtunile și prognoza 0–12 h.</p>
-     <div class="st" id="st-radar2">–</div></button>
-    <button class="tile" data-v="sat"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 7l4 4M13 13l4 4"/><rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><path d="M4 9l3-3 3 3-3 3zM14 19l3-3 3 3-3 3z"/></svg></span><h3>Satelit</h3><span class="tag">nou</span></div>
-     <p>Meteosat-12 la 10 minute, la rezoluția maximă (0,5–1 km): infraroșu, vizibil, RGB-uri pentru nori, ceață, zăpadă, praf; fulgerele, masa de aer, instabilitatea.</p></button>
-    <button class="tile" data-v="obs"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0z"/></svg></span><h3>Observații ANM</h3></div>
-     <p>Valorile măsurate: temperatură, vânt, rafale, precipitații orare (radar + pluviometre), maximele și minimele zilei, ultimele 10 zile.</p>
-     <div class="st" id="st-obs">Se verifică datele…</div></button>
-   </div></section>
-
-  <section><h2>Riscuri</h2><p class="sub">Drumuri și râuri, pentru intervenții.</p>
-   <div class="tiles">
-    <button class="tile" data-v="drum"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3"/></svg></span><h3>Drumuri Galați</h3></div>
-     <p>Starea carosabilului la 1 km, podurile separat: gheață, polei, zăpadă, troiene, temperatura carosabilului și recomandarea (sare preventiv, sare, plug + sare), acum și 0–12 h.</p></button>
-    <button class="tile" data-v="drumro"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3"/></svg></span><h3>Drumuri România</h3><span class="tag">nou</span></div>
-     <p>Același model de drum pe toată țara, pe drumurile naționale și județene, în celule de 2 km.</p>
-     <div class="st" id="st-drumro">Se citește…</div></button>
-    <button class="tile" data-v="inund"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 16c2 0 2-1.5 4.5-1.5S10 16 12 16s2.5-1.5 4.5-1.5S19 16 21 16M3 20c2 0 2-1.5 4.5-1.5S10 20 12 20s2.5-1.5 4.5-1.5S19 20 21 20M12 3l-4 7h8z"/></svg></span><h3>Inundații</h3></div>
-     <p>Prognoza oficială a debitelor GloFAS (Copernicus) în toate punctele din România, avertizările și buletinul INHGA, viiturile rapide la Galați.</p></button>
-    <button class="tile" data-v="eval"><div class="ti"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><h3>Evaluarea prognozelor</h3></div>
-     <p>Cât de bine au prognozat modelele, radarul și pagina Drumuri, față de stațiile ANM: erori, reușita la precipitații, cel mai fiabil model.</p>
-     <div class="st" id="st-eval">Se citește evaluarea…</div></button>
-   </div></section>
-
-  <div class="tips"><b>Sfaturi:</b> în hărți, mouse-ul arată valoarea, click dreapta toate valorile din punct, click meteograma. Săgeata ⯇ ascunde panourile, pentru hartă pe tot ecranul. „↗ fereastră nouă” (sus, în dreapta) deschide pagina curentă separat.</div>
+  </section>
+  <svg class="mount" viewBox="0 0 1500 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 90V60l120-34 90 22 140-44 130 40 80-18 150 30 110-36 140 42 120-26 160 30 110-22 150 32V90z" fill="#123a7a" opacity=".55"/><path d="M0 90V72l160-22 110 18 170-30 140 30 120-14 160 22 140-26 150 24 130-10 220 20V90z" fill="#0c2a5e"/></svg>
  </div>
-
- <footer><div class="in">
-  <div><h4>Despre</h4>Site de informare meteo pentru România, cu accent pe Galați, construit din date publice ale serviciilor meteorologice. <b>Nu înlocuiește avertizările oficiale</b>: pentru cod galben, portocaliu sau roșu, sursa este ANM (meteoromania.ro), iar pentru râuri INHGA (hidro.ro).</div>
-  <div><h4>Pagini</h4><ul><li><button data-v="radar">Radar</button></li><li><button data-v="sat">Satelit</button></li><li><button data-v="prog-aladin">Prognoze</button></li><li><button data-v="sez">Lunar și sezonier</button></li><li><button data-v="drum">Drumuri</button></li><li><button data-v="inund">Inundații</button></li><li><button data-v="eval">Evaluare</button></li></ul></div>
-  <div><h4>Date</h4>ANM (radare, stații, ALARO), ČHMÚ (ALADIN), INHGA, DWD (ICON), ECMWF, NOAA (GFS), UK Met Office, Météo-France, EUMETSAT (Meteosat), Copernicus (GloFAS, DEM), OpenStreetMap — licențe deschise, inclusiv prin Open-Meteo.</div>
- </div><div class="low">Datele se actualizează automat; ora fiecărei actualizări e scrisă pe pagina ei.</div></footer>
+ <footer id="despre"><div class="in">
+  <div><h3>Despre portal</h3>Site de informare meteo pentru România, cu accent pe Galați, construit din date publice ale serviciilor meteorologice. <b>Nu înlocuiește avertizările oficiale</b>: pentru cod galben, portocaliu sau roșu, sursa este ANM (meteoromania.ro), iar pentru râuri INHGA (hidro.ro).</div>
+  <div><h3>Pagini</h3><ul><li><button data-v="radar">Radar</button></li><li><button data-v="sat">Satelit</button></li><li><button data-v="prog-aladin">Prognoze</button></li><li><button data-v="sez">Lunar și sezonier</button></li><li><button data-v="drum">Drumuri</button></li><li><button data-v="inund">Inundații</button></li><li><button data-v="eval">Evaluare</button></li></ul></div>
+  <div><h3>Date</h3>ANM (radare, stații, ALARO, avertizări), ČHMÚ (ALADIN), INHGA, DWD (ICON), ECMWF, NOAA (GFS), UK Met Office, Météo-France, EUMETSAT (Meteosat), Copernicus (GloFAS, DEM), OpenStreetMap — licențe deschise, inclusiv prin Open-Meteo. Datele se actualizează automat; ora fiecărei actualizări e scrisă pe pagina ei.</div>
+ </div></footer>
 </main>
 <iframe id="frame" title="Conținut" allow="fullscreen"></iframe>
+</div>
+<iframe id="appf" title="Calculul prognozei" aria-hidden="true" tabindex="-1" style="position:absolute;width:1px;height:1px;border:0;left:-9999px;top:0"></iframe>
+<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
 <script>
 const LOCAL=location.protocol==='file:';
 const W='https://ionutbordeianu.github.io/';
@@ -239,8 +283,11 @@ const URLS={
  eval:LOCAL?'evaluare.html':W+'harti-observatii/evaluare.html',
  mgr:LOCAL?'meteograma.html':W+'harti-observatii/meteograma.html',
  mg:LOCAL?'meteograme.html':W+'harti-observatii/meteograme.html',
- sez:LOCAL?'sezonier.html':W+'harti-observatii/sezonier.html'};
-const GRUP={prog:['prog-aladin','prog-alaro','prog-icon','prog-ecmwf','cmp','mgr','mg','sez'],obs:['radar','sat','obs'],risc:['drum','drumro','inund']};
+ sez:LOCAL?'sezonier.html':W+'harti-observatii/sezonier.html',
+ alerte:LOCAL?'aplicatie/index.html?tab=alerte':W+'harti-observatii/aplicatie/?tab=alerte'};
+const GRUP={prog:['prog-aladin','prog-alaro','prog-icon','prog-ecmwf','cmp','mgr','mg','sez','eval'],obs:['radar','sat','obs'],risc:['alerte','drum','drumro','inund']};
+// meniul lateral: ce buton e „aici” pentru fiecare pagină
+const SIDE={home:'home',radar:'radar',sat:'sat',obs:'obs',alerte:'alerte',drum:'drum',drumro:'drum',inund:'drum'};
 const home=document.getElementById('home');let frame=document.getElementById('frame');const nt=document.getElementById('newtab'),top_=document.getElementById('top');
 // legături vechi: #prog (modelul ales ultima dată), #prog-<model>
 function norm(v){if(v==='prog'){let m='aladin';try{m=localStorage.getItem('portalModel')||m}catch(e){}v='prog-'+m}return URLS[v]||v==='home'?v:'home'}
@@ -249,7 +296,9 @@ function norm(v){if(v==='prog'){let m='aladin';try{m=localStorage.getItem('porta
 function setFrame(u){if((frame.dataset.u||'')===u)return;const f=document.createElement('iframe');f.id='frame';f.title='Conținut';f.allow='fullscreen';
  f.style.display=frame.style.display;f.dataset.u=u;if(u)f.src=u;frame.replaceWith(f);frame=f}
 function closeMenus(){document.querySelectorAll('.menu .it.open').forEach(x=>x.classList.remove('open'));top_.classList.remove('open')}
-function go(v,push){v=norm(v);closeMenus();
+function go(v,push){v=norm(v);closeMenus();document.body.classList.toggle('vh',v==='home');
+ const sv=SIDE[v]||(v.startsWith('prog-')?'prog-aladin':'');document.querySelectorAll('#side [data-v]').forEach(b=>b.setAttribute('aria-current',b.dataset.v===sv));
+ if(v==='home'&&MAP)setTimeout(()=>MAP.resize(),0);
  if(v.startsWith('prog-'))try{localStorage.setItem('portalModel',v.slice(5))}catch(e){}
  document.querySelectorAll('.menu button.m').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v||(b.dataset.g&&GRUP[b.dataset.g].includes(v))));
  if(v==='home'){home.style.display='block';frame.style.display='none';setFrame('');nt.style.visibility='hidden';document.title='Meteo România · prognoze, radar, satelit, observații'}
@@ -257,12 +306,11 @@ function go(v,push){v=norm(v);closeMenus();
  if(push!==false&&location.hash.slice(1)!==v)history.pushState(null,'','#'+v)}
 document.addEventListener('click',e=>{const m=e.target.closest('[data-m]');if(m){e.stopPropagation();go('prog-'+m.dataset.m);return}
  const g=e.target.closest('.menu button.m[data-g]');if(g){const it=g.parentElement,was=it.classList.contains('open');document.querySelectorAll('.menu .it.open').forEach(x=>x.classList.remove('open'));if(!was)it.classList.add('open');return}
- const b=e.target.closest('[data-v]');if(b){go(b.dataset.v);return}
+ const b=e.target.closest('[data-v]');if(b){if(b.dataset.v==='despre'){go('home');document.getElementById('despre').scrollIntoView({behavior:'smooth'});return}go(b.dataset.v);return}
  if(!e.target.closest('.menu')&&!e.target.closest('#burger'))closeMenus()});
 document.getElementById('brand').onclick=()=>go('home');
 document.getElementById('burger').onclick=()=>top_.classList.toggle('open');
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenus()});
-const sat=document.getElementById('sat');sat.onclick=()=>go('sat');sat.onkeydown=e=>{if(e.key==='Enter')go('sat')};
 function fromHash(){go(location.hash.slice(1)||'home',false)}
 window.addEventListener('popstate',fromHash);fromHash();
 // ---------- starea curentă (aceeași origine: github.io) ----------
@@ -275,29 +323,7 @@ const vechi=(t,maxMin)=>{const m=(Date.now()-t)/60000;return m>maxMin?' <span cl
 const setSt=(id,h)=>{const el=document.getElementById(id);if(el)el.innerHTML=h};
 const dot=(id,c)=>{const el=document.getElementById(id);if(el)el.className=c};
 const DIR=['N','NE','E','SE','S','SV','V','NV'];
-// imaginea de satelit (Meteosat-12, infraroșu): ultima oră a stratului din capabilitățile lui, apoi imaginea pe România
-async function satImg(){const B=[19.6,43.3,30.4,48.4];const m=(lo,la)=>[lo*20037508.34/180,Math.log(Math.tan((90+la)*Math.PI/360))*20037508.34/Math.PI];
- const a=m(B[0],B[1]),b=m(B[2],B[3]);
- try{const s=await fetch('https://view.eumetsat.int/geoserver/mtg_fd/ir105_hrfi/ows?service=WMS&version=1.3.0&request=GetCapabilities').then(r=>r.text());
-  const d=s.match(/<Dimension name="time"[^>]*>([^<]*)<\/Dimension>/);const end=d[1].trim().split(',').pop().split('/');const t=new Date(end.length>1?end[1]:end[0]);
-  const img=document.getElementById('sat-img');img.src='https://view.eumetsat.int/geoserver/ows?service=WMS&version=1.3.0&request=GetMap&layers=mtg_fd:ir105_hrfi&styles=&crs=EPSG:3857&bbox='+[a[0],a[1],b[0],b[1]].join(',')+'&width=1000&height=625&format=image/jpeg&time='+t.toISOString().replace('.000','');
-  document.getElementById('sat-cap').textContent='Meteosat-12 · infraroșu 10,5 µm · '+fmt.format(t);
-  // conturul județelor peste imagine (aceeași proiecție Mercator)
-  await loadJS(W+'harti-observatii/radar/harta_ro.js?v=4');const R=window.RO_MAP;if(!R)return;
-  const X=lo=>(m(lo,0)[0]-a[0])/(b[0]-a[0])*1000,Y=la=>(b[1]-m(0,la)[1])/(b[1]-a[1])*625;
-  const rings=f=>f.geometry.type==='Polygon'?[f.geometry.coordinates[0]]:f.geometry.coordinates.map(p=>p[0]);
-  document.getElementById('sat-ol').innerHTML=R.judete.features.map(f=>rings(f).map(r=>'<path d="M'+r.map(p=>X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('L')+'Z" fill="none" stroke="#ffd400" stroke-opacity=".75" stroke-width="1" vector-effect="non-scaling-stroke"/>').join('')).join('')}
- catch(e){document.getElementById('sat-cap').textContent='Imaginea de satelit nu poate fi încărcată acum'}}
 (async()=>{if(LOCAL)return;
- satImg();
- // Galați acum: ultima oră măsurată la stația ANM Galați
- try{await loadJS(W+'harti-observatii/data/stations.js');const SS=window.OBS_ST;
-  const i=SS.st.findIndex(s=>s[1]==='Galați');const keys=Object.keys(SS.h).sort();let k=keys.length-1;while(k>=0&&(SS.h[keys[k]].t[i]==null))k--;
-  if(i>=0&&k>=0){const h=SS.h[keys[k]],t=Date.parse(keys[k]+':00Z');
-   document.getElementById('now-t').textContent=dc(h.t[i],1).replace(',0','')+' °C';
-   const w=h.w[i],g=h.g[i],wd=h.wd[i];
-   document.getElementById('now-w').innerHTML='Vânt <b>'+(w==null?'–':Math.round(w)+' km/h')+'</b>'+(wd!=null&&w>0?' din '+DIR[Math.round(wd/45)%8]:'')+(g!=null?', rafale <b>'+Math.round(g)+' km/h</b>':'')+(h.pr&&h.pr[i]!=null?'<br>Precipitații în ultima oră: <b>'+dc(h.pr[i],1)+' mm</b>':'')+'<br><span style="color:#9fc3cf">măsurat la '+fmtH.format(new Date(t))+'</span>'+vechi(t,130)}
- }catch(e){document.getElementById('now-w').textContent='Măsurătorile nu pot fi citite acum.'}
  try{await loadJS(W+'harti-observatii/radar/frames.js');const R=window.RADAR_STATE;const f=R.frames[R.frames.length-1];const t=new Date(f.t).getTime();
   const l0=f.lines[0]||'';const ech=!/Fără ecouri/.test(l0);
   setSt('st-radar','<b>'+fmtH.format(new Date(t))+'</b> · '+l0+vechi(t,25));setSt('st-radar2','Ultima imagine: <b>'+fmt.format(new Date(t))+'</b>'+vechi(t,25));
@@ -308,7 +334,7 @@ async function satImg(){const B=[19.6,43.3,30.4,48.4];const m=(lo,la)=>[lo*20037
   else setSt('st-furt','indisponibil')}
  catch(e){setSt('st-radar','Buletinul nu poate fi citit acum.');setSt('st-furt','indisponibil')}
  try{await loadJS(W+'harti-observatii/data/meta.js');const M=window.ALARO_META;const d=x=>x.slice(8)+'.'+x.slice(5,7);const t=Date.parse(M.updated);
-  setSt('st-obs','Actualizat <b>'+fmt.format(new Date(t))+'</b> · zile: '+d(M.days[0])+' – '+d(M.days[M.days.length-1])+vechi(t,100))}catch(e){setSt('st-obs','Datele nu pot fi citite acum.')}
+  setSt('st-obs','Actualizat <b>'+fmt.format(new Date(t))+'</b> · zile: '+d(M.days[0])+' – '+d(M.days[M.days.length-1])+vechi(t,100));dot('d-obs',(Date.now()-t)/60000>100?'r':'')}catch(e){setSt('st-obs','Datele nu pot fi citite acum.')}
  try{await loadJS(W+'harti-observatii/drumuri/index.js');const D=window.DRUM;const g=(D.galati||{}).rows||[];const r0=g[0];
   const w=g.reduce((a,r)=>r.rec>a.rec?r:a,{rec:0});const t=Date.parse(D.updated);
   let h='La <b>'+fmtH.format(new Date(r0.t))+'</b>: <b>'+D.stari[Math.max(r0.st_max,r0.stp_max)]+'</b>, carosabil '+dc(r0.ts_min,1)+'…'+dc(r0.ts_med,1)+' °C';
@@ -316,7 +342,7 @@ async function satImg(){const B=[19.6,43.3,30.4,48.4];const m=(lo,la)=>[lo*20037
   setSt('st-drum',h+vechi(t,60));dot('d-drum',w.rec>=3?'r':w.rec>=1?'y':'')}catch(e){setSt('st-drum','Starea nu poate fi citită acum.')}
  try{await loadJS(W+'harti-observatii/drumuri_tara/index.js');const T=window.DRUMT;const r=(T.rezumat||[])[0];const t=Date.parse(T.updated);
   if(r){const n=r.n||T.celule;const pc=k=>Math.round(100*(r.rec[k]||0)/n);
-   setSt('st-drumro','Acum, din '+n.toLocaleString('ro-RO')+' celule cu drumuri: '+T.recom.slice(1).map((x,k)=>r.rec[k+1]?'<b>'+pc(k+1)+'%</b> '+x:'').filter(Boolean).join(', ')+(r.rec.slice(1).some(Boolean)?'':'<b>fără intervenții</b>')+vechi(t,75))}}
+   setSt('st-drumro','Acum, din '+n.toLocaleString('ro-RO')+' celule cu drumuri: '+T.recom.slice(1).map((x,k)=>r.rec[k+1]?'<b>'+pc(k+1)+'%</b> '+x:'').filter(Boolean).join(', ')+(r.rec.slice(1).some(Boolean)?'':'<b>fără intervenții</b>')+vechi(t,75));dot('d-drumro',(Date.now()-t)/60000>75?'r':r.rec.slice(1).some(Boolean)?'y':'')}}
  catch(e){setSt('st-drumro','Prima hartă pe țară apare după prima rulare.')}
  try{await loadJS(W+'harti-observatii/inundatii/index.js');const I=window.INUND;const t=Date.parse(I.updated),now=Date.now();
   const P=(I.glofas||{}).puncte||[];const al=P.filter(p=>p.alerta&&!/inactive/i.test(p.alerta));
@@ -324,13 +350,204 @@ async function satImg(){const B=[19.6,43.3,30.4,48.4];const m=(lo,la)=>[lo*20037
   setSt('st-inund','GloFAS: '+(al.length?'<b>'+al.length+' din '+P.length+' puncte cu alertă</b>':'fără alerte în cele '+P.length+' puncte')+' · INHGA: '+(act.length?'<b>'+act.length+' avertizări în vigoare</b>':'nicio avertizare în vigoare')+vechi(t,130));
   dot('d-inund',act.length||al.some(p=>p.nivel>=2)?'r':al.length?'y':'')}catch(e){setSt('st-inund','Starea nu poate fi citită acum.')}
  try{await loadJS(W+'harti-observatii/evaluare/index.js');const E=window.EVAL;const t=Date.parse(E.updated);const i=E.inceput||'';
-  setSt('st-eval','Actualizat <b>'+fmt.format(new Date(t))+'</b> · '+E.zile_cu_date+(E.zile_cu_date===1?' zi':' zile')+' cu date'+(i?' (de la '+i.slice(8)+'.'+i.slice(5,7)+')':'')+vechi(t,130))}catch(e){setSt('st-eval','Evaluarea nu poate fi citită acum.')}
+  setSt('st-eval','Actualizat <b>'+fmt.format(new Date(t))+'</b> · '+E.zile_cu_date+(E.zile_cu_date===1?' zi':' zile')+' cu date'+(i?' (de la '+i.slice(8)+'.'+i.slice(5,7)+')':'')+vechi(t,130));dot('d-eval',(Date.now()-t)/60000>130?'r':'')}catch(e){setSt('st-eval','Evaluarea nu poate fi citită acum.')}
  // rulările: ALADIN, ICON, ECMWF la 12 h, ALARO o dată pe zi (publicat de ANM după prânz)
  const names={aladin:['ALADIN','harti-aladin',27],alaro:['ALARO','harti-meteo',44],icon:['ICON','harti-icon',27],ecmwf:['ECMWF','harti-ecmwf',27]};const out=[];
  for(const [k,[n,repo,maxH]] of Object.entries(names)){try{window.ALARO_RUNS=null;await loadJS(W+repo+'/data/runs.js');const r=(window.ALARO_RUNS||[])[0];
   if(r){const rt=Date.UTC(+r.run.slice(0,4),+r.run.slice(4,6)-1,+r.run.slice(6,8),+r.run.slice(8,10));
    out.push(n+' <b>'+r.run.slice(6,8)+'.'+r.run.slice(4,6)+' '+r.run.slice(8,10)+' UTC</b>'+((Date.now()-rt)/3600e3>maxH?' <span class="warn">⚠ veche</span>':''))}else out.push(n+' –')}catch(e){out.push(n+' –')}}
- setSt('st-prog','Ultimele rulări: '+out.join(' · '))})();
+ setSt('st-prog','Ultimele rulări: '+out.join(' · '));dot('d-prog',out.some(x=>x.includes('veche'))?'y':'')})();
+// ================= tabloul paginii de start =================
+// cutia miniaturilor: proiecția Mercator (ca imaginile WMS EPSG:3857), cu raportul exact al pânzei 540 × 360
+const TW=540,TH=360;
+const mX=lon=>lon*Math.PI/180,mY=lat=>Math.log(Math.tan(Math.PI/4+lat*Math.PI/360)),iY=y=>(2*Math.atan(Math.exp(y))-Math.PI/2)*180/Math.PI;
+const BOX=(()=>{const lo0=19.7,lo1=30.3,yc=mY(45.85),hh=(mX(lo1)-mX(lo0))*TH/TW/2;return [lo0,iY(yc-hh),lo1,iY(yc+hh)]})();
+const BX0=mX(BOX[0]),BX1=mX(BOX[2]),BY0=mY(BOX[1]),BY1=mY(BOX[3]);
+const tp=(lon,lat)=>[(mX(lon)-BX0)/(BX1-BX0)*TW,(BY1-mY(lat))/(BY1-BY0)*TH];
+const m3857=(lo,la)=>[lo*20037508.34/180,mY(la)*20037508.34/Math.PI];
+const BBOX3857=(()=>{const a=m3857(BOX[0],BOX[1]),b=m3857(BOX[2],BOX[3]);return [a[0],a[1],b[0],b[1]].join(',')})();
+const WMS='https://view.eumetsat.int/geoserver/ows?service=WMS&version=1.3.0&request=GetMap&styles=&crs=EPSG:3857';
+const wmsImg=(layer,iso,w,h)=>WMS+'&layers=mtg_fd:'+layer+'&format=image/jpeg&width='+w+'&height='+h+'&bbox='+BBOX3857+(iso?'&time='+iso:'');
+const fmtD=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',weekday:'long',day:'numeric',month:'long'});
+const fmtHm=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',hour:'2-digit',minute:'2-digit'});
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// culorile temperaturii: aceleași praguri ca în aplicație
+const TCOL=[[-20,"#5b2a86"],[-10,"#3b5fc9"],[-5,"#4f8fdf"],[0,"#86c3ee"],[5,"#a6dcc0"],[10,"#cfe68a"],[15,"#f1e56b"],[20,"#f7c95a"],[25,"#f3a04a"],[30,"#e8683c"],[35,"#c43a3a"],[40,"#8e1f3e"]];
+const hx=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const TC=TCOL.map(([t,c])=>[t,hx(c)]);
+function tRGB(t){if(t<=TC[0][0])return TC[0][1];for(let k=1;k<TC.length;k++)if(t<=TC[k][0]){const [a,ca]=TC[k-1],[b,cb]=TC[k],f=(t-a)/(b-a);return ca.map((v,i)=>Math.round(v+(cb[i]-v)*f))}return TC[TC.length-1][1]}
+const tLegend=el=>{el.innerHTML=TCOL.map(c=>'<i style="background:'+c[1]+'"></i>').join('');el.title='de la −20 °C (violet) la 40 °C (roșu închis)'};
+// conturul județelor, pentru miniaturi
+let RO=null;
+async function roMap(){if(RO)return RO;await loadJS(W+'harti-observatii/radar/harta_ro.js?v=4');RO=window.RO_MAP;return RO}
+const rings=f=>f.geometry.type==='Polygon'?[f.geometry.coordinates[0]]:f.geometry.coordinates.map(p=>p[0]);
+function roPath(){return RO.judete.features.map(f=>rings(f).map(r=>'M'+r.map(p=>tp(p[0],p[1]).map(v=>v.toFixed(1)).join(' ')).join('L')+'Z').join('')).join('')}
+function outline(id,col){$(id).innerHTML='<path d="'+roPath()+'" fill="none" stroke="'+col+'" stroke-opacity=".8" stroke-width="1"/>'}
+function roFill(ctx,col){ctx.save();ctx.fillStyle=col;ctx.beginPath();RO.judete.features.forEach(f=>rings(f).forEach(r=>{r.forEach((p,i)=>{const [x,y]=tp(p[0],p[1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath()}));ctx.fill();ctx.restore()}
+// masca României pe pânza miniaturii (pentru minimul și maximul prognozei)
+let MASK=null;
+function roMask(){if(MASK)return MASK;const c=document.createElement('canvas');c.width=TW;c.height=TH;const x=c.getContext('2d');roFill(x,'#000');MASK=x.getImageData(0,0,TW,TH).data;return MASK}
+const inRO=(lon,lat)=>{const [x,y]=tp(lon,lat);const i=Math.floor(x),j=Math.floor(y);return i>=0&&j>=0&&i<TW&&j<TH&&roMask()[(j*TW+i)*4+3]>127};
+const dc0=x=>(Math.round(x)===0?0:Math.round(x)).toString().replace('-','−');
+
+// ---------- radarul: compozitul ANM de la ultima imagine (câmpul dbz, aceleași culori ca pagina Radar) ----------
+let RAD=null; // {cv: pânza pe grila Mercator a paginii radar, b: limitele, t}
+async function radarCanvas(){if(RAD)return RAD;await loadJS(W+'harti-observatii/radar/frames.js');const S=window.RADAR_STATE;const f=S.frames[S.frames.length-1];
+ const r=await fetch(W+'harti-observatii/radar/'+f.key+'_C.dat?v='+encodeURIComponent(S.updated));if(!r.ok)throw new Error('radar '+r.status);
+ const buf=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();const dv=new DataView(buf);const hl=dv.getUint32(4,true);
+ const hdr=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,8,hl)));let off=8+hl;let Z=null,sc=1;const n=hdr.h*hdr.w;
+ for(const [nm,s] of hdr.f){if(nm==='dbz'){Z=new Int16Array(buf.slice(off,off+2*n));sc=s;break}off+=2*n}
+ if(!Z)throw new Error('lipsește reflectivitatea');
+ const NR=S.ph,NC=S.pw,B=S.bounds,yT=mY(B[3]),yB=mY(B[1]);const [bp,cols]=S.pal.dbz;const rgb=cols.map(hx);
+ const cv=document.createElement('canvas');cv.width=NC;cv.height=NR;const ctx=cv.getContext('2d');const im=ctx.createImageData(NC,NR);const D=im.data;
+ for(let rr=0;rr<NR;rr++){const lat=iY(yT+(yB-yT)*(rr+0.5)/NR);const gi=Math.min(NR-1,Math.max(0,Math.round(S.gi-(lat-S.center[0])*S.ky)));const i=gi-hdr.r0;if(i<0||i>=hdr.h)continue;
+  for(let c=0;c<NC;c++){const j=c-hdr.c0;if(j<0||j>=hdr.w)continue;const v=Z[i*hdr.w+j];if(v<=-32767)continue;const z=v/sc;if(z<bp[0])continue;let k=0;while(k+1<bp.length&&z>=bp[k+1])k++;
+   const o=(rr*NC+c)*4;D[o]=rgb[k][0];D[o+1]=rgb[k][1];D[o+2]=rgb[k][2];D[o+3]=225}}
+ ctx.putImageData(im,0,0);RAD={cv,b:B,t:new Date(f.t),pal:S.pal.dbz};return RAD}
+function legendDbz(pal){const [bp,cols]=pal;$('lg-bar').style.background='linear-gradient(90deg,'+cols.slice(0,11).join(',')+')';$('lg-lb').innerHTML=[5,15,25,35,45,55].map(v=>'<span>'+v+'</span>').join('')}
+
+// ---------- satelitul: ultima oră disponibilă (și ultima imagine de zi pentru canalul vizibil) ----------
+async function lastTime(layer){const s=await fetch('https://view.eumetsat.int/geoserver/mtg_fd/'+layer+'/ows?service=WMS&version=1.3.0&request=GetCapabilities').then(r=>r.text());
+ const d=s.match(/<Dimension name="time"[^>]*>([^<]*)<\/Dimension>/);const end=d[1].trim().split(',').pop().split('/');return new Date(end.length>1?end[1]:end[0])}
+function sunEl(t,lat,lon){const R=Math.PI/180,d=t/86400-10957.5,g=(357.529+0.98560028*d)*R,q=280.459+0.98564736*d,L=(q+1.915*Math.sin(g)+0.020*Math.sin(2*g))*R,e=(23.439-3.6e-7*d)*R;
+ const ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L)),dec=Math.asin(Math.sin(e)*Math.sin(L)),ha=(((18.697374558+24.06570982441908*d)%24)*15+lon)*R-ra;
+ return Math.asin(Math.sin(lat*R)*Math.sin(dec)+Math.cos(lat*R)*Math.cos(dec)*Math.cos(ha))/R}
+// canalul vizibil e luminos doar cu Soarele sus deasupra României (centrul țării, 45,9° N, 25° E): se arată ultima imagine
+// dacă Soarele e la cel puțin 15° și la cel puțin 60 % din înălțimea lui de la amiază; altfel imaginea de la ultima amiază
+// (măsurat pe 13.12.2026: luminozitatea medie 66 la amiază, 44 cu Soarele la 10°, 23 la 4°)
+function v6Time(t){const s=x=>sunEl(x/1000,45.9,25);const T=Math.floor(t.getTime()/600000)*600000;
+ const noonOf=d=>{let b=d,be=-99;for(let x=d;x<d+86400000;x+=600000){const e=s(x);if(e>be){be=e;b=x}}return [b,be]};
+ const d0=Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate());let [n,emax]=noonOf(d0);
+ if(s(T)>=Math.max(15,0.6*emax))return [new Date(T),false];
+ if(n>T)n=noonOf(d0-86400000)[0];return [new Date(n),true]}
+let IRT=null;
+async function v6(){try{const t=await lastTime('vis06_hrfi');const [d,noon]=v6Time(t);
+  const img=$('v6-img');img.onerror=()=>{$('v6-cap').textContent='Imaginea în vizibil nu poate fi încărcată acum'};img.src=wmsImg('vis06_hrfi',d.toISOString(),1080,720);
+  outline('v6-ol','#ffd400');
+  $('v6-cap').textContent='Meteosat-12 · vizibil 0,6 µm · '+fmt.format(d)+(noon?' (imaginea de la amiază: acum Soarele e prea jos pentru canalul vizibil)':'')}
+ catch(e){$('v6-cap').textContent='Imaginea în vizibil nu poate fi încărcată acum'}}
+
+// ---------- harta mare: radar / satelit infraroșu ----------
+var MAP=null;let LAY='radar',MAPOK=false;
+async function initMap(){if(!window.maplibregl){$('mcap').textContent='Harta nu poate fi încărcată (biblioteca hărții lipsește)';return}
+ await roMap();
+ const cities={type:'FeatureCollection',features:RO.loc.filter(l=>l[4]==='m').sort((a,b)=>b[3]-a[3]).slice(0,18).map(l=>({type:'Feature',geometry:{type:'Point',coordinates:[l[0],l[1]]},properties:{n:l[2]}}))};
+ MAP=new maplibregl.Map({container:'map',bounds:[[20.2,43.6],[29.75,48.3]],fitBoundsOptions:{padding:{top:70,bottom:20,left:20,right:20}},maxBounds:[[14,40],[36,52]],dragRotate:false,pitchWithRotate:false,
+  attributionControl:{compact:true,customAttribution:'Radar: ANM · Meteosat-12: © EUMETSAT · județe: INS'},
+  style:{version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',sources:{ro:{type:'geojson',data:RO.judete},cities:{type:'geojson',data:cities}},
+   layers:[{id:'bg',type:'background',paint:{'background-color':'#0a2350'}},{id:'ro-f',type:'fill',source:'ro',paint:{'fill-color':'#1b4a5e'}},
+    {id:'ro-l',type:'line',source:'ro',paint:{'line-color':'#ffffff','line-opacity':.65,'line-width':1}},
+    {id:'ct-c',type:'circle',source:'cities',paint:{'circle-radius':3,'circle-color':'#ffffff','circle-stroke-color':'#07193d','circle-stroke-width':1}},
+    {id:'ct',type:'symbol',source:'cities',layout:{'text-field':['get','n'],'text-font':['Noto Sans Bold'],'text-size':12,'text-offset':[0,.9],'text-anchor':'top'},paint:{'text-color':'#ffffff','text-halo-color':'#07193d','text-halo-width':1.6}}]}});
+ MAP.touchZoomRotate.disableRotation();
+ MAP.addControl(new maplibregl.NavigationControl({showCompass:false}),'bottom-right');
+ MAP.addControl(new maplibregl.GeolocateControl({positionOptions:{enableHighAccuracy:false},trackUserLocation:false}),'bottom-right');
+ MAP.on('load',()=>{MAPOK=true;setLayer(LAY)})}
+async function setLayer(l){LAY=l;$('l-radar').setAttribute('aria-pressed',l==='radar');$('l-sat').setAttribute('aria-pressed',l==='sat');$('legend').hidden=l!=='radar';
+ if(!MAP||!MAPOK)return;
+ for(const id of ['radar','sat'])if(MAP.getLayer(id))MAP.setLayoutProperty(id,'visibility',id===l?'visible':'none');
+ try{if(l==='radar'){const R=await radarCanvas();legendDbz(R.pal);
+   if(!MAP.getSource('radar')){const b=R.b;MAP.addSource('radar',{type:'image',url:R.cv.toDataURL(),coordinates:[[b[0],b[3]],[b[2],b[3]],[b[2],b[1]],[b[0],b[1]]]});
+    MAP.addLayer({id:'radar',type:'raster',source:'radar',paint:{'raster-opacity':1,'raster-resampling':'nearest','raster-fade-duration':0}},'ro-l')}
+   $('mcap').innerHTML='Radar ANM · '+esc(fmt.format(R.t))+vechi(R.t.getTime(),25)}
+  else{if(!IRT)IRT=await lastTime('ir105_hrfi');
+   if(!MAP.getSource('sat')){MAP.addSource('sat',{type:'raster',tileSize:256,tiles:[WMS+'&layers=mtg_fd:ir105_hrfi&format=image/jpeg&width=256&height=256&bbox={bbox-epsg-3857}&time='+IRT.toISOString()],bounds:[14,40,36,52]});
+    MAP.addLayer({id:'sat',type:'raster',source:'sat',paint:{'raster-opacity':.92,'raster-fade-duration':0}},'ro-l')}
+   $('mcap').textContent='Meteosat-12 · infraroșu 10,5 µm · '+fmt.format(IRT)}}
+ catch(e){$('mcap').textContent=(l==='radar'?'Radarul':'Imaginea de satelit')+' nu poate fi încărcat acum'}}
+$('l-radar').onclick=()=>setLayer('radar');$('l-sat').onclick=()=>setLayer('sat');
+
+// ---------- prognoza combinată (aceeași ca în aplicație): aplicația, într-un cadru ascuns, trimite valorile ----------
+let CITY_T=null;
+function cityLoad(){const f=$('appf');f.src=W+'harti-observatii/aplicatie/?portal&t='+Math.floor(Date.now()/6e5);
+ clearTimeout(CITY_T);CITY_T=setTimeout(()=>{if(!$('c-big'))$('c-msg').textContent='Prognoza nu poate fi calculată acum. Deschide aplicația pentru detalii.'},45000)}
+window.addEventListener('message',e=>{if(e.origin!==self.origin)return;const m=e.data;if(!m||m.src!=='meteo-app'||m.v!==1)return;clearTimeout(CITY_T);
+ const n=m.now,d=(m.days||[]).filter(x=>!x.part).slice(0,4);const A=W+'harti-observatii/aplicatie/';
+ $('city').innerHTML='<div class="loc"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span>'+esc(m.loc)+'</span></div>'+
+  '<div class="now" id="c-big"><div><div class="t">'+esc(n.T)+'<small>°C</small></div><div class="fl">Resimțită: '+esc(n.fl)+' °C</div></div><div class="ic">'+n.ic+'</div></div>'+
+  '<div class="ds">'+esc(n.desc)+'</div>'+
+  '<div class="st3"><div>Umezeală<b>'+esc(n.R)+' %</b></div><div>Vânt<b>'+esc(n.W)+' km/h'+(n.dir?' ('+esc(n.dir)+')':'')+'</b></div><div>Presiune<b>'+esc(n.M)+' hPa</b></div></div>'+
+  '<div class="d4">'+d.map(x=>'<div><b>'+esc(x.wd.charAt(0).toUpperCase()+x.wd.slice(1))+'</b><small>'+esc(x.dt)+'</small><div class="di">'+x.ic+'</div><span class="tt">'+esc(x.tx)+'° / '+esc(x.tn)+'°</span></div>').join('')+'</div>'+
+  '<div class="go"><span style="color:var(--mut)">Prognoza combinată din toate modelele'+(m.offline?' · <span class="warn">salvată, fără internet</span>':'')+'</span><a href="'+A+'" target="_blank" rel="noopener">în aplicație →</a></div>'});
+
+// ---------- cardul Prognoze: temperatura prognozată de fiecare model la ora 12 UTC (14:00 iarna, 15:00 vara, ora României) ----------
+const PM={aladin:['ALADIN','harti-aladin','prog-aladin'],alaro:['ALARO-4','harti-meteo','prog-alaro'],icon:['ICON','harti-icon','prog-icon'],ecmwf:['ECMWF','harti-ecmwf','prog-ecmwf']};
+let PMK='aladin',PMN=0;
+async function gunzipB64(s){const bin=atob(s);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+ return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
+// inversul codării paginilor de model (zigzag pe 2 planuri de octeți + predicție LOCO-I), identic cu paginile și aplicația
+function unMED(z,off,w,h,k0,st,out){const n=w*h,x=new Int32Array(n),Z=z.length/2;
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){const q=j*w+i,zz=z[off+q]|(z[Z+off+q]<<8),r=(zz>>>1)^-(zz&1);let p;
+  if(j===0)p=i?x[q-1]:0;else if(i===0)p=x[q-w];else{const a=x[q-1],b=x[q-w],c=x[q-w-1],mx=a>b?a:b,mn=a<b?a:b;p=c>=mx?mn:(c<=mn?mx:a+b-c)}
+  x[q]=r+p;out[q]=(x[q]+k0)*st}return out}
+const afterEq=s=>JSON.parse(s.slice(s.indexOf('=')+1).trim().replace(/;\s*$/,''));
+async function pmShow(k){PMK=k;const my=++PMN;const [nm,repo,view]=PM[k];
+ document.querySelectorAll('[data-pm]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pm===k));
+ const cv=$('pm-cv'),ctx=cv.getContext('2d');ctx.clearRect(0,0,TW,TH);roFill(ctx,'#173a5c');$('pm-lg').innerHTML='';$('pm-rng').textContent='…';$('pm-when').textContent='Se încarcă '+nm+'…';$('pm-run').textContent='';
+ try{const runs=afterEq(await fetch(W+repo+'/data/runs.js?t='+Math.floor(Date.now()/6e5)).then(r=>r.text()));const run=runs[0].run;
+  const r0=Date.UTC(+run.slice(0,4),+run.slice(4,6)-1,+run.slice(6,8),+run.slice(8,10));
+  const meta=afterEq(await fetch(W+repo+'/data/'+run+'/meta.js').then(r=>r.text()));const G=meta.grid,hrs=meta.hours;
+  // ora-țintă: azi la 12 UTC dacă e încă înainte de 11 UTC, altfel mâine la 12 UTC
+  const now=Date.now();const d0=new Date(now);let tg=Date.UTC(d0.getUTCFullYear(),d0.getUTCMonth(),d0.getUTCDate(),12);if(now>tg-3600e3)tg+=86400e3;
+  const h=Math.round((tg-r0)/3600e3);const runTxt='Rularea '+run.slice(6,8)+'.'+run.slice(4,6)+' '+run.slice(8,10)+' UTC'+((now-r0)/3600e3>(k==='alaro'?44:27)?' · ⚠ veche':'');
+  if(!hrs.includes(h)){if(my!==PMN)return;$('pm-when').textContent='Temperatura '+fmtD.format(new Date(tg))+', ora '+fmtHm.format(new Date(tg));$('pm-rng').textContent='–';
+   $('pm-run').innerHTML=esc(runTxt)+'<br>Ultima rulare '+esc(nm)+' nu ajunge până la această oră.';return}
+  window.ALARO_DATA=window.ALARO_DATA||{};await loadJS(W+repo+'/data/'+run+'/h'+String(h).padStart(2,'0')+'.js?r='+run);
+  const j=window.ALARO_DATA[h];delete window.ALARO_DATA[h];if(!j||!j.f.t2m)throw new Error('lipsește temperatura');
+  const Wd=G.w,Hd=G.h,T=unMED(await gunzipB64(j.f.t2m.d),0,Wd,Hd,j.f.t2m.k0,j.f.t2m.st,new Float32Array(Wd*Hd));
+  {const s=[];for(let q=0;q<T.length;q+=97)if(isFinite(T[q]))s.push(T[q]);s.sort((a,b)=>a-b);if(s.length&&s[s.length>>1]>150)for(let q=0;q<T.length;q++)T[q]-=273.15}
+  if(my!==PMN)return;
+  // minimul și maximul pe celulele modelului cu centrul în România
+  let mn=1e9,mx=-1e9;for(let jj=0;jj<Hd;jj++){const lat=G.lat0+jj*G.dlat;if(lat<BOX[1]||lat>BOX[3])continue;for(let ii=0;ii<Wd;ii++){const v=T[jj*Wd+ii];if(!(v>-90&&v<70))continue;const lon=G.lon0+ii*G.dlon;if(inRO(lon,lat)){if(v<mn)mn=v;if(v>mx)mx=v}}}
+  // miniatura: fiecare pixel din România ia celula de model cea mai apropiată
+  const im=ctx.getImageData(0,0,TW,TH),D=im.data,M=roMask();
+  for(let y=0;y<TH;y++){const lat=iY(BY1-(y+0.5)/TH*(BY1-BY0));const jj=Math.round((lat-G.lat0)/G.dlat);if(jj<0||jj>=Hd)continue;
+   for(let x=0;x<TW;x++){const o=(y*TW+x)*4;if(M[o+3]<128)continue;const lon=BOX[0]+(x+0.5)/TW*(BOX[2]-BOX[0]);const ii=Math.round((lon-G.lon0)/G.dlon);if(ii<0||ii>=Wd)continue;
+    const v=T[jj*Wd+ii];if(!(v>-90&&v<70))continue;const c=tRGB(v);D[o]=c[0];D[o+1]=c[1];D[o+2]=c[2];D[o+3]=255}}
+  ctx.putImageData(im,0,0);
+  $('pm-when').textContent='Temperatura '+fmtD.format(new Date(tg))+', ora '+fmtHm.format(new Date(tg));
+  $('pm-rng').textContent=mn<1e9?dc0(mn)+' … '+dc0(mx)+' °C':'–';tLegend($('pm-lg'));$('pm-run').innerHTML='în România · '+esc(nm)+'<br>'+esc(runTxt).replace('⚠ veche','<span class="warn">⚠ veche</span>')}
+ catch(e){if(my!==PMN)return;$('pm-when').textContent=nm;$('pm-rng').textContent='–';$('pm-run').textContent='Prognoza '+nm+' nu poate fi citită acum.'}}
+document.querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>pmShow(b.dataset.pm));
+$('pm-go').onclick=()=>go(PM[PMK][2]);
+
+// ---------- cardul Observații: stațiile ANM (temperatura la ultima oră), radarul, infraroșul ----------
+let POK='st';
+async function poShow(k){POK=k;document.querySelectorAll('[data-po]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.po===k));
+ const cv=$('po-cv'),ctx=cv.getContext('2d'),img=$('po-img');ctx.clearRect(0,0,TW,TH);img.hidden=true;cv.hidden=false;$('po-lg').innerHTML='';
+ try{if(k==='st'){roFill(ctx,'#174a3a');outline('po-ol','#d9f5e6');
+   await loadJS(W+'harti-observatii/data/stations.js');const SS=window.OBS_ST;const ks=Object.keys(SS.h).sort();const N=SS.st.length;
+   // ultima oră cu date de la cel puțin jumătate din stații (ora curentă se completează treptat)
+   let k0=ks.length-1;while(k0>0&&SS.h[ks[k0]].t.filter(v=>v!=null).length<N/2)k0--;const h=SS.h[ks[k0]];const t=Date.parse(ks[k0]+':00Z');
+   let n=0,mn=null,mx=null;SS.st.forEach((s,i)=>{const v=h.t[i];if(v==null)return;n++;if(!mn||v<mn[0])mn=[v,s[1]];if(!mx||v>mx[0])mx=[v,s[1]];
+    const [x,y]=tp(s[2],s[3]);const c=tRGB(v);ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.fillStyle='rgb('+c+')';ctx.fill();ctx.lineWidth=1;ctx.strokeStyle='#06281d';ctx.stroke()});
+   $('po-l1').textContent='Stații cu date la '+fmtHm.format(new Date(t));$('po-big').textContent=n+' din '+N;
+   $('po-l2').innerHTML=mn?'Temperatura: de la <b>'+esc(dc0(mn[0]))+' °C</b> ('+esc(mn[1])+') la <b>'+esc(dc0(mx[0]))+' °C</b> ('+esc(mx[1])+')'+vechi(t,100):'';tLegend($('po-lg'))}
+  else if(k==='rad'){roFill(ctx,'#174a3a');const R=await radarCanvas();const [x0,y0]=tp(R.b[0],R.b[3]),[x1,y1]=tp(R.b[2],R.b[1]);ctx.drawImage(R.cv,x0,y0,x1-x0,y1-y0);outline('po-ol','#ffffff');
+   $('po-l1').textContent='Radar ANM, ultima imagine';$('po-big').textContent=fmtHm.format(R.t);$('po-l2').innerHTML=esc((window.RADAR_STATE.frames.slice(-1)[0].lines||[])[0]||'')+vechi(R.t.getTime(),25);
+   $('po-lg').innerHTML=R.pal[1].slice(0,11).map(c=>'<i style="background:'+c+'"></i>').join('')}
+  else{cv.hidden=true;if(!IRT)IRT=await lastTime('ir105_hrfi');img.src=wmsImg('ir105_hrfi',IRT.toISOString(),1080,720);img.alt='Meteosat-12, infraroșu 10,5 µm';img.hidden=false;outline('po-ol','#ffd400');
+   $('po-l1').textContent='Meteosat-12 · infraroșu 10,5 µm';$('po-big').textContent=fmtHm.format(IRT);$('po-l2').textContent='norii reci (înalți) apar albi, ziua și noaptea'}}
+ catch(e){$('po-big').textContent='–';$('po-l2').textContent='Datele nu pot fi citite acum.'}}
+document.querySelectorAll('[data-po]').forEach(b=>b.onclick=()=>poShow(b.dataset.po));
+$('po-go').onclick=()=>go(POK==='rad'?'radar':POK==='ir'?'sat':'obs');
+
+// ---------- avertizările ANM în vigoare ----------
+async function avStat(){try{window.AVERT=null;await loadJS(W+'harti-observatii/radar/avertizari.js');const A=window.AVERT;const now=Date.now();
+  const act=A.w.filter(w=>Date.parse(w.de)<=now&&now<=Date.parse(w.pana)),viit=A.w.filter(w=>Date.parse(w.de)>now);const mx=Math.max(0,...act.map(w=>w.lvl||0));
+  const cod=act.length?act.slice().sort((a,b)=>b.lvl-a.lvl).map(w=>'cod '+w.cod+' ('+w.tip+')').filter((v,i,a)=>a.indexOf(v)===i).join(', '):'';
+  setSt('st-av',(act.length?'<b>'+act.length+(act.length===1?' avertizare în vigoare':' avertizări în vigoare')+'</b>: '+esc(cod):'Nicio avertizare în vigoare')+(viit.length?' · '+viit.length+' anunțate':'')+vechi(Date.parse(A.updated),120));
+  /* nivelurile ANM: 2 galben, 3 portocaliu, 4 roșu */dot('d-av',mx>=3?'r':act.length||viit.length?'y':'')}catch(e){setSt('st-av','Avertizările nu pot fi citite acum.')}}
+
+// ---------- „Ultima actualizare” din antet: ora ultimei imagini radar (datele cele mai dese) ----------
+async function updTime(){try{await loadJS(W+'harti-observatii/radar/frames.js');const S=window.RADAR_STATE;const t=new Date(S.frames[S.frames.length-1].t).getTime();
+  $('upd-t').textContent=fmt.format(new Date(t));const m=(Date.now()-t)/60000;$('upd-d').className=m>60?'r':m>25?'y':''}catch(e){$('upd-t').textContent='indisponibilă'}}
+
+function dashLoad(){if(LOCAL)return;roMap().then(()=>{pmShow(PMK);poShow(POK);v6()}).catch(()=>{});updTime();avStat();cityLoad()}
+$('refresh').onclick=()=>{RAD=null;IRT=null;updTime();avStat();if(MAP&&MAP.getSource('radar')){MAP.removeLayer('radar');MAP.removeSource('radar')}
+ if(MAP&&MAP.getSource('sat')){MAP.removeLayer('sat');MAP.removeSource('sat')}setLayer(LAY);pmShow(PMK);poShow(POK);v6();cityLoad()};
+if(!LOCAL){initMap();dashLoad()}
 </script>
 </body>
 </html>

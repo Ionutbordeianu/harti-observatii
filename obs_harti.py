@@ -1762,7 +1762,7 @@ def publish(force=False):
     if not conf or not os.path.exists(os.path.join(DATA, "meta.js")):
         return
     import hashlib
-    files = [(n, os.path.join(HERE, n)) for n in ("index.html", "portal.html", "portal_nou.html") if os.path.exists(os.path.join(HERE, n))]
+    files = [(n, os.path.join(HERE, n)) for n in ("index.html", "portal.html") if os.path.exists(os.path.join(HERE, n))]
     for root, _d, names in os.walk(DATA):
         for name in sorted(names):
             if name.endswith(".js"):
