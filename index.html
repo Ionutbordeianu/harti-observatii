@@ -132,6 +132,7 @@ body.embed .chips{padding:6px 10px}body.embed .chip{min-width:96px;padding:3px 8
       <label class="tg" style="display:none"><input type="checkbox" id="optIso"> Izobare / izohipse</label>
       <div class="row"><label for="windMode">Vânt</label><select id="windMode"><option value="flow">curenți animați</option><option value="arrows">săgeți</option><option value="none">fără</option></select></div>
       <label class="tg"><input type="checkbox" id="optCities"> Valori la stațiile meteo ANM</label>
+      <label class="tg"><input type="checkbox" id="optSeats" checked> Reședințele de județ</label>
       <label class="tg"><input type="checkbox" id="optHill" checked> Relief umbrit</label>
       <div class="row"><label for="opac">Opacitate</label><input type="range" id="opac" min="20" max="100" step="5" value="75"><b id="opacv">75%</b></div>
       <div class="row"><label for="bcol">Contur</label><select id="bcol" autocomplete="off"><option value="#111417" selected>negru</option><option value="#ffffff">alb</option><option value="#d6e02a">galben</option><option value="#3fe05a">verde</option></select></div>
@@ -146,7 +147,7 @@ body.embed .chips{padding:6px 10px}body.embed .chip{min-width:96px;padding:3px 8
     <div class="mapwrap" id="mapwrap">
       <div id="mlmap"></div>
       <div class="mode" role="group" aria-label="Mod hartă"><button id="b2d" aria-pressed="true">2D</button><button id="b3d" aria-pressed="false">3D relief</button></div>
-      <div class="relief" id="relief"><label for="exag">Relief</label><input type="range" id="exag" min="1" max="10" step="0.5" value="1.5"><b id="exagv">1.5×</b></div>
+      <div class="relief" id="relief"><label for="exag">Relief</label><input type="range" id="exag" min="1" max="3" step="0.25" value="1.25"><b id="exagv">1,25×</b></div>
       <div id="htip"></div>
       <div id="tip"></div>
       <div id="loading">Se încarcă…</div>
@@ -236,7 +237,6 @@ const VARS=[
  {id:'t',lab:'Temperatură 2 m',u:'°C',sc:OM.tm,leg:[-25,40],dec:1,get:d=>d.t},
  {id:'td',lab:'Punct de rouă',u:'°C',sc:OM.tm,leg:[-25,30],dec:1,get:d=>d.td},
  {id:'ta',lab:'Temperatură resimțită',u:'°C',sc:OM.tm,leg:[-30,40],dec:1,get:d=>d.ta},
- {id:'sat',lab:'Satelit simulat (vizibil)',u:'',sc:OM.sat,cloud:true,dec:2,nolegnum:true,get:d=>OROG?perHour(d,'_sat',()=>satField(d)):satField(d)},
  {id:'rh',lab:'Umezeală relativă',u:'%',sc:OM.rh,dec:0,get:d=>d.rh},
  {id:'pr',lab:'Precipitații',acc:'pr',dec:1},
  {id:'sn',lab:'Ninsoare',acc:'sn',dec:1},
@@ -516,6 +516,9 @@ function addOurLayers(){const st=map.getStyle();const {raster,vec}=anchorIds(st)
  map.addSource('vals',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
  map.addLayer({id:'vals-pt',type:'circle',source:'vals',paint:{'circle-radius':3.5,'circle-color':'#ffe9a8','circle-stroke-color':'#0f1418','circle-stroke-width':1.2}});
  map.addLayer({id:'vals',type:'symbol',source:'vals',layout:{'text-field':['get','t'],'text-font':FONTB,'text-size':12,'text-offset':[0,0.7],'text-anchor':'top','text-allow-overlap':false},paint:{'text-color':'#ffe9a8','text-halo-color':'rgba(10,14,18,.95)','text-halo-width':1.8}});
+ map.addSource('seats',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+ map.addLayer({id:'seats-pt',type:'circle',source:'seats',paint:{'circle-radius':['case',['get','cap'],4.5,3.5],'circle-color':'#ffffff','circle-stroke-color':'#0f1418','circle-stroke-width':1.4}});
+ map.addLayer({id:'seats',type:'symbol',source:'seats',layout:{'text-field':['case',['==',['get','v'],''],['get','n'],['format',['get','n'],{},'\n',{},['get','v'],{'font-scale':1.08}]],'text-font':FONTB,'text-size':11.5,'text-offset':[0,0.55],'text-anchor':'top','text-allow-overlap':false,'symbol-sort-key':['case',['get','cap'],0,1]},paint:{'text-color':'#ffffff','text-halo-color':'rgba(10,14,18,.95)','text-halo-width':1.8}});
  addStLayer();applyBorders();refreshLayers()}
 function addStLayer(){if(map.getSource('st'))return;map.addSource('st',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
  map.addLayer({id:'st',type:'circle',source:'st',paint:{'circle-radius':5,'circle-color':['get','c'],'circle-stroke-color':'#0f1418','circle-stroke-width':1.5}});
@@ -534,10 +537,15 @@ async function refreshLayers(){if(!map||!map.getSource('wx')||!lastField)return;
  if(arrOn){const a=cur.arrows;map.getSource('arr').setData(a==='ua'?arrowPoints(curAux.u,curAux.v):perHour(d,'_arr'+a,()=>arrowPoints(a==='g'?d.ug:d.u,a==='g'?d.vg:d.v)))}
  // valorile înregistrate: când caseta e bifată se arată măsurătorile ANM (dacă există pentru ora/ziua aleasă) în locul
  // valorilor modelului; când nu există încă măsurători (ore viitoare), modelul rămâne afișat și se spune de ce
+ refreshSeats();
  refreshSt().then(nst=>{const sel=document.getElementById('optSt').checked,nt=document.getElementById('stNote');
   if(nt)nt.textContent=sel&&!nst?' — încă nu există măsurători pentru ora sau ziua aleasă':'';
   const valOn=optCities.checked&&cur.acc!=='pt'&&!(sel&&nst>0);setVis('vals',valOn);setVis('vals-pt',valOn);
   if(valOn)map.getSource('vals').setData({type:'FeatureCollection',features:STATIONS.map(([n,lon,lat,z])=>{const v=sample(lastField,lon,lat);return {type:'Feature',properties:{t:v==null||v<-1e8||v>1e8?'':fmtv(v,cur),n},geometry:{type:'Point',coordinates:[lon,lat]}}})})})}
+// reședințele celor 41 de județe + București (coordonate OpenStreetMap)
+const SEATS=[["Alba Iulia",23.5664,46.0682],["Alexandria",25.329,43.9703],["Arad",21.3197,46.1753],["Bacău",26.9155,46.556],["Baia Mare",23.5719,47.6566],["Bistrița",24.4964,47.1328],["Botoșani",26.66,47.7451],["Brașov",25.6105,45.6524],["Brăila",27.9743,45.2715],["București",26.1028,44.4362],["Buftea",25.9501,44.5599],["Buzău",26.8307,45.1491],["Cluj-Napoca",23.59,46.7693],["Constanța",28.6506,44.1768],["Craiova",23.7967,44.3189],["Călărași",27.3312,44.1961],["Deva",22.901,45.8816],["Drobeta-Turnu Severin",22.6531,44.6257],["Focșani",27.1857,45.6973],["Galați",28.055,45.4339],["Giurgiu",25.9655,43.8962],["Iași",27.5839,47.1615],["Miercurea Ciuc",25.8028,46.3614],["Oradea",21.9284,47.0549],["Piatra-Neamț",26.3694,46.932],["Pitești",24.872,44.8573],["Ploiești",26.0235,44.9417],["Reșița",21.8879,45.2891],["Râmnicu Vâlcea",24.3646,45.1031],["Satu Mare",22.8725,47.7892],["Sfântu Gheorghe",25.7866,45.8661],["Sibiu",24.1521,45.7975],["Slatina",24.3632,44.4301],["Slobozia",27.3618,44.5636],["Suceava",26.2522,47.6469],["Timișoara",21.2256,45.7539],["Tulcea",28.8017,45.1774],["Târgoviște",25.4629,44.9269],["Târgu Jiu",23.2728,45.0422],["Târgu Mureș",24.5613,46.5447],["Vaslui",27.7309,46.6393],["Zalău",23.0562,47.182]];
+function refreshSeats(){if(!map||!map.getSource('seats'))return;const on=document.getElementById('optSeats').checked;setVis('seats',on);setVis('seats-pt',on);if(!on)return;
+ const showV=!!lastField&&cur.acc!=='pt';map.getSource('seats').setData({type:'FeatureCollection',features:SEATS.map(([n,lon,lat])=>{const v=showV?sample(lastField,lon,lat):null;return {type:'Feature',properties:{n,cap:n==='București',v:v==null||!isFinite(v)||v<-1e8||v>1e8?'':fmtv(v,cur)},geometry:{type:'Point',coordinates:[lon,lat]}}})})}
 let OBS_ST=null,obsStP=null;
 function loadObsSt(){if(!obsStP)obsStP=loadScript(OBS_BASE+'stations.js?t='+Math.floor(Date.now()/6e5)).then(()=>{OBS_ST=window.OBS_ST||null}).catch(()=>{OBS_ST=null});return obsStP}
 const ST_KEY={tx:'tx',tn:'tn',p24:'r',wx:'wx',gx:'gx'};
@@ -552,11 +560,13 @@ function sample(f,lon,lat){const i=Math.round((lon-G.lon0)/G.dlon),j=Math.round(
 function fmtv(v,vr){const u=effUnit(vr);return (vr.dec?dc(v,vr.dec):Math.round(v))+(u==='%'?'%':(u==='°C'?'°':(u?' '+u:'')))}
 async function initMap(){if(!window.maplibregl)return;
  const style=await getStyle(document.getElementById('basemap').value);
- map=new maplibregl.Map({container:'mlmap',style,bounds:[[20.2,43.5],[30.0,48.4]],fitBoundsOptions:{padding:20},maxBounds:[[LON0-8,LAT0-5],[LON1+8,LAT1+5]],maxPitch:75,attributionControl:{compact:true,customAttribution:'Date ANM (CC BY 4.0) · relief Mapterhorn'}});
+ map=new maplibregl.Map({container:'mlmap',style,bounds:[[20.2,43.5],[30.0,48.4]],fitBoundsOptions:{padding:20},maxBounds:[[LON0-6,LAT0-4],[LON1+6,LAT1+4]],maxPitch:75,attributionControl:{compact:true,customAttribution:'Date ANM (CC BY 4.0) · relief Mapterhorn'}});
  map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'top-left');
  // atribuirea (sursele) restrânsă la butonul ⓘ în hărțile mici (comparare, telefon): desfăcută acoperea harta
  if(EMBED||innerWidth<700||innerHeight<500)map.once('load',()=>setTimeout(()=>document.querySelectorAll('.maplibregl-ctrl-attrib.maplibregl-compact-show').forEach(e=>e.classList.remove('maplibregl-compact-show')),50));
  map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-right');
+ // micșorarea se oprește când se vede tot domeniul modelului (19,0–30,0° E, 42,5–49,5° N), încadrat în fereastră
+ const fitDom=()=>{try{const c=map.cameraForBounds([[LON0,LAT0],[LON1,LAT1]],{padding:8});if(c&&isFinite(c.zoom))map.setMinZoom(Math.max(0,c.zoom))}catch(e){}};map.once('load',fitDom);map.on('resize',fitDom);
  map.on('style.load',()=>{addOurLayers();if(is3D)map.setTerrain({source:'dem3d',exaggeration:+exag.value})});
  map.on('mousemove',e=>{if(e.originalEvent.buttons){hideHov();return}hovAt={lon:e.lngLat.lng,lat:e.lngLat.lat};showHovAt(hovAt.lon,hovAt.lat);postHov()});
  map.on('mouseout',()=>{hovAt=null;hideHov();post({type:'hovhide'})});
@@ -698,7 +708,7 @@ function togglePlay(){if(playing){clearInterval(playing);playing=null;playBtn.te
  else{playing=setInterval(()=>step(1),1000);playBtn.textContent='❚❚';playBtn.setAttribute('aria-label','Oprește animația')}}
 playBtn.onclick=togglePlay;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMeteogram();return}if(/INPUT|SELECT/.test(e.target.tagName))return;if(e.key==='ArrowRight')step(1);else if(e.key==='ArrowLeft')step(-1);else if(e.key===' '){e.preventDefault();togglePlay()}});
-[optIso,windMode,optCities].forEach(el=>el.onchange=refreshLayers);document.getElementById('optSt').onchange=refreshLayers;
+[optIso,windMode,optCities].forEach(el=>el.onchange=refreshLayers);document.getElementById('optSt').onchange=refreshLayers;document.getElementById('optSeats').onchange=refreshSeats;
 optHill.onchange=()=>setVis('hs',optHill.checked);
 opac.oninput=()=>{document.getElementById('opacv').textContent=opac.value+'%';if(map&&map.getLayer('wx'))map.setPaintProperty('wx','raster-opacity',+opac.value/100)};
 document.getElementById('basemap').onchange=async e=>{if(!map)return;loading.style.display='block';loading.textContent='Se schimbă harta…';map.setStyle(await getStyle(e.target.value),{diff:false});loading.style.display='none'};
