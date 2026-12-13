@@ -332,8 +332,9 @@ async function init(){const pb=document.getElementById('prods');
   map.addSource('ov',{type:'image',url:BLANK,coordinates:C1});map.addLayer({id:'ov',type:'raster',source:'ov',paint:{'raster-resampling':'nearest','raster-fade-duration':0}},first);
   if(GC){map.addSource('ovg',{type:'image',url:BLANK,coordinates:GC});map.addLayer({id:'ovg',type:'raster',source:'ovg',paint:{'raster-resampling':'nearest','raster-fade-duration':0}},first)}
   map.addSource('rd',{type:'geojson',data:{type:'FeatureCollection',features:[]},tolerance:0.2});
-  const W_=k=>['interpolate',['linear'],['zoom'],5,['match',['get','k'],0,2.2,1,1.6,1.2],8,['match',['get','k'],0,3.6,1,2.8,2,2.0,1.4],12,['match',['get','k'],0,6.5,1,5.5,2,4.5,3,3.5,2.4],15,['match',['get','k'],0,11,1,9.5,2,8,3,6,4.5]];
-  map.addLayer({id:'rd-c',type:'line',source:'rd',layout:{'line-join':'round','line-cap':'round','line-sort-key':['-',10,['get','k']]},paint:{'line-color':'#1b2127','line-opacity':0.55,'line-width':['+',W_(),1.6]}},first);
+  // grosimea după clasă și zoom; „zoom” poate fi doar intrarea interpolării de la vârf, deci adaosul conturului (k) intră în fiecare treaptă
+  const W_=(k=0)=>['interpolate',['linear'],['zoom'],5,['+',['match',['get','k'],0,2.2,1,1.6,1.2],k],8,['+',['match',['get','k'],0,3.6,1,2.8,2,2.0,1.4],k],12,['+',['match',['get','k'],0,6.5,1,5.5,2,4.5,3,3.5,2.4],k],15,['+',['match',['get','k'],0,11,1,9.5,2,8,3,6,4.5],k]];
+  map.addLayer({id:'rd-c',type:'line',source:'rd',layout:{'line-join':'round','line-cap':'round','line-sort-key':['-',10,['get','k']]},paint:{'line-color':'#1b2127','line-opacity':0.55,'line-width':W_(1.6)}},first);
   map.addLayer({id:'rd',type:'line',source:'rd',layout:{'line-join':'round','line-cap':'round','line-sort-key':['-',10,['get','k']]},paint:{'line-color':['get','c'],'line-width':W_()}},first);
   map.on('moveend',roadsSoon);map.on('sourcedata',e=>{if(e.sourceId==='openmaptiles'&&e.isSourceLoaded)roadsSoon()});
   addRo();show()});
