@@ -14,10 +14,13 @@ Metoda (pe scurt, fiecare pas din literatură):
      pluviometre, apoi prognoza radar și modelele, ca la drumuri), comparată cu ploaia care revine o dată la
      5, 10, 20, 50 și 100 de ani pentru aceeași durată.
   4. Ploile de referință: curbele intensitate–durată–frecvență actualizate pentru România (Sîrbu, Racovițeanu &
-     Drobot, 2026, Climate 14(1):7, ecuația Sherman I = a/(D+b)^c, I în mm/min, D în minute, 5–1440 min), zona VI,
-     în care se află Galați (harta regiunilor din articol, fig. 15b). Curbele sunt pentru un punct: ploaia medie pe
-     un bazin mare e în mod natural mai mică, deci la bazinele mari pericolul poate fi subestimat (nu se aplică
-     un factor de reducere areală).
+     Drobot, 2026, Climate 14(1):7, ecuația Sherman I = a/(D+b)^c, I în mm/min, D în minute, 5–1440 min), cu zona
+     fiecărui punct din harta regiunilor din articol (fig. 15b, digitizată în idf_ro.py; în fereastra Galațiului
+     sunt zonele III, IV, V și VI — stația Galați e în zona V, centrul orașului la limita zonelor IV și V). Pentru o
+     vale, pragul e media pragurilor punctuale pe tot bazinul din amonte (la fel ca ploaia). În afara României
+     (Moldova, Ucraina) se folosește zona celui mai apropiat punct din țară. Curbele sunt pentru un punct: ploaia
+     medie pe un bazin mare e în mod natural mai mică, deci la bazinele mari pericolul poate fi subestimat (nu se
+     aplică un factor de reducere areală).
   5. În oraș (municipiul Galați): ploaia din fiecare punct (1 km) în 1 h și 3 h, comparată cu aceleași praguri
      (după EN 752, canalizarea pluvială se dimensionează pentru ploi de 1:1–1:5 ani, după tipul zonei).
 Ce NU intră: umiditatea solului, solul înghețat și topirea zăpezii, capacitatea reală a albiilor și a canalizării;
@@ -30,6 +33,7 @@ import heapq
 import logging
 import urllib.request
 import numpy as np
+import idf_ro
 
 log = logging.getLogger("drumuri")
 
@@ -41,25 +45,28 @@ DLAT, DLON = 0.002, 0.0028          # ~222 m × ~219 m la 45,4° N
 R_DOM_KM = 85.0                     # bazinele se calculează pe 85 km în jurul Galațiului
 A_MIN, A_MAX = 2.0, 1000.0          # văile luate în calcul: bazin între 2 și 1000 km²
 DURS = [1, 2, 3, 4, 6, 9, 12]       # ore
-# Sîrbu, Racovițeanu & Drobot (2026), Climate 14(1):7, tabelele 5–9, zona VI (a, b, c; I în mm/min, D în minute)
-IDF_ZONA_VI = {5: (16.368, 3.933, 0.829), 10: (20.601, 3.918, 0.835), 20: (24.683, 3.912, 0.840),
-               50: (29.969, 3.906, 0.844), 100: (33.938, 3.903, 0.847)}
-TS = sorted(IDF_ZONA_VI)
+# Sîrbu, Racovițeanu & Drobot (2026), Climate 14(1):7, tabelele 5–9 și harta zonelor (idf_ro.py)
+TS = list(idf_ro.TS)
 
 
-def idf_depth(T, d_h):
-    """ploaia (mm) care revine o dată la T ani pe durata d_h ore (zona VI)"""
-    a, b, c = IDF_ZONA_VI[T]
-    D = np.asarray(d_h, float) * 60.0
-    return a / (D + b) ** c * D
+def idf_depth(T, d_h, zone):
+    """ploaia (mm) care revine o dată la T ani pe durata d_h ore, în zona dată (1..10, poate fi tablou)"""
+    return idf_ro.depth(zone, T, d_h)
 
 
-def classify(depth, d_h):
-    """0 = sub ploaia de 5 ani; 1..5 = peste ploaia de 5 / 10 / 20 / 50 / 100 ani"""
-    k = np.zeros(np.shape(depth), np.int8)
-    for T in TS:
-        k += (np.asarray(depth) >= idf_depth(T, d_h)).astype(np.int8)
+def classify_thr(depth, thr):
+    """thr: pragurile (…, 5) pentru 5 / 10 / 20 / 50 / 100 ani. 0 = sub ploaia de 5 ani; 1..5 = peste ploaia de
+       5 / 10 / 20 / 50 / 100 ani"""
+    d = np.asarray(depth)
+    k = np.zeros(d.shape, np.int8)
+    for m in range(len(TS)):
+        k += (d >= thr[..., m]).astype(np.int8)
     return k
+
+
+def classify(depth, d_h, zone):
+    thr = np.stack([idf_depth(T, d_h, zone) for T in TS], axis=-1)
+    return classify_thr(depth, thr)
 
 
 # ---------------- relieful ----------------
@@ -271,6 +278,18 @@ class Hidro:
         cut = np.nonzero(np.diff(lv))[0] + 1
         self.groups = [(g, self.rec[g]) for g in np.split(o, cut)]
         self.wacc = self.accumulate(self.w[:, None])[:, 0]
+        # zona IDF a fiecărui punct al reliefului și a fiecărei celule de 1 km a ferestrei
+        self.zone = idf_ro.zone_at(LA, LO).ravel()
+        self.zone_win = idf_ro.zone_at(GL, GO).ravel()
+        # pragul unei văi = media pragurilor punctuale pe bazinul din amonte (aceeași medie ca pentru ploaie):
+        # thr[:, k, m] = durata DURS[k], probabilitatea 1:TS[m]
+        pt = np.stack([np.stack([idf_depth(T, d, self.zone) for T in TS], axis=-1) for d in DURS], axis=1)
+        nk = len(DURS) * len(TS)
+        self.thr = (self.accumulate(pt.reshape(self.n, nk) * self.w[:, None]) / self.wacc[:, None]).reshape(
+            self.n, len(DURS), len(TS)).astype(np.float32)
+        del pt
+        # în oraș: pragurile punctuale de 1 h și 3 h ale fiecărei celule de 1 km
+        self.thr_win = {d: np.stack([idf_depth(T, d, self.zone_win) for T in TS], axis=-1) for d in (1, 3)}
 
     def accumulate(self, x):
         y = np.array(x, dtype=np.float64, copy=True)
@@ -336,15 +355,16 @@ def hazard(H, pts, t, show_mask, urban_mask):
     nwin = show_mask.size
     out = {k: np.full(nwin, np.nan, np.float32) for k in ("ff", "ffp", "ffd", "ffa", "ffr", "pl", "plp", "pl3")}
     ratio = np.full(H.n, -1.0); dep = np.zeros(H.n); cls = np.zeros(H.n, np.int8)
-    for d in DURS:
+    for kd, d in enumerate(DURS):
         sel = H.chan & (H.dur == d)
         if not sel.any():
             continue
         A = accum(pts, t, d)
         bm = H.basin_mean(A[:, None])[:, 0]
-        r = bm / idf_depth(5, d)
+        thr = H.thr[:, kd, :]
+        r = bm / thr[:, 0]
         ratio = np.where(sel, r, ratio); dep = np.where(sel, bm, dep)
-        cls = np.where(sel, classify(bm, d), cls)
+        cls = np.where(sel, classify_thr(bm, thr), cls)
     # pe fiecare celulă de 1 km: valea cu raportul cel mai mare
     idx = np.nonzero(H.chan & show_mask[H.win])[0]
     if idx.size:
@@ -356,7 +376,7 @@ def hazard(H, pts, t, show_mask, urban_mask):
         out["ffa"][w] = H.area[sel]; out["ffr"][w] = np.round(ratio[sel] * 100.0)
     # în oraș: ploaia din fiecare punct, 1 h și 3 h
     a1 = accum(pts, t, 1); a3 = accum(pts, t, 3)
-    k = np.maximum(classify(a1, 1), classify(a3, 3))
+    k = np.maximum(classify_thr(a1, H.thr_win[1]), classify_thr(a3, H.thr_win[3]))
     um = urban_mask & show_mask
     out["pl"][um] = k[um]; out["plp"][um] = a1[um]; out["pl3"][um] = a3[um]
     return out

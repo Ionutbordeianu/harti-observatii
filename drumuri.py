@@ -808,7 +808,11 @@ def main():
             "bounds": rg.BOUNDS, "center": rg.CENTER, "kx": rg.KX, "ky": rg.KY, "half": rg.HALF, "galati": gal,
             "verif_modele": ver,
             "inundatii": {"ok": flood is not None, "ore_obs": len(obs_rain), "relief": relief_src,
-                          "idf_zona_VI": {str(T): [round(float(dfl.idf_depth(T, d)), 1) for d in dfl.DURS] for T in dfl.TS},
+                          # pragurile IDF (mm) pe zonele din municipiul Galați: {zona: {T: [mm pe DURS]}}
+                          "idf_zone_galati": {dfl.idf_ro.ROMAN[z]: {str(T): [round(float(dfl.idf_depth(T, d, z)), 1)
+                                                                       for d in dfl.DURS] for T in dfl.TS}
+                                              for z in sorted(set(int(v) for v in
+                                                                  dfl.idf_ro.zone_at(GL.ravel()[gm], GO.ravel()[gm])))},
                           "durate": dfl.DURS},
             "troiene": {"zapada_sursa": snowc.src or [], "zapada_ok": snowc.data is not None, "fetch_m": dtr.FETCH_M,
                         "zona_max_cm": [int(round(float(sn["tro"]["D"].max() * 100))) if sn["tro"]["D"].size else 0
