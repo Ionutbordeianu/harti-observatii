@@ -3030,6 +3030,66 @@ SM_DMAX = 60.0                   # km: corecția de poziție maximă
 _SMR = {}                        # (model, rulare) → meta + câmpuri citite
 
 
+# PRECIPITAȚIILE 0–8 h ÎN STILUL MERGE (IMGW-PIB, sistemul SEiNO; Szturc, Jurczyk, Ośródka și al., 2018,
+# Meteorology Hydrology and Water Management 6(1)): îmbinarea de mai sus, extinsă la +8 h la rulările de la :00 și
+# :30, cu ponderea fiecărui model pe fiecare termen din scorurile ultimelor ore (modulul METRICS: F = Σ Wi(t)·Fi(t) /
+# Σ Wi(t)) și cu indicele de calitate al rezultatului, media ponderată a calității surselor (formula 6 din articol).
+MG_FAR = (390, 420, 450, 480)    # termenele de după +6 h (doar la :00 și :30, pentru pagina „Precipitații 0–8 h”)
+MG_VLEADS = (480,)               # verificarea în plus, la +8 h
+SM_VALL = SM_VLEADS + MG_VLEADS
+MG_WIN_H = 12.0                  # fereastra scorurilor pentru ponderi: ultimele 12 ore (24 de verificări la 30 min)
+MG_WIN_MIN = 8                   # cazuri cu precipitații cerute în fereastră; altfel memoria cumulată
+MG_WL = (120, 180, 240, 360, 480)  # termenele verificate din care se iau ponderile modelelor
+MG_OUTL = tuple(range(10, 121, 10)) + tuple(range(150, 481, 30))
+MG_QL = tuple(range(30, 481, 30))
+MG_ACC = (60, 180, 360, 480)
+
+
+def mg_mse(V, var, L, now=None):
+    """eroarea fracțiilor (1 − FSS, pragurile 0,1 și 0,5 mm/h) a variantei var la termenul L și sursa ei: ultimele 12 ore
+       (≥ 8 cazuri cu precipitații), altfel memoria cumulată (sm_mse), altfel None"""
+    if now is not None:
+        lim = (now - timedelta(hours=MG_WIN_H)).strftime("%Y%m%d%H%M")
+        E = [e for e in V.get("w", {}).get(var, {}).get(str(L), []) if e[0] >= lim]
+        if len(E) >= MG_WIN_MIN:
+            den = sum(e[2] for e in E)
+            if den > 0:
+                return sum(e[1] for e in E) / den, "ultimele 12 ore (%d cazuri)" % len(E)
+    x = sm_mse(V, var, L)
+    return (x, "memoria scorurilor") if x is not None else (None, None)
+
+
+def mg_curve(V, var, now, leads=MG_WL):
+    """(termene, erori) verificate ale variantei var; None dacă sunt sub 2 puncte"""
+    xs, ys, src = [], [], set()
+    for L in leads:
+        e, s_ = mg_mse(V, var, L, now)
+        if e is not None:
+            xs.append(L); ys.append(e); src.add(s_.split(" (")[0])
+    return (xs, ys, src) if len(xs) >= 2 else None
+
+
+def mg_model_weights(V, names, now):
+    """ponderea fiecărui model pe fiecare termen (Wi(t) din MERGE): invers proporțională cu eroarea lui verificată la
+       acel termen (interpolată între termenele verificate); egale până când fiecare model are cel puțin 2 termene verificate"""
+    cur = {n: mg_curve(V, "m" + n, now) for n in names}
+    if not names or any(c is None for c in cur.values()):
+        return (lambda n, L: 1.0), "egale (verificare insuficientă)", None
+    def f(n, L):
+        xs, ys, _ = cur[n]
+        return 1.0 / max(float(np.interp(L, xs, ys)), 1e-3)
+    src = " + ".join(sorted({x for c in cur.values() for x in c[2]}))
+    return f, src, {n: [cur[n][0], [round(1 - y, 3) for y in cur[n][1]]] for n in names}
+
+
+def mg_fss_at(V, var, L, now):
+    """FSS-ul verificat al variantei var la termenul L (interpolat între termenele verificate), sau None"""
+    c = mg_curve(V, var, now, leads=SM_VALL)
+    if c is None:
+        return None
+    return 1.0 - float(np.interp(L, c[0], c[1]))
+
+
 SM_LAGN = 2                      # rulări folosite din fiecare model (cea mai nouă + cea dinainte)
 SM_LAGW = 0.5                    # ponderea rulării anterioare față de cea nouă
 
@@ -3219,7 +3279,7 @@ def sm_mse(V, var, L, key="r"):
 def sm_weight(V, L):
     """ponderea modelului în îmbinare la termenul L (minute) și sursa ei"""
     pts = []
-    for Lv in SM_VLEADS:
+    for Lv in SM_VALL:
         me, mc = sm_mse(V, "E", Lv), sm_mse(V, "C", Lv)
         if me is not None and mc is not None and me + mc > 0:
             pts.append((Lv, me / (me + mc)))
@@ -3299,7 +3359,8 @@ def seamless(m, t, nc):
     fclim = SM_FCLIM
     if V.get("bias") and V["bias"][1] > 50:
         fclim = min(max(V["bias"][0] / V["bias"][1], 0.2), 1.5)
-    leads = sorted(set(SM_NCL) | set(EXT_LEADS) | set(SM_VLEADS))
+    mg = m[-2:] in ("00", "30")                      # la :00 și :30 și termenele +6 h 30 … +8 h (pagina 0–8 h)
+    leads = sorted(set(SM_NCL) | set(EXT_LEADS) | set(SM_VLEADS) | (set(MG_FAR) if mg else set()))
     models = []
     for mi in range(len(SM_MODELS)):
         try:
@@ -3322,7 +3383,9 @@ def seamless(m, t, nc):
         log.info("prognoza 0–6 h: niciun model nu acoperă intervalul (rămâne prognoza radar de 2 ore)")
         return None
     sm_cleanup({(SM_MODELS[x["k"][0]][0], x["k"][1]) for x in models})
-    mw = sm_model_weights(V, sorted({x["name"] for x in models}))
+    names = sorted({x["name"] for x in models})
+    mwl, mwsrc, mwcur = mg_model_weights(V, names, t)
+    mw = {n: mwl(n, 240) for n in names}            # (pentru jurnal: ponderile la +4 h)
     cal = sm_choose_cal(V)
     # extrapolarea radar (aceeași ca până acum): S-PROG până la +2 h, apoi extrapolarea lagrangiană a imaginii de acum
     # priceperea modelelor ACUM (ca în STEPS / pysteps: abilitatea modelului măsurată față de radar la momentul
@@ -3352,10 +3415,15 @@ def seamless(m, t, nc):
     # până la +6 h (59 mm/h, pluviometrele 1–4 mm/h). Ca în S-PROG (Seed 2003): structurile mici se pierd cu termenul
     F120 = nc["fc"][120 // NC_DT - 1] if (nc and nc.get("fc") and len(nc["fc"]) >= 120 // NC_DT) else None
     org = (sl_origins(mot, [L - 120 for L in far]) if F120 is not None else sl_origins(mot, far)) if mot else None
-    out = {"f": {}, "E": {}, "C": {}, "R": {}, "w": {}, "mods": {}, "models": models, "mw": mw}
+    out = {"f": {}, "E": {}, "C": {}, "R": {}, "w": {}, "mods": {}, "models": models, "mw": mw, "mg": mg, "qi": {}, "wl": {},
+           "mwsrc": mwsrc, "mwcur": mwcur}
+    # calitatea surselor (FSS verificat), pentru indicele de calitate al rezultatului (formula 6 din MERGE)
+    qE = {L: mg_fss_at(V, "E", L, t) for L in MG_QL} if mg else {}
+    qM = {n: {L: mg_fss_at(V, "m" + n, L, t) for L in MG_QL} for n in names} if mg else {}
     for L in leads:
         tl = t + timedelta(minutes=L)
         num = None; den = None; raw = None; nraw = None
+        qnum = None; qden = None; qok = mg and L in MG_QL
         for x in models:
             try:
                 F = sm_rate(x["k"], tl)
@@ -3368,13 +3436,21 @@ def seamless(m, t, nc):
             Fs = sm_shift(F, x["ph"])
             Fk = sm_apply_q(Fs, x["Q"], L, fclim, None); Fq = sm_apply_q(Fs, x["Q"], L, fclim, SM_TAU)
             Fc = Fk if cal == "K" else Fq
-            if L in SM_VLEADS and x["lag"] == 0:
+            if L in SM_VALL and x["lag"] == 0:
                 out["mods"].setdefault(x["name"], {})[L] = Fc
-            ww = mw[x["name"]] * (1.0 if x["lag"] == 0 else SM_LAGW)
+            ww = mwl(x["name"], L) * (1.0 if x["lag"] == 0 else SM_LAGW)
+            if mg and L in MG_OUTL:
+                out["wl"].setdefault(L, {})[x["lab"]] = ww
             ok = np.isfinite(Fc)
             num = (0 if num is None else num) + np.where(ok, Fc, 0) * ww
             den = (0 if den is None else den) + ok * ww
-            if L in SM_VLEADS:
+            if qok:
+                qi = qM[x["name"]].get(L)
+                if qi is None:
+                    qok = False
+                else:
+                    qnum = (0 if qnum is None else qnum) + ok * ww * qi; qden = (0 if qden is None else qden) + ok * ww
+            if L in SM_VALL:
                 ak = out.setdefault("_ak", {}).setdefault(L, [0, 0, 0])
                 ak[0] = ak[0] + np.where(np.isfinite(Fk), Fk, 0) * ww; ak[1] = ak[1] + np.where(np.isfinite(Fq), Fq, 0) * ww; ak[2] = ak[2] + ok * ww
             okr = np.isfinite(F)
@@ -3403,12 +3479,20 @@ def seamless(m, t, nc):
         ws = w + (1 - w) * np.clip((1 - vE) * 2.0, 0.0, 1.0)
         F = blend_edge(E, C, ws, w_out=w)
         F = sm_pm(F, E, C, w)
+        if qok and qE.get(L) is not None and qnum is not None:
+            # indicele de calitate: aceleași ponderi ca la îmbinare (radar wr, modelele în rest), pe fiecare punct
+            from scipy.ndimage import distance_transform_edt
+            okE = np.isfinite(E)
+            wr = (1 - ws) * np.clip(distance_transform_edt(okE) / 30.0, 0.0, 1.0)
+            qC = np.where(qden > 0, qnum / np.maximum(qden, 1e-9), np.nan)
+            QI = np.where(okE, wr * qE[L] + (1 - wr) * qC, qC if w >= 0.5 else np.nan)
+            out["qi"][L] = np.where(np.isfinite(F), np.clip(QI, 0.0, 1.0), np.nan).astype(np.float32)
         out["f"][L] = F.astype(np.float32); out["E"][L] = np.asarray(E, np.float32); out["C"][L] = C; out["R"][L] = Rw
         out["w"][L] = round(w, 3); out["wsrc"] = src
     if not all(L in out["f"] for L in EXT_LEADS):
         log.info("prognoza 0–6 h: modelele nu acoperă toate termenele")
         return None
-    out["s0"] = s0; out["s0raw"] = s0raw; out["cal"] = cal
+    out["s0"] = s0; out["s0raw"] = s0raw; out["cal"] = cal; out["qsrc"] = {"E": qE, "M": qM}
     for L, (k_, q_, d_) in out.pop("_ak", {}).items():
         out.setdefault("K", {})[L] = np.where(d_ > 0, k_ / np.maximum(d_, 1e-9), np.nan).astype(np.float32)
         out.setdefault("Q", {})[L] = np.where(d_ > 0, q_ / np.maximum(d_, 1e-9), np.nan).astype(np.float32)
@@ -3478,7 +3562,7 @@ def sm_save(m, sm):
     """la :00 și :30 — variantele la +30 … +360 min, pe 2 km, pentru verificare"""
     if m[-2:] not in ("00", "30") or not sm:
         return
-    for L in SM_VLEADS:
+    for L in SM_VALL:
         if L not in sm["f"]:
             continue
         flds = {"E": sm["E"][L], "R": sm["R"][L], "C": sm["C"][L], "B": sm["f"][L]}
@@ -3489,7 +3573,7 @@ def sm_save(m, sm):
             if L in d:
                 flds["m" + n] = d[L]
         np.savez_compressed(os.path.join(CACHE, "sm_%s_%03d.npz" % (m, L)), **{k: _d2(v).astype(np.float16) for k, v in flds.items()})
-    lim = (ts_time(m + "0000") - timedelta(minutes=max(SM_VLEADS) + 40)).strftime("%Y%m%d%H%M")
+    lim = (ts_time(m + "0000") - timedelta(minutes=max(SM_VALL) + 40)).strftime("%Y%m%d%H%M")
     for nm in os.listdir(CACHE):
         mm = re.match(r"sm_(\d{12})_\d{3}\.npz$", nm) or re.match(r"fx[IEN]_(\d{12})_\d{3}\.npy$", nm)
         if mm and mm.group(1) < lim:
@@ -3510,7 +3594,8 @@ def sm_verify(m, R_obs):
     t = ts_time(m + "0000")
     obs = _d2(R_obs[PSL])
     done = False
-    for L in SM_VLEADS:
+    tk = t.strftime("%Y%m%d%H%M"); lim24 = (t - timedelta(hours=24)).strftime("%Y%m%d%H%M")
+    for L in SM_VALL:
         issue = (t - timedelta(minutes=L)).strftime("%Y%m%d%H%M")
         p = os.path.join(CACHE, "sm_%s_%03d.npz" % (issue, L))
         if not os.path.exists(p):
@@ -3529,6 +3614,7 @@ def sm_verify(m, R_obs):
             continue
         rn = V["rn"].get(str(L), 0.0) * ZV_DECAY + 1.0; V["rn"][str(L)] = rn
         for v, Fv in F.items():
+            wn = wd = 0.0
             for thr in SM_THR:
                 o = (np.nan_to_num(obs) >= thr) & ok; f = (np.nan_to_num(Fv) >= thr) & ok
                 po = _boxmean(o.astype(np.float64), SM_FSS_N); pf = _boxmean(f.astype(np.float64), SM_FSS_N)
@@ -3538,6 +3624,11 @@ def sm_verify(m, R_obs):
                     c = V[key].setdefault(v, {}).setdefault(str(L), {}).setdefault(str(thr), [0.0] * 5)
                     for i in range(5):
                         c[i] = c[i] * dec + a[i]
+                if thr in (0.1, 0.5):
+                    wn += a[0]; wd += a[1]
+            # fereastra recentă (METRICS din MERGE): un caz pe termen și variantă, păstrat 24 de ore
+            lst = V.setdefault("w", {}).setdefault(v, {}).setdefault(str(L), [])
+            lst[:] = [e for e in lst if e[0] >= lim24 and e[0] != tk] + [[tk, wn, wd]]
         if L >= 120:                                  # factorul mediu observație / model brut (pentru calibrare)
             V["bias"] = [V.get("bias", [0.0, 0.0])[0] * ZV_DECAY + float(np.nan_to_num(obs[ok]).sum()),
                          V.get("bias", [0.0, 0.0])[1] * ZV_DECAY + float(np.nan_to_num(F["R"][ok]).sum())]
@@ -3547,7 +3638,7 @@ def sm_verify(m, R_obs):
         V["since"] = V.get("since") or m
         json.dump(V, open(os.path.join(CACHE, "verif_sm.json"), "w", encoding="utf-8"))
         names = {"E": "extrapolare", "R": "modele brute", "C": "modele calibrate", "K": "calibrare păstrată", "Q": "calibrare estompată", "B": "îmbinare"}
-        for L in SM_VLEADS:
+        for L in SM_VALL:
             S = V["s"]
             parts = []
             for v in sorted(S, key=lambda v: (v not in names, list(names).index(v) if v in names else 0, v)):
@@ -3572,6 +3663,76 @@ def sm_lines(sm):
         mx = max(v for _, v in wet)
         return ["Prognoză Galați +2…+6 h (%s): precipitații de la ~+%d h %02d min, maxim %.1f mm/h." % (src, wet[0][0] // 60, wet[0][0] % 60, mx)]
     return ["Prognoză Galați +2…+6 h (%s): fără precipitații." % src]
+
+
+def mg_write(m, t, ext, nc, yw):
+    """pagina „Precipitații 0–8 h” (în stilul MERGE), la :00 și :30: radar/mg_ultima.dat (intensitatea la +10 … +120 min
+       din 10 în 10 și la +150 … +480 din 30 în 30, cumulul de la emitere la +1, +3, +6, +8 h, indicele de calitate la
+       +30 … +480) și radar/mg_index.js (termenele, ponderile pe model și termen, scorurile). Aceleași valori ca pagina
+       Radar până la +6 h (inclusiv corecția cu pluviometrele)."""
+    if not ext or not ext.get("mg"):
+        return
+    fields, avail, rates = [], [], []
+    if nc and nc.get("fc"):
+        for k, F in enumerate(nc["fc"]):
+            rates.append(((k + 1) * NC_DT, NC_DT, F[PSL]))
+    else:
+        rates += [(L, NC_DT, ext["f"][L]) for L in SM_NCL if L in ext["f"]]
+    if [r[0] for r in rates] != list(SM_NCL):
+        log.info("pagina 0–8 h: lipsește prognoza primelor 2 ore")
+        return
+    for L in range(150, 481, 30):
+        if L not in ext["f"]:
+            break
+        rates.append((L, 30, ext["f"][L]))
+    byL = {r[0]: r[2] for r in rates}
+    for L in MG_OUTL:
+        if L in byL:
+            fields.append(("f%d" % L, byL[L], 100)); avail.append(L)
+    A = None; acc = []
+    for L, dur, F in rates:                          # cumulul: intensitatea fiecărui interval × durata lui
+        A = (0.0 if A is None else A) + np.asarray(F, np.float64) * dur / 60.0
+        if L in MG_ACC:
+            fields.append(("a%d" % L, A, 10)); acc.append(L)
+    ql = [L for L in MG_QL if L in ext.get("qi", {})]
+    for L in ql:
+        fields.append(("q%d" % L, ext["qi"][L] * 100.0, 1))
+    with open(os.path.join(OUT, "mg_ultima.dat.tmp"), "wb") as fh:
+        fh.write(pack(fields, 0, 0, PH, PW))
+    os.replace(os.path.join(OUT, "mg_ultima.dat.tmp"), os.path.join(OUT, "mg_ultima.dat"))
+    # ponderile: partea modelelor (față de radar) și, între modele, partea fiecărei rulări
+    wl = {}
+    for L in avail:
+        d = ext["wl"].get(L) or {}
+        tot = sum(d.values())
+        wl[str(L)] = {"m": ext["w"].get(L), "r": {k: round(v / tot, 3) for k, v in d.items()} if tot > 0 else {}}
+    V = _sm_load_verif()
+    names = {"B": "îmbinare", "E": "extrapolare radar", "C": "modele calibrate", "R": "modele brute"}
+    sc = {}
+    for L in SM_VALL:
+        row = {}
+        for v, c in V.get("s", {}).items():
+            S = c.get(str(L))
+            if not S or "0.5" not in S:
+                continue
+            num, den, h, mi, fa = S["0.5"]
+            row[names.get(v, v[1:] if v.startswith("m") else v)] = [round(1 - num / den, 3) if den else None,
+                                                                    round(h / (h + mi + fa), 3) if h + mi + fa else None]
+        if row:
+            sc[str(L)] = row
+    q = ext.get("qsrc") or {}
+    meta = {"issue": t.strftime("%Y-%m-%dT%H:%MZ"), "key": m, "file": "mg_ultima.dat", "leads": avail, "acc": acc, "qi": ql,
+            "run": ext["run"], "mwsrc": ext.get("mwsrc"), "mwcur": ext.get("mwcur"), "wsrc": ext.get("wsrc"), "w": wl,
+            "qE": {str(k): (None if v is None else round(v, 3)) for k, v in (q.get("E") or {}).items()},
+            "qM": {n: {str(k): (None if v is None else round(v, 3)) for k, v in d.items()} for n, d in (q.get("M") or {}).items()},
+            "scores": sc, "n": V.get("n", 0), "since": V.get("since"), "yw": bool(yw), "cal": ext.get("cal"),
+            "s0": None if ext.get("s0") is None else round(ext["s0"], 3),
+            "h": PH, "w_": PW, "bounds": BOUNDS, "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    with open(os.path.join(OUT, "mg_index.js.tmp"), "w", encoding="utf-8") as fh:
+        fh.write("window.MERGE=" + json.dumps(meta, ensure_ascii=False) + ";\n")
+    os.replace(os.path.join(OUT, "mg_index.js.tmp"), os.path.join(OUT, "mg_index.js"))
+    log.info("pagina 0–8 h: %d termene (până la +%d min), cumul %s, încredere la %d termene; ponderile modelelor: %s",
+             len(avail), avail[-1] if avail else 0, acc, len(ql), ext.get("mwsrc"))
 
 
 # =====================================================================================================
@@ -4612,6 +4773,9 @@ def publish():
     # pagina „Satelit” (statică: imaginile EUMETSAT se cer direct din browser)
     if os.path.exists(os.path.join(HERE, "satelit.html")):
         mine.append(("satelit.html", os.path.join(HERE, "satelit.html")))
+    # pagina „Precipitații 0–8 h” (datele ei sunt în radar/: mg_ultima.dat, mg_index.js)
+    if os.path.exists(os.path.join(HERE, "merge.html")):
+        mine.append(("merge.html", os.path.join(HERE, "merge.html")))
     # portalul (îl publică și obs_harti.py, o dată pe oră; aici o schimbare ajunge pe site în câteva minute)
     if os.path.exists(os.path.join(HERE, "portal.html")):
         mine.append(("portal.html", os.path.join(HERE, "portal.html")))
@@ -4635,7 +4799,7 @@ def publish():
         existing = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob"}
         have = set(existing.values())
         # "portal.html" e publicat aici (o singură intrare în arbore); "portal_nou": pagina de probă, scoasă de pe site
-        tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in existing.items() if not p.startswith(("radar", "drumuri", "inundatii", "meteograme", "sezonier", "satelit", "aplicatie/", "instabilitate/", "portal_nou", "portal.html") + (("evaluare",) if have_eval else ()))]
+        tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in existing.items() if not p.startswith(("radar", "drumuri", "inundatii", "meteograme", "sezonier", "satelit", "aplicatie/", "instabilitate/", "portal_nou", "portal.html", "merge.html") + (("evaluare",) if have_eval else ()))]
         for path, local in mine:
             data = open(local, "rb").read()
             sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
@@ -5218,6 +5382,10 @@ def main():
                     ext["C"][L] = np.where(np.isfinite(ext["C"][L]), ext["C"][L] * Fy[PSL], np.nan).astype(np.float32)
     except Exception as e:
         log.warning("corecția intensității cu pluviometrele a eșuat (%s)", e); yw = None
+    try:                                              # pagina „Precipitații 0–8 h” (la :00 și :30)
+        mg_write(m, t, ext, nc, yw)
+    except Exception as e:
+        log.warning("pagina „Precipitații 0–8 h” nu a putut fi scrisă (%s)", e)
     try:                                              # relația Z–R a imaginii de acum, pentru reflectivitatea după +2 h
         globals()["_ZR"] = zr_pmm(C["rate"], C["Z"])
     except Exception as e:

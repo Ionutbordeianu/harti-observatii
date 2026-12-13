@@ -157,6 +157,7 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
     <button data-v="prog-alaro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><div><b>ALARO-4</b><span>modelul ANM de 4 km</span></div></button>
     <button data-v="prog-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><div><b>ICON</b><span>DWD, EU + global, până la 180 h</span></div></button>
     <button data-v="prog-ecmwf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><div><b>ECMWF</b><span>Centrul European, până la 240 h</span></div></button>
+    <button data-v="merge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 15a4 4 0 0 1 .5-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17.5 15z"/><path d="M8 18l-1 2M12 18l-1 2M16 18l-1 2"/></svg><div><b>Precipitații 0–8 h</b><span>radar îmbinat cu modelele, ca MERGE</span></div></button>
     <button data-v="cmp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg><div><b>Comparare modele</b><span>hărți sincronizate, față de stațiile ANM</span></div></button>
     <button data-v="mgr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4v16h18M7 14l3-4 3 2 5-6"/></svg><div><b>Meteograma</b><span>24 h măsurat + 10 zile, 7 modele</span></div></button>
     <button data-v="mg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18M4 16l5-6 4 3 7-8"/></svg><div><b>Meteograme și ansambluri</b><span>pentru orice localitate</span></div></button>
@@ -187,6 +188,7 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
 <nav id="side" aria-label="Secțiuni">
  <button data-v="home"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z"/></svg>Acasă</button>
  <button data-v="prog-aladin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/></svg>Modele numerice</button>
+ <button data-v="merge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 15a4 4 0 0 1 .5-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17.5 15z"/><path d="M8 18l-1 2M12 18l-1 2M16 18l-1 2"/></svg>Precipitații 0–8 h</button>
  <button data-v="radar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg>Radar</button>
  <button data-v="sat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 7l4 4M13 13l4 4"/><rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><path d="M4 9l3-3 3 3-3 3zM14 19l3-3 3 3-3 3z"/></svg>Satelit</button>
  <button data-v="obs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0z"/></svg>Observații ANM</button>
@@ -284,10 +286,11 @@ const URLS={
  mgr:LOCAL?'meteograma.html':W+'harti-observatii/meteograma.html',
  mg:LOCAL?'meteograme.html':W+'harti-observatii/meteograme.html',
  sez:LOCAL?'sezonier.html':W+'harti-observatii/sezonier.html',
- alerte:LOCAL?'aplicatie/index.html?tab=alerte':W+'harti-observatii/aplicatie/?tab=alerte'};
-const GRUP={prog:['prog-aladin','prog-alaro','prog-icon','prog-ecmwf','cmp','mgr','mg','sez','eval'],obs:['radar','sat','obs'],risc:['alerte','drum','drumro','inund']};
+ alerte:LOCAL?'aplicatie/index.html?tab=alerte':W+'harti-observatii/aplicatie/?tab=alerte',
+ merge:LOCAL?'merge.html':W+'harti-observatii/merge.html'};
+const GRUP={prog:['prog-aladin','prog-alaro','prog-icon','prog-ecmwf','merge','cmp','mgr','mg','sez','eval'],obs:['radar','sat','obs'],risc:['alerte','drum','drumro','inund']};
 // meniul lateral: ce buton e „aici” pentru fiecare pagină
-const SIDE={home:'home',radar:'radar',sat:'sat',obs:'obs',alerte:'alerte',drum:'drum',drumro:'drum',inund:'drum'};
+const SIDE={home:'home',merge:'merge',radar:'radar',sat:'sat',obs:'obs',alerte:'alerte',drum:'drum',drumro:'drum',inund:'drum'};
 const home=document.getElementById('home');let frame=document.getElementById('frame');const nt=document.getElementById('newtab'),top_=document.getElementById('top');
 // legături vechi: #prog (modelul ales ultima dată), #prog-<model>
 function norm(v){if(v==='prog'){let m='aladin';try{m=localStorage.getItem('portalModel')||m}catch(e){}v='prog-'+m}return URLS[v]||v==='home'?v:'home'}
