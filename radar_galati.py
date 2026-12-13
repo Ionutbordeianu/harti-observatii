@@ -4831,6 +4831,16 @@ def light_frame(m, C, per):
     """cadrul paginii pentru un moment recuperat după o întrerupere (doar observația: imaginile, buletinul,
        cumulele; fără prognoză, deplasare sau produse de volum complet, care au sens doar pentru momentul curent)"""
     t = ts_time(m + "0000")
+    # intensitatea afișată pe aceeași scară ca imaginea curentă (13.12.2026: cadrele recuperate ieșeau fără evaporare
+    # și fără corecția cu pluviometrele, de 2–3 ori mai mari la aceeași reflectivitate, iar intensitatea „sărea” pe pagină)
+    if evap_use() and "rate_ev" in C:
+        C["rate"] = C["rate_ev"]
+    try:
+        yw = yw_factor(t)
+        if yw is not None:
+            C["rate"] = np.where(np.isfinite(C["rate"]), C["rate"] * yw[0], np.nan).astype(np.float32)
+    except Exception as e:
+        log.warning("cadrul recuperat %s: corecția intensității cu pluviometrele a eșuat (%s)", m, e)
     a1, a1h, _ = accum_1km(1, t)
     a24, a24h, _ = accum_1km(24, t)
     head, lines = bulletin(t, C, per, None, a1, a1h)
