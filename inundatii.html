@@ -29,13 +29,21 @@ th{color:var(--muted);font-weight:600;font-size:12px}
 svg text{font:11px var(--body);fill:#56636e}
 .lg span{margin-right:12px;white-space:nowrap}.lg i{display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:-1px;border:1px solid #0002}
 details summary{cursor:pointer;color:var(--accent)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:8px 0 2px;font-size:13px}.ctl select{font:13px var(--body);padding:2px 4px}
+.lk{color:var(--accent);cursor:pointer;text-decoration:underline}
 .hg{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:6px;border:1px solid var(--line);border-radius:4px;background:#fff}.hg img{display:block;width:800px;max-width:none;height:auto}@media(min-width:880px){.hg img{width:100%}}.hgn{font-size:12px;color:var(--muted);margin-top:3px}
 </style>
 </head>
 <body>
-<header><h1>Inundații · România</h1><span class="sub" id="upd">se încarcă…</span><span class="sub">Dunărea și râurile (GloFAS / Copernicus), avertizările și buletinul INHGA · toată țara; inundațiile locale pentru Galați</span><span class="sub" style="color:#a3261b;font-weight:600">Pagină neoficială · avertizările oficiale: INHGA, ANM, IGSU (RO-ALERT)</span></header>
+<header><h1>Inundații · România</h1><span class="sub" id="upd">se încarcă…</span><span class="sub">Dunărea și râurile (GloFAS / Copernicus), viiturile rapide și ploaia în orașe, avertizările și buletinul INHGA · toată țara; inundațiile locale pentru Galați</span><span class="sub" style="color:#a3261b;font-weight:600">Pagină neoficială · avertizările oficiale: INHGA, ANM, IGSU (RO-ALERT)</span></header>
 <div class="wrap">
  <div id="map"></div>
+ <div class="ctl" id="nat-ctl" style="display:none"><b>Ploaie peste pragurile zonei, toată țara:</b>
+  <label>ora <select id="nat-t"></select></label>
+  <label><input type="checkbox" id="nat-v" checked> văi (viituri rapide)</label>
+  <label><input type="checkbox" id="nat-u" checked> orașe (ploaie în 1 h / 3 h)</label>
+  <label><input type="checkbox" id="nat-n" checked> rețeaua de văi și orașele</label></div>
+ <div class="note lg" id="nat-lg" style="display:none"><span><i style="background:#ffd400"></i>peste ploaia de 5 ani</span><span><i style="background:#ff8c00"></i>10 ani</span><span><i style="background:#e0201b"></i>20 de ani</span><span><i style="background:#a0129a"></i>50 de ani</span><span><i style="background:#4b0a5c"></i>100 de ani</span><span><i style="background:#8fb3cc"></i>văile urmărite (10–1000 km²)</span><span><i style="background:#c9ccd1"></i>orașe și suburbii</span> · cerc = vale, pătrat = oraș</div>
  <div class="note lg" style="margin-top:6px"><span><i style="background:#2e7d4f"></i>fără alertă</span><span><i style="background:#e8b800"></i>peste debitul de 2 ani</span><span><i style="background:#ff7a1a"></i>peste debitul de 5 ani</span><span><i style="background:#d0302a"></i>peste debitul de 20 de ani</span><span><i style="background:#8a96a3"></i>date indisponibile</span> · alerta GloFAS (Copernicus)</div>
 
  <h2>Avertizări hidrologice INHGA</h2>
@@ -44,6 +52,9 @@ details summary{cursor:pointer;color:var(--accent)}
  <h2>Dunărea și râurile · prognoza oficială GloFAS (Copernicus), punctele de raportare din România</h2>
  <div class="note" id="gf-note"></div>
  <div class="grid" id="gf"></div>
+
+ <h2>Viituri rapide și inundații din ploaie · toată țara (următoarele 12 ore)</h2>
+ <div id="nat"></div>
 
  <h2>Inundații locale și viituri rapide · Galați și 40 km (următoarele 12 ore)</h2>
  <div id="loc"></div>
@@ -55,7 +66,7 @@ details summary{cursor:pointer;color:var(--accent)}
  <div class="note" id="about"></div>
 </div>
 <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
-<script>document.write('<script src="inundatii/index.js?t='+Date.now()+'"><\/script><script src="drumuri/index.js?t='+Date.now()+'"><\/script>')</script>
+<script>document.write('<script src="inundatii/index.js?t='+Date.now()+'"><\/script><script src="drumuri/index.js?t='+Date.now()+'"><\/script><script src="inundatii/tara/index.js?t='+Date.now()+'"><\/script><script src="inundatii/tara/stare.js?t='+Date.now()+'"><\/script>')</script>
 <script>
 const S=window.INUND||{};
 const fmt=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
@@ -107,6 +118,72 @@ function local(){const el=document.getElementById('loc');const D=window.DRUM||{}
  el.innerHTML=`<div class="note" style="margin-bottom:6px">Ploaia pe bazinul fiecărei văi (pe durata în care apa ajunge la vale) și, în oraș, ploaia din fiecare punct în 1 h și 3 h, comparate cu ploaia care revine o dată la 5–100 de ani (curbele IDF actualizate pentru România, 2026). Observații radar + pluviometre, apoi prognoza radar și modelele. Actualizat ${ago(D.updated)}. <a href="drumuri.html?p=ff">Harta, pe pagina Drumuri</a> · metoda e explicată acolo.</div>
  <table><tr><th>Ora</th><th>Văi (zona de 40 km)</th><th>Ploaia pe bazin / pragul de 5 ani</th><th>Oraș: ploaie</th><th>Oraș: cea mai mare în 1 h</th></tr>`+
  R.filter(r=>r.L%60===0).map(r=>`<tr><td>${fmt.format(new Date(r.t))}</td><td>${tag(r.ff_max)}</td><td>${r.ffr_max}%</td><td>${tag(r.pl_max)}</td><td>${nf(r.plp_max,1)} mm</td></tr>`).join('')+'</table>'}
+// ---------- viituri rapide și ploaie în orașe, toată țara (inundatii_tara.py, celule de 1 km) ----------
+const T=window.INUNDT||null;let NM=null,tli=0,TST=null;const DC=new Map();
+async function loadDat(name){if(DC.has(name))return DC.get(name);
+ const pr=(async()=>{if(typeof DecompressionStream==='undefined')throw new Error('browserul nu suportă DecompressionStream (gzip)');
+  const r=await fetch('inundatii/tara/'+name+'?v='+encodeURIComponent(T.updated));if(!r.ok)throw new Error(r.status);
+  const buf=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const dv=new DataView(buf);const hl=dv.getUint32(4,true);const hdr=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,8,hl)));
+  let off=8+hl;const n=hdr.h*hdr.w,al=(off%2===0);hdr.F={};for(const [nm,sc] of hdr.f){hdr.F[nm]={a:al?new Int16Array(buf,off,n):new Int16Array(buf.slice(off,off+2*n)),sc};off+=2*n}return hdr})();
+ DC.set(name,pr);if(DC.size>6)DC.delete(DC.keys().next().value);pr.catch(()=>DC.delete(name));return pr}
+const gv=(d,nm,k)=>{const F=d.F[nm];if(!F)return null;const v=F.a[k];return v<=-32767?null:v/F.sc};
+const natLL=k=>{const i=Math.floor(k/T.w),j=k%T.w;return [T.west+(j+0.5)/T.kx,T.north-(i+0.5)/T.ky]};
+const ROM=['','I','II','III','IV','V','VI','VII','VIII','IX','X'];
+const ffTag=k=>`<span class="tag" style="background:${FFC[k]};color:${k>=3?'#fff':'#111'}">${FFN[k]}</span>`;
+function locName(lon,lat){const R=window.RO_MAP;if(!R||!R.loc)return '';let b=null,bd=1e9;
+ for(const x of R.loc){const d=((x[0]-lon)*0.71)**2+(x[1]-lat)**2;if(d<bd){bd=d;b=x}}return b&&bd<0.0016?b[2]:''}   // cel mult ~4 km
+function natHtml(p){const z=p.z?` · zona IDF ${ROM[p.z]}`:'';const nm=locName(p.lon,p.lat);
+ if(p.k==='v')return `<b>Vale${nm?' lângă '+esc(nm):''}</b> ${ffTag(p.c)}<br>bazin ${nf(p.a,0)} km², apa ajunge aici în ~${p.d} h; ploaia medie pe bazin în acest timp <b>${nf(p.p,1)} mm</b> = ${nf(p.r,0)}% din ploaia de 5 ani pe aceeași durată${z}`;
+ return `<b>Oraș${nm?': '+esc(nm):''}</b> ${ffTag(p.c)}<br>ploaia în celula de 1 km: <b>${nf(p.p1,1)} mm în 1 h</b>, ${nf(p.p3,1)} mm în 3 h${z}`}
+async function natDraw(){if(!NM||!T)return;const L=T.leads[tli];let d,st;
+ try{[d,st]=await Promise.all([loadDat(L.f),TST||(TST=loadDat('static.dat'))])}catch(e){document.getElementById('nat-lg').insertAdjacentHTML('beforeend',' <span class="err">harta nu a putut fi citită ('+esc(e.message)+')</span>');return}
+ const sv=document.getElementById('nat-v').checked,su=document.getElementById('nat-u').checked,sn=document.getElementById('nat-n').checked;
+ const n=T.h*T.w,feats=[];
+ // fundalul: văile urmărite și orașele (Mercator: rândurile grilei lat/lon redistribuite pe proiecția hărții)
+ const NR=T.h*2,NC=T.w,cv=document.createElement('canvas');cv.width=NC;cv.height=NR;const ctx=cv.getContext('2d');const im=ctx.createImageData(NC,NR);const px=im.data;
+ const B=T.bounds,merc=la=>Math.log(Math.tan(Math.PI/4+la*Math.PI/360)),yT=merc(B[3]),yB=merc(B[1]);
+ if(sn)for(let r=0;r<NR;r++){const y=yT+(yB-yT)*(r+0.5)/NR;const lat=360/Math.PI*Math.atan(Math.exp(y))-90;const i=Math.max(0,Math.min(T.h-1,Math.floor((T.north-lat)*T.ky)));
+  for(let j=0;j<NC;j++){const k=i*T.w+j;let c=null;
+   if(su&&gv(st,'urb',k)!==null)c=[201,204,209,200];if(sv&&gv(st,'ffa',k)!==null)c=[143,179,204,230];
+   if(c){const o=4*(r*NC+j);px[o]=c[0];px[o+1]=c[1];px[o+2]=c[2];px[o+3]=c[3]}}}
+ ctx.putImageData(im,0,0);NM.getSource('nat-bg').updateImage({url:cv.toDataURL()});
+ for(let k=0;k<n;k++){
+  if(sv){const c=gv(d,'ff',k);if(c!==null&&c>=1){const [lon,lat]=natLL(k);feats.push({type:'Feature',properties:{k:'v',c,col:FFC[c],r:gv(d,'ffr',k),p:gv(d,'ffp',k),a:gv(st,'ffa',k),d:gv(st,'ffd',k),z:gv(st,'zona',k),lon,lat},geometry:{type:'Point',coordinates:[lon,lat]}})}}
+  if(su){const c=gv(d,'pl',k);if(c!==null&&c>=1){const [lon,lat]=natLL(k);feats.push({type:'Feature',properties:{k:'u',c,col:FFC[c],p1:gv(d,'plp',k),p3:gv(d,'pl3',k),z:gv(st,'zona',k),lon,lat},geometry:{type:'Point',coordinates:[lon,lat]}})}}}
+ feats.sort((a,b)=>a.properties.c-b.properties.c);
+ NM.getSource('nat').setData({type:'FeatureCollection',features:feats});
+ natSection()}
+function natSection(){const el=document.getElementById('nat');
+ if(!T||!T.leads||!T.leads.length){const E=window.INUNDT_STARE;el.innerHTML='<div class="note">indisponibil acum (se calculează după harta drumurilor pe țară, la 30 de minute)</div>'+(E&&!E.ok?`<div class="err">ultima rulare (${ago(E.t)}) a eșuat: ${esc(E.msg)}</div>`:'');return}
+ const R=T.rezumat,L=R[tli]||R[0];
+ const cnt=a=>a.slice(1).reduce((x,y)=>x+y,0),mx=a=>{for(let k=5;k>=1;k--)if(a[k])return k;return 0};
+ let h=`<div class="note" style="margin-bottom:6px">Pe fiecare vale cu bazinul între ${nf(T.a_min,0)} și ${nf(T.a_max,0)} km² (${nf(T.vai_n,0)} de celule de 1 km în România): ploaia medie pe tot bazinul din amonte, pe durata în care apa ajunge la vale, comparată cu ploaia care revine o dată la 5–100 de ani pe aceeași durată (metoda ERICHA a sistemului european EFAS). În orașe și suburbii (${nf(T.orase_n,0)} de celule): ploaia din fiecare celulă în 1 h și 3 h, față de aceleași praguri. Pragurile: curbele IDF ale României (Sîrbu, Racovițeanu și Drobot, 2026), cu zona fiecărui punct. Ploaia: ${T.obs?`măsurată (radarele ANM corectate cu pluviometrele) ${fmt.format(new Date(T.obs[0]))} – ${fmt.format(new Date(T.obs[1]))}, apoi `:''}prognozată (${esc(T.ploaie)}). Actualizat ${ago(T.updated)}. Râurile mari: GloFAS, mai sus.</div>${(E=>E&&!E.ok&&Date.parse(E.t)>Date.parse(T.updated)?`<div class="err">ultima rulare (${ago(E.t)}) a eșuat (${esc(E.msg)}); se arată harta din ${ago(T.updated)}</div>`:'')(window.INUNDT_STARE)}
+ <table><tr><th>Ora</th><th>Văi peste ploaia de 5 ani</th><th>Cel mai mare pericol pe văi</th><th>Raportul maxim față de ploaia de 5 ani</th><th>Celule urbane peste ploaia de 5 ani</th><th>Cel mai mare în orașe</th></tr>`+
+  R.map((r,k)=>`<tr${k===tli?' style="background:#eef6f8"':''}><td><span class="lk" data-li="${k}">${fmt.format(new Date(T.leads[k].t))}</span></td><td>${cnt(r.vai)}</td><td>${ffTag(mx(r.vai))}</td><td>${r.r_max}%</td><td>${cnt(r.orase)}</td><td>${ffTag(mx(r.orase))}</td></tr>`).join('')+'</table>';
+ if(L.top&&L.top.length)h+=`<div style="margin-top:8px"><b>Văile cu cel mai mare raport, ${fmt.format(new Date(T.leads[tli].t))}</b> <span class="note">(clic: arată pe hartă)</span><table><tr><th>Unde</th><th>Pericol</th><th>Ploaia pe bazin / ploaia de 5 ani</th><th>Bazin</th><th>Durata</th><th>Zona IDF</th></tr>`+
+  L.top.slice(0,12).map(x=>{const nm=locName(x[1],x[0]);return `<tr><td><span class="lk" data-ll="${x[1]},${x[0]}">${nm?'lângă '+esc(nm):nf(x[0],3)+'° N, '+nf(x[1],3)+'° E'}</span></td><td>${ffTag(x[2])}</td><td>${nf(x[6],1)} mm (${x[3]}%)</td><td>${nf(x[4],0)} km²</td><td>${x[5]} h</td><td>${ROM[x[7]]}</td></tr>`}).join('')+'</table></div>';
+ el.innerHTML=h;
+ el.querySelectorAll('[data-li]').forEach(a=>a.onclick=()=>{tli=+a.dataset.li;document.getElementById('nat-t').value=tli;natDraw()});
+ el.querySelectorAll('[data-ll]').forEach(a=>a.onclick=()=>{const [lo,la]=a.dataset.ll.split(',').map(Number);if(NM){NM.flyTo({center:[lo,la],zoom:10});document.getElementById('map').scrollIntoView({behavior:'smooth'})}})}
+function natMap(map){if(!T||!T.leads||!T.leads.length){natSection();return}
+ NM=map;const B=T.bounds;
+ map.addSource('nat-bg',{type:'image',url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4XmNgYGBgAAAABQABGWkDzwAAAABJRU5ErkJggg==',coordinates:[[B[0],B[3]],[B[2],B[3]],[B[2],B[1]],[B[0],B[1]]]});
+ map.addLayer({id:'nat-bg',type:'raster',source:'nat-bg',paint:{'raster-resampling':'nearest','raster-fade-duration':0,'raster-opacity':0.8}},'st-r');
+ map.addSource('nat',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+ const rad=['interpolate',['linear'],['zoom'],5,2.2,8,4,11,8];
+ map.addLayer({id:'nat-v',type:'circle',source:'nat',filter:['==',['get','k'],'v'],paint:{'circle-radius':rad,'circle-color':['get','col'],'circle-stroke-color':'rgba(0,0,0,.35)','circle-stroke-width':0.5}},'st-r');
+ map.addLayer({id:'nat-u',type:'symbol',source:'nat',filter:['==',['get','k'],'u'],layout:{'text-field':'■','text-size':['interpolate',['linear'],['zoom'],5,7,8,12,11,22],'text-allow-overlap':true,'text-ignore-placement':true,'text-font':['Noto Sans Regular']},paint:{'text-color':['get','col'],'text-halo-color':'rgba(0,0,0,.35)','text-halo-width':0.6}},'st-r');
+ const sel=document.getElementById('nat-t');sel.innerHTML=T.leads.map((l,k)=>`<option value="${k}">${k===0?'acum, ':'+'+l.L/60+' h, '}${fmt.format(new Date(l.t))}</option>`).join('');
+ sel.onchange=()=>{tli=+sel.value;natDraw()};['nat-v','nat-u','nat-n'].forEach(id=>document.getElementById(id).onchange=natDraw);
+ document.getElementById('nat-ctl').style.display='';document.getElementById('nat-lg').style.display='';
+ const tip=new maplibregl.Popup({closeButton:false,closeOnClick:false,offset:8}),pop=new maplibregl.Popup({closeButton:true,closeOnClick:true,maxWidth:'360px',offset:8});
+ const hit=pt=>map.queryRenderedFeatures([[pt.x-5,pt.y-5],[pt.x+5,pt.y+5]],{layers:['nat-v','nat-u']});
+ const onSt=pt=>map.queryRenderedFeatures([[pt.x-10,pt.y-10],[pt.x+10,pt.y+10]],{layers:['st','st-r']}).length>0;
+ map.on('mousemove',e=>{if(onSt(e.point)){tip.remove();return}const f=hit(e.point);if(f.length){map.getCanvas().style.cursor='pointer';if(!pop.isOpen())tip.setLngLat(e.lngLat).setHTML(natHtml(f[0].properties)).addTo(map)}else tip.remove()});
+ map.on('click',e=>{if(onSt(e.point))return;const f=hit(e.point);if(!f.length)return;tip.remove();pop.setLngLat(e.lngLat).setHTML(natHtml(f[0].properties)).addTo(map)});
+ if(!window.RO_MAP){const sc=document.createElement('script');sc.src='radar/harta_ro.js?v=4';sc.onload=()=>natSection();document.head.appendChild(sc)}
+ natDraw()}
 // ---------- buletin ----------
 function bul(){const el=document.getElementById('bu');const b=S.buletin;if(!b){el.innerHTML='<div class="note">indisponibil</div>'+stale('buletin');return}
  el.innerHTML=`<div class="card"><b>${esc(b.titlu)}</b>${b.peste_cote.length?'<div style="margin:6px 0"><b>Stații peste cotele de apărare:</b><br>'+b.peste_cote.map(esc).join('<br>')+'</div>':'<div class="note" style="margin:6px 0">Nicio stație peste cotele de apărare în buletin.</div>'}
@@ -133,14 +210,16 @@ async function mapInit(){const map=new maplibregl.Map({container:'map',style:awa
   const pop=new maplibregl.Popup({closeButton:true,closeOnClick:true,maxWidth:'380px',offset:12});
   const hit=pt=>map.queryRenderedFeatures([[pt.x-10,pt.y-10],[pt.x+10,pt.y+10]],{layers:['st','st-r']});
   map.on('mousemove',e=>{const f=hit(e.point);map.getCanvas().style.cursor=f.length?'pointer':'';if(f.length&&!pop.isOpen())tip.setLngLat(f[0].geometry.coordinates).setHTML('<b>'+esc(f[0].properties.n)+'</b><br><span class="note">clic pentru detalii</span>').addTo(map);else tip.remove()});
-  map.on('click',e=>{const f=hit(e.point);if(!f.length)return;tip.remove();pop.setLngLat(f[0].geometry.coordinates).setHTML(f[0].properties.h).addTo(map)})})}
+  map.on('click',e=>{const f=hit(e.point);if(!f.length)return;tip.remove();pop.setLngLat(f[0].geometry.coordinates).setHTML(f[0].properties.h).addTo(map)});
+  natMap(map)})}
 function about(){document.getElementById('about').innerHTML=`<b>Dunărea:</b> cotele în centimetri (la mira stațiilor) nu le dau centrele europene: EFAS și GloFAS calculează debitele (m³/s), nu nivelurile. De aceea, pentru Dunăre se folosesc aici prognoza GloFAS de mai sus (punctele de pe Dunăre, de la Baziaș la Ceatal Izmail) și buletinul hidrologic zilnic INHGA, care are și secțiunea Dunării.<br>
 <b>Râurile:</b> EFAS (sistemul european de avertizare la inundații) dă prognozele în timp real doar autorităților hidrologice partenere; public, abia după 30 de zile. De aceea se folosește GloFAS (tot Copernicus, aceeași familie de modele), exact cum îl publică Copernicus, din serviciul lui public: toate punctele de raportare din România (lista se caută automat pe harta GloFAS, săptămânal și la fiecare schimbare a serviciului, deci include singură punctele noi din GloFAS v5: acolo pragul de bazin scade de la 250 la 150 km², iar punctele de raportare cresc de la ~2 900 la 18 414 în toată lumea), cu nivelul de alertă, probabilitățile, tendința, vârful și graficul oficial. GloFAS e un model: valorile lui nu sunt debitele măsurate la stații (la viiturile mari de pe Siret din 2005 și de pe Prut din 2010 a dat mult mai puțin decât s-a măsurat), de aceea Copernicus compară prognoza cu pragurile din propria lui serie istorică. Pe hartă, culoarea punctelor GloFAS: verde = fără alertă, galben / roșu / mov = peste debitul de 2 / 5 / 20 de ani (culorile Copernicus).<br>
+<b>Viituri rapide și ploaie în orașe, toată țara:</b> aceeași metodă ca pentru Galați, pe celule de 1 km. Relieful: Copernicus DEM GLO-90, media punctelor de 90 m din fiecare celulă; depresiunile se umplu (Priority-Flood, Barnes et al., 2014), apa curge pe panta cea mai mare (D8); rezultă valea, bazinul din amonte și timpul în care apa ajunge la vale (formula Témez). Pe fiecare vale cu bazinul între 10 și 1 000 km²: ploaia medie pe tot bazinul, pe durata respectivă, comparată cu ploaia care revine o dată la 5, 10, 20, 50 și 100 de ani pe aceeași durată, mediată la fel pe bazin (metoda ERICHA, Corral et al., 2019, folosită în EFAS pentru viituri rapide). Orașele și suburbiile: gradul de urbanizare Eurostat din GHSL (GHS-SMOD, JRC, 2020); acolo, ploaia din fiecare celulă în 1 h și 3 h, față de aceleași praguri (canalizarea pluvială se dimensionează, după EN 752, pentru ploi de 1:1–1:10 ani). Pragurile: curbele IDF actualizate ale României (Sîrbu, Racovițeanu și Drobot, 2026), cu zona fiecărui punct (harta celor zece zone din articol). Ploaia: radarele ANM corectate cu pluviometrele (ultimele 12 ore), apoi prognoza radar îmbinată cu modelele (0–6 h) și modelele (până la 12 h), aceeași ca pe harta drumurilor pe țară. Ce nu intră: umiditatea solului, solul înghețat, topirea zăpezii, capacitatea reală a albiilor și a canalizării; curbele IDF sunt pentru un punct, deci pe bazinele mari pericolul poate fi subestimat. E un indicator de pericol din ploaie, nu o prognoză de debit.<br>
 <b>Inundații locale și viituri rapide:</b> calculate pentru Galați și 40 km în jur din relief (Copernicus DEM), ploaia observată și prognozată și curbele intensitate–durată–frecvență actualizate pentru România (Sîrbu, Racovițeanu și Drobot, 2026), după metoda ERICHA folosită în EFAS pentru viituri rapide (Corral et al., 2019). Detaliile și limitele: pe pagina Drumuri, stratul „Inundații locale”.<br>
 <b>GloFAS v5:</b> noua versiune (model hidrologic LISFLOOD 5, recalibrat pe 5 379 de stații, praguri noi din climatologia 1980–2025) e în pre-lansare din 12.11.2026, pe platforma de test Copernicus (doar cu cont); pagina citește serviciul public operațional și arată în dreptul prognozei versiunea pe care o folosește acum.<br>
 <b>Avertizările și buletinul:</b> INHGA (hidro.ro), preluate automat; avertizările sunt pentru toată țara, iar „privește zona” înseamnă că textul pomenește Dunărea, Siretul, Prutul, Bârladul, Buzăul, Putna, Trotușul sau județele din jur. Textul oficial e cel de pe hidro.ro.`}
 document.getElementById('upd').textContent=S.updated?'actualizat '+fmt.format(new Date(S.updated)):'date indisponibile';
-avert();glofas();local();bul();about();mapInit();
+avert();glofas();natSection();local();bul();about();mapInit();
 </script>
 </body>
 </html>

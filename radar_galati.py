@@ -4577,6 +4577,12 @@ def publish():
     if os.path.exists(os.path.join(HERE, "inundatii.html")) and os.path.exists(os.path.join(di, "index.js")):
         mine.append(("inundatii.html", os.path.join(HERE, "inundatii.html")))
         mine.append(("inundatii/index.js", os.path.join(di, "index.js")))
+        # inundațiile pe toată țara (inundatii_tara.py scrie inundatii/tara/)
+        dit = os.path.join(di, "tara")
+        if os.path.isdir(dit):
+            for nm in sorted(os.listdir(dit)):
+                if nm.endswith((".dat", ".js")):
+                    mine.append(("inundatii/tara/" + nm, os.path.join(dit, nm)))
     # pagina „Evaluare” (evaluare.py scrie evaluare/index.js și arhiva zilnică evaluare/zile.json)
     # fișierele paginii stau în drumuri_date/evaluare_pagina (în memoria rulărilor); dosarul „evaluare” de lângă
     # script nu e în memorie, deci între două rulări ale evaluării lipsea și pagina dispărea de pe site

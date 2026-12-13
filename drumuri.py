@@ -44,6 +44,8 @@ OUT_TARA = os.path.join(DT, "pagina")             # se publică drept drumuri_ta
 RES_TARA = 2                                      # km: celulele hărții pe țară
 SPIN_TARA_H = 12                                  # pornirea de la zero pe țară: 12 h de analize (se continuă la rulările următoare)
 PLOI = os.path.join(DD, "ploaie_ore.npz")          # ploaia orară analizată, ultimele 13 ore (inundații locale)
+PLOI_TARA = os.path.join(DT, "ploaie_ore_tara.npz")      # la fel, pe toată țara
+FLUX_TARA = os.path.join(DT, "ploaie_flux_tara.npz")     # ploaia măsurată + prognozată pentru inundatii_tara.py
 HIDRO = os.path.join(DD, "hidro_galati.npz")      # relieful și rețeaua de scurgere (o singură dată)
 DT_S = 600.0                                   # pasul modelului (s)
 SPIN_H = 30                                    # pornirea de la zero: 30 h de analize în urmă
@@ -583,12 +585,12 @@ def pack(fields, h, w):
     return rg.pack(fields, 0, 0, h, w)
 
 
-def rain_history(H, new):
+def rain_history(H, new, path=PLOI, deadline=None):
     """ploaia orară (mm în ora încheiată la h) pentru orele H−11 … H: din rularea curentă, din fișierul păstrat
-       și, pentru orele lipsă (prima rulare), din analizele orare refăcute"""
+       și, pentru orele lipsă (prima rulare), din analizele orare refăcute (cât permite deadline, dacă e dat)"""
     have = {}
     try:
-        with np.load(PLOI) as d:
+        with np.load(path) as d:
             for k in d.files:
                 have[datetime.strptime(k[2:], "%Y%m%d%H").replace(tzinfo=timezone.utc)] = d[k].astype(np.float32)
     except Exception:
@@ -598,13 +600,15 @@ def rain_history(H, new):
     want = [H - timedelta(hours=k) for k in range(11, -1, -1)]
     for h in want:
         if h not in have:
+            if deadline is not None and time.time() > deadline:
+                continue
             Fh = analysis_hour(h)
             if Fh is not None:
                 have[h] = np.asarray(Fh["rain"], np.float32)
     keep = {h: a for h, a in have.items() if H - timedelta(hours=13) < h <= H}
-    np.savez_compressed(PLOI + ".tmp.npz", **{"h_" + h.strftime("%Y%m%d%H"): np.round(np.nan_to_num(a), 2).astype(np.float16)
-                                               for h, a in keep.items()})
-    put(PLOI + ".tmp.npz", PLOI)
+    np.savez_compressed(path + ".tmp.npz", **{"h_" + h.strftime("%Y%m%d%H"): np.round(np.nan_to_num(a), 2).astype(np.float16)
+                                              for h, a in keep.items()})
+    put(path + ".tmp.npz", path)
     out = [(h, keep[h]) for h in want if h in keep]
     if not out or out[-1][0] != H:
         return []
@@ -975,6 +979,9 @@ def main_tara():
         put(STATE_TR + ".tmp.npz", STATE_TR)
     # 1. analizele orare; la pornirea de la zero se continuă la rulările următoare dacă timpul nu ajunge
     H = ts; nh = 0
+    new_rain = {}                                   # ploaia orară analizată în această rulare (inundațiile pe țară)
+    if Fa is not None:
+        new_rain[Fa["t"]] = Fa["rain"]
     while H < Hlast:
         if time.time() - t_start > 0.6 * budget:
             save_state(H)
@@ -984,6 +991,7 @@ def main_tara():
         Fb = analysis_hour(H + timedelta(hours=1))
         if Fb is None or Fa is None:
             break
+        new_rain[Fb["t"]] = Fb["rain"]
         integrate_pair(roads, idx, pos_b, Fa, Fb, lat_a, lon_a)
         try:
             drift_step(Fb, 1.0)
@@ -1070,6 +1078,22 @@ def main_tara():
     put(os.path.join(OUT_TARA, "index.js.tmp"), os.path.join(OUT_TARA, "index.js"))
     log.info("țara: %d termene, %d celule de %d km (fără date de model: %d), %.0f s; acum: %s", len(files), idx.size, RES_TARA, nfara, time.time() - t_start,
              ", ".join("%s %d" % (dm.RECOM[k], n) for k, n in enumerate(rez[0]["rec"]) if n))
+    # 4. ploaia pentru inundațiile pe țară (inundatii_tara.py): măsurată în ultimele 12 ore (radar + pluviometre) și
+    #    prognozată la aceleași termene ca harta (1 km, mm/h); orele lipsă se refac doar cât permite timpul rulării
+    try:
+        obs = rain_history(H, new_rain, PLOI_TARA, deadline=t_start + 0.85 * budget)
+        np.savez_compressed(FLUX_TARA + ".tmp.npz", shape=np.array([NY, NX]), tf=tf.strftime("%Y-%m-%dT%H:%MZ"),
+                            src=", ".join(sorted({F["src"] for F in FC})),
+                            obs_t=np.array([h.strftime("%Y-%m-%dT%H:%MZ") for h, _ in obs]),
+                            obs=np.array([np.round(np.nan_to_num(a), 2) for _, a in obs], np.float16).reshape(len(obs), NY, NX),
+                            fc_t=np.array([F["t"].strftime("%Y-%m-%dT%H:%MZ") for F in FC]),
+                            fc=np.array([np.round(np.nan_to_num(np.asarray(F["rain"], np.float64)), 2) for F in FC],
+                                        np.float16).reshape(len(FC), NY, NX))
+        put(FLUX_TARA + ".tmp.npz", FLUX_TARA)
+        log.info("țara: ploaia pentru inundații: %d ore măsurate (%s … %s), %d termene de prognoză",
+                 len(obs), obs[0][0].strftime("%d.%m %H") if obs else "-", obs[-1][0].strftime("%d.%m %H") if obs else "-", len(FC))
+    except Exception as e:
+        log.warning("țara: ploaia pentru inundații nu a putut fi salvată (%s)", e)
 
 
 # ---------------- alerte pe telefon (ntfy) ----------------

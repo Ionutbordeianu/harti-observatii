@@ -1,5 +1,6 @@
 """Rularea în cloud (GitHub Actions), la fiecare 5 minute, unul după altul:
    1. drumurile (Galați la cel mult 14 minute, toată țara la 30 de minute; ies pe pagină la publicarea radarului),
+   1a'. inundațiile din ploaie pe toată țara (după fiecare hartă nouă a drumurilor pe țară),
    1b. inundațiile (o dată pe oră),
    1c. avertizările meteo oficiale ANM pentru aplicație (la fiecare rulare),
    2. radarul (care publică pagina radar, pagina de drumuri și pagina de inundații),
@@ -88,6 +89,16 @@ if os.path.exists("drumuri.py") and due(_mt, 30):
     if r_t == 0:
         os.makedirs(os.path.dirname(_mt), exist_ok=True)
         open(_mt, "w").write(str(time.time()))
+# 1a'. inundațiile din ploaie pe toată țara (văi și orașe, 1 km): după fiecare ploaie nouă salvată de harta drumurilor pe
+#      țară (aceeași ploaie măsurată și prognozată); prima dată se descarcă relieful și gradul de urbanizare (o singură
+#      dată, păstrate în inundatii/). O rulare eșuată se reia doar la ploaia următoare (30 de minute), nu la 5 minute.
+_fl = os.path.join("drumuri_date", "tara", "ploaie_flux_tara.npz")
+_mi = os.path.join("inundatii", "_ultima_tara.txt")
+if os.path.exists("inundatii_tara.py") and os.path.exists(_fl) and \
+        (not os.path.exists(_mi) or os.path.getmtime(_fl) > os.path.getmtime(_mi)):
+    run("inundatii_tara.py", 6 * 60)
+    os.makedirs("inundatii", exist_ok=True)
+    open(_mi, "w").write(str(time.time()))
 # 1b. inundațiile (o dată pe oră; publicarea o face radarul)
 if os.path.exists("inundatii.py") and due("_ultima_inund.txt", 60):
     if run("inundatii.py", 7 * 60) == 0:
