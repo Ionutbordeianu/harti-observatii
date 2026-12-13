@@ -8,13 +8,14 @@
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
 <style>
 :root{color-scheme:light;--bg:#ffffff;--panel:#f6f8fa;--line:#d9dee3;--ink:#111417;--muted:#566370;--accent:#0b7f8f;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
-*{box-sizing:border-box}html,body{margin:0;height:100%}
+*{box-sizing:border-box}html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body);display:flex;flex-direction:column}
 header{display:flex;align-items:baseline;gap:16px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:#fff}
 h1{font:600 18px var(--body);margin:0}.sub{color:var(--muted);font-size:13px}header a{color:var(--accent);margin-left:auto;font-size:13px}
-main{flex:1;min-height:0;display:grid;grid-template-columns:270px 1fr 380px;grid-template-rows:1fr auto auto}
-aside{grid-row:1/4;border-right:1px solid var(--line);padding:12px;overflow:auto;background:var(--panel)}
-#bul{grid-column:3;grid-row:1/4;border-left:1px solid var(--line);padding:12px 14px;overflow:auto;background:var(--panel)}
+main{display:grid;grid-template-columns:270px minmax(0,1fr);grid-template-rows:minmax(520px,calc(100vh - 150px)) auto auto auto}
+aside{grid-row:1/5;border-right:1px solid var(--line);padding:12px;background:var(--panel)}
+#bul{grid-column:2;grid-row:4;border-top:1px solid var(--line);padding:12px 16px 18px;background:var(--panel);columns:2 420px;column-gap:28px}
+#bul .hd{column-span:all}#bul p{break-inside:avoid}
 h2{font:600 11px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
 h2:first-child{margin-top:0}
 button,select{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:6px;font:13px var(--body);cursor:pointer}
@@ -319,8 +320,7 @@ function legend(){const L=document.getElementById('leg'),L_=L;const p=PRODS.find
  if(f&&p[0]==='a24')h+=f.a24?` <span>· până la ${fmt.format(new Date(f.a24))}`+(f.q?` · ${f.q['24']||0} din 24 de ore corectate cu pluviometrele ANM`:'')+'</span>':' <span>· încă nu există 24 de ore încheiate la rând'+(f.n24!=null?' (deocamdată '+f.n24+' din 24; o oră lipsă — de ex. radar oprit — reia numărătoarea)':'')+'</span>';
  L.innerHTML=h}
 function bulletin(){const f=curFrame();const Bu=document.getElementById('bul');if(!f){return}
- Bu.innerHTML=`<div class="hd">${f.head}</div>`+f.lines.map(l=>`<p>${l}</p>`).join('')+
- `<div class="note">Metode: volume polare ANM citite pe primele 3 elevații; blocarea fasciculului de relief (Bech et al. 2003) și „hybrid scan” — în fiecare punct cea mai joasă elevație blocată sub 50%, cu corecția blocării parțiale (Fulton et al. 1998); compozit „cel mai jos fascicul” (raza efectivă 4/3); clasificarea hidrometeorilor fuzzy Park et al. (2009), cu ecourile de sol și biologice eliminate ca clase ale algoritmului, plus hartă statică de ecouri fixe după frecvența de apariție (practica OPERA/BALTRAD; turbinele eoliene din Dobrogea); stratul de topire după criteriile Giangrande et al. (2008); intensitate după clasa de hidrometeori (Giangrande &amp; Ryzhkov 2008); cumul orar din toate volumele de 5 minute (oră validă cu ≥ 10 din 12 volume); deplasarea prin TREC (Rinehart &amp; Garvey 1978) și prognoza pe 2 ore S-PROG (Seed 2003) cu extrapolare semi-lagrangiană (Germann &amp; Zawadzki 2002), verificată continuu față de observație; de la +2 h la +6 h: îmbinarea extrapolării radar cu precipitațiile modelelor ALADIN, ALARO, ICON și ECMWF (ultimele două rulări ale fiecăruia, corectate pe radarul de acum), cu ponderea modelelor crescând liniar de la 0 la +2 h la 100% la +6 h, ca în INCA (Haiden et al. 2011), verificată la +3, +4 și +6 h față de radar; în prognoză: reflectivitatea cu același lanț S-PROG pe dBZ (ca pysteps, Pulkkinen et al. 2019), tipul la sol ca INCA (Haiden et al. 2011: temperatura analizată la stații + tendința modelului ICON, criteriile temperaturii umede), produsele de celulă (grindină, rafale, VIL, vârful ecourilor, zonele de risc) mutate odată cu celulele până la +60 min, ca TRT (MeteoSwiss); grindina MESH/POH (Witt et al. 1998) și rafalele (Stewart 1991) din volumul complet, cu izotermele din modelul ICON; satelit EUMETSAT (EUMETView); tipul la sol pe relieful real (stratul de topire și temperatura umedă, Stull 2011); vânt VAD (Browning &amp; Wexler 1968). Interpretare automată — nu înlocuiește avertizările ANM.</div>`}
+ Bu.innerHTML=`<div class="hd">${f.head}</div>`+f.lines.map(l=>`<p>${l}</p>`).join('')}
 
 // ---------- valori la mouse ----------
 const hov=document.getElementById('hov');let lastHover=null;
