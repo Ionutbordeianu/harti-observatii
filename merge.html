@@ -97,15 +97,17 @@ function draw(){if(!D||!S)return;const F=D.F[fname()];if(!F)return;const P=pal()
   const col=colorOf(q/F.sc,P);if(!col)continue;const o=(r*S.pw+c)*4;O[o]=col[0];O[o+1]=col[1];O[o+2]=col[2];O[o+3]=lay==='q'?190:230}}
  ctx.putImageData(im,0,0);const src=map&&map.getSource('mg');if(src)src.updateImage({url:cv.toDataURL(),coordinates:COORDS})}
 function legend(){const P=pal();$('leg').innerHTML='<b>'+(lay==='f'?'Intensitate':lay==='a'?'Cumul de la emitere':'Încredere')+'</b> ('+unit()+')<div class="b">'+P[1].map((c,k)=>'<span><i style="background:'+c+'"></i>'+nf(P[0][k],Number.isInteger(P[0][k])?0:1)+'</span>').join('')+'</div>'}
+// ultimul termen cu verificări: după el, ponderile și încrederea folosesc scorurile acelui termen
+const maxV=()=>Math.max(0,...Object.keys(M.scores||{}).map(Number));
 function label(){const L=leads()[idx];const t=Date.parse(M.issue)+L*60000;
- $('tl').innerHTML=(lay==='a'?'cumul '+(L/60)+' h, până la ':'')+esc(lead(L))+' <small>· '+esc(fmt.format(new Date(t)))+'</small>'}
+ $('tl').innerHTML=(lay==='a'?'cumul '+(L/60)+' h, până la ':'')+esc(lead(L))+' <small>· '+esc(fmt.format(new Date(t)))+'</small>'+(lay==='q'&&L>maxV()&&maxV()?'<br><small>încă nu sunt verificări la '+esc(lead(L))+': încrederea folosește scorurile de la '+esc(lead(maxV()))+'</small>':'')}
 function weights(){const L=lay==='a'?Math.max(...M.leads.filter(x=>x<=leads()[idx])):leads()[idx];const w=M.w[String(L)];
  if(!w){$('wt').textContent='–';return}
  const r=Object.entries(w.r||{}).sort((a,b)=>b[1]-a[1]);const rp=pct(r.map(x=>x[1]));const mp=pct([w.m||0,1-(w.m||0)]);
  $('wt').innerHTML='La '+esc(lead(L))+': modelele <b>'+mp[0]+' %</b>, radarul '+mp[1]+' % (unde radarul are date)'+
-  (r.length?'<br>Între modele: '+r.map(([k],i)=>esc(k)+' <b>'+rp[i]+' %</b>').join(', '):'')+'<br>Ponderile modelelor: '+esc(M.mwsrc||'–')}
+  (r.length?'<br>Între modele: '+r.map(([k],i)=>esc(k)+' <b>'+rp[i]+' %</b>').join(', '):'')+'<br>Ponderile modelelor: '+esc(M.mwsrc||'–')+(L>maxV()&&maxV()?' (după '+esc(lead(maxV()))+', cele de la '+esc(lead(maxV()))+', până se strâng verificări)':'')}
 function scores(){const L=Object.keys(M.scores||{}).map(Number).sort((a,b)=>a-b);if(!L.length){$('sc').innerHTML='<span class="note">încă nu sunt cazuri verificate</span>';return}
- const cols=[...new Set(L.flatMap(l=>Object.keys(M.scores[String(l)])))];const order=['îmbinare','extrapolare radar','modele calibrate','modele brute'];cols.sort((a,b)=>(order.indexOf(a)+1||9)-(order.indexOf(b)+1||9)||a.localeCompare(b));
+ const cols=[...new Set(L.flatMap(l=>Object.keys(M.scores[String(l)])))].filter(c=>c!=='K'&&c!=='Q');const order=['îmbinare','extrapolare radar','modele calibrate','modele brute'];cols.sort((a,b)=>(order.indexOf(a)+1||9)-(order.indexOf(b)+1||9)||a.localeCompare(b));
  $('sc').innerHTML='<table><thead><tr><th>Sursa</th>'+L.map(l=>'<th>'+esc(lead(l).replace(' 00 min',''))+'</th>').join('')+'</tr></thead><tbody>'+cols.map(c=>'<tr><td>'+esc(c)+'</td>'+L.map(l=>{const v=(M.scores[String(l)]||{})[c];return '<td>'+(v&&v[0]!=null?nf(v[0],2):'–')+'</td>'}).join('')+'</tr>').join('')+'</tbody></table>';
  $('scn').textContent='FSS pe vecinătăți de 10 km (1 = perfect), față de radarul ANM; '+M.n+' verificări'+(M.since?' de la '+M.since.slice(6,8)+'.'+M.since.slice(4,6)+'.'+M.since.slice(0,4):'')+'.'}
 function setLay(l){lay=l;if(!M||!M.leads)return;['f','a','q'].forEach(k=>$('b-'+k).setAttribute('aria-pressed',k===l));const n=leads().length;$('sl').max=Math.max(0,n-1);idx=Math.min(idx,n-1);$('sl').value=idx;
