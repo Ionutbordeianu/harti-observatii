@@ -4612,6 +4612,9 @@ def publish():
     # pagina „Satelit” (statică: imaginile EUMETSAT se cer direct din browser)
     if os.path.exists(os.path.join(HERE, "satelit.html")):
         mine.append(("satelit.html", os.path.join(HERE, "satelit.html")))
+    # portalul nou, în probă (îl publică și obs_harti.py, o dată pe oră; aici ajunge pe site în câteva minute)
+    if os.path.exists(os.path.join(HERE, "portal_nou.html")):
+        mine.append(("portal_nou.html", os.path.join(HERE, "portal_nou.html")))
     # aplicația de telefon (statică, în dosarul ei, ca lucrătorul de fundal să nu atingă restul site-ului)
     da = os.path.join(HERE, "aplicatie")
     if os.path.isdir(da):
@@ -4631,7 +4634,7 @@ def publish():
         t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
         existing = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob"}
         have = set(existing.values())
-        tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in existing.items() if not p.startswith(("radar", "drumuri", "inundatii", "meteograme", "sezonier", "satelit", "aplicatie/", "instabilitate/") + (("evaluare",) if have_eval else ()))]
+        tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in existing.items() if not p.startswith(("radar", "drumuri", "inundatii", "meteograme", "sezonier", "satelit", "aplicatie/", "instabilitate/", "portal_nou") + (("evaluare",) if have_eval else ()))]
         for path, local in mine:
             data = open(local, "rb").read()
             sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()

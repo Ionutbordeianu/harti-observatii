@@ -125,7 +125,7 @@ body.vh #side{display:flex}
 .stc .h{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--mut)}
 .stc .h i{width:10px;height:10px;border-radius:50%;background:var(--ok)}.stc .h i.y{background:var(--warn)}.stc .h i.r{background:var(--bad)}.stc .h i.g{background:#7f8da3}
 .stc .v{font-size:14px;line-height:1.45}
-.mount{grid-column:1/-1;height:90px;margin:0 -16px -16px;opacity:.9}
+.mount{grid-column:1/-1;width:calc(100% + 32px);height:90px;margin:0 -16px -16px;opacity:.9;display:block}
 footer{border-top:1px solid var(--line);color:var(--mut);font-size:13.5px;background:rgba(4,14,38,.6)}
 footer .in{max-width:1500px;padding:22px 18px;display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:24px}
 footer h3{margin:0 0 6px;color:#fff;font-size:14px}
@@ -141,7 +141,7 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
  .body{flex-direction:column}body.vh #side{flex:0 0 auto;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:8px}
  #side button,#side a{width:auto;white-space:nowrap;flex:0 0 auto}#side hr,#side .tag{display:none}
  #home{overflow:visible}.body{overflow:auto}
- .brand b{font-size:20px}.brand small{display:none}.mapc{height:380px}.pc .bd{flex-direction:column}.cityc .t{font-size:60px}
+ .brand b{font-size:20px}.brand small{display:none}.mapc{height:420px}.mcap{left:14px;right:auto;bottom:auto;top:72px;max-width:calc(100% - 28px)}.legend{min-width:0;right:64px}.pc .bd{flex-direction:column}.cityc .t{font-size:60px}
  footer .in{grid-template-columns:1fr}}
 </style>
 </head>
@@ -413,13 +413,19 @@ async function lastTime(layer){const s=await fetch('https://view.eumetsat.int/ge
 function sunEl(t,lat,lon){const R=Math.PI/180,d=t/86400-10957.5,g=(357.529+0.98560028*d)*R,q=280.459+0.98564736*d,L=(q+1.915*Math.sin(g)+0.020*Math.sin(2*g))*R,e=(23.439-3.6e-7*d)*R;
  const ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L)),dec=Math.asin(Math.sin(e)*Math.sin(L)),ha=(((18.697374558+24.06570982441908*d)%24)*15+lon)*R-ra;
  return Math.asin(Math.sin(lat*R)*Math.sin(dec)+Math.cos(lat*R)*Math.cos(dec)*Math.cos(ha))/R}
-// imaginea vizibilă e utilă doar cu Soarele sus deasupra României: soarele la cel puțin 10° în centrul țării (45,9° N, 25° E)
-function lastDay(t){let x=Math.floor(t.getTime()/600000)*600000;for(let k=0;k<6*24*2;k++,x-=600000)if(sunEl(x/1000,45.9,25)>=10)return new Date(x);return null}
+// canalul vizibil e luminos doar cu Soarele sus deasupra României (centrul țării, 45,9° N, 25° E): se arată ultima imagine
+// dacă Soarele e la cel puțin 15° și la cel puțin 60 % din înălțimea lui de la amiază; altfel imaginea de la ultima amiază
+// (măsurat pe 13.12.2026: luminozitatea medie 66 la amiază, 44 cu Soarele la 10°, 23 la 4°)
+function v6Time(t){const s=x=>sunEl(x/1000,45.9,25);const T=Math.floor(t.getTime()/600000)*600000;
+ const noonOf=d=>{let b=d,be=-99;for(let x=d;x<d+86400000;x+=600000){const e=s(x);if(e>be){be=e;b=x}}return [b,be]};
+ const d0=Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate());let [n,emax]=noonOf(d0);
+ if(s(T)>=Math.max(15,0.6*emax))return [new Date(T),false];
+ if(n>T)n=noonOf(d0-86400000)[0];return [new Date(n),true]}
 let IRT=null;
-async function v6(){try{const t=await lastTime('vis06_hrfi');const d=lastDay(t);if(!d)throw new Error('fără imagine de zi');
+async function v6(){try{const t=await lastTime('vis06_hrfi');const [d,noon]=v6Time(t);
   const img=$('v6-img');img.onerror=()=>{$('v6-cap').textContent='Imaginea în vizibil nu poate fi încărcată acum'};img.src=wmsImg('vis06_hrfi',d.toISOString(),1080,720);
-  outline('v6-ol','#ffd400');const zi=d.getTime()<t.getTime()-11*60000;
-  $('v6-cap').textContent='Meteosat-12 · vizibil 0,6 µm · '+fmt.format(d)+(zi?' (ultima imagine de zi; noaptea canalul vizibil e negru)':'')}
+  outline('v6-ol','#ffd400');
+  $('v6-cap').textContent='Meteosat-12 · vizibil 0,6 µm · '+fmt.format(d)+(noon?' (imaginea de la amiază: acum Soarele e prea jos pentru canalul vizibil)':'')}
  catch(e){$('v6-cap').textContent='Imaginea în vizibil nu poate fi încărcată acum'}}
 
 // ---------- harta mare: radar / satelit infraroșu ----------
@@ -456,7 +462,7 @@ $('l-radar').onclick=()=>setLayer('radar');$('l-sat').onclick=()=>setLayer('sat'
 let CITY_T=null;
 function cityLoad(){const f=$('appf');f.src=W+'harti-observatii/aplicatie/?portal&t='+Math.floor(Date.now()/6e5);
  clearTimeout(CITY_T);CITY_T=setTimeout(()=>{if(!$('c-big'))$('c-msg').textContent='Prognoza nu poate fi calculată acum. Deschide aplicația pentru detalii.'},45000)}
-window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const m=e.data;if(!m||m.src!=='meteo-app'||m.v!==1)return;clearTimeout(CITY_T);
+window.addEventListener('message',e=>{if(e.origin!==self.origin)return;const m=e.data;if(!m||m.src!=='meteo-app'||m.v!==1)return;clearTimeout(CITY_T);
  const n=m.now,d=(m.days||[]).filter(x=>!x.part).slice(0,4);const A=W+'harti-observatii/aplicatie/';
  $('city').innerHTML='<div class="loc"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span>'+esc(m.loc)+'</span></div>'+
   '<div class="now" id="c-big"><div><div class="t">'+esc(n.T)+'<small>°C</small></div><div class="fl">Resimțită: '+esc(n.fl)+' °C</div></div><div class="ic">'+n.ic+'</div></div>'+
@@ -465,7 +471,7 @@ window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const
   '<div class="d4">'+d.map(x=>'<div><b>'+esc(x.wd.charAt(0).toUpperCase()+x.wd.slice(1))+'</b><small>'+esc(x.dt)+'</small><div class="di">'+x.ic+'</div><span class="tt">'+esc(x.tx)+'° / '+esc(x.tn)+'°</span></div>').join('')+'</div>'+
   '<div class="go"><span style="color:var(--mut)">Prognoza combinată din toate modelele'+(m.offline?' · <span class="warn">salvată, fără internet</span>':'')+'</span><a href="'+A+'" target="_blank" rel="noopener">în aplicație →</a></div>'});
 
-// ---------- cardul Prognoze: temperatura prognozată de fiecare model la ora 12 UTC (14:00 ora României) ----------
+// ---------- cardul Prognoze: temperatura prognozată de fiecare model la ora 12 UTC (14:00 iarna, 15:00 vara, ora României) ----------
 const PM={aladin:['ALADIN','harti-aladin','prog-aladin'],alaro:['ALARO-4','harti-meteo','prog-alaro'],icon:['ICON','harti-icon','prog-icon'],ecmwf:['ECMWF','harti-ecmwf','prog-ecmwf']};
 let PMK='aladin',PMN=0;
 async function gunzipB64(s){const bin=atob(s);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
@@ -478,14 +484,14 @@ function unMED(z,off,w,h,k0,st,out){const n=w*h,x=new Int32Array(n),Z=z.length/2
 const afterEq=s=>JSON.parse(s.slice(s.indexOf('=')+1).trim().replace(/;\s*$/,''));
 async function pmShow(k){PMK=k;const my=++PMN;const [nm,repo,view]=PM[k];
  document.querySelectorAll('[data-pm]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pm===k));
- const cv=$('pm-cv'),ctx=cv.getContext('2d');ctx.clearRect(0,0,TW,TH);roFill(ctx,'#173a5c');$('pm-rng').textContent='…';$('pm-when').textContent='Se încarcă '+nm+'…';$('pm-run').textContent='';
+ const cv=$('pm-cv'),ctx=cv.getContext('2d');ctx.clearRect(0,0,TW,TH);roFill(ctx,'#173a5c');$('pm-lg').innerHTML='';$('pm-rng').textContent='…';$('pm-when').textContent='Se încarcă '+nm+'…';$('pm-run').textContent='';
  try{const runs=afterEq(await fetch(W+repo+'/data/runs.js?t='+Math.floor(Date.now()/6e5)).then(r=>r.text()));const run=runs[0].run;
   const r0=Date.UTC(+run.slice(0,4),+run.slice(4,6)-1,+run.slice(6,8),+run.slice(8,10));
   const meta=afterEq(await fetch(W+repo+'/data/'+run+'/meta.js').then(r=>r.text()));const G=meta.grid,hrs=meta.hours;
   // ora-țintă: azi la 12 UTC dacă e încă înainte de 11 UTC, altfel mâine la 12 UTC
   const now=Date.now();const d0=new Date(now);let tg=Date.UTC(d0.getUTCFullYear(),d0.getUTCMonth(),d0.getUTCDate(),12);if(now>tg-3600e3)tg+=86400e3;
   const h=Math.round((tg-r0)/3600e3);const runTxt='Rularea '+run.slice(6,8)+'.'+run.slice(4,6)+' '+run.slice(8,10)+' UTC'+((now-r0)/3600e3>(k==='alaro'?44:27)?' · ⚠ veche':'');
-  if(!hrs.includes(h)){if(my!==PMN)return;$('pm-when').textContent='Temperatura '+(fmtD.format(new Date(tg)))+', ora 14';$('pm-rng').textContent='–';
+  if(!hrs.includes(h)){if(my!==PMN)return;$('pm-when').textContent='Temperatura '+fmtD.format(new Date(tg))+', ora '+fmtHm.format(new Date(tg));$('pm-rng').textContent='–';
    $('pm-run').innerHTML=esc(runTxt)+'<br>Ultima rulare '+esc(nm)+' nu ajunge până la această oră.';return}
   window.ALARO_DATA=window.ALARO_DATA||{};await loadJS(W+repo+'/data/'+run+'/h'+String(h).padStart(2,'0')+'.js?r='+run);
   const j=window.ALARO_DATA[h];delete window.ALARO_DATA[h];if(!j||!j.f.t2m)throw new Error('lipsește temperatura');
@@ -500,8 +506,8 @@ async function pmShow(k){PMK=k;const my=++PMN;const [nm,repo,view]=PM[k];
    for(let x=0;x<TW;x++){const o=(y*TW+x)*4;if(M[o+3]<128)continue;const lon=BOX[0]+(x+0.5)/TW*(BOX[2]-BOX[0]);const ii=Math.round((lon-G.lon0)/G.dlon);if(ii<0||ii>=Wd)continue;
     const v=T[jj*Wd+ii];if(!(v>-90&&v<70))continue;const c=tRGB(v);D[o]=c[0];D[o+1]=c[1];D[o+2]=c[2];D[o+3]=255}}
   ctx.putImageData(im,0,0);
-  $('pm-when').textContent='Temperatura '+fmtD.format(new Date(tg))+', ora 14';
-  $('pm-rng').textContent=mn<1e9?dc0(mn)+' … '+dc0(mx)+' °C':'–';$('pm-run').innerHTML='în România · '+esc(nm)+'<br>'+esc(runTxt).replace('⚠ veche','<span class="warn">⚠ veche</span>')}
+  $('pm-when').textContent='Temperatura '+fmtD.format(new Date(tg))+', ora '+fmtHm.format(new Date(tg));
+  $('pm-rng').textContent=mn<1e9?dc0(mn)+' … '+dc0(mx)+' °C':'–';tLegend($('pm-lg'));$('pm-run').innerHTML='în România · '+esc(nm)+'<br>'+esc(runTxt).replace('⚠ veche','<span class="warn">⚠ veche</span>')}
  catch(e){if(my!==PMN)return;$('pm-when').textContent=nm;$('pm-rng').textContent='–';$('pm-run').textContent='Prognoza '+nm+' nu poate fi citită acum.'}}
 document.querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>pmShow(b.dataset.pm));
 $('pm-go').onclick=()=>go(PM[PMK][2]);
@@ -532,7 +538,7 @@ async function avStat(){try{window.AVERT=null;await loadJS(W+'harti-observatii/r
   const act=A.w.filter(w=>Date.parse(w.de)<=now&&now<=Date.parse(w.pana)),viit=A.w.filter(w=>Date.parse(w.de)>now);const mx=Math.max(0,...act.map(w=>w.lvl||0));
   const cod=act.length?act.slice().sort((a,b)=>b.lvl-a.lvl).map(w=>'cod '+w.cod+' ('+w.tip+')').filter((v,i,a)=>a.indexOf(v)===i).join(', '):'';
   setSt('st-av',(act.length?'<b>'+act.length+(act.length===1?' avertizare în vigoare':' avertizări în vigoare')+'</b>: '+esc(cod):'Nicio avertizare în vigoare')+(viit.length?' · '+viit.length+' anunțate':'')+vechi(Date.parse(A.updated),120));
-  dot('d-av',mx>=2?'r':act.length||viit.length?'y':'')}catch(e){setSt('st-av','Avertizările nu pot fi citite acum.')}}
+  /* nivelurile ANM: 2 galben, 3 portocaliu, 4 roșu */dot('d-av',mx>=3?'r':act.length||viit.length?'y':'')}catch(e){setSt('st-av','Avertizările nu pot fi citite acum.')}}
 
 // ---------- „Ultima actualizare” din antet: ora ultimei imagini radar (datele cele mai dese) ----------
 async function updTime(){try{await loadJS(W+'harti-observatii/radar/frames.js');const S=window.RADAR_STATE;const t=new Date(S.frames[S.frames.length-1].t).getTime();
