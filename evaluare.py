@@ -49,6 +49,11 @@ OM_MODELS = (("GFS", "gfs_seamless", "ncep_gfs025", 120), ("UKMO", "ukmo_seamles
 # GEM (Canada) scos la 07.12.2026: abatere mare la temperatură (RMSE 3,6–4,1 °C, bias −3,0…−3,5 °C la +7…+24 h),
 # ar fi tras prognoza combinată în jos; nu mai e evaluat și nu mai intră în ponderi
 ALL_MODELS = [m for m, _ in MODELS] + [m for m, _, _, _ in OM_MODELS]
+# controlul rafinării pe relieful de 2,3 km (13.12.2026): aceleași rulări ICON și ECMWF ca pe pagini, dar valorile brute ale
+# modelelor (Open-Meteo Single Runs API, celula modelului, fără corecția de altitudine: elevation=nan). Nu intră în
+# clasament și nici în ponderile prognozei combinate (nu sunt în ALL_MODELS); se compară cu ICON / ECMWF de pe pagini
+RAW_MODELS = (("ICON brut", "icon_eu", "harti-icon"), ("ECMWF brut", "ecmwf_ifs", "harti-ecmwf"))
+RAW_DAYS = 8                                          # la prima rulare se refac și rulările din ultimele 8 zile
 POND_MIN_N = 3000                                     # comparații pe model și parametru (≈ o zi și jumătate de rulări)
 POND_MIN_DAYS = 5                                     # zile distincte cu comparații, înainte de ponderile după eroare
 MAX_LEAD_H = 72                                       # termenele modelelor evaluate
@@ -339,6 +344,55 @@ def capture_openmeteo(ids, slon, slat, deadline):
     lim = time.time() - 4 * 86400
     done = {k: v for k, v in done.items() if int(k.split("_")[1]) >= lim}
     save_json(os.path.join(ED, "capturat_openmeteo.json"), done)
+
+
+# ---------------- 1c. modelele brute (controlul rafinării) ----------------
+def capture_raw(ids, slon, slat, deadline):
+    """rulările de la 00 și 12 UTC din ultimele RAW_DAYS zile (aceleași ca pe paginile ICON / ECMWF), la toate stațiile,
+       o cerere pe rulare; o rulare deja reținută nu se mai cere"""
+    done = load_json(os.path.join(ED, "capturat_brut.json"), {})
+    now = datetime.now(timezone.utc)
+    lat = ",".join("%.4f" % x for x in slat); lon = ",".join("%.4f" % x for x in slon)
+    elev = ",".join("nan" for _ in slat)
+    r_last = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=7)
+    r_last = r_last.replace(hour=12 if r_last.hour >= 12 else 0)
+    runs = [r_last - timedelta(hours=12 * k) for k in range(2 * RAW_DAYS)]
+    for name, api, _repo in RAW_MODELS:
+        for ref in runs:
+            if time.time() > deadline:
+                break
+            key = "%s_%s" % (name, ref.strftime("%Y%m%d%H"))
+            if done.get(key, 0) is True or (isinstance(done.get(key), int) and done[key] >= 3):
+                continue
+            url = ("https://single-runs-api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&elevation=%s&models=%s"
+                   "&run=%s&forecast_hours=%d&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation"
+                   "&timezone=GMT&timeformat=unixtime" % (lat, lon, elev, api, ref.strftime("%Y-%m-%dT%H:%M"), MAX_LEAD_H + 1))
+            try:
+                js = json.loads(http(url, timeout=120))
+            except Exception as e:
+                done[key] = (done.get(key, 0) if isinstance(done.get(key), int) else 0) + 1
+                log.info("%s rularea %s: nu poate fi citită (%s)", name, ref.strftime("%d.%m %H UTC"), e)
+                continue
+            if isinstance(js, dict):
+                js = [js]
+            if len(js) != len(ids) or "hourly" not in js[0]:
+                log.warning("%s rularea %s: răspuns incomplet — nu rețin", name, ref.strftime("%d.%m %H UTC")); continue
+            tt = np.array(js[0]["hourly"]["time"], np.int64)
+            run_h = int(ref.timestamp()) // 3600
+            sel = [k for k, t in enumerate(tt) if 1 <= t // 3600 - run_h <= MAX_LEAD_H]
+            if not sel:
+                continue
+            def col(v):
+                return np.array([[np.nan if j["hourly"][v][k] is None else j["hourly"][v][k] for j in js] for k in sel], float)
+            V = {"T": col("temperature_2m"), "W": col("wind_speed_10m"), "G": col("wind_gusts_10m"), "P": col("precipitation")}
+            V["G"] = np.fmax(V["G"], V["W"])
+            lead = [int(tt[k] // 3600 - run_h) for k in sel]
+            save_pending("modele", name, "%d_%03d" % (run_h, min(lead)), ids, [int(tt[k] // 3600) for k in sel], lead, V, [1] * len(sel))
+            done[key] = True
+            log.info("%s rularea %s: %d termene reținute la %d stații", name, ref.strftime("%d.%m %H UTC"), len(sel), len(ids))
+    lim = (now - timedelta(days=RAW_DAYS + 2)).strftime("%Y%m%d%H")
+    done = {k: v for k, v in done.items() if k.rsplit("_", 1)[1] >= lim}
+    save_json(os.path.join(ED, "capturat_brut.json"), done)
 
 
 # ---------------- 2. prognoza radar ----------------
@@ -686,7 +740,8 @@ def main():
     store = load_json(STORE, {})
     deadline = t_start + BUDGET_S
     for fn, args in ((capture_radar, (ids, slon, slat)), (capture_drumuri, (ids, slon, slat)),
-                     (capture_openmeteo, (ids, slon, slat, deadline)), (capture_models, (ids, slon, slat, deadline))):
+                     (capture_openmeteo, (ids, slon, slat, deadline)), (capture_models, (ids, slon, slat, deadline)),
+                     (capture_raw, (ids, slon, slat, deadline))):
         try:
             fn(*args)
         except Exception:
