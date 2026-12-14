@@ -1537,21 +1537,40 @@ def summary_galati(snaps, Ls, groups, gust):
     return {"rows": rows, "text": text}
 
 
+GRID5_NPY = os.path.join(HERE, "drumuri_500m_grila.npy")   # grila de 500 m livrată cu proiectul (construită și verificată o dată)
+GRID5_GEO = os.path.join(HERE, "drumuri_500m_geo.npy")
+GRID5_LAYERS = ("road", "bridge", "z", "mun", "inside", "lat", "lon", "y1", "x1")
+
+
 def grid500():
-    """grila de 500 m (drumuri_date/drumuri_500m.npz); prima dată se construiește (drumuri_500m.py, cu descărcarea
-       străzilor din cercul de 10 km). None dacă nu se poate (harta rămâne doar la 1 km)."""
+    """grila de 500 m: întâi cea livrată cu proiectul (drumuri_500m_grila.npy + drumuri_500m_geo.npy: străzile OSM din
+       14.12.2026, relieful Copernicus GLO-30, limita municipiului; datele brute nu sunt în memoria cloud), apoi
+       drumuri_date/drumuri_500m.npz, apoi construirea cu drumuri_500m.py. None dacă nu se poate (harta rămâne la 1 km)."""
+    try:
+        if os.path.exists(GRID5_NPY) and os.path.exists(GRID5_GEO):
+            A = np.load(GRID5_NPY); geo = np.load(GRID5_GEO)
+            d = {k: A[i] for i, k in enumerate(GRID5_LAYERS)}
+            d["road"] = d["road"].astype(np.uint8); d["bridge"] = d["bridge"] > 0.5
+            d["mun"] = d["mun"] > 0.5; d["inside"] = d["inside"] > 0.5; d["z"] = d["z"].astype(np.float32)
+            d["geo"] = geo
+            return d
+    except Exception as e:
+        log.warning("grila de 500 m livrată nu a putut fi citită (%s)", e)
+        print("drumuri: grila de 500 m livrată nu a putut fi citită (%s)" % e, flush=True)
     if not os.path.exists(G500):
         try:
             import drumuri_500m
             drumuri_500m.main()
         except Exception as e:
             log.warning("grila de 500 m nu a putut fi construită (%s); doar 1 km", e)
+            print("drumuri: grila de 500 m nu a putut fi construită (%s); doar 1 km" % e, flush=True)
             return None
     try:
         d = np.load(G500)
         return {k: d[k] for k in d.files}
     except Exception as e:
         log.warning("grila de 500 m nu a putut fi citită (%s)", e)
+        print("drumuri: grila de 500 m nu a putut fi citită (%s)" % e, flush=True)
         return None
 
 
