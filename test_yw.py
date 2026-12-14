@@ -77,15 +77,17 @@ def _grid_idw(vals_list, lo_, la_):
     return [up(np.where(sw > 0, (w * v).sum(-1) / np.maximum(sw, 1e-12), np.nan)) for v in vals_list], up(sw)
 
 
-def factors(A, G, lon, lat, rr, cc, ins, T=None):
+def factors(A, G, lon, lat, rr, cc, ins, T=None, only=None):
     """log F pe grila completă pentru fiecare metodă de estimare a factorului unei ore (None dacă ora nu are stații):
        log   media IDW a log((G+0,1)/(R+0,1)) la stațiile cu precipitații (metoda de acum, yw_factor)
        sume  raportul sumelor IDW: log((Σw·G + 0,1)/(Σw·R + 0,1)) (factor local ca raport de cantități)
        glob  raportul sumelor pe toate stațiile cu precipitații (un singur factor, MFB)"""
     Rv = A[rr, cc].astype(np.float64)
     ok = ins & np.isfinite(G) & np.isfinite(Rv)
+    if only is not None:
+        ok = ok & only
     wet = ok & ((Rv > 0.1) | (G > 0.1))
-    if ok.sum() < 12 or wet.sum() < 3:
+    if ok.sum() < (12 if only is None else 6) or wet.sum() < 3:
         return None
     lo_, la_ = lon[wet], lat[wet]
     (fl, gs, rs), sw = _grid_idw([np.log((G[wet] + 0.1) / (Rv[wet] + 0.1)), G[wet], Rv[wet]], lo_, la_)
@@ -119,6 +121,10 @@ def main():
         r = factors(A[k], G[k], lon, lat, rr, cc, ins, TT[k])
         if r is not None:
             LF[k] = r
+            # faza: factorul doar din stațiile fără ninsoare (T ≥ 0 °C); fără astfel de stații: fără corecție
+            rf = factors(A[k], G[k], lon, lat, rr, cc, ins, TT[k], np.isfinite(TT[k]) & (TT[k] >= 0.0))
+            for m_ in ("log", "sume"):
+                LF[k]["faza_" + m_] = rf[m_] if rf is not None else np.zeros_like(r["log"])
     print("ore cu factor: %d" % len(LF), flush=True)
     prev = lambda k, n: (datetime.strptime(k, "%Y%m%d%H") - timedelta(hours=n)).strftime("%Y%m%d%H")
     LMIN, L1MAX, L3MAX = math.log(0.1), 0.0, math.log(3.0)
@@ -128,7 +134,8 @@ def main():
          "log, 3 ore, ≤3": ("log", 3, L3MAX),
          "sume, 1 oră, ≤3": ("sume", 1, L3MAX), "sume, 3 ore, ≤1": ("sume", 3, L1MAX), "sume, 3 ore, ≤3": ("sume", 3, L3MAX),
          "glob, 3 ore, ≤3": ("glob", 3, L3MAX),
-         "ambele, 3 ore, 0,3–3": ("ambele", 3, L3MAX), "ploaie (T ≥ 2 °C), 3 ore, 0,3–3": ("ploaie", 3, L3MAX)}
+         "ambele, 3 ore, 0,3–3": ("ambele", 3, L3MAX), "ploaie (T ≥ 2 °C), 3 ore, 0,3–3": ("ploaie", 3, L3MAX),
+         "fază: log, 3 ore, ≤1, nu pe ninsoare": ("faza_log", 3, L1MAX), "fază: sume, 3 ore, ≤1, nu pe ninsoare": ("faza_sume", 3, L1MAX)}
     LMIN3 = math.log(0.3)
     TCL = [(2.0, 99.0, "ploaie (T ≥ 2 °C)"), (0.0, 2.0, "lapoviță (0–2 °C)"), (-99.0, 0.0, "ninsoare (T < 0 °C)")]
     BINS = [(0.0, 0.1, "pluviometru < 0,1"), (0.1, 1.0, "0,1–1"), (1.0, 3.0, "1–3"), (3.0, 1e9, "≥ 3 mm/h")]
@@ -156,6 +163,9 @@ def main():
                 lf = np.mean([LF[need[i]][meth] for i in range(nhr)], 0)
                 lf = np.clip(lf, LMIN3 if meth in ("ambele", "ploaie") else LMIN, hi)
                 Rv = Rraw * np.exp(lf[rr, cc])
+                if meth.startswith("faza_"):              # pe ninsoare (T < 0 °C la stație, în ora verificată): fără corecție
+                    Tk_ = TT[k]
+                    Rv = np.where(np.isfinite(Tk_) & (Tk_ < 0.0), Rraw, Rv)
             a = acc[v]
             e = Rv[ok] - Gk[ok]
             a["ae"] += float(np.abs(e).sum()); a["se"] += float((e ** 2).sum()); a["n"] += int(ok.sum())
