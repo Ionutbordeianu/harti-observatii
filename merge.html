@@ -53,7 +53,7 @@ th{color:var(--mut);font-weight:600}
  <div id="tl">…</div>
  <div class="note" id="issue">Se citește prognoza…</div>
  <h2>Cum se face</h2>
- <p class="note" style="margin:0">Primele 2 ore vin în principal din extrapolarea radarului (S-PROG), apoi ponderea modelelor crește. Fiecare model e mutat și calibrat pe radarul de acum; între modele, fiecare are o pondere pe fiecare termen, invers proporțională cu eroarea lui (FSS) din ultimele 12 ore, ca în sistemul MERGE al IMGW (Szturc și al., 2018). <b>Încrederea</b> e media ponderată a scorurilor surselor din fiecare punct. Până la +6 h valorile sunt aceleași ca pe pagina Radar, inclusiv corecția cu pluviometrele.</p>
+ <p class="note" style="margin:0">Primele 2 ore vin din extrapolarea radarului (aceeași prognoză ca pagina Radar); unde radarul nu are date, din modele, cu trecere lină pe ~30 km. Apoi ponderea modelelor crește. Fiecare model e mutat și calibrat pe radarul de acum; între modele, fiecare are o pondere pe fiecare termen, invers proporțională cu eroarea lui (FSS) din ultimele 12 ore, ca în sistemul MERGE al IMGW (Szturc și al., 2018). <b>Încrederea</b> e media ponderată a scorurilor surselor din fiecare punct. Până la +2 h, unde radarul are date, valorile sunt aceleași ca pe pagina Radar, inclusiv corecția cu pluviometrele. <b>Cumulul</b> se calculează cu corecția de advecție: între termene, precipitațiile sunt mutate minut cu minut pe câmpul de deplasare (Fabry și al., 1994), ca suma să nu lase dungi.</p>
  <h2>Ponderile la termenul ales</h2>
  <div id="wt" class="note">–</div>
  <h2>Cât de bine a prognozat (FSS la 0,5 mm/h)</h2>
@@ -104,7 +104,7 @@ function label(){const L=leads()[idx];const t=Date.parse(M.issue)+L*60000;
 function weights(){const L=lay==='a'?Math.max(...M.leads.filter(x=>x<=leads()[idx])):leads()[idx];const w=M.w[String(L)];
  if(!w){$('wt').textContent='–';return}
  const r=Object.entries(w.r||{}).sort((a,b)=>b[1]-a[1]);const rp=pct(r.map(x=>x[1]));const mp=pct([w.m||0,1-(w.m||0)]);
- $('wt').innerHTML='La '+esc(lead(L))+': modelele <b>'+mp[0]+' %</b>, radarul '+mp[1]+' % (unde radarul are date)'+
+ $('wt').innerHTML='La '+esc(lead(L))+': modelele <b>'+mp[0]+' %</b>, radarul '+mp[1]+' % (unde radarul are date; în rest, doar modelele)'+
   (r.length?'<br>Între modele: '+r.map(([k],i)=>esc(k)+' <b>'+rp[i]+' %</b>').join(', '):'')+'<br>Ponderile modelelor: '+esc(M.mwsrc||'–')+(L>maxV()&&maxV()?' (după '+esc(lead(maxV()))+', cele de la '+esc(lead(maxV()))+', până se strâng verificări)':'')}
 function scores(){const L=Object.keys(M.scores||{}).map(Number).sort((a,b)=>a-b);if(!L.length){$('sc').innerHTML='<span class="note">încă nu sunt cazuri verificate</span>';return}
  const cols=[...new Set(L.flatMap(l=>Object.keys(M.scores[String(l)])))].filter(c=>c!=='K'&&c!=='Q');const order=['îmbinare','extrapolare radar','modele calibrate','modele brute'];cols.sort((a,b)=>(order.indexOf(a)+1||9)-(order.indexOf(b)+1||9)||a.localeCompare(b));

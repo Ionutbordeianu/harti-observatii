@@ -297,6 +297,11 @@ def http_get(path, rng=None, tries=4):
     return data, total
 
 
+_RFC = {}                                            # calea → (bucățile citite, mărimea); doar în rularea curentă
+_RFC_ORDER = []
+_RFC_MAX = 48
+
+
 class RangeFile(io.RawIOBase):
     """fișier la distanță citit pe bucăți (HTTP Range), pentru h5py. Bucăți de 1 MB: volumele ANM au 0,2–0,8 MB, deci
        fiecare se citește dintr-o singură cerere. Cu 7 radare, bucățile de 16 kB însemnau ~460 de cereri la fiecare
@@ -304,9 +309,17 @@ class RangeFile(io.RawIOBase):
     BS = 1 << 20
 
     def __init__(self, path):
-        self.path = path; self.pos = 0; self.blocks = {}
+        self.path = path; self.pos = 0
+        c = _RFC.get(path)
+        if c is not None:                            # același fișier citit din nou în rulare (volumul complet pentru
+            self.blocks, self.size = c               # analizor): fără o nouă descărcare de la ANM
+            return
+        self.blocks = {}
         d, self.size = http_get(path, (0, self.BS - 1))
         self.blocks[0] = d
+        _RFC[path] = (self.blocks, self.size); _RFC_ORDER.append(path)
+        while len(_RFC_ORDER) > _RFC_MAX:
+            _RFC.pop(_RFC_ORDER.pop(0), None)
 
     def readable(self): return True
     def seekable(self): return True
@@ -1561,7 +1574,39 @@ def a24_context(a24, he, t0):
     return {"base": a24, "he": he, "t0": t0, "olds": olds, "gap": np.where(seen, gap, np.nan)}
 
 
-def a24_forecast(ctx, rates):
+def acc_advect(R0, rates, mot, outL):
+    """cumulul prognozei de la emitere (mm) la termenele outL, fără dungi: între două câmpuri consecutive F1 (la t1)
+       și F2 (la t2), câmpul la t1 + τ este (1 − a)·F1 mutat înainte cu τ + a·F2 mutat înapoi cu t2 − t1 − τ, a = τ/(t2 − t1),
+       pe câmpul de deplasare (corecția de advecție a cumulului radar, Fabry et al. 1994, J. Appl. Meteor. 33; Liu &
+       Krajewski 1996), la pași de 1 min (intervalele de 5 min) și 3 min (intervalele de 30 min). 14.12.2026: suma
+       imaginilor de la 30 de minute lăsa dungi paralele la ~22 km (precipitații deplasate cu ~45 km/h).
+       R0 = intensitatea de acum, rates = [(termen, pas, intensitate)] pe fereastra paginii; NaN unde < 90 % din
+       interval are date."""
+    u = mot["u"][PSL].astype(np.float64) / 60.0          # pixeli (km) spre est pe minut
+    vr = -mot["v"][PSL].astype(np.float64) / 60.0        # rânduri în jos pe minut
+    H, W = u.shape
+    Y, X = np.meshgrid(np.arange(H, dtype=np.float64), np.arange(W, dtype=np.float64), indexing="ij")
+    A = np.zeros((H, W)); cov = np.zeros((H, W)); out = {}
+    pL, pF = 0, np.asarray(R0, np.float64)
+    for L, dur, F in rates:
+        F = np.asarray(F, np.float64)
+        d = L - pL
+        K = max(1, int(round(d / (1.0 if d <= 10 else 3.0))))
+        for j in range(K):
+            tau = (j + 0.5) / K * d; a = tau / d
+            Fa = bilinear(pF, Y - vr * tau, X - u * tau)
+            Fb = bilinear(F, Y + vr * (d - tau), X + u * (d - tau))
+            oa, ob = np.isfinite(Fa), np.isfinite(Fb)
+            v = np.where(oa & ob, (1 - a) * np.nan_to_num(Fa) + a * np.nan_to_num(Fb), np.where(oa, Fa, Fb))
+            ok = np.isfinite(v)
+            A += np.where(ok, v, 0.0) * d / K / 60.0; cov += ok * d / K
+        pL, pF = L, F
+        if L in outL:
+            out[L] = np.where(cov >= 0.9 * L, A, np.nan).astype(np.float32)
+    return out
+
+
+def a24_forecast(ctx, rates, cum=None):
     """cumulul ultimelor 24 h la termenele prognozei: cumulul de acum − orele care ies din fereastră + precipitațiile
        radar de după ultima oră încheiată + prognoza cumulată (rates: listă (termen în min, pas în min, intensitate))"""
     out = {}
@@ -1572,6 +1617,8 @@ def a24_forecast(ctx, rates):
     P = np.zeros(base.shape, np.float32)
     for L, dt, R in rates:
         P = P + np.nan_to_num(R) * dt / 60.0
+        if cum is not None and L in cum:         # cumulul prognozei cu corecție de advecție (fără dungi)
+            P = np.nan_to_num(cum[L]).astype(np.float32)
         D = (off + L) / 60.0                     # ore din vechea fereastră care au ieșit
         k = int(D); fr = D - k
         if k >= len(olds):
@@ -2049,7 +2096,13 @@ def write_nowcast(key, nc, Hz, ftyp=None, ext=None, wx=None, a24ctx=None, horizo
             rates = [((k + 1) * NC_DT, NC_DT, nc["fc"][k][PSL]) for k in range(min(len(nc["fc"]), horizon // NC_DT))]
             if ext and not nc.get("lag"):
                 rates += [(L, 30, ext["f"][L]) for L in EXT_LEADS if L in ext["f"]]
-            A = a24_forecast(a24ctx, rates)
+            cum = None
+            if nc.get("mot") and nc.get("r0") is not None:
+                try:
+                    cum = acc_advect(nc["r0"][PSL], rates, nc["mot"], {L for L, _d, _F in rates if L % 10 == 0})
+                except Exception as e:
+                    log.info("cumulul cu corecție de advecție a eșuat (%s); rămâne suma pe pași", e)
+            A = a24_forecast(a24ctx, rates, cum)
             for L in sorted(A):
                 if L <= horizon and L % 10 == 0:
                     fields.append(("A%d" % L, A[L], 10))
@@ -3486,7 +3539,7 @@ def seamless(m, t, nc):
             okE = np.isfinite(E)
             wr = (1 - ws) * np.clip(distance_transform_edt(okE) / 30.0, 0.0, 1.0)
             qC = np.where(qden > 0, qnum / np.maximum(qden, 1e-9), np.nan)
-            QI = np.where(okE, wr * qE[L] + (1 - wr) * qC, qC if w >= 0.5 else np.nan)
+            QI = np.where(okE, wr * qE[L] + (1 - wr) * qC, qC)
             out["qi"][L] = np.where(np.isfinite(F), np.clip(QI, 0.0, 1.0), np.nan).astype(np.float32)
         out["f"][L] = F.astype(np.float32); out["E"][L] = np.asarray(E, np.float32); out["C"][L] = C; out["R"][L] = Rw
         out["w"][L] = round(w, 3); out["wsrc"] = src
@@ -3519,8 +3572,9 @@ def blend_edge(E, C, w, w_out=None):
     """îmbinarea extrapolare radar (E) – model (C) cu ponderea modelului w, fără margini drepte (08.12.2026: unde
        extrapolarea nu avea date — originea în afara hărții sau a radarelor — se punea modelul 100 %, deci un bloc de
        ploaie cu laturi drepte lângă ploaia radar). Ca în STEPS/pysteps (Seed et al. 2013) ponderea radarului scade
-       lin spre marginea zonei cu date: 0 la margine, întreagă la ≥ 30 km înăuntru. În afara zonei se arată modelul
-       numai când oricum are pondere majoritară (w ≥ 0,5); altfel „fără date”, ca în pysteps."""
+       lin spre marginea zonei cu date: 0 la margine, întreagă la ≥ 30 km înăuntru. În afara zonei: modelul, ca în
+       MERGE (IMGW) și STEPS. 14.12.2026: înainte, „fără date” când ponderea modelului era sub 50 %, iar cumulul pe 8 h,
+       gol dacă lipsea un singur termen, avea o margine dreaptă (marginea zonei văzute de radar, mutată spre est)."""
     from scipy.ndimage import distance_transform_edt
     ok = np.isfinite(E)
     A = np.clip(distance_transform_edt(ok) / 30.0, 0.0, 1.0)
@@ -3530,7 +3584,7 @@ def blend_edge(E, C, w, w_out=None):
     # date decide ponderea temporală a termenului (scalară), w_out — 11.12.2026: comparația cu un câmp ridica
     # ValueError și oprea toată prognoza +2…+6 h
     wo = float(np.nanmean(w)) if w_out is None else float(w_out)
-    return np.where(ok, inside, C if wo >= 0.5 else np.nan)
+    return np.where(ok, inside, C)
 
 
 def sm_blend_z(nc, sm):
@@ -3676,7 +3730,12 @@ def mg_write(m, t, ext, nc, yw):
     fields, avail, rates = [], [], []
     if nc and nc.get("fc"):
         for k, F in enumerate(nc["fc"][:len(SM_NCL)]):
-            rates.append(((k + 1) * NC_DT, NC_DT, F[PSL]))
+            L = (k + 1) * NC_DT
+            E = F[PSL]
+            Cm = (ext.get("C") or {}).get(L)
+            if nc.get("lag") and Cm is not None:      # unde originea nu e văzută de radar: modelele (ca MERGE)
+                E = blend_edge(E, Cm, 0.0, w_out=1.0).astype(np.float32)
+            rates.append((L, NC_DT, E))
     else:
         rates += [(L, NC_DT, ext["f"][L]) for L in SM_NCL if L in ext["f"]]
     if [r[0] for r in rates] != list(SM_NCL):
@@ -3691,10 +3750,16 @@ def mg_write(m, t, ext, nc, yw):
         if L in byL:
             fields.append(("f%d" % L, byL[L], 100)); avail.append(L)
     A = None; acc = []
+    cum = None
+    if nc and nc.get("mot") and nc.get("r0") is not None:
+        try:
+            cum = acc_advect(nc["r0"][PSL], rates, nc["mot"], set(MG_ACC))
+        except Exception as e:
+            log.info("pagina 0–8 h: cumulul cu corecție de advecție a eșuat (%s); rămâne suma pe pași", e)
     for L, dur, F in rates:                          # cumulul: intensitatea fiecărui interval × durata lui
         A = (0.0 if A is None else A) + np.asarray(F, np.float64) * dur / 60.0
         if L in MG_ACC:
-            fields.append(("a%d" % L, A, 10)); acc.append(L)
+            fields.append(("a%d" % L, cum[L] if cum is not None and L in cum else A, 10)); acc.append(L)
     ql = [L for L in MG_QL if L in ext.get("qi", {})]
     for L in ql:
         fields.append(("q%d" % L, ext["qi"][L] * 100.0, 1))
@@ -4721,6 +4786,8 @@ def publish():
     if not conf:
         return
     mine = [("radar.html", os.path.join(HERE, "radar.html"))] if os.path.exists(os.path.join(HERE, "radar.html")) else []
+    if os.path.exists(os.path.join(HERE, "radar_analizor.html")):
+        mine.append(("radar_analizor.html", os.path.join(HERE, "radar_analizor.html")))
     for nm in sorted(os.listdir(OUT)):
         if nm.endswith((".dat", ".png", ".js")) and not nm.endswith(".key"):
             mine.append(("radar/" + nm, os.path.join(OUT, nm)))
@@ -5038,6 +5105,265 @@ def nl_lines(nc, info):
     if H < max(NL_LEADS):
         L.append("Termenele de după +%s nu se afișează: acolo prognoza nu a bătut persistența la verificare." % _hz_txt(H))
     return L
+
+
+# =====================================================================================================
+# ANALIZORUL RADAR (pagina radar_analizor.html, 14.12.2026)
+#   - volumele complete ale fiecărui radar ANM pentru imaginea cea mai nouă: toate cele 12 elevații (0,5°–19,5°) ale
+#     produselor dBZ, V, ZDR, KDP, RhoHV, cu valorile brute din fișierele ANM (fără controlul calității al compozitului)
+#     și gain/offset/nodata/undetect ale fiecărui set: radar/vol_COD.dat = gzip('RVL1' + lungime + antet JSON + matrice);
+#   - relieful grosier (4 km) pentru vederea 3D: radar/relief_4km.dat;
+#   - celulele convective urmărite: nuclee ≥ CT_DBZ pe ≥ CT_MINPX km² ale compozitului (fără banda strălucitoare),
+#     potrivite cu cele de acum 5–15 minute prin suprapunerea măștii mutate pe câmpul de deplasare (TRT, Hering și
+#     al. 2004), altfel prin cea mai apropiată poziție prognozată (≤ 10 km, ca SCIT, Johnson și al. 1998); viteza
+#     celulei = regresia liniară a pozițiilor din ultimele 30 de minute (cel puțin 3), altfel câmpul de deplasare;
+#     pozițiile la +15 … +60 min pe acea viteză; raza conului = percentila 80 a erorilor verificate (≥ 20 de cazuri),
+#     altfel CT_R0 + CT_RK·termen (alegere de pornire). radar/celule.js.
+VOL_PRODS = (("dBZ", "dbz"), ("V", "v"), ("ZDR", "zdr"), ("KDP", "kdp"), ("RhoHV", "rho"))
+CT_DBZ = 40.0
+CT_MINPX = 6
+CT_LEADS = (15, 30, 45, 60)
+CT_R0, CT_RK = 3.0, 0.2                         # km, km/min (raza de pornire a conului)
+CT_PATH = os.path.join(CACHE, "celule_stare.npz")
+CT_VPATH = os.path.join(CACHE, "celule_verif.json")
+
+
+def vol_export(code, ts):
+    """scrie radar/vol_COD.dat din fișierele ANM ale momentului (citite deja în rulare)"""
+    import h5py
+    hdr = {"v": 1, "code": code, "name": RADARS.get(code, code), "t": ts_time(ts).strftime("%Y-%m-%dT%H:%M:%SZ"), "f": []}
+    blobs = []
+    for prod, key in VOL_PRODS:
+        try:
+            fh = open_src(code, ts, prod)
+        except Exception:
+            continue
+        try:
+            f = h5py.File(fh, "r")
+            if "lat" not in hdr and "where" in f:
+                w0 = _attrs(f["where"])
+                hdr.update(lat=float(w0.get("lat")), lon=float(w0.get("lon")), h=float(w0.get("height", 0.0)))
+                h0 = _attrs(f["how"]) if "how" in f else {}
+                hdr.update(bw=float(h0.get("beamwH", h0.get("beamwidth", 1.0))), wl=float(h0.get("wavelength", 0.0) or 0.0))
+            names = sorted([k for k in f.keys() if k.startswith("dataset")], key=lambda x: int(x[7:]))
+            for nm in names:
+                g = f[nm]
+                if "data1" not in g:
+                    continue
+                w = _attrs(g["where"]) if "where" in g else {}
+                gw = _attrs(g["what"]) if "what" in g else {}
+                gh_ = _attrs(g["how"]) if "how" in g else {}
+                d = g["data1"]
+                dw = _attrs(d["what"]) if "what" in d else {}
+                raw = d["data"][()]
+                if raw.dtype.itemsize == 1:
+                    raw = raw.astype("<u1"); dt = "u1"
+                else:
+                    raw = raw.astype("<u2"); dt = "u2"
+                nod = dw.get("nodata", gw.get("nodata")); und = dw.get("undetect", gw.get("undetect"))
+                ni = gh_.get("NI", dw.get("NI"))
+                hdr["f"].append([key, round(float(w.get("elangle", 0.0)), 2), int(raw.shape[0]), int(raw.shape[1]),
+                                 float(w.get("rscale", 250.0)), float(w.get("rstart", 0.0)) * 1000.0,
+                                 float(dw.get("gain", gw.get("gain", 1.0))), float(dw.get("offset", gw.get("offset", 0.0))),
+                                 None if nod is None else float(nod), None if und is None else float(und), dt,
+                                 None if ni is None else float(ni)])
+                blobs.append(raw.tobytes())
+            f.close()
+        finally:
+            fh.close()
+    if not hdr["f"] or "lat" not in hdr:
+        return False
+    hj = json.dumps(hdr).encode()
+    while (len(hj) + 8) % 2:
+        hj += b" "
+    data = gzip.compress(b"RVL1" + struct.pack("<I", len(hj)) + hj + b"".join(blobs), 6)
+    tmp = os.path.join(OUT, "vol_%s.dat.tmp" % code)
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+    os.replace(tmp, os.path.join(OUT, "vol_%s.dat" % code))
+    return True
+
+
+def relief_export():
+    """relieful pe grila de 4 km (m, int16), o singură dată: radar/relief_4km.dat"""
+    p = os.path.join(OUT, "relief_4km.dat")
+    if os.path.exists(p):
+        return
+    Z = relief_grid()[::4, ::4]
+    la = GLAT[::4, 0]; lo = GLON[0, ::4]
+    hdr = {"h": int(Z.shape[0]), "w": int(Z.shape[1]), "lat0": float(la[0]), "dlat": float(la[1] - la[0]),
+           "lon0": float(lo[0]), "dlon": float(lo[1] - lo[0])}
+    hj = json.dumps(hdr).encode()
+    while (len(hj) + 8) % 2:
+        hj += b" "
+    with open(p, "wb") as fh:
+        fh.write(gzip.compress(b"RLF1" + struct.pack("<I", len(hj)) + hj + np.round(np.nan_to_num(Z)).astype("<i2").tobytes(), 6))
+
+
+def _ct_props(lab, n, Zc, Hz):
+    """proprietățile celulelor etichetate 1…n"""
+    from scipy import ndimage
+    idx = np.arange(1, n + 1)
+    Zl = np.where(lab > 0, 10 ** (Zc / 10.0), 0.0)
+    cy = ndimage.sum(Zl * np.arange(GH)[:, None], lab, idx) / np.maximum(ndimage.sum(Zl, lab, idx), 1e-9)
+    cx = ndimage.sum(Zl * np.arange(GW)[None, :], lab, idx) / np.maximum(ndimage.sum(Zl, lab, idx), 1e-9)
+    area = ndimage.sum(np.ones_like(Zc), lab, idx)
+    zmax = ndimage.maximum(Zc, lab, idx)
+    out = []
+    for k in range(n):
+        c = {"cy": float(cy[k]), "cx": float(cx[k]), "area": int(area[k]), "zmax": round(float(zmax[k]), 1)}
+        if Hz is not None:
+            for nm, key, sc in (("vil", "vil", 1), ("mesh", "mesh", 1), ("poh", "poh", 1), ("et18", "et", 0.001), ("wg", "wg", 1)):
+                v = ndimage.maximum(np.nan_to_num(Hz[nm]).astype(np.float64), lab, [k + 1])[0]
+                c[key] = round(float(v) * sc, 1)
+        out.append(c)
+    return out
+
+
+def _ct_hull(lab, k):
+    """conturul celulei: înfășurătoarea convexă a pixelilor (lon, lat)"""
+    ys, xs = np.nonzero(lab == k)
+    pts = np.stack([xs, ys], 1).astype(float)
+    if len(pts) >= 3:
+        try:
+            from scipy.spatial import ConvexHull
+            h = ConvexHull(pts + np.random.default_rng(0).normal(0, 1e-6, pts.shape))
+            pts = pts[h.vertices]
+        except Exception:
+            pass
+    return [[round(float(GLON[0, int(round(x))]), 4), round(float(GLAT[int(round(y)), 0]), 4)] for x, y in pts]
+
+
+def cells_track(m, t, C, Hz, mot):
+    """celulele urmărite → radar/celule.js; starea (etichetele, istoricul, prognozele) în CT_PATH"""
+    from scipy import ndimage
+    Zc = np.where(C["valid"] & (C["cls"] >= 3) & (C["cls"] != 4), np.nan_to_num(C["Z"], nan=-99.0, neginf=-99.0), -99.0)
+    lab, n = ndimage.label(Zc >= CT_DBZ, structure=np.ones((3, 3)))
+    if n:
+        sz = ndimage.sum(np.ones_like(Zc), lab, np.arange(1, n + 1))
+        keep = np.zeros(n + 1, bool); keep[1:] = sz >= CT_MINPX
+        lab = np.where(keep[lab], lab, 0)
+        lab, n = ndimage.label(lab > 0, structure=np.ones((3, 3)))
+    props = _ct_props(lab, n, Zc, Hz) if n else []
+    # starea anterioară
+    prev = None
+    try:
+        with np.load(CT_PATH, allow_pickle=False) as d:
+            prev = {"lab": d["lab"], "t": str(d["t"]), "meta": json.loads(str(d["meta"]))}
+    except Exception:
+        prev = None
+    ids = [None] * n
+    tracks = {}
+    nxt = 1
+    if prev is not None:
+        nxt = int(prev["meta"].get("next", 1))
+        tracks = {int(k): v for k, v in prev["meta"].get("tracks", {}).items()}
+        dt = (t - datetime.fromisoformat(prev["t"])).total_seconds() / 60.0
+        if 0 < dt <= 15 and n:
+            pl = prev["lab"]
+            pid = prev["meta"].get("ids", [])
+            # masca anterioară mutată pe câmpul de deplasare (cel mai apropiat vecin)
+            if mot is not None:
+                adv = advect_nearest(pl.astype(np.float32), mot, dt).astype(np.int32)
+            else:
+                adv = pl
+            ov = {}
+            both = (adv > 0) & (lab > 0)
+            for a, b in zip(adv[both].ravel(), lab[both].ravel()):
+                ov[(int(a), int(b))] = ov.get((int(a), int(b)), 0) + 1
+            used_p, used_c = set(), set()
+            for (a, b), c in sorted(ov.items(), key=lambda x: -x[1]):
+                if a in used_p or b in used_c or a - 1 >= len(pid):
+                    continue
+                psz = int((pl == a).sum()); csz = props[b - 1]["area"]
+                if c >= 0.1 * min(psz, csz):
+                    ids[b - 1] = pid[a - 1]; used_p.add(a); used_c.add(b)
+            # rămase: cea mai apropiată poziție prognozată (≤ 10 km)
+            for b in range(n):
+                if ids[b] is not None:
+                    continue
+                best = None
+                for a, i_ in enumerate(pid):
+                    if (a + 1) in used_p or i_ not in tracks:
+                        continue
+                    tr = tracks[i_]
+                    vy, vx = tr.get("v", [0.0, 0.0])        # pixeli (km) pe minut: rând, coloană
+                    py, px = tr["h"][-1][1] + vy * dt, tr["h"][-1][2] + vx * dt
+                    dd = math.hypot(py - props[b]["cy"], px - props[b]["cx"])
+                    if dd <= 10 and (best is None or dd < best[0]):
+                        best = (dd, a, i_)
+                if best:
+                    ids[b] = best[2]; used_p.add(best[1] + 1)
+    tk = t.strftime("%Y-%m-%dT%H:%MZ")
+    lim = t - timedelta(minutes=60)
+    newtracks = {}
+    for b in range(n):
+        if ids[b] is None:
+            ids[b] = nxt; nxt += 1
+        tr = tracks.get(ids[b], {"h": []})
+        h = [e for e in tr["h"] if datetime.fromisoformat(e[0].replace("Z", "+00:00")) >= lim and e[0] != tk]
+        h.append([tk, props[b]["cy"], props[b]["cx"], props[b]["zmax"]])
+        # viteza: regresia pe ultimele 30 de minute (≥ 3 poziții), altfel câmpul de deplasare
+        h30 = [e for e in h if datetime.fromisoformat(e[0].replace("Z", "+00:00")) >= t - timedelta(minutes=30)]
+        if len(h30) >= 3:
+            tt = np.array([(datetime.fromisoformat(e[0].replace("Z", "+00:00")) - t).total_seconds() / 60.0 for e in h30])
+            vy = float(np.polyfit(tt, [e[1] for e in h30], 1)[0]); vx = float(np.polyfit(tt, [e[2] for e in h30], 1)[0]); vs = "urmă"
+        elif mot is not None:
+            i, j = int(round(props[b]["cy"])), int(round(props[b]["cx"]))
+            vx = float(mot["u"][i, j]) / 60.0; vy = -float(mot["v"][i, j]) / 60.0; vs = "câmp"
+        else:
+            vx = vy = 0.0; vs = "–"
+        newtracks[ids[b]] = {"h": h, "v": [vy, vx], "vs": vs, "fc": [[(t + timedelta(minutes=L)).strftime("%Y-%m-%dT%H:%MZ"),
+                                                                       props[b]["cy"] + vy * L, props[b]["cx"] + vx * L, L] for L in CT_LEADS]}
+    # verificarea pozițiilor prognozate: prognozele vechi care țintesc momentul de acum
+    V = {}
+    try:
+        V = json.load(open(CT_VPATH, encoding="utf-8"))
+    except Exception:
+        V = {}
+    pend = prev["meta"].get("pend", []) if prev is not None else []
+    keep = []
+    for f in pend:                                   # [momentul țintă, celula, rând, coloană, termen]
+        if f[0] == tk:
+            if f[1] in newtracks:
+                cur = newtracks[f[1]]["h"][-1]
+                V.setdefault(str(f[4]), []).append(round(math.hypot(f[2] - cur[1], f[3] - cur[2]), 2))
+        elif datetime.fromisoformat(f[0].replace("Z", "+00:00")) > t:
+            keep.append(f)
+    for i_, tr in newtracks.items():
+        for f in tr["fc"]:
+            keep.append([f[0], i_, f[1], f[2], f[3]])
+    for k in list(V):
+        V[k] = V[k][-500:]
+    json.dump(V, open(CT_VPATH, "w", encoding="utf-8"))
+    cone = {}
+    for L in CT_LEADS:
+        e = V.get(str(L), [])
+        cone[L] = (max(1.0, round(float(np.percentile(e, 80)), 1)), len(e), "verificare") if len(e) >= 20 else (round(CT_R0 + CT_RK * L, 1), len(e), "pornire")
+    # ieșirea paginii
+    def ll(y, x):
+        y = min(max(y, 0), GH - 1); x = min(max(x, 0), GW - 1)
+        return round(float(GLAT[int(round(y)), 0]), 4), round(float(GLON[0, int(round(x))]), 4)
+    cells = []
+    for b in range(n):
+        tr = newtracks[ids[b]]
+        la, lo = ll(props[b]["cy"], props[b]["cx"])
+        vy, vx = tr["v"]
+        kmh = math.hypot(vx, vy) * 60.0
+        c = {"id": int(ids[b]), "lat": la, "lon": lo, **{k: v for k, v in props[b].items() if k not in ("cy", "cx")},
+             "kmh": round(kmh, 1), "dir": round((math.degrees(math.atan2(vx, -vy)) + 360) % 360) if kmh > 0.5 else None, "vs": tr["vs"],
+             "hist": [[e[0], *ll(e[1], e[2]), e[3]] for e in tr["h"]],
+             "fc": [[f[3], *ll(f[1], f[2]), cone[f[3]][0]] for f in tr["fc"]],
+             "contur": _ct_hull(lab, b + 1)}
+        cells.append(c)
+    cells.sort(key=lambda c: -c["zmax"])
+    out = {"t": tk, "prag": CT_DBZ, "minkm2": CT_MINPX, "cone": {str(L): list(v) for L, v in cone.items()}, "cells": cells}
+    with open(os.path.join(OUT, "celule.js.tmp"), "w", encoding="utf-8") as fh:
+        fh.write("window.CELULE=" + json.dumps(out, ensure_ascii=False) + ";\n")
+    os.replace(os.path.join(OUT, "celule.js.tmp"), os.path.join(OUT, "celule.js"))
+    meta = {"next": nxt, "ids": [int(i) for i in ids], "tracks": {str(k): v for k, v in newtracks.items()}, "pend": keep}
+    np.savez_compressed(CT_PATH, lab=lab.astype(np.int32), t=np.array(t.isoformat()), meta=np.array(json.dumps(meta)))
+    return len(cells)
 
 
 # ---------------- cadre pentru momentele recuperate ----------------
@@ -5433,6 +5759,14 @@ def main():
         nproc += 1
         if m == newest:
             shown = (m, C, per)
+            try:                                      # analizorul: volumele complete (din octeții deja descărcați)
+                t_v = time.time()
+                with ThreadPoolExecutor(len(per)) as ex:
+                    okv = list(ex.map(lambda c: _safe(vol_export, c, avail[m][c], default=False), list(per)))
+                relief_export()
+                log.info("analizor: %d volume complete scrise (%.1f s)", sum(bool(x) for x in okv), time.time() - t_v)
+            except Exception as e:
+                log.warning("analizor: volumele complete nu au putut fi scrise (%s)", e)
         elif newest and ts_time(newest + "0000") - ts_time(m + "0000") <= timedelta(minutes=FRAME_SPAN_MIN):
             try:
                 recovered.append(light_frame(m, C, per))
@@ -5620,7 +5954,7 @@ def main():
         try:
             nl = nowcast_lag(nc, C)
             nc["fc"] = nl["fc"]; nc["fz"] = nl["fz"]; nc["prob"] = nl["p"]; nc["zlag_all"] = None
-            nc["from_nwp"] = False; nc["lag"] = True; nc["hz"] = nl_h
+            nc["from_nwp"] = False; nc["lag"] = True; nc["hz"] = nl_h; nc["r0"] = C["rate"]
             nl_save(m, nl, C["rate"])
             if nl_h < 10:
                 nc = {"mot": nc["mot"], "fc": None, "why": "verificarea arată că extrapolarea nu bate persistența nici la +10 min"}
@@ -5652,6 +5986,11 @@ def main():
         set_cells(C, Hz)
     except Exception as e:
         log.warning("celulele convective de acum nu au putut fi extrase (%s)", e); _CELLS.clear()
+    try:
+        ncell = cells_track(key, t, C, Hz, (nc or {}).get("mot"))
+        log.info("analizor: %d celule ≥ %.0f dBZ urmărite", ncell, CT_DBZ)
+    except Exception as e:
+        log.warning("analizor: urmărirea celulelor a eșuat (%s)", e)
     try:
         if ext:
             w0 = wx_nowcast(t, ext, nc, None, Hz, now=C, leads=[0])

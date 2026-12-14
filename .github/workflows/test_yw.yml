@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - test_yw.py
+      - .github/workflows/test_yw.yml
   workflow_dispatch:
 
 concurrency:
@@ -25,7 +26,7 @@ jobs:
         with:
           python-version: '3.14'
       - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
-      - name: Starea operativă (doar citire: arhiva orară a pluviometrelor, stațiile)
+      - name: Starea operativă, doar citire (arhiva orară a pluviometrelor, stațiile)
         uses: actions/cache/restore@v4
         with:
           path: |

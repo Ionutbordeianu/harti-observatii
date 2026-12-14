@@ -167,6 +167,7 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
   <div class="it"><button class="m" data-g="obs"><svg viewBox="0 0 24 24" aria-hidden="true" fill="#eaf2ff"><rect x="3" y="11" width="4" height="9" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><rect x="17" y="8" width="4" height="12" rx="1"/></svg>Observații</button>
    <div class="dd">
     <button data-v="radar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/></svg><div><b>Radar România</b><span>7 radare ANM, la 5 minute, prognoza 0–12 h</span></div></button>
+    <button data-v="analiz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18"/><path d="M5 20V9l4-4 4 4v11"/><path d="M13 20v-6l4-3 4 3v6"/><path d="M9 12v.5M9 16v.5"/></svg><div><b>Analizor radar</b><span>elevații, secțiuni verticale, volum 3D, celule</span></div></button>
     <button data-v="sat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 7l4 4M13 13l4 4"/><rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><path d="M4 9l3-3 3 3-3 3zM14 19l3-3 3 3-3 3z"/></svg><div><b>Satelit</b><span>Meteosat-12 la 10 minute</span></div></button>
     <button data-v="obs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0z"/></svg><div><b>Observații ANM</b><span>temperatură, vânt, precipitații, 10 zile</span></div></button>
    </div></div>
@@ -190,6 +191,7 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
  <button data-v="prog-aladin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/></svg>Modele numerice</button>
  <button data-v="merge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 15a4 4 0 0 1 .5-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17.5 15z"/><path d="M8 18l-1 2M12 18l-1 2M16 18l-1 2"/></svg>Precipitații 0–8 h</button>
  <button data-v="radar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg>Radar</button>
+ <button data-v="analiz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18"/><path d="M5 20V9l4-4 4 4v11"/><path d="M13 20v-6l4-3 4 3v6"/><path d="M9 12v.5M9 16v.5"/></svg>Analizor radar</button>
  <button data-v="sat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 7l4 4M13 13l4 4"/><rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><path d="M4 9l3-3 3 3-3 3zM14 19l3-3 3 3-3 3z"/></svg>Satelit</button>
  <button data-v="obs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0z"/></svg>Observații ANM</button>
  <button data-v="alerte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>Avertizări</button>
@@ -287,10 +289,11 @@ const URLS={
  mg:LOCAL?'meteograme.html':W+'harti-observatii/meteograme.html',
  sez:LOCAL?'sezonier.html':W+'harti-observatii/sezonier.html',
  alerte:LOCAL?'aplicatie/index.html?tab=alerte':W+'harti-observatii/aplicatie/?tab=alerte',
- merge:LOCAL?'merge.html':W+'harti-observatii/merge.html'};
-const GRUP={prog:['prog-aladin','prog-alaro','prog-icon','prog-ecmwf','merge','cmp','mgr','mg','sez','eval'],obs:['radar','sat','obs'],risc:['alerte','drum','drumro','inund']};
+ merge:LOCAL?'merge.html':W+'harti-observatii/merge.html',
+ analiz:LOCAL?'radar_analizor.html':W+'harti-observatii/radar_analizor.html'};
+const GRUP={prog:['prog-aladin','prog-alaro','prog-icon','prog-ecmwf','merge','cmp','mgr','mg','sez','eval'],obs:['radar','analiz','sat','obs'],risc:['alerte','drum','drumro','inund']};
 // meniul lateral: ce buton e „aici” pentru fiecare pagină
-const SIDE={home:'home',merge:'merge',radar:'radar',sat:'sat',obs:'obs',alerte:'alerte',drum:'drum',drumro:'drum',inund:'drum'};
+const SIDE={home:'home',merge:'merge',radar:'radar',analiz:'analiz',sat:'sat',obs:'obs',alerte:'alerte',drum:'drum',drumro:'drum',inund:'drum'};
 const home=document.getElementById('home');let frame=document.getElementById('frame');const nt=document.getElementById('newtab'),top_=document.getElementById('top');
 // legături vechi: #prog (modelul ales ultima dată), #prog-<model>
 function norm(v){if(v==='prog'){let m='aladin';try{m=localStorage.getItem('portalModel')||m}catch(e){}v='prog-'+m}return URLS[v]||v==='home'?v:'home'}
