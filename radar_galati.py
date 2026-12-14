@@ -4401,7 +4401,40 @@ def yw_mfb24(he, store, st, rr, cc, ins):
 
 
 def yw_factor(now):
-    """(factorul pe grila completă, ora, stațiile folosite) sau None"""
+    """factorul folosit: media geometrică a factorilor ultimelor 3 ore cu pluviometre (varianta M3 din test_yw.py).
+       Verificat pe 68 de ore (10–13.12.2026, banca de test + pluviometrele ANM): eroarea medie absolută 0,461 mm/h cu
+       factorul ultimei ore, 0,447 cu media pe 3 ore; saltul factorului de la o oră la alta ×2,61 → ×1,21 (14.12.2026:
+       la schimbarea orei, ploaia la aceeași reflectivitate sărea de la 0,43 la 1,11 mm/h). Întoarce (factorul, ora cea
+       mai nouă, stațiile ei, factorul mediu) sau None."""
+    he = now.replace(minute=0, second=0, microsecond=0)
+    got = []
+    h = he
+    for _ in range(3):
+        r = yw_factor_1(h)
+        if r is None or not re.fullmatch(r"\d{10}", str(r[1])):
+            if not got and r is not None:
+                return r                                  # rezerva pe 24 h (fără precipitații la stații)
+            break
+        if got and r[1] == got[-1][1]:
+            break
+        got.append(r)
+        hk = datetime.strptime(r[1], "%Y%m%d%H").replace(tzinfo=timezone.utc)
+        if he - hk > timedelta(hours=6):
+            break
+        h = hk - timedelta(hours=1)
+    if not got:
+        return None
+    if len(got) == 1:
+        return got[0]
+    F = np.exp(np.mean([np.log(np.maximum(g[0], 1e-6)) for g in got], 0)).astype(np.float32)
+    mfb = float(np.exp(np.mean([math.log(max(g[3], 1e-6)) for g in got])))
+    log.info("corecția intensității cu pluviometrele: media pe %d ore (%s UTC), factor mediu %.2f", len(got), ", ".join(g[1][8:10] for g in got), mfb)
+    return (F, got[0][1], got[0][2], mfb)
+
+
+def yw_factor_1(now):
+    """factorul ultimei ore cu pluviometre la sau înainte de ora lui `now`: (factorul pe grila completă, ora, stațiile
+       folosite, factorul mediu) sau None"""
     try:
         store = json.load(open(os.path.join(HERE, "arhiva_orara.json"), encoding="utf-8"))
         st = json.loads(open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))["st"]
@@ -4932,6 +4965,49 @@ NL_RADIUS = {10: 4, 20: 8, 30: 16, 40: 24, 50: 32, **{L: 48 for L in range(60, 1
 NL_BANK_OK = tuple(range(10, 181, 10))
 NL_ZH = 70                                      # orizontul reflectivității prognozate (min)
 NL_PSKILL = {"pa": 180, "pb": 180, "pc": 130}   # orizontul fiecărei probabilități (min)
+# calibrarea probabilității (diagrama de fiabilitate a băncii de test, a doua rulare: 152 de emisii, 10.12 22:30 –
+# 14.12 04:00 UTC, cu razele de mai sus): probabilitatea medie prognozată pe clasă (%) → frecvența observată (%).
+# Fără calibrare, la +2 h și +3 h procentele mari erau prea sigure (≥ 0,5 mm/h: 85 % prognozat → 76 % / 55 % observat).
+# Între termenele tabelului: interpolare liniară; după ultimul termen al tabelului: ultimul tabel.
+NL_PCAL = {
+    "pa": {10: ([0, 15, 25, 35, 45, 55, 65, 75, 85, 98], [1, 14, 24, 34, 45, 55, 65, 74, 83, 97]),
+           30: ([1, 15, 25, 35, 45, 55, 65, 75, 85, 97], [1, 15, 24, 34, 44, 55, 64, 73, 83, 95]),
+           60: ([1, 15, 25, 35, 45, 55, 65, 75, 85, 95], [1, 13, 21, 31, 44, 57, 69, 79, 88, 96]),
+           120: ([1, 15, 25, 35, 45, 55, 65, 75, 85, 95], [3, 15, 21, 28, 38, 47, 55, 65, 76, 89]),
+           180: ([1, 14, 25, 35, 45, 55, 65, 75, 85, 95], [4, 15, 20, 26, 34, 41, 48, 55, 65, 78])},
+    "pb": {10: ([0, 15, 25, 35, 45, 55, 65, 75, 85, 97], [0, 15, 25, 35, 45, 55, 64, 73, 83, 95]),
+           30: ([0, 15, 25, 35, 45, 55, 65, 75, 85, 96], [1, 15, 24, 34, 44, 54, 63, 73, 82, 93]),
+           60: ([1, 14, 25, 35, 45, 55, 65, 75, 85, 94], [1, 13, 22, 34, 47, 60, 71, 80, 89, 95]),
+           120: ([1, 14, 25, 35, 45, 55, 65, 75, 85, 93], [2, 13, 21, 29, 38, 47, 55, 65, 76, 82]),
+           180: ([1, 14, 25, 35, 45, 55, 65, 75, 85, 93], [2, 13, 20, 25, 31, 38, 43, 48, 55, 59])},
+    "pc": {10: ([0, 15, 25, 35, 45, 55, 65, 75, 85, 95], [0, 14, 24, 34, 43, 53, 63, 72, 81, 91]),
+           30: ([0, 14, 25, 35, 45, 55, 65, 74, 84, 93], [0, 14, 23, 32, 42, 52, 60, 70, 78, 90]),
+           60: ([0, 14, 24, 34, 44, 54, 63, 73], [0, 13, 25, 37, 48, 56, 66, 83]),
+           120: ([0, 14, 24, 34, 44, 54, 63, 73], [1, 12, 17, 23, 28, 34, 40, 50])}}
+
+
+def nl_calib(pre, L, P):
+    """probabilitatea (0…100 %) calibrată pe banca de test; tabelul e făcut monoton (crescător)"""
+    tab = NL_PCAL.get(pre)
+    if not tab:
+        return P
+    leads = sorted(tab)
+
+    def at(Lk):
+        xs, ys = tab[Lk]
+        ys = np.maximum.accumulate(np.asarray(ys, float))
+        pts = [(0.0, 0.0)] + [(float(x), float(y)) for x, y in zip(xs, ys) if x > 0] + [(100.0, float(ys[-1]))]
+        # 0 % rămâne 0 %: fără precipitații în vecinătatea originii, probabilitatea nu se ridică peste toată harta
+        return np.interp(P, [q[0] for q in pts], [q[1] for q in pts])
+    if L <= leads[0]:
+        return at(leads[0])
+    if L >= leads[-1]:
+        return at(leads[-1])
+    a = max(x for x in leads if x <= L); b = min(x for x in leads if x >= L)
+    if a == b:
+        return at(a)
+    w = (L - a) / (b - a)
+    return (1 - w) * at(a) + w * at(b)
 NL_GUARD_MIN = 6                                # cazuri cu precipitații necesare ca verificarea continuă să decidă
 NL_VKEEP_D = 7                                  # zilele păstrate în verificarea continuă
 NL_VPATH = os.path.join(CACHE, "nl_verif.json")
@@ -4993,7 +5069,8 @@ def nowcast_lag(nc, C):
                     continue
                 r = NL_RADIUS.get(L, 0)
                 p = bilinear(nb[(pre, r)].astype(np.float64), oy, ox)
-                P[(pre, L)] = np.where(vis, np.clip(np.round(100 * p), 0, 100), np.nan).astype(np.float32)
+                pc_ = nl_calib(pre, L, np.clip(100 * np.nan_to_num(p), 0, 100))
+                P[(pre, L)] = np.where(vis, np.clip(np.round(pc_), 0, 100), np.nan).astype(np.float32)
     return {"fc": fc, "fz": fz, "p": P, "steps": steps}
 
 
