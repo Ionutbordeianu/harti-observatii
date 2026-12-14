@@ -1,4 +1,5 @@
-"""Verificarea corecției intensității cu pluviometrele (ca RADOLAN YW) pe banca de test: factorul doar al ultimei ore
+"""Verificarea corecției (a doua versiune, 14.12.2026: același set de perechi pentru toate variantele; metode noi)
+    intensității cu pluviometrele (ca RADOLAN YW) pe banca de test: factorul doar al ultimei ore
    (ca acum) față de media ultimelor 2–3 ore. Rulează separat, în GitHub Actions; nu publică nimic.
 
    Date: compozitele de 10 minute din banca de test (test_prognoza.py, intensitatea radar fără corecție) → cumulul
@@ -62,25 +63,35 @@ def gauges(store, st, k):
     return np.array([(store.get(s[0], {}).get(k2) or [None] * 6)[4] if len(store.get(s[0], {}).get(k2) or []) > 4 else None for s in st], dtype=float)
 
 
-def factor_log(A, G, lon, lat, rr, cc, ins):
-    """log F pe grila completă, ca yw_factor(); None dacă ora nu are destule stații"""
-    Rv = A[rr, cc].astype(np.float64)
-    ok = ins & np.isfinite(G) & np.isfinite(Rv)
-    wet = ok & ((Rv > 0.1) | (G > 0.1))
-    if ok.sum() < 12 or wet.sum() < 3:
-        return None
-    mfb = min(max((G[wet].sum() + 0.1) / (Rv[wet].sum() + 0.1), 0.1), R.YW_MAX)
-    fl = np.log((G[wet] + 0.1) / (Rv[wet] + 0.1)); lo_, la_ = lon[wet], lat[wet]
+def _grid_idw(vals_list, lo_, la_):
+    """mediile ponderate IDW (80 km, 1/d², grila de 8 km) ale mai multor serii de valori la stații → grila completă"""
     S = 8
     gy = np.arange(0, R.GH, S); gx = np.arange(0, R.GW, S)
     Lo = R.GLON[np.ix_(gy, gx)]; La = R.GLAT[np.ix_(gy, gx)]
     d = np.hypot((Lo[..., None] - lo_) * R.KX, (La[..., None] - la_) * R.KY)
     w = np.where(d < 80.0, 1.0 / np.maximum(d, 3.0) ** 2, 0.0)
     sw = w.sum(-1)
-    f = np.where(sw > 0, (w * fl).sum(-1) / np.maximum(sw, 1e-12), math.log(mfb))
-    f = np.clip(f, math.log(0.1), math.log(R.YW_MAX))
     ry = np.arange(R.GH) / S; rx = np.arange(R.GW) / S
-    return R.bilinear(f, ry[:, None] + 0 * rx[None, :], rx[None, :] + 0 * ry[:, None], edge=True).astype(np.float32), int(wet.sum())
+    up = lambda f: R.bilinear(f, ry[:, None] + 0 * rx[None, :], rx[None, :] + 0 * ry[:, None], edge=True)
+    return [up(np.where(sw > 0, (w * v).sum(-1) / np.maximum(sw, 1e-12), np.nan)) for v in vals_list], up(sw)
+
+
+def factors(A, G, lon, lat, rr, cc, ins):
+    """log F pe grila completă pentru fiecare metodă de estimare a factorului unei ore (None dacă ora nu are stații):
+       log   media IDW a log((G+0,1)/(R+0,1)) la stațiile cu precipitații (metoda de acum, yw_factor)
+       sume  raportul sumelor IDW: log((Σw·G + 0,1)/(Σw·R + 0,1)) (factor local ca raport de cantități)
+       glob  raportul sumelor pe toate stațiile cu precipitații (un singur factor, MFB)"""
+    Rv = A[rr, cc].astype(np.float64)
+    ok = ins & np.isfinite(G) & np.isfinite(Rv)
+    wet = ok & ((Rv > 0.1) | (G > 0.1))
+    if ok.sum() < 12 or wet.sum() < 3:
+        return None
+    lo_, la_ = lon[wet], lat[wet]
+    (fl, gs, rs), sw = _grid_idw([np.log((G[wet] + 0.1) / (Rv[wet] + 0.1)), G[wet], Rv[wet]], lo_, la_)
+    mfb = math.log((G[wet].sum() + 0.1) / (Rv[wet].sum() + 0.1))
+    fl = np.where(np.isfinite(fl), fl, mfb)
+    fs = np.where(np.isfinite(gs) & np.isfinite(rs), np.log((gs + 0.1) / (rs + 0.1)), mfb)
+    return {"log": fl.astype(np.float32), "sume": fs.astype(np.float32), "glob": np.full(fl.shape, mfb, np.float32)}
 
 
 def main():
@@ -92,13 +103,20 @@ def main():
     G = {k: gauges(store, st, k) for k in hours}
     LF = {}
     for k in hours:
-        r = factor_log(A[k], G[k], lon, lat, rr, cc, ins)
+        r = factors(A[k], G[k], lon, lat, rr, cc, ins)
         if r is not None:
-            LF[k] = r[0]
+            LF[k] = r
     print("ore cu factor: %d" % len(LF), flush=True)
     prev = lambda k, n: (datetime.strptime(k, "%Y%m%d%H") - timedelta(hours=n)).strftime("%Y%m%d%H")
-    V = ("fără", "L1", "L2", "M2", "M3")
-    acc = {v: [0.0, 0, 0.0, 0.0] for v in V}             # Σ|R−G|, n, ΣR, ΣG
+    LMIN, L1MAX, L3MAX = math.log(0.1), 0.0, math.log(3.0)
+    # variantele: (metoda, orele mediate, limita de sus a factorului)
+    V = {"fără": None,
+         "acum: log, 1 oră, ≤1": ("log", 1, L1MAX), "log, 3 ore, ≤1 (pe site)": ("log", 3, L1MAX),
+         "log, 3 ore, ≤3": ("log", 3, L3MAX),
+         "sume, 1 oră, ≤3": ("sume", 1, L3MAX), "sume, 3 ore, ≤1": ("sume", 3, L1MAX), "sume, 3 ore, ≤3": ("sume", 3, L3MAX),
+         "glob, 3 ore, ≤3": ("glob", 3, L3MAX)}
+    BINS = [(0.0, 0.1, "pluviometru < 0,1"), (0.1, 1.0, "0,1–1"), (1.0, 3.0, "1–3"), (3.0, 1e9, "≥ 3 mm/h")]
+    acc = {v: {"ae": 0.0, "se": 0.0, "n": 0, "r": 0.0, "g": 0.0, "b": [[0.0, 0.0, 0] for _ in BINS]} for v in V}
     jump = {v: [0.0, 0] for v in V}
     used_prev = {}
     nh = 0
@@ -107,32 +125,54 @@ def main():
         if not all(x in LF for x in need):
             continue
         Gk = G[k]
-        if (np.isfinite(Gk) & ins).sum() < 12:
+        Rraw = A[k][rr, cc].astype(np.float64)
+        # setul de perechi e același pentru toate variantele: pluviometrul sau radarul NECORECTAT au precipitații
+        ok = ins & np.isfinite(Gk) & np.isfinite(Rraw) & ((Rraw > 0.1) | (Gk > 0.1))
+        if ok.sum() < 5:
             continue
-        lf = {"fără": None, "L1": LF[need[0]], "L2": LF[need[1]], "M2": (LF[need[0]] + LF[need[1]]) / 2,
-              "M3": (LF[need[0]] + LF[need[1]] + LF[need[2]]) / 3}
         rain = np.nan_to_num(A[k]) > 0.1
-        for v in V:
-            Ak = A[k] if lf[v] is None else A[k] * np.exp(lf[v])
-            Rv = Ak[rr, cc].astype(np.float64)
-            ok = ins & np.isfinite(Gk) & np.isfinite(Rv) & ((Rv > 0.1) | (Gk > 0.1))
-            acc[v][0] += float(np.abs(Rv[ok] - Gk[ok]).sum()); acc[v][1] += int(ok.sum())
-            acc[v][2] += float(Rv[ok].sum()); acc[v][3] += float(Gk[ok].sum())
-            if lf[v] is not None and v in used_prev and used_prev[v][0] == prev(k, 1) and rain.any():
-                jump[v][0] += float(np.abs(lf[v] - used_prev[v][1])[rain].mean()); jump[v][1] += 1
-            if lf[v] is not None:
-                used_prev[v] = (k, lf[v])
+        for v, cfg in V.items():
+            if cfg is None:
+                lf = None; Rv = Rraw
+            else:
+                meth, nhr, hi = cfg
+                lf = np.mean([LF[need[i]][meth] for i in range(nhr)], 0)
+                lf = np.clip(lf, LMIN, hi)
+                Rv = Rraw * np.exp(lf[rr, cc])
+            a = acc[v]
+            e = Rv[ok] - Gk[ok]
+            a["ae"] += float(np.abs(e).sum()); a["se"] += float((e ** 2).sum()); a["n"] += int(ok.sum())
+            a["r"] += float(Rv[ok].sum()); a["g"] += float(Gk[ok].sum())
+            for bi, (lo_, hi_, _) in enumerate(BINS):
+                m = ok & (Gk >= lo_) & (Gk < hi_)
+                a["b"][bi][0] += float(Rv[m].sum()); a["b"][bi][1] += float(Gk[m].sum()); a["b"][bi][2] += int(m.sum())
+            if lf is not None and v in used_prev and used_prev[v][0] == prev(k, 1) and rain.any():
+                jump[v][0] += float(np.abs(lf - used_prev[v][1])[rain].mean()); jump[v][1] += 1
+            if lf is not None:
+                used_prev[v] = (k, lf)
         nh += 1
-    md = ["# Corecția cu pluviometrele: ultima oră față de media pe 2–3 ore", "",
-          "Ore verificate: **%d** (cumulul radar din banca de test, pluviometrele ANM din arhiva orară)." % nh, "",
-          "| varianta | eroare medie absolută (mm/h) | perechi | radar / pluviometre | saltul factorului de la o oră la alta |", "|---|---|---|---|---|"]
+    n0 = acc["fără"]["n"]
+    md = ["# Corecția cu pluviometrele: variante, pe același set de perechi", "",
+          "Ore verificate: **%d**; perechi stație–oră: **%d** (pluviometrul sau radarul necorectat ≥ 0,1 mm), aceleași pentru toate variantele." % (nh, n0), "",
+          "| varianta | eroare medie absolută (mm/h) | RMSE (mm/h) | radar / pluviometre (sume) | saltul factorului |", "|---|---|---|---|---|"]
     out = {}
     for v in V:
         a = acc[v]; j = jump[v]
-        mae = a[0] / a[1] if a[1] else None; bias = a[2] / a[3] if a[3] else None; jm = j[0] / j[1] if j[1] else None
-        out[v] = {"mae": mae, "n": a[1], "bias": bias, "salt": jm, "ore_salt": j[1]}
-        md.append("| %s | %s | %d | %s | %s |" % (v, "–" if mae is None else "%.3f" % mae, a[1], "–" if bias is None else "%.2f" % bias,
-                                                  "–" if jm is None else "%.3f (×%.2f, %d ore)" % (jm, math.exp(jm), j[1])))
+        mae = a["ae"] / a["n"]; rmse = math.sqrt(a["se"] / a["n"]); bias = a["r"] / a["g"] if a["g"] else float("nan")
+        jm = j[0] / j[1] if j[1] else None
+        out[v] = {"mae": mae, "rmse": rmse, "bias": bias, "salt": jm, "n": a["n"],
+                  "pe_clase": [[b[0], b[1], b[2]] for b in a["b"]]}
+        md.append("| %s | %.3f | %.3f | %.2f | %s |" % (v, mae, rmse, bias, "–" if jm is None else "×%.2f" % math.exp(jm)))
+    md += ["", "## Pe clase de intensitate la pluviometru: suma radarului / suma pluviometrelor (în clasa < 0,1: radarul mediu, mm/h)", "",
+           "| varianta | " + " | ".join("%s (%d perechi)" % (b[2], acc["fără"]["b"][i][2]) for i, b in enumerate(BINS)) + " |", "|" + "---|" * (len(BINS) + 1)]
+    for v in V:
+        cells = []
+        for i, b in enumerate(acc[v]["b"]):
+            if i == 0:
+                cells.append("%.3f" % (b[0] / b[2]) if b[2] else "–")
+            else:
+                cells.append("%.2f" % (b[0] / b[1]) if b[1] else "–")
+        md.append("| %s | " % v + " | ".join(cells) + " |")
     txt = "\n".join(md)
     print(txt)
     p = os.environ.get("GITHUB_STEP_SUMMARY")
