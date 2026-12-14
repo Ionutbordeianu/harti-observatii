@@ -184,6 +184,7 @@
     .meteo-legend-title { font-weight: 600; margin-bottom: 0.35rem; color: #e2e8f0; }
     .legend-row { display: flex; align-items: center; gap: 0.4rem; margin: 0.15rem 0; }
     .legend-swatch { width: 14px; height: 11px; border-radius: 2px; flex-shrink: 0; }
+      .leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%); }
   </style>
 </head>
 <body>
@@ -505,9 +506,8 @@
     }
 
     const map = L.map("meteo-leaflet-map", { center: [45.435, 28.03], zoom: 8, preferCanvas: true });
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
-      subdomains: "abcd",
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
       maxZoom: 18,
     }).addTo(map);
 
