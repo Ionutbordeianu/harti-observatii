@@ -4365,10 +4365,9 @@ def wx_lines(wx):
 
 # ---------------- intensitatea de acum corectată cu pluviometrele (ca RADOLAN YW, DWD) ----------------
 #   DWD corectează imaginile la 5 minute cu factorii locali ai ultimei ajustări orare radar–pluviometre (produsul YW).
-#   Aici: factorul local = raportul pluviometru / radar al ultimei ore cu pluviometre (cel mult 3 ore în urmă),
-#   log(G+0,1) − log(R+0,1) la fiecare stație cu precipitații, interpolat IDW (80 km), limitat la 0,1…1 (YW_MAX); departe
-#   de stații — factorul mediu. Factorul e limitat la 0,1…1 (vezi YW_MAX). Verificat pe 24–27.11 (radarul orei următoare față de pluviometrele ei):
-#   eroarea medie absolută 0,63 → 0,35 mm/h cu factorii orei precedente, 0,58 → 0,39 mm/h cu cei de acum 2 ore.
+#   Aici: factorul local al unei ore = log(G+0,1) − log(R+0,1) la fiecare stație fără ninsoare (T ≥ 0 °C) cu
+#   precipitații, interpolat IDW (80 km); departe de stații — factorul mediu. Se face media pe ultimele 3 ore cu
+#   pluviometre, se limitează la 0,1…1 (YW_MAX) și nu se aplică unde ninge la sol (T < 0 °C) — vezi yw_factor.
 #   Se aplică intensității și prognozei de precipitații; reflectivitatea rămâne cea măsurată.
 _YW = {}
 YW_MAX = 1.0                 # factorul doar micșorează radarul: verificat (24–27.11), limitele 3 / 2 / 1,5 / 1 dau
@@ -4377,7 +4376,8 @@ YW_MAX = 1.0                 # factorul doar micșorează radarul: verificat (24
 
 def yw_mfb24(he, store, st, rr, cc, ins):
     """rezerva când ultima oră n-a avut precipitații la stații: factorul mediu pluviometre / radar pe ultimele 24 de
-       ore (perechi cu precipitații), aplicat uniform; None dacă sunt sub 20 de perechi"""
+       ore (perechi cu precipitații, doar stațiile fără ninsoare: T ≥ 0 °C în ora respectivă), aplicat uniform;
+       None dacă sunt sub 20 de perechi"""
     gs = rs = 0.0; n = 0
     for back in range(1, 25):
         k = (he - timedelta(hours=back)).strftime("%Y%m%d%H")
@@ -4389,23 +4389,74 @@ def yw_mfb24(he, store, st, rr, cc, ins):
         if A.shape != GLAT.shape:
             continue
         R = A[rr, cc].astype(np.float64)
-        k2 = "%s-%s-%sT%s" % (k[:4], k[4:6], k[6:8], k[8:10])
-        G = np.array([(store.get(s[0], {}).get(k2) or [None] * 6)[4] if len(store.get(s[0], {}).get(k2) or []) > 4 else None for s in st], dtype=float)
-        w = ins & np.isfinite(G) & np.isfinite(R) & ((G > 0.1) | (R > 0.1))
+        G = yw_station_vals(store, st, k, 4); T = yw_station_vals(store, st, k, 2)
+        w = ins & np.isfinite(G) & np.isfinite(R) & np.isfinite(T) & (T >= 0.0) & ((G > 0.1) | (R > 0.1))
         gs += float(G[w].sum()); rs += float(R[w].sum()); n += int(w.sum())
     if n < 20:
         return None
     f = min(max((gs + 0.1) / (rs + 0.1), 0.1), YW_MAX)
     log.info("corecția intensității cu pluviometrele: ultima oră fără precipitații la stații → factorul mediu pe 24 h %.2f (%d perechi)", f, n)
-    return (np.full(GLAT.shape, f, np.float32), "24h", n, f)
+    return (np.full(GLAT.shape, f, np.float32), "24h", n, f, np.full(GLAT.shape, math.log(f), np.float32))
+
+
+def yw_station_vals(store, st, k, idx):
+    """valorile orei k (AAAALLZZOO) la stații: idx 4 = precipitațiile (mm), idx 2 = temperatura (°C)"""
+    k2 = "%s-%s-%sT%s" % (k[:4], k[4:6], k[6:8], k[8:10])
+    return np.array([(store.get(s[0], {}).get(k2) or [None] * 6)[idx] if len(store.get(s[0], {}).get(k2) or []) > idx else None
+                     for s in st], dtype=float)
+
+
+_YWS = {}
+
+
+def yw_snow():
+    """unde ninge la sol (T < 0 °C) pe toată grila: aceeași temperatură ca tipul precipitației (met_points: analiza
+       de pe hartă sau stațiile ANM aduse la relief); o dată pe oră de stații (păstrată în radar_cache). Unde nu e
+       temperatură (departe de stații), corecția se aplică, ca în test_yw.py."""
+    try:
+        if "st" not in _MET:
+            met_points(GLAT[:1, 0], GLON[0, :1], np.zeros(1))
+        if _MET.get("st") is None:
+            return None
+        try:                                      # analiza de pe hartă (dacă există) intră în temperatură: și ea în cheie
+            key = "%s|%d" % (_MET["st"][4], int(os.path.getmtime(os.path.join(CACHE, "analiza_t.npz"))))
+        except OSError:
+            key = _MET["st"][4]
+        if key in _YWS:
+            return _YWS[key]
+        p = os.path.join(CACHE, "yw_ninsoare.npz")
+        try:
+            with np.load(p) as d:
+                if str(d["key"]) == key and d["snow"].shape == GLAT.shape:
+                    _YWS[key] = d["snow"].astype(bool)
+                    return _YWS[key]
+        except Exception:
+            pass
+        m = met_points(GLAT.ravel(), GLON.ravel(), relief_grid().ravel().astype(np.float64))
+        if m is None:
+            return None
+        snow = (np.isfinite(m["T"]) & (m["T"] < 0.0)).reshape(GLAT.shape)
+        np.savez_compressed(p + ".tmp.npz", key=np.array(key), snow=snow)
+        os.replace(p + ".tmp.npz", p)
+        _YWS[key] = snow
+        log.info("corecția cu pluviometrele: ninsoare la sol (T < 0 °C) pe %.0f%% din grilă (stațiile %s UTC) — acolo nu se aplică",
+                 100.0 * snow.mean(), _MET["st"][4][11:13])
+        return snow
+    except Exception as e:
+        log.warning("corecția cu pluviometrele: masca de ninsoare nu a putut fi calculată (%s); se aplică peste tot", e)
+        return None
 
 
 def yw_factor(now):
-    """factorul folosit: media geometrică a factorilor ultimelor 3 ore cu pluviometre (varianta M3 din test_yw.py).
-       Verificat pe 68 de ore (10–13.12.2026, banca de test + pluviometrele ANM): eroarea medie absolută 0,461 mm/h cu
-       factorul ultimei ore, 0,447 cu media pe 3 ore; saltul factorului de la o oră la alta ×2,61 → ×1,21 (14.12.2026:
-       la schimbarea orei, ploaia la aceeași reflectivitate sărea de la 0,43 la 1,11 mm/h). Întoarce (factorul, ora cea
-       mai nouă, stațiile ei, factorul mediu) sau None."""
+    """factorul folosit (varianta „fază: log, 3 ore, ≤1, nu pe ninsoare” din test_yw.py, aleasă 14.12.2026):
+       - factorul fiecărei ore doar din stațiile fără ninsoare (T ≥ 0 °C): pe ninsoare, vântul deviază fulgii peste
+         pluviometru, care prinde mai puțin decât cade (WMO-SPICE; Kochendorfer et al. 2017, 2018);
+       - media logaritmilor pe ultimele 3 ore cu pluviometre, apoi limitarea la 0,1…1 (ca în test);
+       - nu se aplică unde ninge la sol (T < 0 °C).
+       Verificat pe 64 de ore (1608 perechi stație–oră, 10–13.12.2026): pe ploaie eroarea medie absolută 0,307 → 0,291 mm/h,
+       pe lapoviță 0,292 → 0,276 mm/h față de varianta precedentă (factor din toate stațiile, aplicat peste tot); pe
+       ninsoare radarul rămâne necorectat (suma radar / pluviometre 0,96, față de 0,44 cu corecția). Întoarce
+       (factorul, ora cea mai nouă, stațiile ei, factorul mediu) sau None."""
     he = now.replace(minute=0, second=0, microsecond=0)
     got = []
     h = he
@@ -4413,7 +4464,7 @@ def yw_factor(now):
         r = yw_factor_1(h)
         if r is None or not re.fullmatch(r"\d{10}", str(r[1])):
             if not got and r is not None:
-                return r                                  # rezerva pe 24 h (fără precipitații la stații)
+                got = [r]                                 # rezerva pe 24 h (fără precipitații la stații)
             break
         if got and r[1] == got[-1][1]:
             break
@@ -4424,17 +4475,21 @@ def yw_factor(now):
         h = hk - timedelta(hours=1)
     if not got:
         return None
-    if len(got) == 1:
-        return got[0]
-    F = np.exp(np.mean([np.log(np.maximum(g[0], 1e-6)) for g in got], 0)).astype(np.float32)
+    lf = np.clip(np.mean([g[4] for g in got], 0), math.log(0.1), math.log(YW_MAX))
+    F = np.exp(lf).astype(np.float32)
+    snow = yw_snow()
+    if snow is not None:
+        F = np.where(snow, np.float32(1.0), F).astype(np.float32)
     mfb = float(np.exp(np.mean([math.log(max(g[3], 1e-6)) for g in got])))
-    log.info("corecția intensității cu pluviometrele: media pe %d ore (%s UTC), factor mediu %.2f", len(got), ", ".join(g[1][8:10] for g in got), mfb)
+    if len(got) > 1:
+        log.info("corecția intensității cu pluviometrele: media pe %d ore (%s UTC), factor mediu %.2f", len(got), ", ".join(g[1][8:10] for g in got), mfb)
     return (F, got[0][1], got[0][2], mfb)
 
 
 def yw_factor_1(now):
-    """factorul ultimei ore cu pluviometre la sau înainte de ora lui `now`: (factorul pe grila completă, ora, stațiile
-       folosite, factorul mediu) sau None"""
+    """factorul ultimei ore cu pluviometre la sau înainte de ora lui `now`, doar din stațiile fără ninsoare
+       (T ≥ 0 °C): (factorul pe grila completă, ora, stațiile folosite, factorul mediu, log-factorul nelimitat) sau
+       None. Ca în test_yw.py (factors, only = T ≥ 0 °C): sub 6 stații fără ninsoare sau sub 3 cu precipitații → factor 1."""
     try:
         store = json.load(open(os.path.join(HERE, "arhiva_orara.json"), encoding="utf-8"))
         st = json.loads(open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))["st"]
@@ -4452,8 +4507,7 @@ def yw_factor_1(now):
         p = k1_path(k)
         if not os.path.exists(p):
             continue
-        k2 = "%s-%s-%sT%s" % (k[:4], k[4:6], k[6:8], k[8:10])
-        G = np.array([(store.get(s[0], {}).get(k2) or [None] * 6)[4] if len(store.get(s[0], {}).get(k2) or []) > 4 else None for s in st], dtype=float)
+        G = yw_station_vals(store, st, k, 4)
         if (np.isfinite(G) & ins).sum() < 12:
             continue
         with np.load(p) as d:
@@ -4467,24 +4521,35 @@ def yw_factor_1(now):
             res = yw_mfb24(he, store, st, rr, cc, ins)
             _YW[k] = res
             return res
-        mfb = min(max((G[wet].sum() + 0.1) / (R[wet].sum() + 0.1), 0.1), YW_MAX)
-        fl = np.log((G[wet] + 0.1) / (R[wet] + 0.1)); lo_, la_ = lon[wet], lat[wet]
+        T = yw_station_vals(store, st, k, 2)
+        okf = ok & np.isfinite(T) & (T >= 0.0)
+        wetf = okf & ((R > 0.1) | (G > 0.1))
+        if okf.sum() < 6 or wetf.sum() < 3:
+            res = (np.ones(GLAT.shape, np.float32), k, 0, 1.0, np.zeros(GLAT.shape, np.float32))
+            _YW[k] = res
+            log.info("corecția intensității cu pluviometrele: ora %s UTC, sub 6 stații fără ninsoare sau sub 3 cu precipitații → factor 1", k[8:10])
+            return res
+        mfb_l = math.log((G[wetf].sum() + 0.1) / (R[wetf].sum() + 0.1))
+        mfb = min(max(math.exp(mfb_l), 0.1), YW_MAX)
+        fl = np.log((G[wetf] + 0.1) / (R[wetf] + 0.1)); lo_, la_ = lon[wetf], lat[wetf]
         S = 8
         gy = np.arange(0, GH, S); gx = np.arange(0, GW, S)
         Lo = GLON[np.ix_(gy, gx)]; La = GLAT[np.ix_(gy, gx)]
         d = np.hypot((Lo[..., None] - lo_) * KX, (La[..., None] - la_) * KY)
         w = np.where(d < 80.0, 1.0 / np.maximum(d, 3.0) ** 2, 0.0)
         sw = w.sum(-1)
-        f = np.where(sw > 0, (w * fl).sum(-1) / np.maximum(sw, 1e-12), math.log(mfb))
-        f = np.clip(f, math.log(0.1), math.log(YW_MAX))
+        f = np.where(sw > 0, (w * fl).sum(-1) / np.maximum(sw, 1e-12), np.nan)
         ry = np.arange(GH) / S; rx = np.arange(GW) / S
-        F = np.exp(bilinear(f, ry[:, None] + 0 * rx[None, :], rx[None, :] + 0 * ry[:, None], edge=True)).astype(np.float32)
-        res = (F, k, int(wet.sum()), mfb)
+        LF = bilinear(f, ry[:, None] + 0 * rx[None, :], rx[None, :] + 0 * ry[:, None], edge=True)
+        LF = np.where(np.isfinite(LF), LF, mfb_l).astype(np.float32)          # departe de stații: factorul mediu
+        F = np.exp(np.clip(LF, math.log(0.1), math.log(YW_MAX))).astype(np.float32)
+        res = (F, k, int(wetf.sum()), mfb, LF)
         _YW[k] = res
-        log.info("corecția intensității cu pluviometrele (ca RADOLAN YW): ora %s UTC, %d stații cu precipitații, factor mediu %.2f, local %.2f…%.2f",
-                 k[8:10], int(wet.sum()), mfb, float(F.min()), float(F.max()))
+        log.info("corecția intensității cu pluviometrele (ca RADOLAN YW): ora %s UTC, %d stații fără ninsoare cu precipitații, factor mediu %.2f, local %.2f…%.2f",
+                 k[8:10], int(wetf.sum()), mfb, float(F.min()), float(F.max()))
         return res
     return None
+
 
 
 # =====================================================================================================
