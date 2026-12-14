@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Starea drumurilor: zona de 250 km (1 km) și Municipiul Galați (10 m, prin corecțiile fixe calculate pe pagină).
+"""Starea drumurilor în jurul Galațiului: 500 m pe cercul de 10 km și 1 km pe cercul de 60 km din centrul geometric
+   al Municipiului Galați (centroidul poligonului OSM; grila de 500 m din drumuri_500m.py).
    Pornit de radar_galati.py la 15 minute. Pași:
    1. analize orare (ca INCA) pentru temperatură, punct de rouă și vânt: ansamblul de modele + abaterile stațiilor ANM,
       interpolate (uscat / mare separat); nebulozitatea din modele; precipitațiile din radar (cumulul orar corectat cu
@@ -22,7 +23,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import radar_galati as rg          # noqa: E402
-# două hărți, aceeași fizică: DRUM_ZONA=galati (implicit) — Municipiul Galați și 40 km în jur, 1 km, cu podurile și
+# două hărți, aceeași fizică: DRUM_ZONA=galati (implicit) — Galați: 500 m până la 10 km și 1 km până la 60 km, cu podurile și
 # inundațiile locale; DRUM_ZONA=tara — toată România, celule de 2 km (drumurile naționale și județene)
 TARA = os.environ.get("DRUM_ZONA", "galati") == "tara"
 # Galați: pătratul de ±250 km în jurul orașului (aceeași grilă de 1 km ca pagina radar): toate funcțiile din
@@ -49,7 +50,10 @@ FLUX_TARA = os.path.join(DT, "ploaie_flux_tara.npz")     # ploaia măsurată + p
 HIDRO = os.path.join(DD, "hidro_galati.npz")      # relieful și rețeaua de scurgere (o singură dată)
 DT_S = 600.0                                   # pasul modelului (s)
 SPIN_H = 30                                    # pornirea de la zero: 30 h de analize în urmă
-GAL_MARGIN_KM = 40                             # zona calculată: municipiul + 40 km în jur (cerința utilizatorului)
+R1_KM = 60.0                                   # zona de 1 km: cercul de 60 km din centrul geometric al municipiului (cerința utilizatorului)
+G500 = os.path.join(DD, "drumuri_500m.npz")      # zona de 500 m: cercul de 10 km (grila din drumuri_500m.py, o singură dată)
+STATE5 = os.path.join(DD, "stare_drum_500m.npz")
+LAPSE_T, LAPSE_TD = 0.0065, 0.002              # °C/m: aceiași gradienți ca analiza orară (residual_field)
 LEADS = list(range(0, 361, 30)) + list(range(420, 721, 60))
 GL, GO = rg.GLAT[rg.PSL], rg.GLON[rg.PSL]
 NY, NX = GL.shape
@@ -563,6 +567,47 @@ def interp(a, b, f, k):
     return a[k] * (1 - f) + b[k] * f
 
 
+class Pts:
+    """punctele modelului de drum: celulele grilei de 1 km (idx) sau puncte oarecare (y, x în grila de 1 km a ferestrei,
+       de exemplu centrele celulelor de 500 m): câmpurile de 1 km interpolate biliniar (colțurile lipsă se omit),
+       temperatura și punctul de rouă corectate cu diferența de altitudine dz (m) față de relieful analizei; tipul
+       precipitației înghețate (frz) din celula-părinte"""
+
+    def __init__(self, idx=None, y=None, x=None, dz=None):
+        self.idx = idx
+        if idx is None:
+            self.y, self.x = np.asarray(y, float), np.asarray(x, float)
+            self.i0 = np.floor(self.y).astype(int); self.j0 = np.floor(self.x).astype(int)
+            self.wy = self.y - self.i0; self.wx = self.x - self.j0
+            self.par = np.rint(self.y).astype(int) * NX + np.rint(self.x).astype(int)
+            self.dz = np.zeros(self.y.size) if dz is None else np.asarray(dz, float)
+            self.n = self.y.size
+        else:
+            self.n = idx.size
+
+    def bil(self, a):
+        A = np.asarray(a, np.float64).reshape(NY, NX)
+        num = np.zeros(self.n); den = np.zeros(self.n)
+        for di, dj, w in ((0, 0, (1 - self.wy) * (1 - self.wx)), (0, 1, (1 - self.wy) * self.wx),
+                          (1, 0, self.wy * (1 - self.wx)), (1, 1, self.wy * self.wx)):
+            v = A[self.i0 + di, self.j0 + dj]
+            ok = np.isfinite(v)
+            num += np.where(ok, v * w, 0.0); den += np.where(ok, w, 0.0)
+        return np.where(den > 0, num / np.where(den > 0, den, 1.0), np.nan)
+
+    def get(self, k, a):
+        if self.idx is not None:
+            return np.asarray(a).ravel()[self.idx]
+        if k == "frz":
+            return np.asarray(a).ravel()[self.par]
+        v = self.bil(a)
+        if k == "T":
+            v = v - LAPSE_T * self.dz
+        elif k == "Td":
+            v = v - LAPSE_TD * self.dz
+        return v
+
+
 def recommend(snaps, Ls):
     """recomandarea la fiecare termen, după stările din următoarele 3 ore (inclusiv termenul)"""
     rec = {}
@@ -625,20 +670,45 @@ def main():
     t_start = time.time()
     os.makedirs(DD, exist_ok=True); os.makedirs(OUTD, exist_ok=True)
     now = datetime.now(timezone.utc)
-    # punctele modelului: celulele cu drumuri (1 km) + celulele Galațiului
+    # punctele modelului: celulele de 1 km cu drumuri din cercul de 60 km și celulele de 500 m cu drumuri din cercul
+    # de 10 km, ambele în jurul centrului geometric al Municipiului Galați (cerința utilizatorului)
     R = np.load(os.path.join(DD, "drumuri_1km.npz"))
-    road1 = R["road"] > 0
-    bridge1 = R["bridge"].astype(bool)
-    # doar Municipiul Galați și 6 km în jurul lui (harta de 250 km a fost scoasă la cererea utilizatorului)
+    road1 = (R["road"] > 0).copy()
+    bridge1 = R["bridge"].astype(bool).copy()
     gm = np.zeros(NY * NX, bool); gm[np.load(os.path.join(DD, "galati_celule.npy"))] = True
-    from scipy.ndimage import binary_dilation
-    yy, xx = np.mgrid[-GAL_MARGIN_KM:GAL_MARGIN_KM + 1, -GAL_MARGIN_KM:GAL_MARGIN_KM + 1]
-    area = binary_dilation(gm.reshape(NY, NX), structure=np.hypot(yy, xx) <= GAL_MARGIN_KM)
+    G5 = grid500()
+    if G5 is not None:
+        latc, lonc = float(G5["geo"][6]), float(G5["geo"][7])
+    else:
+        latc, lonc = center_galati(gm)
+    area = np.hypot((GL - latc) * rg.KY, (GO - lonc) * rg.KX) <= R1_KM
+    P5 = None
+    if G5 is not None:
+        H5, W5 = G5["road"].shape
+        in5 = G5["inside"].astype(bool)
+        i5 = np.flatnonzero(((G5["road"] > 0) & in5).ravel())
+        i5_b = np.flatnonzero((G5["bridge"].astype(bool) & (G5["road"] > 0) & in5).ravel())
+        y5, x5 = G5["y1"].ravel()[i5], G5["x1"].ravel()[i5]
+        z5 = G5["z"].ravel()[i5].astype(np.float64)
+        zref = Pts(y=y5, x=x5).bil(rg.relief_grid()[rg.PSL])       # altitudinea la care e valabilă analiza de 1 km
+        P5 = Pts(y=y5, x=x5, dz=np.where(np.isfinite(z5) & np.isfinite(zref), z5 - zref, 0.0))
+        pos5_b = np.searchsorted(i5, i5_b)
+        lat5a, lon5a = G5["lat"].ravel()[i5], G5["lon"].ravel()[i5]
+        # celula-părinte de 1 km a fiecărei străzi de 500 m intră și ea în calculul de 1 km (troiene, pornire, hartă)
+        road1.ravel()[P5.par] = True
+        bridge1.ravel()[P5.par[pos5_b]] = True
+        ia5 = np.flatnonzero(in5.ravel())                           # toate celulele cercului (aerul, vântul)
+        PA5 = Pts(y=G5["y1"].ravel()[ia5], x=G5["x1"].ravel()[ia5])
+        za, zra = G5["z"].ravel()[ia5].astype(np.float64), PA5.bil(rg.relief_grid()[rg.PSL])
+        PA5.dz = np.where(np.isfinite(za) & np.isfinite(zra), za - zra, 0.0)
     road1 &= area; bridge1 &= area
     idx = np.flatnonzero(road1.ravel())
     idx_b = np.flatnonzero((bridge1 & road1).ravel())
     lat_a, lon_a = GL.ravel()[idx], GO.ravel()[idx]
     pos_b = np.searchsorted(idx, idx_b)
+    if P5 is not None:
+        k5 = np.searchsorted(idx, P5.par)                            # poziția părintelui în punctele de 1 km
+        assert (idx[k5] == P5.par).all()
     # ultima oră cu analiză (stații)
     st, store = stations()
     cnt = {}
@@ -686,6 +756,33 @@ def main():
             drift.load({k: S1[k] for k in drift.state_dict()})
     except Exception:
         pass
+    roads5 = None
+    if P5 is not None:
+        try:
+            S5 = np.load(STATE5)
+            if (str(S5["t"]) == ts.strftime("%Y-%m-%dT%H") and S5["i5"].shape == i5.shape and (S5["i5"] == i5).all()
+                    and S5["i5b"].shape == i5_b.shape and (S5["i5b"] == i5_b).all()):
+                roads5 = {"teren": dm.Road(i5.size, "teren", 5.0, doy), "pod": dm.Road(i5_b.size, "pod", 5.0, doy)}
+                for kind in roads5:
+                    roads5[kind].load({k2: S5[kind + "_" + k2] for k2 in ("T", "W", "I", "S", "frost")})
+        except Exception:
+            roads5 = None
+        if roads5 is None:
+            # pornire din starea celulei-părinte de 1 km la aceeași oră (aceleași analize până aici)
+            roads5 = {"teren": dm.Road(i5.size, "teren", 5.0, doy), "pod": dm.Road(i5_b.size, "pod", 5.0, doy)}
+            st1 = roads["teren"].state_dict()
+            roads5["teren"].load({k2: v[k5] for k2, v in st1.items()})
+            parb = P5.par[pos5_b]
+            kb = np.clip(np.searchsorted(idx_b, parb), 0, max(idx_b.size - 1, 0))
+            hasb = (idx_b.size > 0) & (idx_b[kb] == parb) if idx_b.size else np.zeros(parb.size, bool)
+            pod = dm.Road(i5_b.size, "pod", roads5["teren"].Ts[pos5_b], doy)       # pod nou: profil uniform din carosabil
+            if hasb.any():
+                sp = roads["pod"].state_dict(); d = pod.state_dict()
+                for k2 in d:
+                    d[k2] = d[k2].copy(); d[k2][hasb] = sp[k2][kb[hasb]]
+                pod.load(d)
+            roads5["pod"] = pod
+            log.info("500 m: pornire din celulele-părinte de 1 km (%d celule cu drumuri, %d cu poduri)", i5.size, i5_b.size)
     WMk = rg.water_mask()
     WMk = WMk[rg.PSL] if WMk is not None else None
 
@@ -705,6 +802,8 @@ def main():
             break
         sub = {"teren": roads["teren"], "pod": roads["pod"]}
         integrate_pair(sub, idx, pos_b, Fa, Fb, lat_a, lon_a)
+        if roads5 is not None:
+            integrate_pair(roads5, P5, pos5_b, Fa, Fb, lat5a, lon5a)
         try:
             drift_step(Fb, 1.0)
         except Exception as e:
@@ -716,6 +815,10 @@ def main():
     put(STATE + ".tmp.npz", STATE)
     np.savez_compressed(STATE_TR + ".tmp.npz", t=H.strftime("%Y-%m-%dT%H"), idx=idx, **drift.state_dict())
     put(STATE_TR + ".tmp.npz", STATE_TR)
+    if roads5 is not None:
+        np.savez_compressed(STATE5 + ".tmp.npz", t=H.strftime("%Y-%m-%dT%H"), i5=i5, i5b=i5_b,
+                            **{k + "_" + k2: v for k, r in roads5.items() for k2, v in r.state_dict().items()})
+        put(STATE5 + ".tmp.npz", STATE5)
     log.info("analize orare integrate: %d (până la %s UTC; stații %d; precipitații %s)", nh, H.strftime("%d.%m %H"), Fa["n"], Fa["src"])
     # 2. prognoza: de la ultima analiză la acum și 12 h înainte
     try:
@@ -734,11 +837,13 @@ def main():
     except Exception as e:
         log.warning("inundații locale: ploaia orară nu a putut fi pregătită (%s)", e)
     tf, FC = forecast_series(now, Fa)
-    snaps = []; Ls = []
+    snaps = []; Ls = []; snaps5 = []
     prev = Fa
     for F in FC:
         if F["t"] > prev["t"]:
             integrate_pair(roads, idx, pos_b, prev, F, lat_a, lon_a)
+            if roads5 is not None:
+                integrate_pair(roads5, P5, pos5_b, prev, F, lat5a, lon5a)
             try:
                 drift_step(F, (F["t"] - prev["t"]).total_seconds() / 3600.0)
             except Exception as e:
@@ -747,6 +852,11 @@ def main():
         sn = snapshot_pair(roads, F, idx, pos_b)
         sn["tro"] = {"D": drift.D.copy(), "P": drift.P.copy(), "rate": drift.rate.copy(), "zs": snowc.at(F["t"])}
         snaps.append((F, sn)); Ls.append(F["L"])
+        if roads5 is not None:
+            s5 = snapshot_pair(roads5, F, P5, pos5_b)
+            # troienele și stratul de zăpadă: din celula-părinte de 1 km (modelul de troiene rulează pe 1 km)
+            s5["tro"] = {"D": sn["tro"]["D"][k5], "P": sn["tro"]["P"][k5], "zs": np.asarray(sn["tro"]["zs"])[k5]}
+            snaps5.append(s5)
     # inundații locale și viituri rapide (relief + ploaie observată + prognoză)
     flood = None
     relief_src = None
@@ -764,8 +874,11 @@ def main():
         flood = None
     rec_t = recommend([s[1]["teren"] for s in snaps], Ls)
     rec_p = recommend([s[1]["pod"] for s in snaps], Ls)
+    if roads5 is not None:
+        rec5_t = recommend([s["teren"] for s in snaps5], Ls)
+        rec5_p = recommend([s["pod"] for s in snaps5], Ls)
     # 3. ieșiri pe fereastră
-    files = []
+    files = []; files5 = []
     for k_l, ((F, sn), L) in enumerate(zip(snaps, Ls)):
         def full(v, where=idx, fill=np.nan):
             a = np.full(NY * NX, fill, np.float32); a[where] = v; return a.reshape(NY, NX)
@@ -780,7 +893,7 @@ def main():
                   ("zs", full(np.round(sn["tro"]["zs"] * 100.0)), 1),
                   ("ta", F["T"], 10), ("td", F["Td"], 10), ("u", F["U"], 10), ("g", F["G"] * 3.6, 10), ("cl", F["CL"], 100),
                   ("rain", F["rain"], 100), ("snow", F["snow"], 100), ("frz", F["frz"].astype(np.float32), 1),
-                  # zona calculată la 1 km (Municipiul Galați + 40 km): harta pe țară o arată aici la 1 km, în locul celulelor de 2 km
+                  # zona calculată la 1 km (cercul de 60 km): harta pe țară o arată aici la 1 km, în locul celulelor de 2 km
                   ("zon", area.astype(np.float32), 1)]
         if flood is not None:
             fz = flood[k_l]
@@ -796,9 +909,50 @@ def main():
         open(os.path.join(OUTD, nm + ".tmp"), "wb").write(pack(fields, NY, NX))
         put(os.path.join(OUTD, nm + ".tmp"), os.path.join(OUTD, nm))
         files.append({"L": L, "t": F["t"].strftime("%Y-%m-%dT%H:%MZ"), "f": nm, "src": F["src"]})
-    # rezumat pentru Galați (celulele din municipiu) și alerte
-    gal = summary_galati(snaps, Ls, rec_t, rec_p, idx, idx_b)
-    gal["poduri"] = bridges_galati(snaps, Ls, rec_p, idx_b)
+        if roads5 is not None:
+            s5 = snaps5[k_l]
+
+            def full5(v, where=i5):
+                a = np.full(H5 * W5, np.nan, np.float32); a[where] = v; return a.reshape(H5, W5)
+            t5, p5 = s5["teren"], s5["pod"]
+            f5 = [("st", full5(t5["st"]), 1), ("rst", full5(t5["Ts"]), 10), ("sn", full5(t5["S"]), 10),
+                  ("w", full5(t5["W"]), 100), ("ice", full5(t5["I"]), 100), ("fr", full5(t5["frost"]), 100),
+                  ("rec", full5(rec5_t[L]), 1),
+                  ("stp", full5(p5["st"], i5_b), 1), ("rsp", full5(p5["Ts"], i5_b), 10), ("snp", full5(p5["S"], i5_b), 10),
+                  ("wp", full5(p5["W"], i5_b), 100), ("icep", full5(p5["I"], i5_b), 100), ("frp", full5(p5["frost"], i5_b), 100),
+                  ("recp", full5(rec5_p[L], i5_b), 1),
+                  ("tro", full5(np.round(s5["tro"]["D"] * 100.0)), 1), ("pbs", full5(np.round(s5["tro"]["P"] * 100.0)), 1),
+                  ("zs", full5(np.round(s5["tro"]["zs"] * 100.0)), 1),
+                  ("ta", full5(PA5.get("T", F["T"]), ia5), 10), ("td", full5(PA5.get("Td", F["Td"]), ia5), 10),
+                  ("u", full5(PA5.get("U", F["U"]), ia5), 10), ("g", full5(PA5.get("G", F["G"]) * 3.6, ia5), 10),
+                  ("cl", full5(PA5.get("CL", F["CL"]), ia5), 100), ("rain", full5(PA5.get("rain", F["rain"]), ia5), 100),
+                  ("snow", full5(PA5.get("snow", F["snow"]), ia5), 100),
+                  ("frz", full5(PA5.get("frz", F["frz"]).astype(np.float32), ia5), 1),
+                  ("in", in5.astype(np.float32), 1), ("mun", G5["mun"].astype(np.float32), 1)]
+            nm5 = "h_%03d.dat" % L
+            open(os.path.join(OUTD, nm5 + ".tmp"), "wb").write(pack(f5, H5, W5))
+            put(os.path.join(OUTD, nm5 + ".tmp"), os.path.join(OUTD, nm5))
+            files5.append({"L": L, "t": F["t"].strftime("%Y-%m-%dT%H:%MZ"), "f": nm5})
+    # rezumat pentru Galați (celulele din municipiu) și alerte: celulele de 500 m ale municipiului din cercul de 10 km și,
+    # pentru partea municipiului din afara cercului, celulele de 1 km
+    G1 = np.load(os.path.join(DD, "galati_celule.npy"))
+    if roads5 is not None:
+        mun5 = G5["mun"].astype(bool).ravel()
+        cov = np.zeros(NY * NX, bool); cov[PA5.par] = True             # celulele de 1 km acoperite de cercul de 500 m
+        out1 = np.isin(idx, G1) & ~cov[idx]; out1b = np.isin(idx_b, G1) & ~cov[idx_b]
+        gpts = Pts(y=PA5.y[mun5[ia5]], x=PA5.x[mun5[ia5]])
+        g1o = G1[~cov[G1]]
+        groups = [(snaps5, rec5_t, rec5_p, mun5[i5], mun5[i5_b])]
+        groups.append(([sn for (F, sn) in snaps], rec_t, rec_p, out1, out1b))
+        gust = lambda F: np.r_[gpts.get("G", F["G"]), np.asarray(F["G"]).ravel()[g1o]]
+        gal = summary_galati(snaps, Ls, groups, gust)
+        gal["rezolutie"] = {"m500": int(mun5[i5].sum()), "m500_pod": int(mun5[i5_b].sum()),
+                            "km1": int(out1.sum()), "km1_pod": int(out1b.sum())}
+    else:
+        groups = [([sn for (F, sn) in snaps], rec_t, rec_p, np.isin(idx, G1), np.isin(idx_b, G1))]
+        gal = summary_galati(snaps, Ls, groups, lambda F: np.asarray(F["G"]).ravel()[G1])
+    gal["poduri"] = bridges_galati(snaps, Ls, rec_p, idx_b,
+                                   (snaps5, rec5_p, i5_b, G5["geo"]) if roads5 is not None else None)
     if flood is not None:
         gm2 = gm
         gal["inundatii"] = [{"L": L, "t": F["t"].strftime("%Y-%m-%dT%H:%MZ"),
@@ -810,6 +964,12 @@ def main():
     meta = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "frame": tf.strftime("%Y-%m-%dT%H:%MZ"), "an": H.strftime("%Y-%m-%dT%H:00Z"),
             "leads": files, "stari": dm.STARI, "stari_col": dm.STARI_COL, "recom": dm.RECOM, "recom_col": dm.RECOM_COL,
             "bounds": rg.BOUNDS, "center": rg.CENTER, "kx": rg.KX, "ky": rg.KY, "half": rg.HALF, "galati": gal,
+            # centrul geometric al municipiului (centroidul poligonului OSM) și cele două zone (cercuri)
+            "centru": [round(latc, 5), round(lonc, 5)], "r1_km": R1_KM,
+            "r500": ({"leads": files5, "north": float(G5["geo"][0]), "west": float(G5["geo"][1]),
+                      "dlat": float(G5["geo"][2]), "dlon": float(G5["geo"][3]), "h": int(H5), "w": int(W5),
+                      "r_km": float(G5["geo"][8]), "celule": int(i5.size), "poduri": int(i5_b.size)}
+                     if roads5 is not None else None),
             "verif_modele": ver,
             "inundatii": {"ok": flood is not None, "ore_obs": len(obs_rain), "relief": relief_src,
                           # pragurile IDF (mm) pe zonele din municipiul Galați: {zona: {T: [mm pe DURS]}}
@@ -824,7 +984,8 @@ def main():
     with open(os.path.join(OUTD, "index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.DRUM=" + json.dumps(meta, ensure_ascii=False) + ";\n")
     put(os.path.join(OUTD, "index.js.tmp"), os.path.join(OUTD, "index.js"))
-    log.info("hărți drumuri: %d termene (acum … +12 h), %d celule, %.0f s; Galați: %s", len(files), idx.size, time.time() - t_start, gal.get("text", ""))
+    log.info("hărți drumuri: %d termene (acum … +12 h), %d celule de 1 km (cercul de %.0f km), %d celule de 500 m, %.0f s; Galați: %s",
+             len(files), idx.size, R1_KM, i5.size if roads5 is not None else 0, time.time() - t_start, gal.get("text", ""))
     try:
         alert(gal, now)
     except Exception as e:
@@ -1269,13 +1430,14 @@ def alert_flood(gal, now):
 
 
 def integrate_pair(roads, idx, pos_b, F0, F1, lat_a, lon_a):
+    P = idx if isinstance(idx, Pts) else Pts(idx)
     t0, t1 = F0["t"], F1["t"]
     nst = max(1, int(round((t1 - t0).total_seconds() / DT_S)))
     dt = (t1 - t0).total_seconds() / nst
     for i in range(nst):
         f = (i + 0.5) / nst
         tm = t0 + timedelta(seconds=dt * (i + 0.5))
-        g = {k: np.asarray(interp(F0, F1, f, k)).ravel()[idx] for k in ("T", "Td", "U", "CL", "rain", "snow", "frz")}
+        g = {k: P.get(k, interp(F0, F1, f, k)) for k in ("T", "Td", "U", "CL", "rain", "snow", "frz")}
         g = {k: (np.nan_to_num(v, nan=(0.0 if k in ("rain", "snow") else np.nanmean(v) if np.isfinite(v).any() else 0.0)) if k != "frz" else v.astype(bool))
              for k, v in g.items()}
         cs = dm.solar_cos(lat_a, lon_a, tm)
@@ -1289,16 +1451,17 @@ def integrate_pair(roads, idx, pos_b, F0, F1, lat_a, lon_a):
 
 
 def snapshot_pair(roads, F, idx, pos_b):
-    frz = np.asarray(F["frz"]).ravel()[idx].astype(bool)
+    P = idx if isinstance(idx, Pts) else Pts(idx)
+    frz = P.get("frz", F["frz"]).astype(bool)
     # ceață probabilă: aer aproape saturat (temperatura − punctul de rouă ≤ 0,5 °C) și vânt slab (≤ 4 m/s).
     # Picăturile de ceață se depun pe carosabilul rece și îngheață; modelele de drum (METRo, RoadSurf) calculează doar
     # depunerea din vapori, de aceea ceața cu carosabil ≤ 0 °C intră separat în recomandare (sare preventiv)
     try:
-        fog = ((np.asarray(F["T"]).ravel()[idx] - np.asarray(F["Td"]).ravel()[idx] <= 0.5)
-               & (np.asarray(F["U"]).ravel()[idx] <= 4.0))
-        fog = np.where(np.isfinite(np.asarray(F["T"]).ravel()[idx]), fog, False)
+        Tp, Tdp, Up = P.get("T", F["T"]), P.get("Td", F["Td"]), P.get("U", F["U"])
+        fog = (Tp - Tdp <= 0.5) & (Up <= 4.0)
+        fog = np.where(np.isfinite(Tp), fog, False)
     except Exception:
-        fog = np.zeros(idx.size, bool)
+        fog = np.zeros(P.n, bool)
     out = {}
     for kind, r in roads.items():
         fz = frz if kind == "teren" else frz[pos_b]
@@ -1308,50 +1471,102 @@ def snapshot_pair(roads, F, idx, pos_b):
     return out
 
 
-def bridges_galati(snaps, Ls, rec_p, idx_b):
+def bridges_galati(snaps, Ls, rec_p, idx_b, h5=None):
     """podurile din Municipiul Galați (OpenStreetMap, drumuri_date/poduri_galati.json): starea și temperatura
-       carosabilului pe pod (modelul de pod din celula lui) la fiecare termen"""
+       carosabilului pe pod la fiecare termen — din modelul de pod al celulei de 500 m în care cade podul (în cercul
+       de 10 km), altfel din celula lui de 1 km"""
     try:
         B = json.load(open(os.path.join(DD, "poduri_galati.json"), encoding="utf-8"))
     except Exception:
         return []
     out = []
     for b in B:
-        k = np.searchsorted(idx_b, b["cell"])
-        if k >= idx_b.size or idx_b[k] != b["cell"]:
-            continue
-        rows = [{"L": L, "ts": round(float(sn["pod"]["Ts"][k]), 1), "st": int(sn["pod"]["st"][k]), "rec": int(rec_p[L][k]),
-                 "sn": round(float(sn["pod"]["S"][k]), 1)} for (F, sn), L in zip(snaps, Ls)]
+        rows = None
+        if h5 is not None:
+            snaps5, rec5_p, i5_b, geo = h5
+            north, west, dlat, dlon, H5, W5 = geo[:6]
+            i = int(math.floor((north - b["lat"]) / dlat)); j = int(math.floor((b["lon"] - west) / dlon))
+            if 0 <= i < H5 and 0 <= j < W5:
+                c = i * int(W5) + j
+                k = np.searchsorted(i5_b, c)
+                if k < i5_b.size and i5_b[k] == c:
+                    rows = [{"L": L, "ts": round(float(s5["pod"]["Ts"][k]), 1), "st": int(s5["pod"]["st"][k]),
+                             "rec": int(rec5_p[L][k]), "sn": round(float(s5["pod"]["S"][k]), 1), "res": 500}
+                            for s5, L in zip(snaps5, Ls)]
+        if rows is None:
+            k = np.searchsorted(idx_b, b["cell"])
+            if k >= idx_b.size or idx_b[k] != b["cell"]:
+                continue
+            rows = [{"L": L, "ts": round(float(sn["pod"]["Ts"][k]), 1), "st": int(sn["pod"]["st"][k]), "rec": int(rec_p[L][k]),
+                     "sn": round(float(sn["pod"]["S"][k]), 1), "res": 1000} for (F, sn), L in zip(snaps, Ls)]
         out.append({"n": b["n"], "len": b["len"], "lat": b["lat"], "lon": b["lon"], "rows": rows})
     return out
 
 
-def summary_galati(snaps, Ls, rec_t, rec_p, idx, idx_b):
-    """celulele de 1 km ale Municipiului Galați: cea mai rea stare și recomandarea pe termene"""
-    try:
-        G = np.load(os.path.join(DD, "galati_celule.npy"))
-    except Exception:
-        return {}
-    sel = np.isin(idx, G); selb = np.isin(idx_b, G)
+def summary_galati(snaps, Ls, groups, gust):
+    """celulele Municipiului Galați: cea mai rea stare și recomandarea pe termene. groups: [(instantanee pe termene,
+       rec_teren, rec_pod, selecția teren, selecția pod)] — 500 m în cercul de 10 km, 1 km în rest; gust(F): rafala (m/s)"""
     rows = []
-    for (F, sn), L in zip(snaps, Ls):
-        st = sn["teren"]["st"][sel]; ts = sn["teren"]["Ts"][sel]
-        stb = sn["pod"]["st"][selb] if selb.any() else np.zeros(0, np.uint8); tsb = sn["pod"]["Ts"][selb] if selb.any() else np.zeros(0)
+    for k_l, ((F, sn), L) in enumerate(zip(snaps, Ls)):
+        st, ts, stb, tsb, rc, sm, tro, pbs = [], [], [], [], [], [], [], []
+        for sl, rt, rp, sel, selb in groups:
+            x = sl[k_l]
+            st.append(x["teren"]["st"][sel]); ts.append(x["teren"]["Ts"][sel]); sm.append(x["teren"]["S"][sel])
+            stb.append(x["pod"]["st"][selb]); tsb.append(x["pod"]["Ts"][selb])
+            rc.append(rt[L][sel]); rc.append(rp[L][selb])
+            if "tro" in x:
+                tro.append(np.asarray(x["tro"]["D"])[sel]); pbs.append(np.asarray(x["tro"]["P"])[sel])
+        st, ts, stb, tsb, rc, sm = (np.concatenate(v) for v in (st, ts, stb, tsb, rc, sm))
+        tro = np.concatenate(tro) if tro else np.zeros(0); pbs = np.concatenate(pbs) if pbs else np.zeros(0)
+        g = np.asarray(gust(F), np.float64); g = g[np.isfinite(g)]
         rows.append({"L": L, "t": F["t"].strftime("%Y-%m-%dT%H:%MZ"),
                      "ts_min": round(float(ts.min()), 1) if ts.size else None, "ts_med": round(float(np.median(ts)), 1) if ts.size else None,
                      "tsp_min": round(float(tsb.min()), 1) if tsb.size else None,
-                     "st": int(np.bincount(st, minlength=8).argmax()) if st.size else 0, "st_max": int(st.max()) if st.size else 0,
+                     "st": int(np.bincount(st.astype(int), minlength=8).argmax()) if st.size else 0,
+                     "st_max": int(st.max()) if st.size else 0,
                      "stp_max": int(stb.max()) if stb.size else 0,
-                     "rec": int(max(rec_t[L][sel].max() if sel.any() else 0, rec_p[L][selb].max() if selb.any() else 0)),
-                     "sn_max": round(float(sn["teren"]["S"][sel].max()), 1) if sel.any() else 0,
-                     "tro_max": int(round(float(sn["tro"]["D"][sel].max()) * 100)) if sel.any() and "tro" in sn else 0,
-                     "pbs_max": int(round(float(sn["tro"]["P"][sel].max()) * 100)) if sel.any() and "tro" in sn else 0,
-                     "g_max": int(round(float(np.nanmax(np.asarray(F["G"]).ravel()[G]) * 3.6))) if G.size else None})
+                     "rec": int(rc.max()) if rc.size else 0,
+                     "sn_max": round(float(sm.max()), 1) if sm.size else 0,
+                     "tro_max": int(round(float(tro.max()) * 100)) if tro.size else 0,
+                     "pbs_max": int(round(float(pbs.max()) * 100)) if pbs.size else 0,
+                     "g_max": int(round(float(g.max()) * 3.6)) if g.size else None})
     r0 = rows[0]
     worst = max(rows, key=lambda r: r["rec"])
     text = "acum: %s, carosabil %s…%s °C; în 12 h cel mai mult: %s (%s)" % (
         dm.STARI[r0["st_max"]], r0["ts_min"], r0["ts_med"], dm.RECOM[worst["rec"]], worst["t"][11:16] + " UTC")
     return {"rows": rows, "text": text}
+
+
+def grid500():
+    """grila de 500 m (drumuri_date/drumuri_500m.npz); prima dată se construiește (drumuri_500m.py, cu descărcarea
+       străzilor din cercul de 10 km). None dacă nu se poate (harta rămâne doar la 1 km)."""
+    if not os.path.exists(G500):
+        try:
+            import drumuri_500m
+            drumuri_500m.main()
+        except Exception as e:
+            log.warning("grila de 500 m nu a putut fi construită (%s); doar 1 km", e)
+            return None
+    try:
+        d = np.load(G500)
+        return {k: d[k] for k in d.files}
+    except Exception as e:
+        log.warning("grila de 500 m nu a putut fi citită (%s)", e)
+        return None
+
+
+def center_galati(gm):
+    """centrul geometric al municipiului (centroidul poligonului OSM); dacă lipsește, media celulelor municipiului"""
+    try:
+        import drumuri_500m as d5
+        L = json.load(open(os.path.join(d5.BRUT, "osm_galati_limita.json"), encoding="utf-8"))
+        rel = [e for e in L["elements"] if e["type"] == "relation"][0]
+        la, lo, _ = d5.centroid(d5.rings_of(rel))
+        return la, lo
+    except Exception as e:
+        log.warning("centrul municipiului: poligonul OSM nu a putut fi citit (%s); media celulelor", e)
+        gi = gm.reshape(NY, NX)
+        return float(GL[gi].mean()), float(GO[gi].mean())
 
 
 if __name__ == "__main__":
