@@ -58,9 +58,10 @@ def stations():
     return st, lon, lat, rr, cc, R.in_zone(lat, lon)
 
 
-def gauges(store, st, k):
+def gauges(store, st, k, idx=4):
+    """valorile orei k la stații: idx 4 = precipitațiile (mm), idx 2 = temperatura (°C)"""
     k2 = "%s-%s-%sT%s" % (k[:4], k[4:6], k[6:8], k[8:10])
-    return np.array([(store.get(s[0], {}).get(k2) or [None] * 6)[4] if len(store.get(s[0], {}).get(k2) or []) > 4 else None for s in st], dtype=float)
+    return np.array([(store.get(s[0], {}).get(k2) or [None] * 6)[idx] if len(store.get(s[0], {}).get(k2) or []) > idx else None for s in st], dtype=float)
 
 
 def _grid_idw(vals_list, lo_, la_):
@@ -76,7 +77,7 @@ def _grid_idw(vals_list, lo_, la_):
     return [up(np.where(sw > 0, (w * v).sum(-1) / np.maximum(sw, 1e-12), np.nan)) for v in vals_list], up(sw)
 
 
-def factors(A, G, lon, lat, rr, cc, ins):
+def factors(A, G, lon, lat, rr, cc, ins, T=None):
     """log F pe grila completă pentru fiecare metodă de estimare a factorului unei ore (None dacă ora nu are stații):
        log   media IDW a log((G+0,1)/(R+0,1)) la stațiile cu precipitații (metoda de acum, yw_factor)
        sume  raportul sumelor IDW: log((Σw·G + 0,1)/(Σw·R + 0,1)) (factor local ca raport de cantități)
@@ -91,7 +92,18 @@ def factors(A, G, lon, lat, rr, cc, ins):
     mfb = math.log((G[wet].sum() + 0.1) / (Rv[wet].sum() + 0.1))
     fl = np.where(np.isfinite(fl), fl, mfb)
     fs = np.where(np.isfinite(gs) & np.isfinite(rs), np.log((gs + 0.1) / (rs + 0.1)), mfb)
-    return {"log": fl.astype(np.float32), "sume": fs.astype(np.float32), "glob": np.full(fl.shape, mfb, np.float32)}
+    out = {"log": fl.astype(np.float32), "sume": fs.astype(np.float32), "glob": np.full(fl.shape, mfb, np.float32)}
+    # doar perechile cu precipitații la ambele (≥ 0,1 mm): eroarea de cantitate, fără ecourile pe care pluviometrul nu
+    # le prinde (ninsoare, virga); și varianta doar cu ploaie la stație (T ≥ 2 °C). Sub 3 perechi: fără corecție.
+    for key, extra in (("ambele", np.ones(G.shape, bool)), ("ploaie", np.isfinite(T) & (T >= 2.0) if T is not None else np.zeros(G.shape, bool))):
+        both = ok & (Rv >= 0.1) & (G >= 0.1) & extra
+        if both.sum() >= 3:
+            (g2, r2), _ = _grid_idw([G[both], Rv[both]], lon[both], lat[both])
+            mb = math.log(G[both].sum() / Rv[both].sum())
+            out[key] = np.where(np.isfinite(g2) & np.isfinite(r2) & (r2 > 0), np.log(np.maximum(g2, 1e-6) / np.maximum(r2, 1e-6)), mb).astype(np.float32)
+        else:
+            out[key] = np.zeros(fl.shape, np.float32)
+    return out
 
 
 def main():
@@ -101,9 +113,10 @@ def main():
     hours = sorted(A)
     print("ore radar în bancă: %d (%s … %s)" % (len(hours), hours[0] if hours else "-", hours[-1] if hours else "-"), flush=True)
     G = {k: gauges(store, st, k) for k in hours}
+    TT = {k: gauges(store, st, k, 2) for k in hours}
     LF = {}
     for k in hours:
-        r = factors(A[k], G[k], lon, lat, rr, cc, ins)
+        r = factors(A[k], G[k], lon, lat, rr, cc, ins, TT[k])
         if r is not None:
             LF[k] = r
     print("ore cu factor: %d" % len(LF), flush=True)
@@ -114,9 +127,13 @@ def main():
          "acum: log, 1 oră, ≤1": ("log", 1, L1MAX), "log, 3 ore, ≤1 (pe site)": ("log", 3, L1MAX),
          "log, 3 ore, ≤3": ("log", 3, L3MAX),
          "sume, 1 oră, ≤3": ("sume", 1, L3MAX), "sume, 3 ore, ≤1": ("sume", 3, L1MAX), "sume, 3 ore, ≤3": ("sume", 3, L3MAX),
-         "glob, 3 ore, ≤3": ("glob", 3, L3MAX)}
+         "glob, 3 ore, ≤3": ("glob", 3, L3MAX),
+         "ambele, 3 ore, 0,3–3": ("ambele", 3, L3MAX), "ploaie (T ≥ 2 °C), 3 ore, 0,3–3": ("ploaie", 3, L3MAX)}
+    LMIN3 = math.log(0.3)
+    TCL = [(2.0, 99.0, "ploaie (T ≥ 2 °C)"), (0.0, 2.0, "lapoviță (0–2 °C)"), (-99.0, 0.0, "ninsoare (T < 0 °C)")]
     BINS = [(0.0, 0.1, "pluviometru < 0,1"), (0.1, 1.0, "0,1–1"), (1.0, 3.0, "1–3"), (3.0, 1e9, "≥ 3 mm/h")]
-    acc = {v: {"ae": 0.0, "se": 0.0, "n": 0, "r": 0.0, "g": 0.0, "b": [[0.0, 0.0, 0] for _ in BINS]} for v in V}
+    acc = {v: {"ae": 0.0, "se": 0.0, "n": 0, "r": 0.0, "g": 0.0, "b": [[0.0, 0.0, 0] for _ in BINS],
+               "t": [[0.0, 0.0, 0.0, 0] for _ in TCL]} for v in V}
     jump = {v: [0.0, 0] for v in V}
     used_prev = {}
     nh = 0
@@ -137,12 +154,16 @@ def main():
             else:
                 meth, nhr, hi = cfg
                 lf = np.mean([LF[need[i]][meth] for i in range(nhr)], 0)
-                lf = np.clip(lf, LMIN, hi)
+                lf = np.clip(lf, LMIN3 if meth in ("ambele", "ploaie") else LMIN, hi)
                 Rv = Rraw * np.exp(lf[rr, cc])
             a = acc[v]
             e = Rv[ok] - Gk[ok]
             a["ae"] += float(np.abs(e).sum()); a["se"] += float((e ** 2).sum()); a["n"] += int(ok.sum())
             a["r"] += float(Rv[ok].sum()); a["g"] += float(Gk[ok].sum())
+            Tk = TT[k]
+            for ti, (lo_, hi_, _) in enumerate(TCL):
+                m = ok & np.isfinite(Tk) & (Tk >= lo_) & (Tk < hi_)
+                a["t"][ti][0] += float(np.abs(Rv[m] - Gk[m]).sum()); a["t"][ti][1] += float(Rv[m].sum()); a["t"][ti][2] += float(Gk[m].sum()); a["t"][ti][3] += int(m.sum())
             for bi, (lo_, hi_, _) in enumerate(BINS):
                 m = ok & (Gk >= lo_) & (Gk < hi_)
                 a["b"][bi][0] += float(Rv[m].sum()); a["b"][bi][1] += float(Gk[m].sum()); a["b"][bi][2] += int(m.sum())
@@ -173,6 +194,10 @@ def main():
             else:
                 cells.append("%.2f" % (b[0] / b[1]) if b[1] else "–")
         md.append("| %s | " % v + " | ".join(cells) + " |")
+    md += ["", "## După temperatura la stație: eroarea medie absolută (mm/h) · suma radarului / suma pluviometrelor", "",
+           "| varianta | " + " | ".join("%s (%d perechi)" % (c[2], acc["fără"]["t"][i][3]) for i, c in enumerate(TCL)) + " |", "|" + "---|" * (len(TCL) + 1)]
+    for v in V:
+        md.append("| %s | " % v + " | ".join(("%.3f · %.2f" % (t[0] / t[3], t[1] / t[2]) if t[3] and t[2] else "–") for t in acc[v]["t"]) + " |")
     txt = "\n".join(md)
     print(txt)
     p = os.environ.get("GITHUB_STEP_SUMMARY")
