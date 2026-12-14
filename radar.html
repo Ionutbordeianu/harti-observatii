@@ -49,6 +49,7 @@ select{width:100%;padding:5px 6px}
     <h2>Produs</h2>
     <div id="prods"></div>
     <label id="cvbox" class="tg" style="display:none;margin-top:6px">Parametrul <select id="cvsel"></select></label>
+    <label id="ppbox" class="tg" style="display:none;margin-top:6px">Pragul <select id="ppsel"><option value="0.1">≥ 0,1 mm/h (orice precipitație)</option><option value="0.5" selected>≥ 0,5 mm/h</option><option value="2">≥ 2 mm/h</option></select></label>
     <p id="cvinfo" style="display:none;font-size:12px;color:var(--muted);margin:4px 0 0"></p>
     <h2>Ce vede radarul (după anotimp)</h2>
     <select id="sez" autocomplete="off"><option value="auto">anotimpul curent</option><option value="0">iarnă (nori joși, ninsoare)</option><option value="1">primăvară / toamnă</option><option value="2">vară (averse, furtuni)</option><option value="off" selected>fără</option></select>
@@ -79,6 +80,7 @@ const RC=(S&&S.rcodes)||['MED','BAR','BUC','BOB','CRA','ORA','TIM'];
 const PRODS=[
  ['dbz','Reflectivitate','dBZ','Ecoul precipitațiilor la elevația cea mai joasă neblocată de relief (corectat pentru blocarea parțială).',0,0,0,'dbz','dbz'],
  ['rate','Intensitate','mm/h','Estimare polarimetrică după tipul de hidrometeori (algoritmul NEXRAD, Giangrande & Ryzhkov 2008): ploaie R(Z,ZDR), grindină R(KDP), ninsoare și măzăriche R(Z) cu factorii algoritmului (echivalent în apă). Ecourile fixe (sol, turbine eoliene) sunt excluse. În compozit, intensitatea e corectată cu factorii locali pluviometre/radar ai ultimei ore cu pluviometre ANM (ca produsul RADOLAN YW al DWD); reflectivitatea rămâne cea măsurată.',0,0,0,'rate','rate'],
+ ['pp','Probabilitate de precipitații','%','Doar în prognoză: probabilitatea ca intensitatea să depășească pragul ales. Este fracția punctelor cu precipitații de acum din vecinătatea locului de unde vin ele (originea pe câmpul de deplasare), cu vecinătatea tot mai mare pe măsură ce termenul crește (probabilitatea lagrangiană, Germann & Zawadzki 2004). Raza pe fiecare termen e aleasă pe verificare (scorul Brier).',0,0,0,'pp','prob',0,1],
  ['a1','Cumul ultima oră','mm','Suma intensităților din cele 12 volume ale ultimei ore încheiate (fiecare volum = 5 minute); necunoscut unde lipsesc peste 2 volume. Corectată cu pluviometrele orare ANM când acestea au sosit (la 15–40 min după oră), cu metoda aleasă prin validare încrucișată, ca în INCA / RADOLAN.',0,1,0,'a1','acc'],
  ['a24','Cumul ultimele 24 h','mm','Suma ultimelor 24 de ore încheiate; fiecare oră corectată cu pluviometrele orare ANM (metoda aleasă prin validare încrucișată: factor mediu, conditional merging, kriging cu derivă radar sau kriging), ca în INCA / RADOLAN.',0,1,0,'a24','acc'],
  ['sfc','Tip la sol (pe relief)','','Ploaie / lapoviță / ninsoare / polei / grindină: stratul de topire din radar comparat cu altitudinea reliefului + temperatura umedă la stații readusă la altitudinea fiecărui punct.',1,1,0,'sfc','sfc'],
@@ -121,12 +123,22 @@ const LEADS=_LF&&_LF.nowcast?(_LF.leads||[10,20,30,40,50,60,70,80,90,100,110,120
 if(_LF&&INST){const t0=new Date(_LF.t).getTime();const last=LEADS.length?LEADS[LEADS.length-1]:0;
  for(const o of INST.leads){const m=Math.round((new Date(o.t).getTime()-t0)/60e3);if(m>last&&m<=360)LEADS.push(m)}}
 const NFC=LEADS.length;
+// orizontul prognozei de precipitații (garda de calitate: termenele la care extrapolarea bate persistența); null = cadru vechi
+const PL=_LF&&_LF.pl!=null?_LF.pl:null;const PRECIP=new Set(['dbz','rate','sfc','a24','pp']);
+const PPTH={'0.1':'pa','0.5':'pb','2':'pc'};let ppth='0.5';
+const ZL=_LF&&_LF.zl!=null?_LF.zl:null,PK=(_LF&&_LF.pk)||null;
+const pkOf=()=>PK?(PK[PPTH[ppth]]||0):0;
+const beyondPL=()=>PL!=null&&isFc()&&PRECIP.has(prod)&&(lead()>PL||(prod==='dbz'&&ZL!=null&&lead()>ZL)||(prod==='pp'&&lead()>pkOf()));
+function beyondMsg(){const L=lead();if(L>PL)return (PL>=180?'Prognoza radar merge până la +3 h. ':'Prognoza radar se afișează acum doar până la '+fmtL(PL)+': la termenele următoare, verificarea nu a arătat-o mai bună decât persistența. ')+'Pentru precipitațiile de mai departe (modele, cu ponderile lor) vezi pagina '+MGLINK+'.';
+ if(prod==='dbz')return 'Reflectivitatea prognozată se afișează până la '+fmtL(ZL)+': mai departe, la verificare, nucleele ≥ 25 dBZ au fost descrise mai bine de persistență decât de extrapolare. Intensitatea și probabilitatea merg până la '+fmtL(PL)+'.';
+ return 'Probabilitatea ≥ '+ppth.replace('.',',')+' mm/h se afișează până la '+fmtL(pkOf())+': mai departe nu a fost mai bună decât frecvența obișnuită (climatologia) la verificare.'}
+const MGLINK='<a href="merge.html" style="color:inherit;text-decoration:underline">Precipitații 0–8 h</a>';
 const EXTW=L=>(_LF&&_LF.ext&&_LF.ext.w&&_LF.ext.w[L]!=null)?_LF.ext.w[L]:null;
 const fmtL=L=>L<=120?'+'+L+' min':'+'+Math.floor(L/60)+' h'+(L%60?' '+L%60+' min':'');
 const isFc=()=>fi>=frames.length;const lead=()=>LEADS[fi-frames.length];
 const curFrame=()=>isFc()?frames[frames.length-1]:frames[fi];
 // prognoză: reflectivitate și intensitate S-PROG (+10…+120), tip la sol INCA (+10…+120), produse de celulă mutate ca TRT (+10…+60)
-const FCMAP={dbz:'z',rate:'f',a24:'A',sfc:'t',risk:'r',mesh:'mesh',poh:'poh',wg:'wg',vil:'vil',wx:'W',t2:'T',gst:'G',pst:'S',phl:'K',pvj:'J',cvp:'-'};
+const FCMAP={pp:'pb',dbz:'z',rate:'f',a24:'A',sfc:'t',risk:'r',mesh:'mesh',poh:'poh',wg:'wg',vil:'vil',wx:'W',t2:'T',gst:'G',pst:'S',phl:'K',pvj:'J',cvp:'-'};
 const CONVP=new Set(['pst','phl','pvj','cvp']);   // furtunile 0–12 h și parametrii convectivi (instabilitate.py)
 // parametrii convectivi: [cheie, nume, unitate, zecimale, explicație, pragurile, culorile, semn]
 const CVPAR=[
@@ -172,15 +184,16 @@ const PROBPAL=[[2,5,10,15,30,45,60,75,90],['#dbeffa','#b3dcf2','#86c6e8','#9bd54
 const FCONLY=new Set(['wx','t2','gst']);   // temperatura, rafala, riscurile: la 30 de minute, doar în prognoză
 const FC60=new Set(['risk','mesh','poh','wg','vil']);
 const FCOK=new Set(Object.keys(FCMAP));
-const fcName=(p,L)=>p==='a24'?'A'+(L<=120?Math.max(10,Math.round(L/10)*10):Math.min(360,Math.round(L/30)*30)):FCONLY.has(p)?FCMAP[p]+Math.min(360,Math.max(30,Math.round(L/30)*30)):FCMAP[p]+L;
+const fcName=(p,L)=>p==='pp'?PPTH[ppth]+L:p==='a24'&&PL!=null?'A'+Math.max(10,Math.round(L/10)*10):p==='a24'?'A'+(L<=120?Math.max(10,Math.round(L/10)*10):Math.min(360,Math.round(L/30)*30)):FCONLY.has(p)?FCMAP[p]+Math.min(360,Math.max(30,Math.round(L/30)*30)):FCMAP[p]+L;
 if(!frames.length){document.getElementById('bul').innerHTML='<p>Nu există încă date radar. Rulează radar_acum.bat.</p>'}
 document.getElementById('src').innerHTML='<option value="C">Compozit '+RC.length+' radare (fasciculul cel mai jos)</option>'+RC.map(k=>`<option value="${k}">${NAMES[k]}</option>`).join('');
 const pbox=document.getElementById('prods');
-PRODS.forEach(p=>{if(FCONLY.has(p[0])&&!(_LF&&_LF.wx))return;if(CONVP.has(p[0])&&!INST&&!(_LF&&_LF.conv))return;const b=document.createElement('button');b.className='prod';b.id='p-'+p[0];b.innerHTML=p[1]+(p[2]?'<small>'+p[2]+'</small>':'');b.title=p[3];b.onclick=()=>{if(isFc()&&!FCOK.has(p[0])){fi=frames.length-1}prod=p[0];show()};pbox.appendChild(b)});
+PRODS.forEach(p=>{if(FCONLY.has(p[0])&&!(_LF&&_LF.wx))return;if(CONVP.has(p[0])&&!INST&&!(_LF&&_LF.conv))return;const b=document.createElement('button');b.className='prod';b.id='p-'+p[0];b.innerHTML=p[1]+(p[2]?'<small>'+p[2]+'</small>':'');b.title=p[3];b.onclick=()=>{if(isFc()&&!FCOK.has(p[0])){fi=frames.length-1}if(p[0]==='pp'&&!isFc()&&NFC){fi=frames.length}prod=p[0];show()};pbox.appendChild(b)});
 function sync(){if(isFc()){if(src!=='C'){src='C';document.getElementById('src').value='C'}if(!FCOK.has(prod))prod='rate';if(lead()>360&&!CONVP.has(prod))prod='pst'}
+ document.getElementById('ppbox').style.display=prod==='pp'?'block':'none';
  {const on=prod==='cvp';document.getElementById('cvbox').style.display=on?'block':'none';const ci=document.getElementById('cvinfo');ci.style.display=on?'block':'none';
   const cp=CVPAR.find(q=>q[0]===cvpar);ci.textContent=on&&cp?cp[4]:''}
- PRODS.forEach(p=>{const b=document.getElementById('p-'+p[0]);if(!b)return;b.setAttribute('aria-pressed',p[0]===prod);b.disabled=(src!=='C'&&p[5])||(src==='C'&&p[6])||(isFc()&&lead()>360&&!CONVP.has(p[0]));
+ PRODS.forEach(p=>{const b=document.getElementById('p-'+p[0]);if(!b)return;b.setAttribute('aria-pressed',p[0]===prod);b.disabled=(src!=='C'&&p[5])||(src==='C'&&p[6])||(isFc()&&lead()>360&&!CONVP.has(p[0]))||(p[0]==='pp'&&(!NFC||PL===null||PL<10));
   const fcOnly=isFc()&&!FCOK.has(p[0]);b.style.opacity=b.disabled?.4:(fcOnly?.6:1);b.title=fcOnly?p[3]+' — doar în observație: un clic te întoarce la ultima imagine radar.':p[3]})}
 const fmt=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const fmtH=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',hour:'2-digit',minute:'2-digit'});
@@ -231,6 +244,7 @@ async function convGetter(f,p){const L=isFc()?lead():0;const tms=new Date(f.t).g
  const o=instPick(tms);if(!o)return null;const d=await iload(o.f);
  const cp=CVPAR.find(q=>q[0]===cvpar);const g=instGetter(d,p==='cvp'?cvpar:p,p==='cvp'&&cp&&cp[7]===-1?-1:1);if(!g)return null;
  return {get:g,src:'modele',t:new Date(o.t).getTime(),iss:INST.issue}}
+document.getElementById('ppsel').onchange=e=>{ppth=e.target.value;show()};
 (()=>{const sel=document.getElementById('cvsel');sel.innerHTML=CVPAR.map(q=>`<option value="${q[0]}">${q[1]}${q[2]?' ('+q[2]+')':''}</option>`).join('');
  sel.value=cvpar;sel.onchange=()=>{cvpar=sel.value;show()}})();
 const CAT={cls:((S&&S.cls_col)||[]).map(c=>c.length>=7?hex(c):[0,0,0]),sfc:((S&&S.sfc_col)||[]).map(c=>c.length>=7?hex(c):[0,0,0]),risk:RISKC.map(c=>c.length>=7?hex(c):[0,0,0]),wx:WXC.map(c=>c.length>=7?hex(c):[0,0,0])};
@@ -262,6 +276,7 @@ async function render(){const f=curFrame();if(!f)return null;const p=PRODS.find(
  let get;
  if(CONVP.has(p[0])){const cg=await convGetter(f,p[0]);if(!cg)return null;get=cg.get}
  else if(isFc()&&lead()>360)return null;
+ else if(beyondPL())return null;
  else if(isFc()){const d=await load(f.key+'_N.dat');const L=lead();
   const ip=await fcInterp(f,p[0],L,d);
   if(ip)get=ip;
@@ -294,7 +309,8 @@ async function show(){sync();legend();bulletin();setSat();const f=curFrame();con
   try{map.setPaintProperty('rad','raster-resampling',(prod==='t2'||prod==='gst')?'linear':'nearest')}catch(e){}
   map.getSource('rad').updateImage({url:url||BLANK,coordinates:COORDS});const mg=document.getElementById('msg');
   // fără date pentru produsul ales la această imagine: se spune explicit (altfel harta goală pare „fără fenomen”)
-  if(!url&&!isFc()&&prod!=='beam'){mg.textContent=prod==='a24'?'Cumulul pe 24 h nu există încă: trebuie 24 de ore încheiate la rând'+(f.n24!=null?' (deocamdată '+f.n24+')':'')+'.':
+  if(beyondPL()){mg.innerHTML=beyondMsg();mg.style.display='block'}
+  else if(!url&&!isFc()&&prod!=='beam'){mg.textContent=prod==='a24'?'Cumulul pe 24 h nu există încă: trebuie 24 de ore încheiate la rând'+(f.n24!=null?' (deocamdată '+f.n24+')':'')+'.':
    (f.recovered?'Produsul ales nu există pentru imaginea de la '+fmt.format(new Date(f.t))+' (imagine intermediară, prelucrată la rularea următoare: pentru ea se calculează doar observația de bază). Alege o imagine vecină.':'Produsul ales nu există pentru această imagine (volumul radar complet nu a fost disponibil). Alege o imagine vecină.');mg.style.display='block'}
   else mg.style.display='none'}
  catch(e){const m=document.getElementById('msg');m.textContent='Datele pentru acest cadru nu pot fi încărcate ('+e.message+').';m.style.display='block'}
@@ -313,6 +329,9 @@ function legend(){const L=document.getElementById('leg'),L_=L;const p=PRODS.find
   const _run=(_LF&&_LF.ext)?_LF.ext.run:'';const _src=(_LF&&_LF.ext&&_LF.ext.src==='verificare')?'din verificarea zilnică a erorilor (radar vs modele, la fiecare termen)':'inițială: egalitate la +1 h 30 min, cât a găsit DWD; se înlocuiește cu verificarea zilnică';const _inca=`îmbinare 0–6 h ca SINFONY (DWD) / STEPS: extrapolarea radar + ansamblul de modele ${_run} — fiecare model mutat peste radarul de acum (corecția de poziție) și adus la distribuția radarului (supraestimează aria); ponderea modelelor acum ${Math.round(100*(EXTW(L)||0))}% (${_src}; scade când modelele nu se potrivesc acum cu radarul); câmpul îmbinat are distribuția amestecului celor două (ca pysteps)`;
   const _wxm={wx:'riscuri din ingrediente, ca NowCastMIX (DWD): precipitația îmbinată radar + modele, tipul la sol, rafala, CAPE din modele, nucleele convective din radar (primele 60 min)',t2:'analiza de la stațiile ANM + evoluția din ansamblul de modele (INCA)',gst:'rafala la stații + evoluția din ansamblul de modele (INCA)'};
   if(FCONLY.has(p[0])){L_.innerHTML=h;return}
+  if(PL!=null&&PRECIP.has(p[0])){const pr=(_LF&&_LF.pr)||{};
+   const mm={dbz:'extrapolarea reflectivității de acum pe câmpul de deplasare (fără evoluție)',rate:'extrapolarea intensității afișate acum (aceeași scară ca imaginea) pe câmpul de deplasare, fără apariția, întărirea sau destrămarea precipitațiilor',sfc:'tipul la sol din precipitația extrapolată + relief + temperatura de acum la stații + tendința ICON',a24:'cumulul observat + intensitatea extrapolată',pp:'≥ '+ppth.replace('.',',')+' mm/h, pe vecinătatea de '+(pr[String(L)]!=null?pr[String(L)]:'?')+' km a originii (probabilitate lagrangiană)'}[p[0]]||'';
+   L_.innerHTML=h+(beyondPL()?'':' <span>· '+mm+'; fără modele în primele 3 ore'+(p[0]==='rate'&&L>70?'. După +70 min, la verificare, pozițiile nucleelor ≥ 2 mm/h au fost descrise mai bine de persistență: pentru ele urmărește probabilitatea':'')+'</span>');return}
   const meth2=(L>120||EXTW(L)!=null)?({dbz:(L>120?'reflectivitate echivalentă (Marshall–Palmer) a intensității; ':'reflectivitatea radar prognozată îmbinată în Z cu modelele (Marshall–Palmer); ')+_inca,rate:_inca,sfc:'tipul la sol ca INCA din precipitația îmbinată + relief + temperatura de acum la stații + tendința ICON'}[p[0]]||meth):meth;
   }
  const f=curFrame();if(!f){L.innerHTML=h;return}if(p[0]==='risk'&&!isFc()&&!f.hazard)h+=' <span>· fără nuclee convective analizate acum</span>';
@@ -343,6 +362,7 @@ async function hover(e){lastHover=e;const f=curFrame();if(!f){hov.style.display=
   catch(err){rows=['<span class="m">se încarcă…</span>']}
   hov.innerHTML=rows.join('<br>');hov.style.display='block';placeHov(e);return}
  if(isFc()&&lead()>360){hov.innerHTML='După +6 h există doar furtunile și parametrii convectivi';hov.style.display='block';placeHov(e);return}
+ if(beyondPL()){hov.innerHTML=beyondMsg();hov.style.display='block';placeHov(e);return}
  if(isFc()){try{const d=await load(f.key+'_N.dat');if(e!==lastHover)return;const L=lead();const nm=fcName(p,L);
    const ip=await fcInterp(f,p,L,d);if(e!==lastHover)return;
    const when=`<span class="m">prognoză pentru ${fmtH.format(new Date(new Date(f.t).getTime()+L*60e3))} (+${L} min)</span>`;
@@ -358,6 +378,7 @@ async function hover(e){lastHover=e;const f=curFrame();if(!f){hov.style.display=
     else if(p==='gst')rows.push(`Rafala: <b>${nf(ip?(ip(i,j)??v/sc):v/sc,0)} km/h</b>`);
     else if(p==='dbz')rows.push(v===UNDET?'Reflectivitate: <b>fără ecou</b>':`Reflectivitate: <b>${nf(v/sc,1)} dBZ</b>`);
     else if(p==='rate')rows.push(v>0?`Intensitate: <b>${nf(v/sc,2)} mm/h</b>`:'Intensitate: <b>0</b>');
+    else if(p==='pp')rows.push(`Probabilitate ≥ ${ppth.replace('.',',')} mm/h: <b>${nf(v/sc,0)}%</b>`);
     else{const [lab,u,dg]=HUNIT[p];const q=v===UNDET?0:v/sc*(p==='mesh'?0.1:1);rows.push(q>0?`${lab}: <b>${nf(q,dg)} ${u}</b>`:`${lab}: <b>—</b>`)}}
    rows.push(when)}catch(err){rows=['<span class="m">se încarcă…</span>']}
   hov.innerHTML=rows.join('<br>');hov.style.display='block';placeHov(e);return}

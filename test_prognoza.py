@@ -29,8 +29,8 @@ LEADS = list(range(10, 181, 10))
 RTH = (0.1, 0.5, 2.0)
 ZTH = (15.0, 25.0, 35.0)
 WIN = (9, 31)
-SIGMAS = (2, 4, 8)
-RADII = (0, 4, 8, 12, 16, 24, 32, 48)
+SIGMAS = ()                      # netezirea n-a ajutat la prima rulare (13–14.12.2026)
+RADII = (0, 4, 8, 16, 24, 32, 48, 64, 96)
 PBINS = np.linspace(0, 1, 11)
 
 
@@ -288,9 +288,24 @@ def report(acc, cases):
             out["brier"]["%g|clim|%d" % (th, L)] = bsc
             best = min((v, r) for r, v in bs.items() if v is not None)[1]
             md.append("| +%d | %.4f | " % (L, bsc) + " | ".join("–" if bs[r] is None else "%.4f" % bs[r] for r in RADII) + " | %d km |" % best)
-            rl = D.get(("rel", th, best, L))
-            if rl is not None:
-                out["fiabilitate"]["%g|%d|%d" % (th, best, L)] = rl.tolist()
+            for r in {best, getattr(R, "NL_RADIUS", {}).get(L, best)}:
+                rl = D.get(("rel", th, r, L))
+                if rl is not None:
+                    out["fiabilitate"]["%g|%d|%d" % (th, r, L)] = rl.tolist()
+        md.append("")
+        # fiabilitatea cu raza folosită pe pagină: probabilitatea prognozată medie vs frecvența observată, pe clase
+        md += ["### Fiabilitatea probabilității ≥ %g mm/h (raza de pe pagină)" % th, "",
+               "| termen | raza | " + " | ".join("%d–%d %%" % (10 * k, 10 * k + 10) for k in range(10)) + " |", "|" + "---|" * 12]
+        for L in (10, 30, 60, 120, 180):
+            r = getattr(R, "NL_RADIUS", {}).get(L)
+            rl = D.get(("rel", th, r, L)) if r is not None else None
+            if rl is None:
+                continue
+            cells = []
+            for k in range(10):
+                n_, sp, so = rl[0][k], rl[1][k], rl[2][k]
+                cells.append("–" if n_ < 200 else "%.0f→%.0f%% (%d)" % (100 * sp / n_, 100 * so / n_, n_))
+            md.append("| +%d | %d km | " % (L, r) + " | ".join(cells) + " |")
         md.append("")
     return out, md
 
