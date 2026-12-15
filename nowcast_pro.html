@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NOWCAST PRO · Atmosfera României</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#091622;color:#edf6fb;font:15px/1.5 system-ui,sans-serif}
+main,header{max-width:1320px;margin:auto;padding:20px 3%}header,nav,.bar,.row,.keys{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{border-bottom:1px solid #264151}header b{font-size:21px;letter-spacing:-.7px}b em{color:#56e3c6;font-style:normal}a{color:#acddd9;text-decoration:none}a:hover{text-decoration:underline}
+small,p,footer{color:#a7becd;font-size:13px}h1{font-size:clamp(22px,3vw,32px);line-height:1.2;margin:5px 0 8px;letter-spacing:-.7px}p{margin:5px 0}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;margin:17px 0}
+section,aside{background:#102434;border:1px solid #294151;border-radius:17px;overflow:hidden}
+aside,.pad{padding:18px}button,select{color:inherit;background:#183345;border:1px solid #365364;font:inherit;border-radius:9px;min-height:42px;padding:8px 13px;cursor:pointer;max-width:100%}
+button[aria-pressed=true],button:hover{background:#76e5cb;color:#072d34;border-color:#76e5cb}
+select{appearance:none;background:#183345 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='10'%3E%3Cpath d='M1 1L9 8L17 1' stroke='white' fill='none'/%3E%3C/svg%3E") right 12px center no-repeat;font:15px/24px Arial,"DejaVu Sans",sans-serif;height:48px;padding:0 12px;width:100%;margin:7px 0 13px}label,.cap{font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#8eb4c6}
+canvas{width:100%;display:block;cursor:crosshair;background:#0a1c29}#hours{display:flex;gap:5px;flex-wrap:wrap}#hours button{flex:1;padding:6px;min-width:45px;font-size:13px}
+#legend{display:flex;margin:8px 0 16px}#legend span{flex:1;border-top:7px solid;padding-top:5px;text-align:center;font-size:12px}
+#status{color:#ffc580;font-weight:600}#value{font-size:29px;font-weight:650;color:#79e6d3}
+.row{border-bottom:1px solid #294555;padding:8px 0;font-size:13px}.row b{font-variant-numeric:tabular-nums}
+#info{min-height:62px}#time{font-variant-numeric:tabular-nums;color:#7fe6d5}
+footer{padding-bottom:22px}#place{margin-top:16px}#badge{font-size:13px}#notice{color:#ffd697}
+@media(max-width:850px){.grid{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr;gap:14px}.pad,aside{padding:12px}nav{gap:14px;font-size:13px}main,header{padding:14px 3%}}
+@media(max-width:560px){aside{display:block}.grid{gap:10px}header b{font-size:18px}.bar{gap:6px}#hours button{min-width:39px}#info{min-height:0}#badge{width:100%}}
+</style></head>
+<body><header><b>NOWCAST <em>PRO</em></b><nav><a href="portal.html" target="_top">Portal</a><a href="nowcast_galati.html">Galați</a><a href="radar.html">Radar ANM</a><a href="satelit.html">Satelit și fulgere</a></nav></header>
+<main><div class="bar"><div><div class="cap">România · Profil atmosferic</div><h1 id="title">Umiditate relativă</h1><div id="time"></div></div>
+<div><button id="ro" aria-pressed="true">România</button> <button id="gl" aria-pressed="false">Galați · 60 km</button></div></div>
+<p id="status" role="status"></p>
+<div class="grid"><section><div class="pad">
+<label for="layer">Strat atmosferic</label><select id="layer"></select><div id="hours" aria-label="Ore de la emitere"></div>
+</div><canvas width="1100" height="760" id="map" aria-label="Hartă cu limitele județelor. Alege un punct pentru profil."></canvas>
+<div class="pad"><div class="bar"><small id="unit"></small><small id="badge"></small></div><div id="legend"></div>
+<p id="info"></p><p id="notice"></p></div></section>
+<aside><div><div class="cap">Profil în punct</div><strong id="place">Galați</strong><div id="value">—</div>
+<p>Alege un punct pe hartă pentru a vedea valorile din celula cea mai apropiată.</p><div id="profile"></div></div>
+<div><p id="models"></p><hr style="border:0;border-top:1px solid #355264;margin:18px 0">
+<div class="cap">Observații radar</div><p id="radar"></p><a href="nowcast_galati.html">Prognoză locală 0–6 h ↗</a>
+<p><a href="satelit.html">Vârful norilor și fulgere LI ↗</a></p><p><a href="evaluare.html">Evaluarea prognozelor ↗</a></p></div></aside></div>
+<footer>Ore locale ale României · Grilă atmosferică de aproximativ 7 km · Limite județene INS / civicnet. Valorile sunt estimări din modele numerice. Liniuța indică date lipsă. Prognoza radar independentă se consultă separat.</footer></main>
+<script src="radar/harta_ro.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const wet=[0,20,40,60,70,80,90,95], humidity='Umiditatea relativă aproape de 100% indică aer aproape saturat la nivelul ales. Zonele fără valori pot fi sub nivelul terenului.';
+const layers={
+rh85:['Umiditate medie · 850–500 hPa','%',wet,humidity],
+rh850:['Umiditate · 850 hPa','%',wet,humidity],rh700:['Umiditate · 700 hPa','%',wet,humidity],rh500:['Umiditate · 500 hPa','%',wet,humidity],
+pw:['Apă precipitabilă','mm',[0,5,10,15,20,25,35,45],'Apa conținută în coloana de aer. Cantitatea care va cădea la sol depinde și de evoluția norilor.'],
+mucape:['Instabilitate · MU CAPE','J/kg',[0,50,100,250,500,1000,1500,2500],'Energia disponibilă pentru ascensiunea celei mai instabile parcele. O valoare mare nu garantează formarea furtunilor.'],
+mucin:['Inhibiție · MU CIN','J/kg',[-500,-200,-100,-75,-50,-25,-10,0],'Valorile mai negative indică o barieră mai puternică împotriva inițierii convecției.'],
+conv10:['Convergența vântului · 10 m','10⁻⁵ s⁻¹',[-20,-10,-5,-2,0,2,5,10],'Valorile pozitive indică apropierea curenților de aer la 10 m. Valorile negative indică divergență.'],
+lls:['Forfecare · 0–1 km','m/s',[0,2,4,6,8,10,15,20],'Diferența vectorială a vântului între suprafață și 1 km.'],
+dls:['Forfecare · 0–6 km','m/s',[0,5,10,15,20,25,30,40],'Diferența vectorială a vântului pe primii 6 km. Ajută la evaluarea organizării furtunilor.'],
+mllcl:['Nivel de condensare · strat mixt','m',[0,200,400,600,800,1200,1800,2500],'Înălțimea estimată de condensare a aerului ridicat din stratul mixt.']};
+for(const [k,v] of Object.entries(layers))$('layer').add(new Option(v[0],k));
+const colors=['#263c57','#325e86','#257f9c','#209e9c','#43be91','#b6d160','#f7b653','#e9694c'];
+const water=['#624635','#916649','#b99565','#a2b996','#66c2be','#299dbc','#376adc','#8155c6'];
+const fmt=t=>new Date(t).toLocaleString('ro-RO',{timeZone:'Europe/Bucharest',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+const canvas=$('map'),c=canvas.getContext('2d'),gl=[28.008,45.4353];
+let point=gl,local=false,meta,lead,data,seq=0,radar,axis;
+const field=()=>$('layer').value;
+const cities=[['Iași',27.6,47.16],['Galați',...gl],['Constanța',28.63,44.18],['București',26.1,44.43],['Timișoara',21.23,45.75],['Cluj',23.59,46.77],['Brașov',25.6,45.65],['Craiova',23.8,44.32],['Oradea',21.92,47.05],['Suceava',26.26,47.65],['Sibiu',24.15,45.8]];
+function value(k){
+ if(!data?.[k])return null;
+ const g=meta.grid,x=Math.round((point[0]-g.lon0)/g.dlon),y=Math.round((point[1]-g.lat0)/g.dlat);
+ if(x<0||y<0||x>=g.w||y>=g.h)return null;
+ return data[k][x+y*g.w];
+}
+function label(k){
+ const a=value(k);return Number.isFinite(a)?a.toLocaleString('ro-RO',{maximumFractionDigits:2})+' '+layers[k][1]:'—';
+}
+function draw(){
+ const k=field(),[title,unit,steps,desc]=layers[k],palette=k.startsWith('rh')||k==='pw'?water:colors;
+ $('title').textContent=title;$('info').textContent=desc;$('unit').textContent=unit+' · scară de culori';
+ $('legend').innerHTML=steps.map((v,i)=>'<span style="border-color:'+palette[i]+'">'+(i===0?'<'+steps[1]:v)+'</span>').join('');
+ $('notice').textContent=data&&!data[k]?'Stratul lipsește din această emitere. Alege alt strat sau altă oră.':'';
+ $('place').textContent=point===gl?'Galați':point[1].toFixed(2)+'° N · '+point[0].toFixed(2)+'° E';
+ $('value').textContent=label(k);
+ $('profile').innerHTML=Object.entries(layers).map(([id,v])=>'<div class="row"><span>'+v[0].replace('Umiditate · ','RH ').replace('Umiditate medie · ','RH ')+'</span><b>'+label(id)+'</b></div>').join('');
+ const W=canvas.width,H=canvas.height,center=local?gl:[25,45.9],z=local?5.4:1.13;
+ const sx=78.1*z,sy=110.57*z,X=x=>W/2+(x-center[0])*sx,Y=y=>H/2-(y-center[1])*sy;
+ axis=(x,y)=>[center[0]+(x-W/2)/sx,center[1]-(y-H/2)/sy];
+ c.clearRect(0,0,W,H);c.save();
+ if(local){c.beginPath();c.arc(W/2,H/2,60*z,0,2*Math.PI);c.clip()}
+ if(data?.[k]){
+ const g=meta.grid;
+ for(let y=0;y<g.h;y++)for(let x=0;x<g.w;x++){
+ const v=data[k][y*g.w+x];if(!Number.isFinite(v))continue;
+ let i=0;while(i<7&&v>=steps[i+1])i++;
+ c.fillStyle=palette[i];c.fillRect(Math.floor(X(g.lon0+(x-.5)*g.dlon)),Math.floor(Y(g.lat0+(y+.5)*g.dlat)),Math.ceil(g.dlon*sx)+1,Math.ceil(g.dlat*sy)+1);
+ }}
+ c.restore();
+ c.strokeStyle='#e2f5ffae';c.lineWidth=1.6;
+ for(const {geometry:g} of window.RO_MAP?.judete.features||[]){
+ for(const polygon of g.type==='Polygon'?[g.coordinates]:g.coordinates)for(const ring of polygon){
+ c.beginPath();for(const [x,y] of ring)c.lineTo(X(x),Y(y));c.closePath();c.stroke()}}
+ if(local){c.beginPath();c.arc(W/2,H/2,60*z,0,2*Math.PI);c.stroke()}
+ c.font='bold '+(canvas.clientWidth<520?29:19)+'px system-ui';c.fillStyle='white';c.strokeStyle='#0c2434';c.lineWidth=5;c.lineJoin='round';
+ for(const [name,x,y] of local?[['Galați',...gl],['Brăila',27.97,45.27],['Măcin',28.14,45.24],['Tecuci',27.43,45.85],['Isaccea',28.46,45.27]]:cities){
+ c.strokeText(name,X(x)+8,Y(y)-8);c.fillText(name,X(x)+8,Y(y)-8)}
+ c.beginPath();c.arc(X(point[0]),Y(point[1]),9,0,Math.PI*2);c.stroke();c.fill();
+}
+canvas.onclick=e=>{const r=canvas.getBoundingClientRect(),p=axis((e.clientX-r.left)*canvas.width/r.width,(e.clientY-r.top)*canvas.height/r.height);
+ if(local&&Math.hypot((p[0]-gl[0])*78.1,(p[1]-gl[1])*110.57)>60)return;point=p;draw()};
+$('layer').onchange=draw;
+for(const id of ['ro','gl'])$(id).onclick=()=>{local=id==='gl';if(local)point=gl;for(const btn of ['gl','ro'])$(btn).setAttribute('aria-pressed',btn===id);draw()};
+function unpack(buf,g){
+ const view=new DataView(buf),len=view.getUint32(4,true),text=new TextDecoder();
+ if(text.decode(new Uint8Array(buf,0,4))!=='RGD1')throw Error();
+ const h=JSON.parse(text.decode(new Uint8Array(buf,8,len))),n=h.w*h.h,out={};let offset=8+len;
+ if(h.w!==g.w||h.h!==g.h||offset+h.f.length*n*2!==buf.byteLength)throw Error();
+ for(const [key,scale] of h.f){if(key in layers)out[key]=Array.from({length:n},(_,i)=>{const a=view.getInt16(offset+2*i,true);return a<=-32767?NaN:a/scale});offset+=2*n}
+ return out
+}
+function age(){
+ if(radar)$('radar').textContent=fmt(radar.t)+' · '+(Date.now()-Date.parse(radar.t)>1500000?'Date vechi. ':'')+(radar.why||'Cadru disponibil');
+ if(lead&&data)$('status').textContent=Date.now()-Date.parse(meta.issue)>7200000?'Emitere veche. Verifică ora de valabilitate.':Date.now()-Date.parse(lead.t)>3600000?'Termen trecut.':'';
+}
+async function show(o){
+ const id=++seq;lead=o;data=null;draw();$('status').textContent='Se încarcă grila…';
+ $('time').textContent='Valabil '+fmt(o.t)+' · emis '+fmt(meta.issue);
+ $('badge').textContent=o.n+' membri · grilă ≈ 7 km';
+ for(const b of $('hours').children)b.setAttribute('aria-pressed',Number(b.value)===o.L);
+ try{
+ const res=await fetch('instabilitate/'+o.f+'?v='+encodeURIComponent(meta.updated));if(!res.ok)throw Error();
+ const raw=await res.arrayBuffer(),bytes=new Uint8Array(raw);
+ const buf=bytes[0]===31&&bytes[1]===139?await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():raw;
+ if(id!==seq)return;data=unpack(buf,meta.grid);draw();age()
+ }catch{if(id===seq)$('status').textContent='Grila nu este disponibilă pentru această oră.'}
+}
+async function read(path,prefix){
+ const r=await fetch(path+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error();
+ const s=(await r.text()).trim();if(!s.startsWith(prefix))throw Error();
+ return JSON.parse(s.slice(prefix.length).replace(/;$/,''))
+}
+async function update(){
+ read('radar/galati.js','window.GL_RADAR=').then(a=>{radar=a;age()}).catch(()=>{$('radar').textContent='Radar indisponibil';radar=null});
+ try{
+ const a=await read('instabilitate/index.js','window.INST=');
+ if(!a.leads.length)throw Error();
+ if(a.updated===meta?.updated&&data){age();return}
+ meta=a;$('hours').replaceChildren();$('models').textContent='Modele · '+Object.keys(a.models).join(', ');
+ for(const o of a.leads){const b=document.createElement('button');b.value=o.L;b.textContent='+'+o.L+'h';b.onclick=()=>show(o);$('hours').append(b)}
+ show(a.leads.find(o=>o.L===(lead?.L??4))||a.leads[0])
+ }catch{$('status').textContent='Nu am putut actualiza datele atmosferice.'}
+}
+draw();update();setInterval(update,300000);setInterval(age,60000);
+</script></body></html>
