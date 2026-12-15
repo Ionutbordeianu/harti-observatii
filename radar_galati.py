@@ -6252,11 +6252,19 @@ def main():
                   "kx": KX, "ky": KY, "classes": CLASSES, "cls_col": CLS_COL, "sfc": SFC, "sfc_col": SFC_COL, "wxc": WX_CLASSES, "wx_col": WX_COL,
                   "radar_names": RADARS, "rcodes": RCODES, "pal": PAL,
                   "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
-    from galati_local import export
-    forecasts = ((k * NC_DT, a[PSL]) for k, a in enumerate((nc or {}).get("fc") or [], 1)
-                 if k * NC_DT <= (nc or {}).get("hz", 120) and k * NC_DT % 10 == 0)
+    trend = {}
+    local_nc = nc if nc and nc.get("lag") and nc.get("fc") else {}
     try:
-        export(OUT, frame, state, C["rate"][PSL], forecasts)
+        from tendinta import build
+        flow = local_nc.get("mot") if local_nc.get("hz", 0) >= 120 else None
+        trend = build(CACHE, t, C["rate"], flow, PSL, (GI, GJ))
+    except Exception as e:
+        log.exception("Tendința experimentală 2–6 h este indisponibilă (%s)", e)
+    try:
+        from galati_local import export
+        forecasts = ((k * NC_DT, a[PSL]) for k, a in enumerate(local_nc.get("fc", []), 1)
+                     if k * NC_DT <= min(120, local_nc.get("hz", 0)))
+        export(OUT, frame, state, C["rate"][PSL], forecasts, trend)
     except Exception:
         log.exception("Decupajul Galați a eșuat. Public doar radarul național.")
         if os.path.exists(os.path.join(OUT, "galati.js")):

@@ -12,20 +12,20 @@ import galati_local
 
 class Verificari(unittest.TestCase):
     def test_decupaj(self):
-        a = np.zeros((57, 83))
-        a[28, 41] = 2.51
-        a[1, 1] = np.nan
-        a[55, 81] = 0.1
-        g = galati_local.crop(a, 28, 41)
-        self.assertEqual(len(g), 4455)
-        self.assertEqual((g[0], g[27*81+40], g[-1]), (-1, 251, 10))
+        a = np.zeros((123, 123))
+        a[61, 61] = 2.51
+        a[1, 61] = np.nan
+        a[61, 121] = 0.1
+        g = galati_local.crop(a, 61, 61)
+        self.assertEqual(len(g), 14641)
+        self.assertEqual((g[0], g[60], g[60*121+60], g[60*121+120], g[-1]), (-1, -1, 251, 10, -1))
 
     def test_termene(self):
-        state = dict(gi=27, gj=40, kx=78, ky=111, center=[45.4353, 28.008])
+        state = dict(gi=60, gj=60, kx=78, ky=111, center=[45.4353, 28.008])
         frame = dict(t="2026-12-15T07:40Z", key="202612150740")
-        a = np.zeros((55, 81))
+        a = np.zeros((121, 121))
         with tempfile.TemporaryDirectory() as d:
-            for fc, expected in [([(10, a+1), (200, a)], {"0", "10"}), ([], {"0"})]:
+            for fc, expected in [([(5, a+1), (7, a), (120,a), (125, a)], {"0", "5", "120"}), ([], {"0"})]:
                 galati_local.export(d, frame, state, a, fc)
                 s = (Path(d)/"galati.js").read_text()
                 self.assertEqual(set(json.loads(s.split("=", 1)[1].strip()[:-1])["grids"]), expected)
