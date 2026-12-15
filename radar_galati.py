@@ -6266,7 +6266,7 @@ def main():
                     prior[minutes] = load_comp(past)
             except (OSError, ValueError, EOFError) as err:
                 log.warning("Istoric radar incomplet (%s)", err)
-        trend = build(CACHE, t, C["rate"], flow, PSL, (GI, GJ), prior, reference)
+        trend = build(CACHE, t, C["rate"], flow, PSL, (GI, GJ), prior, reference, geo=(GLAT, GLON))
     except Exception as e:
         log.exception("Tendința experimentală 2–6 h este indisponibilă (%s)", e)
     try:

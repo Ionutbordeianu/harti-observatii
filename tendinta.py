@@ -19,7 +19,7 @@ def scenarios(rate, motion, window):
         yield lead, count
 
 
-def paired(rate, motion, window, previous=None, reference=None, coords=None):
+def paired(rate, motion, window, previous=None, reference=None, coords=None, tracks=None):
     """Transport înapoi cu pas de 5 min. Interpolăm deplasarea, nu ploaia."""
     ys, xs = window
     h, w = rate[window].shape
@@ -71,6 +71,10 @@ def paired(rate, motion, window, previous=None, reference=None, coords=None):
         count[~ok] = MISSING
         if candidate is not None:
             candidate[~ok] = MISSING
+        if tracks is not None and lead >= 240:
+            selected = candidate if use_evolution(lead, candidate) else count
+            sub = (..., slice(None,None,STEP),slice(None,None,STEP)) if coords is None else (...,)
+            tracks[lead] = (points[sub].copy(), np.stack((dy[sub],dx[sub])), selected[sub].copy())
         yield lead, count, candidate
 
 
@@ -180,16 +184,27 @@ def evolution_quality(history, lead, region):
     return quality(rows[:,[0,1,2,8,9,10,6]], lead, region)
 
 
-def build(cache, t, rate, motion, window, center, previous=None, reference=None):
+def build(cache, t, rate, motion, window, center, previous=None, reference=None, geo=None):
     folder = Path(cache)/"gl6_v1"
     a = rate[window][::STEP, ::STEP]
     history = check(folder, t, a, center)
+    tracks = {} if geo is not None and t.minute in (0,30) else None
+
+    def verify():
+        if tracks is not None:
+            try:
+                from satelit_nori import experiment
+                experiment(cache,t,geo,tracks,a,center,STEP)
+            except Exception:
+                logging.exception("Verificare EUMETSAT indisponibilă. Continui cu radarul.")
+
     if motion is None:
+        verify()
         return {}
     snapshot = {"base":np.where(np.isfinite(a), a>=.1, MISSING).astype("u1"),
                 "initial":a.astype("f")}
     out = {}
-    for lead, values, alt in paired(rate, motion, window, previous, reference):
+    for lead, values, alt in paired(rate, motion, window, previous, reference, tracks=tracks):
         snapshot[str(lead)] = values[::STEP, ::STEP].copy()
         use = use_evolution(lead, alt)
         if alt is not None and t.minute in (0, 30):
@@ -220,4 +235,5 @@ def build(cache, t, rate, motion, window, center, previous=None, reference=None)
             with tmp.open("wb") as stream:
                 np.savez_compressed(stream, **snapshot)
             tmp.replace(dest)
+    verify()
     return out

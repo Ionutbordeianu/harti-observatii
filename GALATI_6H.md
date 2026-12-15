@@ -74,3 +74,37 @@ Tabelul de mai sus arată varianta experimentală aplicată la toate termenele, 
 Pe intervalul din 13–14 decembrie, înainte de filtrele de afișare, această combinație dă în total 2 346 detecții și 11 419 alarme false în discul local față de 2 005 și 12 431 prin transport. La pozițiile stațiilor dă 1 520 și 4 334 față de 1 446 și 4 441. La încetarea ploii persistă la nivel național 683 de semnale greșite față de 670 anterior, chiar dacă totalul alarmelor false scade. În discul local rămân 1 454 față de 1 763. În afara intervalului de test câștigurile nu sunt demonstrate.
 
 O selecție automată după performanța ultimelor 24 de ore a fost testată și eliminată. Pe același eșantion aceasta a produs 4 472 alarme false pe rețeaua națională și doar 1 990 de detecții în discul local. Jurnalul operativ păstrează comparațiile pentru a putea evalua episoade noi. Ferestrele succesive se suprapun.
+
+## Experiment satelitar la 4–6 ore
+
+Sursa este [EUMETSAT EUMETView](https://view.eumetsat.int/), prin [WMS public](https://view.eumetsat.int/geoserver/ows?service=WMS&version=1.3.0&request=GetCapabilities). Folosim canalul infraroșu MTG FCI 10,5 µm (mtg_fd:ir105_hrfi) și produsul MSG pentru înălțimea vârfului norilor (msg_fes:cth). Nu cerem o cheie API și nu adăugăm un serviciu plătit. Imaginile sunt folosite intern. Pagina publică și pragurile ei rămân neschimbate.
+
+La minutele 00 și 30, dacă există traiectorii radar, comparăm imaginile de acum 30 și 60 de minute în UTC. Decalajul lasă timp pentru publicare. Ignorăm substituțiile de oră semnalate de server, transparența și culorile nerecunoscute. Un eșec al experimentului nu oprește radarul. În radar_cache/nori_v1 păstrăm imaginile pentru două ore, perechile de predicții până la șase ore și scorurile timp de 24 de ore de la emitere. Curățarea are loc la rulările eligibile. Este suficient fluxul existent din GitHub Actions.
+
+Urmărim sursa ecoului cu viteza medie a traiectoriei radar. O vecinătate de 5 × 5 pixeli WMS limitează fluctuațiile. La două voturi pentru ploaie din cinci, un vârf de cel puțin 6 km care urcă cu cel puțin 1 km și se răcește poate adăuga un vot. Cerem un nivel de gri de minimum 120 și o creștere cu minimum 10 unități. La trei voturi, un vârf sub 6 km care coboară cu cel puțin 1 km și se încălzește poate retrage un vot dacă nivelul scade cu cel puțin 10 unități și ajunge sub 120. Aceste praguri sunt ipoteze. Valorile vin din legenda și stilul WMS. Nu măsurăm direct viteza ascensională, grosimea norului sau temperatura exactă. Deplasarea norilor înalți poate fi diferită de cea a ecourilor radar. O celulă izolată fără suport radar nu poate declanșa ploaie prin această regulă.
+
+Jurnalul compară la pas spațial de 8 km metoda utilizată înainte de filtrele de afișare și varianta cu satelit. Lipsa locală a semnalului păstrează decizia radar. La lipsa unei imagini întregi nu se emite perechea. Pentru reevaluare separată, directorul sat_test păstrează imaginile descărcate pentru perioada cerută, fără curățarea automată din fluxul operațional.
+
+```sh
+python replay_satelit.py bank stations.js sat_test 202612130000 202612140500
+python -m unittest -v test_satelit_nori
+```
+
+Reevaluarea folosește pozițiile a 160 de stații (zona 0) și 709 puncte la pas de 4 km în discul Galați (zona 1). Referința este observația radar la termen, cu prag de 0,1 mm/h. Fiecare pereche punct–termen cu date valide intră în comparație, inclusiv revenirea la radar. Emiterile se suprapun. Nu simulăm disponibilitatea efectivă la momentul publicării, toate corecțiile operative sau suspendarea termenelor.
+
+### Rezultate din 13 decembrie 2026, ora 00 UTC, până la 14 decembrie, ora 05 UTC
+
+49 de emiteri, 237 de perechi emitere–termen. Fiecare coloană de rezultate arată detecții / alarme false. Observațiile sunt puncte radar corelate spațial și temporal, nu evenimente independente sau notificări.
+
+| Termen | Radar la pozițiile stațiilor | Cu satelit la pozițiile stațiilor | Galați radar | Galați cu satelit |
+|---|---:|---:|---:|---:|
+| 4 h | 194 / 530 | 194 / 534 | 159 / 400 | 159 / 400 |
+| 4 h 30 | 152 / 548 | 154 / 550 | 124 / 1460 | 128 / 1455 |
+| 5 h | 133 / 526 | 133 / 523 | 169 / 2155 | 163 / 2147 |
+| 5 h 30 | 103 / 511 | 103 / 505 | 194 / 2854 | 194 / 2835 |
+| 6 h | 99 / 486 | 100 / 485 | 174 / 3036 | 173 / 3017 |
+| Total | 681 / 2601 | 684 / 2597 | 820 / 9905 | 817 / 9854 |
+
+Dintre 31 289 comparații la pozițiile stațiilor, 3 254 aveau precipitații observate și 21 826 aveau semnal satelitar complet. La Galați au fost 168 017 comparații, 12 833 cu precipitații și 133 973 cu semnal complet. În testul suplimentar din 12 decembrie ora 12 UTC – 13 decembrie ora 05 UTC, cu 27 de emiteri, local nu s-a observat ploaie și au rămas 536 de alarme false în ambele variante. La stații numărul detecțiilor a scăzut de la 17 la 16 și al alarmelor false de la 328 la 326. Cele două intervale se suprapun parțial.
+
+Nu activăm corecția în harta publică. La Galați rata de detecție rămâne mică și scade la 5 ore. Un singur episod cu ploaie locală nu justifică alegerea unor termene după rezultat. Sunt necesare verificări independente pe mai multe episoade, inclusiv convecție și ploi stratiforme.
