@@ -1,10 +1,7 @@
 # -*- coding: utf-8 -*-
 import os
-import logging
 import numpy as np
 from PIL import Image
-
-log = logging.getLogger("render_leaflet")
 
 PRECIP_PALETTE = [
     (40.0, (168, 85, 247, 250)),
@@ -103,3 +100,40 @@ def render_all_leaflet_frames(res_3v, road_500m, lat_wide, lon_wide, g500_info, 
             rgba = road500_to_rgba(step_dict, lat5, lon5, domain_mask=dom_mask)
             _save_rgba_atomic(rgba, os.path.join(frames_dir, f"drum500_{int(lead_min):03d}.png"), replace_fn=replace_fn)
     return {"wide_bounds": wide_bounds, "g500_bounds": g5_bounds}
+
+def auto_render_from_locals(ns):
+    res_3v = ns.get("res_3v")
+    if not isinstance(res_3v, dict):
+        for v in ns.values():
+            if isinstance(v, dict) and ("V1_radar_2h" in v or "V2_hybrid_6h" in v):
+                res_3v = v
+                break
+    if not isinstance(res_3v, dict):
+        return None
+    road_500m = ns.get("road_500m")
+    lat_wide = ns.get("GL") if ns.get("GL") is not None else ns.get("lat_wide")
+    lon_wide = ns.get("GO") if ns.get("GO") is not None else ns.get("lon_wide")
+    if lat_wide is None or lon_wide is None:
+        return None
+    g500_info = ns.get("g500_info")
+    if g500_info is None and "_load_g500" in ns and callable(ns["_load_g500"]):
+        try:
+            g500_info = ns["_load_g500"]()
+        except Exception:
+            g500_info = None
+    out_dir = ns.get("out_dir") or ns.get("OUT_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "_cloud", "harti-observatii", "drumuri")
+    replace_fn = ns.get("put") if callable(ns.get("put")) else None
+    frames_dir = os.path.join(out_dir, "frames")
+    info = render_all_leaflet_frames(
+        res_3v=res_3v,
+        road_500m=road_500m,
+        lat_wide=lat_wide,
+        lon_wide=lon_wide,
+        g500_info=g500_info,
+        frames_dir=frames_dir,
+        replace_fn=replace_fn,
+    )
+    g5_meta = ns.get("grid_500m_meta")
+    if isinstance(g5_meta, dict) and info.get("g500_bounds") is not None:
+        g5_meta["bounds"] = info["g500_bounds"]
+    return info
