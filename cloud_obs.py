@@ -27,7 +27,7 @@ if not os.path.exists("_stare_ok.txt"):
     url = "https://x-access-token:%s@github.com/%s.git" % (token, repo)
     if subprocess.call(["git", "clone", "-q", "--depth", "1", "-b", "stare-initiala", url, "_stare"]) != 0:
         log("ramura stare-initiala lipsește: nu rulez și nu public nimic până nu e urcată")
-        sys.exit(0)
+        sys.exit(1)
     parts = sorted(f for f in os.listdir("_stare") if f.startswith("stare.tar.gz"))
     buf = b"".join(open(os.path.join("_stare", f), "rb").read() for f in parts)
     with tarfile.open(fileobj=io.BytesIO(buf), mode="r:gz") as tf:
@@ -54,6 +54,8 @@ for _n in os.listdir("radar_cache") if os.path.isdir("radar_cache") else []:
 RUN = "import sys, runpy, cloud_patch; sys.argv = [%r]; runpy.run_path(sys.argv[0], run_name='__main__')"
 
 
+erori = []
+
 def run(name, limit_s):
     t0 = time.time()
     try:
@@ -62,6 +64,8 @@ def run(name, limit_s):
         r = -9
         log("%s: oprit după %d s" % (name, limit_s))
     log("%s: gata în %.0f s (cod %d)" % (name, time.time() - t0, r))
+    if r != 0:
+        erori.append(name)
     return r
 
 
@@ -91,14 +95,14 @@ if os.path.exists("drumuri.py") and due(_mt, 30):
         open(_mt, "w").write(str(time.time()))
 # 1a'. inundațiile din ploaie pe toată țara (văi și orașe, 1 km): după fiecare ploaie nouă salvată de harta drumurilor pe
 #      țară (aceeași ploaie măsurată și prognozată); prima dată se descarcă relieful și gradul de urbanizare (o singură
-#      dată, păstrate în inundatii/). O rulare eșuată se reia doar la ploaia următoare (30 de minute), nu la 5 minute.
+#      dată, păstrate în inundatii/). Reîncercăm dacă nu s-a putut salva rezultatul.
 _fl = os.path.join("drumuri_date", "tara", "ploaie_flux_tara.npz")
 _mi = os.path.join("inundatii", "_ultima_tara.txt")
 if os.path.exists("inundatii_tara.py") and os.path.exists(_fl) and \
         (not os.path.exists(_mi) or os.path.getmtime(_fl) > os.path.getmtime(_mi)):
-    run("inundatii_tara.py", 9 * 60)       # prima dată și o dată pe lună: și extrasul OpenStreetMap (~330 MB)
-    os.makedirs("inundatii", exist_ok=True)
-    open(_mi, "w").write(str(time.time()))
+    if run("inundatii_tara.py", 9 * 60) == 0:
+        os.makedirs("inundatii", exist_ok=True)
+        open(_mi, "w").write(str(time.time()))
 # 1b. inundațiile (o dată pe oră; publicarea o face radarul)
 if os.path.exists("inundatii.py") and due("_ultima_inund.txt", 60):
     if run("inundatii.py", 7 * 60) == 0:
@@ -134,4 +138,6 @@ if os.path.exists("_obs_cerere.txt") or (minute >= 50 and due("_ultima_obs.txt",
 if os.path.exists("instabilitate.py") and due(os.path.join("radar_cache", "_ultima_inst.txt"), 10):
     if run("instabilitate.py", 5 * 60) == 0:
         open(os.path.join("radar_cache", "_ultima_inst.txt"), "w").write(str(time.time()))
-sys.exit(rc)
+if erori:
+    log("Etape nereușite: " + ", ".join(erori))
+sys.exit(rc or int(bool(erori)))

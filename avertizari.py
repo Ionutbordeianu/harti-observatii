@@ -33,7 +33,11 @@ def main():
     now = datetime.now(timezone.utc)
     req = urllib.request.Request(URL, headers={"User-Agent": "HartiMeteo/2.0 (aplicatie)"})
     data = json.loads(urllib.request.urlopen(req, timeout=40).read().decode("utf-8"))
-    alerts = [w.get("alert") or {} for w in data.get("warnings", [])]
+    if not isinstance(data.get("warnings"), list):
+        raise ValueError("Format MeteoAlarm necunoscut")
+    alerts = [w["alert"] for w in data["warnings"]]
+    if any(not a.get("status") for a in alerts):
+        raise ValueError("Mesaj CAP fără stare")
     replaced = set()
     for a in alerts:
         for ref in str(a.get("references") or "").split():
@@ -47,19 +51,19 @@ def main():
         infos = a.get("info") or []
         info = next((i for i in infos if str(i.get("language", "")).lower().startswith("ro")), infos[0] if infos else None)
         if not info:
-            continue
+            raise ValueError("Mesaj CAP fără informații")
         par = {p.get("valueName"): str(p.get("value", "")) for p in info.get("parameter") or []}
         try:
-            lvl = int(par.get("awareness_level", "0").split(";")[0])
-        except ValueError:
-            continue
+            lvl = int(par["awareness_level"].split(";")[0])
+        except ValueError as exc:
+            raise ValueError("Nivel CAP invalid") from exc
         if lvl < 2:
             continue
         typ = par.get("awareness_type", "").split(";")[-1].strip()
         try:
             onset = ts(info.get("onset") or info.get("effective")); exp = ts(info["expires"])
-        except Exception:
-            continue
+        except Exception as exc:
+            raise ValueError("Interval CAP invalid") from exc
         if exp <= now:
             continue
         areas = [ar.get("areaDesc") for ar in info.get("area") or [] if ar.get("areaDesc")]
@@ -83,4 +87,4 @@ if __name__ == "__main__":
         main()
     except Exception as e:                 # fluxul indisponibil: rămâne fișierul anterior (aplicația arată ora lui)
         print("avertizările nu pot fi citite acum: %s" % e)
-        sys.exit(0)
+        sys.exit(1)

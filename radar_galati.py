@@ -4880,6 +4880,7 @@ def gh(conf, method, path, data=None, ok404=False):
 
 # ---------------- publicare ----------------
 def publish():
+    from publicare import inventar, pastreaza
     conf = gh_conf()
     if not conf:
         return
@@ -4962,14 +4963,12 @@ def publish():
     for attempt in range(5):
         ref = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
         if ref.get("_status") or "object" not in ref:
-            log.warning("depozitul nu are încă pagina principală publicată; rulează întâi obs_harti.py")
-            return
+            raise RuntimeError("Nu pot citi ramura gh-pages pentru publicarea radarului")
         com = gh(conf, "GET", "/git/commits/" + ref["object"]["sha"])
         t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
-        existing = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob"}
+        existing = inventar(t)
         have = set(existing.values())
-        # "portal.html" e publicat aici (o singură intrare în arbore); "portal_nou": pagina de probă, scoasă de pe site
-        tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in existing.items() if not p.startswith(("radar", "drumuri", "inundatii", "meteograme", "sezonier", "satelit", "aplicatie/", "instabilitate/", "portal_nou", "portal.html", "merge.html") + (("evaluare",) if have_eval else ()))]
+        tree = pastreaza(existing, mine, observatii=False)
         for path, local in mine:
             data = open(local, "rb").read()
             sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
@@ -4986,6 +4985,8 @@ def publish():
             continue
         gh(conf, "PATCH", "/git/refs/heads/gh-pages", {"sha": csha, "force": True})
         break
+    else:
+        raise RuntimeError("Conflict repetat la publicarea radarului")
     log.info("publicat radar (%d fișiere trimise)", sent)
 
 
