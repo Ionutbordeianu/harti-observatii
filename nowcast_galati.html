@@ -299,7 +299,7 @@ function renderBridges(leadMin){
 }
 
 const getBounds=k=>LAYERS[k].isLocal500m?(st.galati?.grid_500m?.bounds||CFG.defaultG500Bounds):(st.galati?.variants?.[k]?.bounds||st.galati?.bounds||CFG.defaultWideBounds);
-const getFrameUrl=(k,l)=>`${CFG.framesBaseDir}/${LAYERS[k].filePrefix}_${pad3(l)}.png?v=${st.galati?.analysis_hour_utc?st.galati.analysis_hour_utc.replace(/[-:T]/g,'').slice(0,10):'latest'}`;
+const getFrameUrl=(k,l)=>`${CFG.framesBaseDir}/${LAYERS[k].filePrefix}_${pad3(l)}.png?v=${(st.galati?.updated_utc||st.galati?.analysis_hour_utc)?(st.galati.updated_utc||st.galati.analysis_hour_utc).replace(/[-:T]/g,'').slice(0,12):'latest'}`;
 async function preload(u){if(st.decodedUrls.has(u))return true;try{const i=new Image();i.decoding='async';i.src=u;await i.decode();st.decodedUrls.add(u);return true}catch(_){return false}}
 
 async function showFrame(index,{syncBounds=false}={}){
@@ -329,9 +329,9 @@ function selectLayer(k,{fly=true}={}){
 
 async function refreshAll(){
   const [gR,tR,pR]=await Promise.allSettled([fetchJsonSafe(CFG.galatiStatusUrl),fetchJsonSafe(CFG.taraStatusUrl),fetchJsonSafe(CFG.pointsUrl)]);
-  const prev=st.galati?.analysis_hour_utc;
+  const prev=st.galati?.updated_utc||st.galati?.analysis_hour_utc;
   if(gR.status==='fulfilled'&&gR.value)st.galati=gR.value;
-  if(prev&&st.galati?.analysis_hour_utc&&prev!==st.galati.analysis_hour_utc){st.decodedUrls.clear();selectLayer(st.activeLayer,{fly:false})}
+  if(prev&&st.galati?.analysis_hour_utc&&prev!==(st.galati.updated_utc||st.galati.analysis_hour_utc)){st.decodedUrls.clear();selectLayer(st.activeLayer,{fly:false})}
   if(tR.status==='fulfilled'&&tR.value)st.tara=tR.value;
   if(pR.status==='fulfilled'&&pR.value)st.pointsData={stations:pR.value.stations||[],bridges:pR.value.bridges?.length?pR.value.bridges:FALLBACK_BRIDGES};
   renderStations();renderBridges(st.leads[st.frameIdx]||0);renderDashboard();
