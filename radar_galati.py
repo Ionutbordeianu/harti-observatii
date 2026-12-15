@@ -6124,6 +6124,12 @@ def main():
             nc["fc"] = nl["fc"]; nc["fz"] = nl["fz"]; nc["prob"] = nl["p"]; nc["zlag_all"] = None
             nc["from_nwp"] = False; nc["lag"] = True; nc["hz"] = nl_h; nc["r0"] = C["rate"]
             nl_save(m, nl, C["rate"])
+            if m[10:12] in ("00", "30"):
+                try:
+                    from precipitatii import compara
+                    compara(ts_time(m), C["rate"], nl, sys.modules[__name__])
+                except Exception as err:
+                    log.warning("comparația experimentală la stații a eșuat (%s)", err)
             if nl_h < 10:
                 nc = {"mot": nc["mot"], "fc": None, "why": "verificarea arată că extrapolarea nu bate persistența nici la +10 min"}
             log.info("prognoza 0–3 h: extrapolare lagrangiană; termene afișate până la +%d min (%s)", nl_h,
