@@ -341,6 +341,8 @@ def compute(pr):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         out["rh85"] = np.nanmean(np.where(lay, RH, np.nan), 1)
+    for level in (850,700,500):
+        out[f"rh{level}"] = np.where(ps>level, np.clip(interp_p(P,RH,float(level)),0,100),np.nan)
     out["q925"] = interp_p(P, q, 925.0) * 1000.0
     # --- vântul: forfecări, mișcarea furtunii (Bunkers), SRH
     u10, v10 = pr["u10"], pr["v10"]

@@ -53,7 +53,8 @@ A_H, A_W = rg.A_H, rg.A_W
 UH, UW = (A_H + GST - 1) // GST, (A_W + GST - 1) // GST
 ULAT = rg.A_LAT0 + np.arange(UH) * rg.A_DLAT * GST
 ULON = rg.A_LON0 + np.arange(UW) * rg.A_DLON * GST
-ENV_FIELDS = ("sbcape", "sbcin", "mlcape", "mlcin", "mucape", "mucin", "muli", "sblcl", "mllcl", "mlmr", "mumr",
+EXTRA = ("rh850","rh700","rh500","conv10")
+ENV_FIELDS = EXTRA + ("sbcape", "sbcin", "mlcape", "mlcin", "mucape", "mucin", "muli", "sblcl", "mllcl", "mlmr", "mumr",
               "dcape", "wbz", "frz", "lr75", "t500", "pw", "rh85", "q925", "lls", "dls", "bs9250", "srh1", "srh3",
               "mw06", "rmu", "rmv", "wmaxshear", "scp", "stp", "ship", "muel")
 
@@ -199,6 +200,14 @@ def dec(f, h, w):
     return ((rg._unpack_med(f["d"], h, w) + f["k0"]) * f["st"]).astype(np.float64)
 
 
+def convergence(u,v,lat,lon):
+    """Minus divergența orizontală pe sferă, vânt la 10 m, în 10⁻⁵ s⁻¹."""
+    phi = np.deg2rad(lat)
+    cos = np.cos(phi)[:,None]
+    return -1e5*(np.gradient(u,np.deg2rad(lon),axis=1)
+                 +np.gradient(v*cos,phi,axis=0))/(6371000*cos)
+
+
 def env_hour(mi, run, sub, h):
     """parametrii mediului (dict de (UH, UW)) la ora h a rulării; cache pe disc"""
     name = rg.SM_MODELS[mi][0]
@@ -240,12 +249,17 @@ def env_hour(mi, run, sub, h):
     pr = cf.build_profiles(ps.ravel(), t2.ravel(), np.minimum(td2, t2).ravel(), zs.ravel(), sf["u10"].ravel(), sf["v10"].ravel(),
                            lev, T, TD, L("z"), L("u"), L("v"))
     out = cf.compute(pr)
+    out["conv10"] = convergence(sf["u10"],sf["v10"],la,lo)
     # pe grila comună (≈ 7 km): interpolare biliniară din grila modelului
     yy = (ULAT[:, None] - g["lat0"]) / (g["dlat"] * st) + 0 * ULON[None, :]
     xx = (ULON[None, :] - g["lon0"]) / (g["dlon"] * st) + 0 * ULAT[:, None]
     E = {}
     for k in ENV_FIELDS:
         a = np.asarray(out[k], np.float64).reshape(uh, uw)
+        if k in EXTRA:
+            # Nu completa nivelurile sub relief sau punctele din afara grilei.
+            E[k] = rg.bilinear(a, yy, xx)
+            continue
         E[k] = a if (uh, uw) == (UH, UW) and st == GST else rg.bilinear(np.where(np.isfinite(a), a, np.nanmean(a) if np.isfinite(a).any() else 0.0), yy, xx, edge=True)
     np.savez_compressed(p + ".tmp.npz", **{k: v.astype(np.float32) for k, v in E.items()})
     os.replace(p + ".tmp.npz", p)
@@ -471,7 +485,7 @@ def fit_logit_validated(X, y, w, key, lam, off=None):
 
 
 # ---------------- ieșirile ----------------
-SCALE = {"pst": 1, "phl": 1, "pvj": 1, "mucape": 1, "mlcape": 1, "sbcape": 1, "mlcin": 1, "mucin": 1, "muli": 10,
+SCALE = {"rh850":1,"rh700":1,"rh500":1,"conv10":100,"pst": 1, "phl": 1, "pvj": 1, "mucape": 1, "mlcape": 1, "sbcape": 1, "mlcin": 1, "mucin": 1, "muli": 10,
          "mllcl": 1, "dls": 10, "lls": 10, "bs9250": 10, "srh1": 1, "srh3": 1, "lr75": 100, "pw": 10, "rh85": 1,
          "wbz": 1, "dcape": 1, "wmaxshear": 1, "scp": 100, "stp": 100, "ship": 100, "rmu": 10, "rmv": 10, "nm": 1}
 
@@ -556,7 +570,7 @@ def main():
             continue
         R = {k: 100.0 * v / n for k, v in acc.items()}
         # parametrii afișați: media ansamblului (mișcarea furtunii și indicii, ca medie a membrilor)
-        for k in ("mucape", "mlcape", "sbcape", "mlcin", "mucin", "muli", "mllcl", "dls", "lls", "bs9250", "srh1", "srh3",
+        for k in EXTRA + ("mucape", "mlcape", "sbcape", "mlcin", "mucin", "muli", "mllcl", "dls", "lls", "bs9250", "srh1", "srh3",
                   "lr75", "pw", "rh85", "wbz", "dcape", "wmaxshear", "scp", "stp", "ship", "rmu", "rmv"):
             R[k] = np.nanmean(np.stack([e[0][k] for e in envs]), 0)
         R["nm"] = np.full((UH, UW), float(n))

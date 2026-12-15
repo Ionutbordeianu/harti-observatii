@@ -4890,6 +4890,8 @@ def publish():
     for nm in sorted(os.listdir(OUT)):
         if nm.endswith((".dat", ".png", ".js")) and not nm.endswith(".key"):
             mine.append(("radar/" + nm, os.path.join(OUT, nm)))
+    if os.path.isfile(os.path.join(HERE, "nowcast_pro.html")):
+        mine.append(("nowcast_pro.html", os.path.join(HERE,"nowcast_pro.html")))
     if os.path.isfile(os.path.join(HERE, "nowcast_galati.html")):
         mine.append(("nowcast_galati.html", os.path.join(HERE, "nowcast_galati.html")))
     # pagina „Drumuri” (drumuri.py scrie fișierele; se publică aici, ca să nu existe două publicări simultane)

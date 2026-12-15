@@ -4,6 +4,9 @@ on:
   schedule:
     - cron: '*/5 * * * *'       # rezervă; pornirea la timp vine din cron-job.org (GitHub întârzie programările proprii)
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['nowcast_pro.html', 'cloud_obs.py', 'instabilitate.py', 'conv_fizica.py']
 
 concurrency:
   group: publicare

@@ -48,7 +48,24 @@ RUN = "import sys, runpy, cloud_patch; sys.argv = %r; runpy.run_path(sys.argv[0]
 erori = []
 produse = set()
 
+started = time.monotonic()
+last_radar = None
+
+
+def refresh_due():
+    # Nu concurăm cu scrierea pe gh-pages sau cu fișierele în lucru.
+    now = time.monotonic()
+    if last_radar is not None and now-last_radar >= 300 and now-started < 19*60:
+        log("Cinci minute de la pornirea radarului. Verific un cadru nou.")
+        run("radar_galati.py", 9*60, "--publica")
+
+
 def run(name, limit_s, *args):
+    global last_radar
+    if name == "radar_galati.py" and "--publica" in args:
+        last_radar = time.monotonic()
+    elif last_radar is not None:
+        refresh_due()
     t0 = time.time()
     try:
         r = subprocess.call([sys.executable, "-c", RUN % [name, *args]], timeout=limit_s)
@@ -136,6 +153,9 @@ if os.path.exists("_obs_cerere.txt") or (minute >= 50 and due("_ultima_obs.txt",
 if os.path.exists("instabilitate.py") and due(os.path.join("radar_cache", "_ultima_inst.txt"), 10):
     if run("instabilitate.py", 5 * 60) == 0:
         open(os.path.join("radar_cache", "_ultima_inst.txt"), "w").write(str(time.time()))
+        if radar_ok:
+            run("radar_galati.py", 4*60, "--doar-publicare")
+refresh_due()
 if erori:
     log("Etape nereușite: " + ", ".join(erori))
 sys.exit(rc or int(bool(erori)))
