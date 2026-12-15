@@ -546,7 +546,32 @@ function showVis(){const sel=document.getElementById('sez').value,info=document.
  map.getSource('visr').setData({type:'FeatureCollection',features:v.r>0?[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:circle(c[0],c[1],v.r)}}]:[]})}
 document.getElementById('sez').onchange=showVis;
 show();init();showVis();
-setInterval(()=>{if(!S||play)return;const s=document.createElement('script');s.src='radar/frames.js?t='+Date.now();s.onload=()=>{s.remove();const Nw=window.RADAR_STATE;if(Nw&&Nw.updated!==S.updated){if(fi===frames.length-1&&!play)location.reload();else{const m=document.getElementById('msg');m.innerHTML='A apărut o imagine radar mai nouă. <button type="button" onclick="location.reload()" style="margin-left:6px;padding:2px 8px">Actualizează</button>';m.style.display='block'}}};document.head.appendChild(s)},300000);
+let radarPending=false;
+function checkRadar(){
+ if(document.hidden||play||radarPending)return;
+ radarPending=true;
+ const s=document.createElement('script');
+ const done=()=>{s.remove();radarPending=false};
+ s.src='radar/frames.js?t='+Date.now();
+ s.onerror=done;
+ s.onload=()=>{
+  done();
+  const next=window.RADAR_STATE;
+  if(!next?.frames?.length||play||document.hidden)return;
+  if(!S||Date.parse(next.updated)>Date.parse(S.updated)){
+   if(!S||fi===frames.length-1)location.reload();
+   else{
+    const m=document.getElementById('msg');
+    m.innerHTML='A apărut o imagine radar mai nouă. <button type="button" onclick="location.reload()" style="margin-left:6px;padding:2px 8px">Actualizează</button>';
+    m.style.display='block';
+   }
+  }
+ };
+ document.head.appendChild(s);
+}
+setInterval(checkRadar,60000);
+document.addEventListener('visibilitychange',checkRadar);
+window.addEventListener('online',checkRadar);
 </script>
 </body>
 </html>
