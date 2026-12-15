@@ -6257,7 +6257,16 @@ def main():
     try:
         from tendinta import build
         flow = local_nc.get("mot") if local_nc.get("hz", 0) >= 120 else None
-        trend = build(CACHE, t, C["rate"], flow, PSL, (GI, GJ))
+        prior, reference = {}, None
+        if flow is not None:
+            try:
+                reference = load_comp(m)
+                for minutes in (10, 30, 60):
+                    past = (t - timedelta(minutes=minutes)).strftime("%Y%m%d%H%M")
+                    prior[minutes] = load_comp(past)
+            except (OSError, ValueError, EOFError) as err:
+                log.warning("Istoric radar incomplet (%s)", err)
+        trend = build(CACHE, t, C["rate"], flow, PSL, (GI, GJ), prior, reference)
     except Exception as e:
         log.exception("Tendința experimentală 2–6 h este indisponibilă (%s)", e)
     try:

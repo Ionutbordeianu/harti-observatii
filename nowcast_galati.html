@@ -151,7 +151,8 @@ function draw(){
  el('point').textContent=x===cx&&y===cy?'Galați · centru':(R.center[0]+(cy-y)/R.ky).toFixed(3)+'° N · '+(R.center[1]+(x-cx)/R.kx).toFixed(3)+'° E';
  el('rate').textContent=far?(val>5?'Fără date':val+' din 5 scenarii'):val<0?'Fără date':(val/100).toLocaleString('ro-RO')+' mm/h';
  el('why').textContent=far?'Experimental · '+stamp(t+m*60000)+'. Câte scenarii indică cel puțin 0,1 mm/h. Acordul nu este o probabilitate calibrată.':m?'Extrapolare radar pentru '+stamp(t+m*60000)+'.':leads.length>1?'Observație radar · pași de 5 minute până la +'+leads[leads.length-1]+' min.':'Observație radar.';
- el('availability').textContent=far?(R.trend[m].quality[local?1:0]==='test'?'Prea puține verificări recente. ':'')+'Pași de 30 min. Termene ascunse din cauza acoperirii sau a rezultatelor slabe · '+(8-leads.length)+'. Pot apărea ploi noi în zonele cu 0/5.':leads.length===1?(R.why||'Prognoză indisponibilă.'):(el('far').disabled?'Tendința locală 2–6 h este indisponibilă sau nu a trecut verificarea.':'Tendința 2–6 h este experimentală.');
+ if(far)el('why').textContent+=' '+(R.trend[m].evolution===true?'Cu evoluția ecourilor.':'Deplasarea ecourilor.');
+ el('availability').textContent=far?(R.trend[m].quality[local?1:0]==='test'?'Prea puține verificări recente. ':'')+'Pași de 30 min. Termene ascunse din cauza acoperirii sau a rezultatelor slabe · '+(8-leads.length)+'. Pot apărea ploi noi în zonele cu 0/5. Verificarea se face separat pentru Galați și harta națională.':leads.length===1?(R.why||'Prognoză indisponibilă.'):(el('far').disabled?'Tendința locală 2–6 h este indisponibilă sau nu a trecut verificarea.':'Tendința 2–6 h este experimentală.');
 }
 function roads(){
  if(!D)return;

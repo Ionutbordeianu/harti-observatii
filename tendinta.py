@@ -2,8 +2,10 @@
 from datetime import datetime, timezone
 from pathlib import Path
 import base64
+import logging
 import numpy as np
-from scipy.ndimage import map_coordinates, uniform_filter
+from scipy.ndimage import uniform_filter
+from evolutie import sample, prepare, corridor, vote
 
 LEADS = tuple(range(150, 361, 30))
 MISSING = 255
@@ -12,11 +14,12 @@ STEP = 8
 MEMBERS = ((1., 0.), (.85, 0.), (1.15, 0.), (.985, .174), (.985, -.174))
 
 
-def sample(field, pos, edge=False):
-    return map_coordinates(field, pos, order=1, mode="nearest" if edge else "constant", cval=np.nan)
-
-
 def scenarios(rate, motion, window):
+    for lead, count, _ in paired(rate, motion, window):
+        yield lead, count
+
+
+def paired(rate, motion, window, previous=None, reference=None, coords=None):
     """Transport înapoi cu pas de 5 min. Interpolăm deplasarea, nu ploaia."""
     ys, xs = window
     h, w = rate[window].shape
@@ -35,20 +38,40 @@ def scenarios(rate, motion, window):
     support = uniform_filter(valid.astype("f"), 3)
     mean = uniform_filter(np.sqrt(np.where(valid, rate, 0)).astype("f"), 3)
     source = np.where(valid & (support >= .6), (mean/np.maximum(support, .01))**2, np.nan)
-    points = grid + origin
+    try:
+        fields = prepare(rate, source, flow, previous or {}, reference)
+    except (ValueError, TypeError, FloatingPointError):
+        logging.exception("Evoluție indisponibilă, păstrez advecția")
+        fields = None
+    if coords is not None:
+        grid = coords.astype("f")
+    points = grid + origin.reshape((2,)+(1,)*(grid.ndim-1))
+    indexes = tuple(points.astype(int))
+    if fields is not None:
+        destination = fields[2][indexes], fields[3][indexes], rate[indexes] >= .1
     for lead in range(5, 361, 5):
         pos += velocity(pos + .5*velocity(pos))
         if lead not in LEADS:
             continue
         dy, dx = [sample(d, grid/4, True) for d in pos-start]
-        count = np.zeros((h, w), np.uint8)
-        ok = valid[window].copy()
+        count = np.zeros(grid.shape[1:], np.uint8)
+        ok = valid[indexes].copy()
+        candidate = None
+        if fields is not None:
+            candidate = np.zeros_like(count)
+            path = corridor(fields[4], points, np.stack((dy,dx)))
         for u, v in MEMBERS:
-            values = sample(source, (points[0]+u*dy-v*dx, points[1]+u*dx+v*dy))
+            pos_src = (points[0]+u*dy-v*dx, points[1]+u*dx+v*dy)
+            values = sample(source, pos_src)
             ok &= np.isfinite(values)
-            count += values >= .1
+            base = values >= .1
+            count += base
+            if candidate is not None:
+                candidate += vote(fields, pos_src, path, destination, base)
         count[~ok] = MISSING
-        yield lead, count
+        if candidate is not None:
+            candidate[~ok] = MISSING
+        yield lead, count, candidate
 
 
 def encode(values):
@@ -77,22 +100,28 @@ def check(folder, t, obs, center):
         elif minutes in LEADS:
             with np.load(path) as old:
                 pred, base = old[str(minutes)], old["base"]
+                alt = old["e%d" % minutes] if "e%d" % minutes in old else None
+                initial = old["initial"] if "initial" in old else None
                 if pred.shape != obs.shape:
                     continue
                 ok = np.isfinite(obs) & (pred != MISSING) & (base != MISSING)
+                if alt is not None and (alt.shape != obs.shape or np.any((alt == MISSING) != (pred == MISSING))):
+                    alt = None
                 for region, mask in enumerate((ok, ok & local)):
                     if mask.sum() < (100 if region==0 else 40):
                         continue
                     wet = obs[mask] >= .1
-                    if not wet.any() and not (base[mask] > 0).any() and not (pred[mask] > 0).any():
+                    if not wet.any() and not base[mask].any() and not pred[mask].any() and (
+                            alt is None or not alt[mask].any()):
                         continue
-                    score = ((pred[mask]/5-wet)**2).mean()
-                    reference = ((base[mask].astype(float)-wet)**2).mean()
-                    hits = ((pred[mask]>=3) & wet).sum()
-                    stats.append((issue.timestamp(), minutes, region, score-reference,
-                                  score-wet.mean(), hits, wet.sum()))
+                    if alt is not None and initial is not None and initial.shape == obs.shape:
+                        diagnostics(minutes, region, initial[mask], obs[mask], pred[mask], alt[mask])
+                    stats.append(evaluate(issue, minutes, region, wet, base[mask], pred[mask],
+                                          None if alt is None else alt[mask]))
     path = folder / "skill.npy"
-    history = np.load(path) if path.exists() else np.empty((0,7))
+    history = np.load(path) if path.exists() else np.empty((0,12))
+    if history.shape[1] == 7:
+        history = np.pad(history, ((0,0),(0,5)), constant_values=np.nan)
     history = history[(history[:,0] > t.timestamp()-86400) & (history[:,0] <= t.timestamp())]
     for row in stats:
         if not ((history[:,:3]==row[:3]).all(axis=1)).any():
@@ -104,29 +133,78 @@ def check(folder, t, obs, center):
     return history
 
 
+def diagnostics(lead, region, initial, obs, pred, alt):
+    """Semnale de ploaie la punctele unde observația s-a schimbat."""
+    for name, mask in (("apariții", (initial < .1) & (obs >= .1)),
+                       ("dublări", (initial >= .1) & (obs >= 2*initial)),
+                       ("încetări", (initial >= .1) & (obs < .1))):
+        if mask.any():
+            logging.info("Radar +%d min, %s, %d %s, semnale de ploaie transport %d, evoluție %d",
+                         lead, "Galați" if region else "fereastra națională", mask.sum(), name,
+                         (pred[mask]>=3).sum(), (alt[mask]>=3).sum())
+
+
+def evaluate(issue, lead, region, wet, base, pred, alt):
+    reference = ((base.astype(float)-wet)**2).mean()
+
+    def scores(count):
+        score = ((count/5-wet)**2).mean()
+        rain = count >= 3
+        return score-reference, score-wet.mean(), (rain & wet).sum(), (rain & ~wet).sum()
+
+    diff, dry, hits, false = scores(pred)
+    other = scores(alt) if alt is not None else (np.nan,)*4
+    return (issue.timestamp(), lead, region, diff, dry, hits, wet.sum(), false, *other)
+
+
 def quality(history, lead, region):
     rows = history[(history[:,1]==lead)&(history[:,2]==region)]
     if len(rows) < 6:
         return "test"
     if rows[:,3].mean() >= 0 or rows[:,4].mean() >= 0:
         return "stop"
-    hits, wet = rows[:,5:].sum(axis=0)
+    hits, wet = rows[:,5:7].sum(axis=0)
     if wet < 20:
         return "test"
     return "stop" if hits < .25*wet else "ok"
 
 
-def build(cache, t, rate, motion, window, center):
+def use_evolution(lead, candidate):
+    """Metodă stabilă pe interval. După +240 min doar verificăm în paralel."""
+    return candidate is not None and lead in LEADS and lead <= 240
+
+
+def evolution_quality(history, lead, region):
+    # Aplicăm aceleași reguli de suspendare variantei pe care o afișăm.
+    rows = history[np.isfinite(history[:,8])]
+    return quality(rows[:,[0,1,2,8,9,10,6]], lead, region)
+
+
+def build(cache, t, rate, motion, window, center, previous=None, reference=None):
     folder = Path(cache)/"gl6_v1"
     a = rate[window][::STEP, ::STEP]
     history = check(folder, t, a, center)
     if motion is None:
         return {}
-    snapshot = {"base":np.where(np.isfinite(a), a>=.1, MISSING).astype("u1")}
+    snapshot = {"base":np.where(np.isfinite(a), a>=.1, MISSING).astype("u1"),
+                "initial":a.astype("f")}
     out = {}
-    for lead, values in scenarios(rate, motion, window):
+    for lead, values, alt in paired(rate, motion, window, previous, reference):
         snapshot[str(lead)] = values[::STEP, ::STEP].copy()
-        flags = [quality(history, lead, region) for region in (0, 1)]
+        use = use_evolution(lead, alt)
+        if alt is not None and t.minute in (0, 30):
+            for region, name in enumerate(("fereastra națională","Galați")):
+                rows = history[(history[:,1]==lead)&(history[:,2]==region)&np.isfinite(history[:,8])]
+                if len(rows):
+                    hits, wet, false, new_hits, new_false = rows[:,[5,6,7,10,11]].sum(axis=0)
+                    logging.info("Radar +%d min, %s, %d verificări, %d puncte cu ploaie. "
+                                 "Detecții și alarme false, transport %d/%d, evoluție %d/%d. Alegere %s",
+                                 lead, name, len(rows), wet, hits, false, new_hits, new_false,
+                                 "evoluție" if use else "transport")
+        if alt is not None:
+            snapshot["e%d" % lead] = alt[::STEP, ::STEP].copy()
+        assess = evolution_quality if use else quality
+        flags = [assess(history, lead, region) for region in (0, 1)]
         i, j = center
         y, x = np.ogrid[-60:61, -60:61]
         local = values[i-60:i+61, j-60:j+61][x*x+y*y <= 3600]
@@ -134,7 +212,7 @@ def build(cache, t, rate, motion, window, center):
             flags[1] = "stop"
         if (values != MISSING).mean() < .5:
             flags[0] = "stop"
-        out[str(lead)] = dict(data=encode(values), quality=flags)
+        out[str(lead)] = dict(data=encode(alt if use else values), quality=flags, evolution=use)
     if t.minute in (0, 30):
         dest = folder / (t.strftime("%Y%m%d%H%M")+".npz")
         if not dest.exists():

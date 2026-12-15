@@ -32,3 +32,45 @@ La :00 și :30 UTC se păstrează numai câte un punct la 8 km pentru verificare
 |România|6 h|7 046|46,4%|66,5%|0,1758|0,2065|
 
 La Galați eroarea a scăzut față de persistență, dar majoritatea scenariilor a ratat multe zone cu ploaie. Nu folosiți tendința drept avertizare. Pragurile au fost stabilite după această analiză și trebuie testate pe alte episoade. Nu există validare pe furtuni de vară.
+
+## Extindere · evoluția precipitațiilor pe traseu
+
+Se calculează în paralel un al doilea set de cinci scenarii. Pentru această variantă se folosesc cel puțin două compozite radar anterioare dintre cele de la −10, −30 și −60 de minute. Dacă lipsesc, rămâne transportul simplu. Schimbările temporale sunt estimate pe compozite comparabile, înainte de ajustarea cu stațiile. Câmpul de mișcare de la emitere aproximează traseul anterior al ecourilor. Astfel, un nucleu care se deplasează nu este interpretat automat drept apariția unei ploi la o poziție fixă.
+
+- Dezvoltarea și diminuarea ecourilor sunt măsurate în vecinătăți de 17, 51 și 101 km. Semnalul este limitat pentru a nu multiplica tendința observată pe termen scurt timp de șase ore.
+- Contează intensitatea la origine, aria de precipitații din jur, vecinătatea destinației și trei puncte de pe coridorul dintre origine și destinație. Pentru celulele deja umede cerem un semnal mai puternic de continuare. Coeficienții sunt experimentali.
+- O intensificare observată poate ridica peste prag un ecou inițial slab. Într-un câmp complet uscat nu se inventează precipitații. Acest mecanism nu poate anticipa în mod fiabil inițierea convecției fără precursori radar.
+- Rezultatul este un vot la pragul 0,1 mm/h. Nu se estimează cantitatea viitoare și nu se clasifică explicit dublarea intensității. Datele lipsă rămân lipsă. La discontinuități de-a lungul coridorului se folosește votul original.
+- La 00 și 30 de minute se păstrează ambele prognoze eșantionate la 8 km pentru comparații pereche, cu expirare la 24 de ore. Nu există dependențe software suplimentare, servicii plătite sau arhive pe calculatorul utilizatorului.
+
+### Rezultate înainte de filtrele de afișare
+
+Reconstituire la 13 decembrie 2026 00 UTC – 14 decembrie 05 UTC, cu 390 de combinații de oră de emitere și termen. Cele opt termene merg de la +150 până la +360 min. S-au folosit pozițiile a 160 de stații și, separat, 709 puncte la 4 km în discul Galați. Referința este intensitatea radar la termen, nu cantitatea măsurată de pluviometru. Aceleași puncte valide intră în ambele variante. Pentru un semnal pozitiv cerem minimum trei din cinci scenarii.
+
+|Zonă|Interval|Puncte cu ploaie|Detecții transport → evoluție|False transport → evoluție|
+|---|---|---:|---:|---:|
+|Galați|+150…240 min|10 130|1 344 → 1 685|2 926 → 1 914|
+|Galați|+270…360 min|10 267|661 → 477|9 505 → 5 216|
+|Rețea națională|+150…240 min|3 697|959 → 1 033|2 370 → 2 263|
+|Rețea națională|+270…360 min|2 413|487 → 481|2 071 → 1 825|
+
+Pe toate termenele, la Galați, semnalele corecte pe puncte inițial uscate au crescut de la 2 005 la 2 162 din 20 180. La încetarea ploii au rămas 654 de alarme eronate în loc de 1 763 din 12 884. În cele 42 de puncte unde intensitatea deja pozitivă a fost cel puțin dublă la verificare, niciuna dintre variante nu a dat semnal majoritar. Pe rețeaua națională, din 408 astfel de puncte, semnalul de ploaie a fost prezent în 188 față de 180 inițial. O trecere de la uscat la umed poate indica și deplasarea unui ecou existent.
+
+Aceste valori sunt exploratorii. Aceleași zile de iarnă au fost consultate la reglarea pragurilor. Punctele apropiate și termenele succesive nu sunt evenimente independente. Pe întreaga arhivă de 630 de cadre, schimbarea are și dezavantaje. În discul local, la punctele inițial uscate urmate de ploaie, semnalele corecte pe toate termenele scad de la 11 107 la 10 518. Pe rețeaua națională, la încetarea ploii, alarmele rămase cresc de la 2 924 la 3 107. Sunt necesare episoade noi, inclusiv convective.
+
+Pentru reproducere folosiți aceleași fișiere ca în [validarea la stații](VALIDARE_PLOAIE.md). Orele sunt UTC.
+
+```bash
+python replay_evolutie.py bank stations.js 202612130000 202612140500
+python -m unittest -v test_evolutie test_tendinta
+```
+
+Zona 0 reprezintă pozițiile stațiilor, zona 1 discul Galați. Termenul 0 din CSV reprezintă totalul peste toate termenele. Scriptul compară metodele înainte de suspendarea unor termene pentru scoruri slabe sau acoperire insuficientă. Nu simulează întârzierile de publicare sau toate corecțiile operative.
+
+### Alegerea metodei
+
+Tabelul de mai sus arată varianta experimentală aplicată la toate termenele, inclusiv în testul paralel. Pentru afișare folosim evoluția la +150, +180, +210 și +240 minute, dacă istoricul o permite. La +270…360 minute verificăm ambele metode, dar păstrăm transportul simplu. Se aplică separat în fiecare zonă filtrele de acoperire și de performanță pentru metoda utilizată. Alegerea după interval se regăsește în rândurile „interval” din CSV. Coloana suspendari_scor numără cazurile oprite de testul de performanță și este un diagnostic separat de comparația brută.
+
+Pe intervalul din 13–14 decembrie, înainte de filtrele de afișare, această combinație dă în total 2 346 detecții și 11 419 alarme false în discul local față de 2 005 și 12 431 prin transport. La pozițiile stațiilor dă 1 520 și 4 334 față de 1 446 și 4 441. La încetarea ploii persistă la nivel național 683 de semnale greșite față de 670 anterior, chiar dacă totalul alarmelor false scade. În discul local rămân 1 454 față de 1 763. În afara intervalului de test câștigurile nu sunt demonstrate.
+
+O selecție automată după performanța ultimelor 24 de ore a fost testată și eliminată. Pe același eșantion aceasta a produs 4 472 alarme false pe rețeaua națională și doar 1 990 de detecții în discul local. Jurnalul operativ păstrează comparațiile pentru a putea evalua episoade noi. Ferestrele succesive se suprapun.

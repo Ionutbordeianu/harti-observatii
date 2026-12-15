@@ -61,7 +61,7 @@ class TestTendinta(unittest.TestCase):
             t=self.t+timedelta(hours=3)
             for _ in range(2):
                 result=check(folder,t,self.rate[self.window][::8,::8],(60,60))
-                self.assertEqual(result.shape,(2,7))
+                self.assertEqual(result.shape,(2,12))
             out=build(d,self.t+timedelta(hours=24),self.rate,None,self.window,(60,60))
             self.assertEqual(out,{})
             self.assertEqual(list(folder.glob('*.npz')),[])
