@@ -107,8 +107,11 @@ body.vh #side{display:flex}
 .pc .tabs button[aria-pressed=true]{background:#dbe8ff;color:#0b2a63}
 .pc .bd{display:flex;gap:14px;padding:12px 14px 14px;align-items:stretch}
 .pc .th{align-self:center;min-width:0;flex:1 1 60%;position:relative;border-radius:12px;overflow:hidden;background:#06183f;aspect-ratio:1.5}
-.pc .th canvas,.pc .th img,.pc .th svg.ol{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pc .th canvas,.pc .th img,.pc .th svg.ol{position:absolute;top:0;left:0;inset:0;width:100%;height:100%;display:block}
 .pc .th img{object-fit:fill}
+.pc .th::before{content:"";display:block;padding-top:66.666667%}
+.pc .side{min-width:0;overflow-wrap:anywhere}
+@media (min-width:1181px){.pc .bd{flex-direction:column}.pc .th{width:100%;flex:none!important}.pc .side{flex:auto}}
 .pc .side{flex:1 1 40%;display:flex;flex-direction:column;gap:6px;font-size:14px;color:#dbe7fb}
 .pc .side .big{font:700 30px/1.1 var(--body);color:#fff}
 .pc .side .lab{color:var(--mut);font-size:13px}
@@ -174,7 +177,7 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
   <div class="it"><button class="m" data-g="risc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" fill="#ff5b4f"/><path d="M12 9v6M12 17.5v.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>Riscuri</button>
    <div class="dd">
     <button data-v="alerte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><div><b>Avertizări ANM</b><span>codurile în vigoare, pe județe</span></div></button>
-    <button data-v="nowcastgl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg><div><b>Poduri Galați · 500 m</b><span>Nowcast indisponibil momentan · deschide harta drumurilor și podurilor</span></div></button>
+    <button data-v="nowcastgl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg><div><b>Nowcast Galați</b><span>Radar local, precipitații și starea estimată a podurilor</span></div></button>
     <button data-v="drum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3"/></svg><div><b>Drumuri Galați</b><span>1 km, poduri, inundații locale, 0–12 h</span></div></button>
     <button data-v="drumro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3"/></svg><div><b>Drumuri România</b><span>drumuri naționale și județene, 2 km</span></div></button>
     <button data-v="inund"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 16c2 0 2-1.5 4.5-1.5S10 16 12 16s2.5-1.5 4.5-1.5S19 16 21 16M3 20c2 0 2-1.5 4.5-1.5S10 20 12 20s2.5-1.5 4.5-1.5S19 20 21 20M12 3l-4 7h8z"/></svg><div><b>Inundații</b><span>GloFAS, INHGA, viituri rapide, ploaia în orașe</span></div></button>
@@ -282,7 +285,7 @@ const URLS={
  radar:LOCAL?'radar.html':W+'harti-observatii/radar.html',
  sat:LOCAL?'satelit.html':W+'harti-observatii/satelit.html',
  obs:LOCAL?'index.html':W+'harti-observatii/',
- nowcastgl:LOCAL?'drumuri.html':W+'harti-observatii/drumuri.html',
+ nowcastgl:LOCAL?'nowcast_galati.html':W+'harti-observatii/nowcast_galati.html',
  drum:LOCAL?'drumuri.html':W+'harti-observatii/drumuri.html',
  drumro:LOCAL?'drumuri_ro.html':W+'harti-observatii/drumuri_ro.html',
  inund:LOCAL?'inundatii.html':W+'harti-observatii/inundatii.html',
@@ -381,7 +384,7 @@ rezumate();
 // cutia miniaturilor: proiecția Mercator (ca imaginile WMS EPSG:3857), cu raportul exact al pânzei 540 × 360
 const TW=540,TH=360;
 const mX=lon=>lon*Math.PI/180,mY=lat=>Math.log(Math.tan(Math.PI/4+lat*Math.PI/360)),iY=y=>(2*Math.atan(Math.exp(y))-Math.PI/2)*180/Math.PI;
-const BOX=(()=>{const lo0=19.7,lo1=30.3,yc=mY(45.85),hh=(mX(lo1)-mX(lo0))*TH/TW/2;return [lo0,iY(yc-hh),lo1,iY(yc+hh)]})();
+const BOX=(()=>{const lo0=19.7,lo1=30.3,yc=(mY(43.62)+mY(48.27))/2,hh=(mX(lo1)-mX(lo0))*TH/TW/2;return [lo0,iY(yc-hh),lo1,iY(yc+hh)]})();
 const BX0=mX(BOX[0]),BX1=mX(BOX[2]),BY0=mY(BOX[1]),BY1=mY(BOX[3]);
 const tp=(lon,lat)=>[(mX(lon)-BX0)/(BX1-BX0)*TW,(BY1-mY(lat))/(BY1-BY0)*TH];
 const m3857=(lo,la)=>[lo*20037508.34/180,mY(la)*20037508.34/Math.PI];

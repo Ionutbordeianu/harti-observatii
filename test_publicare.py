@@ -22,7 +22,7 @@ class Publicare(unittest.TestCase):
         self.conflict = False
         self.paths = {"index.html", "portal.html", "data/meta.js", "data/stations.js",
                       "radar.html", "radar/frames.js", "radar/harta_ro.js", "satelit.html",
-                      "meteograma.html", "meteograme.html", "merge.html", "sezonier.html",
+                      "nowcast_galati.html", "radar/galati.js", "meteograma.html", "meteograme.html", "merge.html", "sezonier.html",
                       "radar_cache/inst_pagina/index.js", "aplicatie/index.html"}
         for path in self.paths:
             file = self.root / path
@@ -67,7 +67,7 @@ class Publicare(unittest.TestCase):
         for name in ("radar_galati", "obs_harti", "obs_harti", "radar_galati"):
             self.publish(name)
             self.assertTrue({"satelit.html", "merge.html", "meteograma.html", "sezonier.html",
-                             "instabilitate/index.js", "alte/fisiere", "portal.html"} <= self.live.keys())
+                             "instabilitate/index.js", "nowcast_galati.html", "radar/galati.js", "alte/fisiere", "portal.html"} <= self.live.keys())
         self.assertIn("data/stations.js", self.live)
         self.assertNotIn("data/vechi.js", self.live)
 

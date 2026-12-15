@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const read=f=>fs.readFileSync(__dirname+'/'+f,'utf8');
 const page=read('portal.html');
-for(const f of ['portal.html','drumuri.html','drumuri_ro.html','aplicatie/index.html']){
+for(const f of ['portal.html','nowcast_galati.html','drumuri.html','drumuri_ro.html','aplicatie/index.html']){
  for(const m of read(f).matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi))new vm.Script(m[1],{filename:f});
 }
 new vm.Script(read('aplicatie/sw.js'));

@@ -4890,6 +4890,8 @@ def publish():
     for nm in sorted(os.listdir(OUT)):
         if nm.endswith((".dat", ".png", ".js")) and not nm.endswith(".key"):
             mine.append(("radar/" + nm, os.path.join(OUT, nm)))
+    if os.path.isfile(os.path.join(HERE, "nowcast_galati.html")):
+        mine.append(("nowcast_galati.html", os.path.join(HERE, "nowcast_galati.html")))
     # pagina „Drumuri” (drumuri.py scrie fișierele; se publică aici, ca să nu existe două publicări simultane)
     dd = os.path.join(HERE, "drumuri")
     if os.path.exists(os.path.join(HERE, "drumuri.html")) and os.path.isdir(dd):
@@ -4976,6 +4978,9 @@ def publish():
                 sha = gh(conf, "POST", "/git/blobs", {"content": base64.b64encode(data).decode(), "encoding": "base64"})["sha"]
                 sent += 1; have.add(sha)
             tree.append({"path": path, "mode": "100644", "type": "blob", "sha": sha})
+        if existing == {e["path"]: e["sha"] for e in tree}:
+            log.info("Nicio schimbare de publicat")
+            return
         tsha = gh(conf, "POST", "/git/trees", {"tree": tree})["sha"]
         csha = gh(conf, "POST", "/git/commits", {"message": "radar Galați", "tree": tsha, "parents": []})["sha"]
         cur = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
@@ -4988,6 +4993,19 @@ def publish():
     else:
         raise RuntimeError("Conflict repetat la publicarea radarului")
     log.info("publicat radar (%d fișiere trimise)", sent)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        try:
+            with open(os.path.join(OUT, "frames.json"), encoding="utf-8") as f:
+                frames = json.load(f)["frames"]
+            times = sorted({datetime.fromisoformat(x["t"].replace("Z", "+00:00")) for x in frames})
+            age = (datetime.now(timezone.utc) - times[-1]).total_seconds() / 60
+            gap = max(((b-a).total_seconds()/60 for a,b in zip(times,times[1:])), default=0)
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+                f.write(f"\n**Radar** · {times[-1]:%d.%m %H:%M} UTC · întârziere la commit {age:.1f} min · pauză maximă între cadre {gap:.0f} min\n")
+            if age > 25:
+                print(f"::warning::Radar întârziat cu {age:.0f} minute")
+        except Exception as e:
+            log.warning("Nu pot scrie indicatorii radar: %s", e)
 
 
 def ro_num(s):
@@ -5812,14 +5830,21 @@ def main():
             log.info("momentul %s: fără %s (volum întârziat sau lipsă la ANM)", m[8:], ", ".join(c for c in RCODES if c not in avail[m]))
     if not ready:
         log.info("niciun volum nou")
-    newest = ready[-1] if ready else None
-    order = ([newest] if newest else []) + [m for m in ready if m != newest]      # întâi cel mai nou (pentru pagină), apoi recuperarea
+    latest = max((f["key"] for f in state["frames"]), default="")
+    newest = ready[-1] if ready and ready[-1] > latest else None
+    # Nu readuce o imagine istorică în locul celei mai recente.
+    budget = 60 if newest and os.environ.get("HARTI_CLOUD") else BUDGET_S
+    # Dacă ultimul volum este incomplet, încearcă imediat precedentul.
+    recent = [m for m in reversed(ready) if m > latest][:2]
+    order = recent + [m for m in ready if m not in recent]
     hours = Hours()
     shown = None
     recovered = []
     nproc = 0
     for m in order:
-        if time.time() - t_start > BUDGET_S:
+        if shown is None and m in recent:
+            newest = m
+        if m != newest and time.time() - t_start > budget:
             log.info("timp epuizat: %d momente rămân pentru rularea următoare", len(order) - nproc)
             break
         # volumul complet (strat de topire + profil vertical) se citește cel mult o dată la 30 de minute pe radar
@@ -6221,6 +6246,15 @@ def main():
                   "kx": KX, "ky": KY, "classes": CLASSES, "cls_col": CLS_COL, "sfc": SFC, "sfc_col": SFC_COL, "wxc": WX_CLASSES, "wx_col": WX_COL,
                   "radar_names": RADARS, "rcodes": RCODES, "pal": PAL,
                   "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+    from galati_local import export
+    forecasts = ((k * NC_DT, a[PSL]) for k, a in enumerate((nc or {}).get("fc") or [], 1)
+                 if k * NC_DT <= (nc or {}).get("hz", 120) and k * NC_DT % 10 == 0)
+    try:
+        export(OUT, frame, state, C["rate"][PSL], forecasts)
+    except Exception:
+        log.exception("Decupajul Galați a eșuat. Public doar radarul național.")
+        if os.path.exists(os.path.join(OUT, "galati.js")):
+            os.remove(os.path.join(OUT, "galati.js"))
     with open(state_p + ".tmp", "w", encoding="utf-8") as fh:
         json.dump(state, fh, ensure_ascii=False)
     os.replace(state_p + ".tmp", state_p)
@@ -6266,7 +6300,7 @@ if __name__ == "__main__":
     log.info("pornit")
     RUN_T0 = time.time()
     try:
-        changed = main()
+        changed = "--doar-publicare" in sys.argv or main()
         if changed or "--publica" in sys.argv:
             if "--fara-publicare" not in sys.argv:
                 publish()

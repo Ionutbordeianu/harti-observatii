@@ -1,13 +1,4 @@
-"""Rularea în cloud (GitHub Actions), la fiecare 5 minute, unul după altul:
-   1. drumurile (Galați la cel mult 14 minute, toată țara la 30 de minute; ies pe pagină la publicarea radarului),
-   1a'. inundațiile din ploaie pe toată țara (după fiecare hartă nouă a drumurilor pe țară),
-   1b. inundațiile (o dată pe oră),
-   1c. avertizările meteo oficiale ANM pentru aplicație (la fiecare rulare),
-   2. radarul (care publică pagina radar, pagina de drumuri și pagina de inundații),
-   3. observațiile ANM, când radarul a găsit la stații o oră nouă (sau cel puțin o dată pe oră),
-   4. instabilitatea și furtunile 0–12 h (instabilitate.py, la cel mult 10 minute).
-   Starea (compozite, cumule orare, arhiva stațiilor, cadrele paginii, starea drumurilor) vine din memoria
-   rulărilor anterioare; la prima rulare, din ramura „stare-initiala” (copia de pe calculator)."""
+"""Publică întâi avertizările și radarul, apoi produsele dependente de noul cadru."""
 import io, os, subprocess, sys, tarfile, time
 from datetime import datetime, timezone
 
@@ -51,21 +42,24 @@ for _n in os.listdir("radar_cache") if os.path.isdir("radar_cache") else []:
         except OSError:
             pass
 
-RUN = "import sys, runpy, cloud_patch; sys.argv = [%r]; runpy.run_path(sys.argv[0], run_name='__main__')"
+RUN = "import sys, runpy, cloud_patch; sys.argv = %r; runpy.run_path(sys.argv[0], run_name='__main__')"
 
 
 erori = []
+produse = set()
 
-def run(name, limit_s):
+def run(name, limit_s, *args):
     t0 = time.time()
     try:
-        r = subprocess.call([sys.executable, "-c", RUN % name], timeout=limit_s)
+        r = subprocess.call([sys.executable, "-c", RUN % [name, *args]], timeout=limit_s)
     except subprocess.TimeoutExpired:
         r = -9
         log("%s: oprit după %d s" % (name, limit_s))
     log("%s: gata în %.0f s (cod %d)" % (name, time.time() - t0, r))
     if r != 0:
         erori.append(name)
+    elif name not in ("radar_galati.py", "avertizari.py", "obs_harti.py"):
+        produse.add(name)
     return r
 
 
@@ -77,6 +71,15 @@ def due(mark, minutes):
 
 
 rc = 0
+# 1c. avertizările meteo oficiale ANM (CAP, prin MeteoAlarm) pentru aplicația de telefon; se publică odată cu radarul
+if os.path.exists("avertizari.py") and due("_ultima_avert.txt", 4):
+    if run("avertizari.py", 90) == 0:
+        open("_ultima_avert.txt", "w").write(str(time.time()))
+# 2. radarul (publică)
+r = run("radar_galati.py", 9 * 60, "--publica")
+if r != 0:
+    rc = r
+radar_ok = r == 0
 # 1. drumurile
 if os.path.exists("drumuri.py") and due("_ultima_drum.txt", 14):
     if run("drumuri.py", 8 * 60) == 0:
@@ -113,14 +116,9 @@ if os.path.exists("inundatii.py") and due("_ultima_inund.txt", 60):
 if os.path.exists("evaluare.py") and (due("drumuri_date/_ultima_eval.txt", 60) or not os.path.exists("drumuri_date/evaluare_pagina/index.js")):
     if run("evaluare.py", 6 * 60) == 0:
         open("drumuri_date/_ultima_eval.txt", "w").write(str(time.time()))
-# 1c. avertizările meteo oficiale ANM (CAP, prin MeteoAlarm) pentru aplicația de telefon; se publică odată cu radarul
-if os.path.exists("avertizari.py") and due("_ultima_avert.txt", 4):
-    if run("avertizari.py", 90) == 0:
-        open("_ultima_avert.txt", "w").write(str(time.time()))
-# 2. radarul (publică)
-r = run("radar_galati.py", 9 * 60)
-if r != 0:
-    rc = r
+# Publică produsele recalculate fără o a doua procesare radar.
+if radar_ok and produse:
+    run("radar_galati.py", 4 * 60, "--doar-publicare")
 # 3. observațiile ANM: imediat ce stațiile au o oră nouă; altfel o dată pe oră
 minute = datetime.now(timezone.utc).minute
 if os.path.exists("_obs_cerere.txt") or (minute >= 50 and due("_ultima_obs.txt", 45)) or due("_ultima_obs.txt", 70):
