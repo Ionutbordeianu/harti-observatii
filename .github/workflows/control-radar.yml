@@ -1,0 +1,19 @@
+name: Verificare programare radar
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [control_radar.py]
+permissions:
+  contents: read
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 control_radar.py
+        env:
+          CRONJOB_KEY: ${{ secrets.CRONJOB_KEY }}
