@@ -421,7 +421,7 @@ def capture_radar(ids, slon, slat):
     rate = {0: pick(C["rate"])} if "rate" in C else {}
     for k, A in N.items():
         if k[0] == "f" and k[1:].isdigit():
-            rate[int(k[1:])] = pick(np.nan_to_num(A))
+            rate[int(k[1:])] = pick(A)
     T = {0: pick(C["t2"])} if "t2" in C else {}
     G = {0: pick(C["gst"])} if "gst" in C else {}
     for k, A in N.items():
@@ -450,7 +450,9 @@ def series_hourly(t0, rate, T, G, max_min, ns):
                 row[nm] = S[ka] if kb == ka else S[ka] + (S[kb] - S[ka]) * (L - ka) / (kb - ka)
         ks = sorted(rate)
         L0 = L - 60
-        if ks and L0 >= ks[0] and L <= ks[-1]:
+        # Nu completa o oră peste o întrerupere a câmpurilor de precipitații.
+        gaps = [b-a for a,b in zip(ks,ks[1:]) if b > L0 and a < L]
+        if ks and L0 >= ks[0] and L <= ks[-1] and max(gaps, default=0) <= (30 if max_min == 360 or L <= 360 else 60):
             pts = sorted(set([L0, L] + [k for k in ks if L0 < k < L]))
             vals = []
             for p in pts:
@@ -498,7 +500,7 @@ def capture_drumuri(ids, slon, slat):
         m = (tL - t0).total_seconds() / 60.0
         pick = lambda A: np.where(ok, A[np.clip(r, 0, 2 * HALF), np.clip(c, 0, 2 * HALF)], np.nan)
         T[m] = pick(F["ta"]); G[m] = pick(F["g"]); W[m] = pick(F["u"] * 3.6)
-        rate[m] = pick(np.nan_to_num(F["rain"]) + np.nan_to_num(F["snow"]))
+        rate[m] = pick(F["rain"] + F["snow"])
     if not T:
         return
     vt, lead, V, pdur = series_hourly(t0, rate, T, G, 720, len(ids))

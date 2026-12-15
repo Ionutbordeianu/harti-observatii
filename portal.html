@@ -106,9 +106,12 @@ body.vh #side{display:flex}
 .pc .tabs button{min-height:40px;padding:0 14px;border:0;border-radius:9px;background:none;color:#e6efff;font:600 15px var(--body);cursor:pointer}
 .pc .tabs button[aria-pressed=true]{background:#dbe8ff;color:#0b2a63}
 .pc .bd{display:flex;gap:14px;padding:12px 14px 14px;align-items:stretch}
-.pc .th{flex:1 1 60%;position:relative;border-radius:12px;overflow:hidden;background:#06183f;aspect-ratio:1.5}
-.pc .th canvas,.pc .th img,.pc .th svg.ol{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pc .th{align-self:center;min-width:0;flex:1 1 60%;position:relative;border-radius:12px;overflow:hidden;background:#06183f;aspect-ratio:1.5}
+.pc .th canvas,.pc .th img,.pc .th svg.ol{position:absolute;top:0;left:0;inset:0;width:100%;height:100%;display:block}
 .pc .th img{object-fit:fill}
+.pc .th::before{content:"";display:block;padding-top:66.666667%}
+.pc .side{min-width:0;overflow-wrap:anywhere}
+@media (min-width:1181px){.pc .bd{flex-direction:column}.pc .th{width:100%;flex:none!important}.pc .side{flex:auto}}
 .pc .side{flex:1 1 40%;display:flex;flex-direction:column;gap:6px;font-size:14px;color:#dbe7fb}
 .pc .side .big{font:700 30px/1.1 var(--body);color:#fff}
 .pc .side .lab{color:var(--mut);font-size:13px}
@@ -141,7 +144,7 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
  .body{flex-direction:column}body.vh #side{flex:0 0 auto;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:8px}
  #side button,#side a{width:auto;white-space:nowrap;flex:0 0 auto}#side hr,#side .tag{display:none}
  #home{overflow:visible}.body{overflow:auto}
- .brand b{font-size:20px}.brand small{display:none}.mapc{height:420px}.mcap{left:14px;right:auto;bottom:auto;top:72px;max-width:calc(100% - 28px)}.legend{min-width:0;right:64px}.pc .bd{flex-direction:column}.cityc .t{font-size:60px}
+ .brand b{font-size:20px}.brand small{display:none}.mapc{height:420px}.mcap{left:14px;right:auto;bottom:auto;top:72px;max-width:calc(100% - 28px)}.legend{min-width:0;right:64px}.pc .bd{flex-direction:column}.pc .th{width:100%;flex:none!important}.cityc .t{font-size:60px}
  footer .in{grid-template-columns:1fr}}
 </style>
 </head>
@@ -174,7 +177,7 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
   <div class="it"><button class="m" data-g="risc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" fill="#ff5b4f"/><path d="M12 9v6M12 17.5v.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>Riscuri</button>
    <div class="dd">
     <button data-v="alerte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><div><b>Avertizări ANM</b><span>codurile în vigoare, pe județe</span></div></button>
-    <button data-v="nowcastgl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg><div><b>Nowcast &amp; Poduri Galați 500 m</b><span>radar 0–2 h, hibrid 0–6 h, grilă 500 m și poduri</span></div></button>
+    <button data-v="nowcastgl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg><div><b>Nowcast Galați</b><span>Radar local, precipitații și starea estimată a podurilor</span></div></button>
     <button data-v="drum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3"/></svg><div><b>Drumuri Galați</b><span>1 km, poduri, inundații locale, 0–12 h</span></div></button>
     <button data-v="drumro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3"/></svg><div><b>Drumuri România</b><span>drumuri naționale și județene, 2 km</span></div></button>
     <button data-v="inund"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 16c2 0 2-1.5 4.5-1.5S10 16 12 16s2.5-1.5 4.5-1.5S19 16 21 16M3 20c2 0 2-1.5 4.5-1.5S10 20 12 20s2.5-1.5 4.5-1.5S19 20 21 20M12 3l-4 7h8z"/></svg><div><b>Inundații</b><span>GloFAS, INHGA, viituri rapide, ploaia în orașe</span></div></button>
@@ -330,28 +333,39 @@ const dc=(x,n)=>(x<0&&Math.abs(x)<0.5*Math.pow(10,-n)?0:x).toFixed(n).replace('.
 const vechi=(t,maxMin)=>{const m=(Date.now()-t)/60000;return m>maxMin?' <span class="warn">⚠ întârziat ('+(m<120?Math.round(m)+' min':Math.round(m/60)+' h')+' de la ultima actualizare)</span>':''};
 const setSt=(id,h)=>{const el=document.getElementById(id);if(el)el.innerHTML=h};
 const dot=(id,c)=>{const el=document.getElementById(id);if(el)el.className=c};
+function expirat(t,minute){
+ const age=Date.now()-t;
+ return !Number.isFinite(age)||age < -300000||age>minute*60000;
+}
+function istoric(id,led,t,minute){
+ if(!expirat(t,minute))return false;
+ setSt(id,'Date neactualizate'+(Number.isFinite(t)?' · ultimul cadru '+fmt.format(new Date(t)):'')+'.');
+ dot(led,'r');return true;
+}
 const DIR=['N','NE','E','SE','S','SV','V','NV'];
-(async()=>{if(LOCAL)return;
+async function rezumate(){if(LOCAL)return;
  try{await loadJS(W+'harti-observatii/radar/frames.js');const R=window.RADAR_STATE;const f=R.frames[R.frames.length-1];const t=new Date(f.t).getTime();
   const l0=f.lines[0]||'';const ech=!/Fără ecouri/.test(l0);
   setSt('st-radar','<b>'+fmtH.format(new Date(t))+'</b> · '+l0+vechi(t,25));setSt('st-radar2','Ultima imagine: <b>'+fmt.format(new Date(t))+'</b>'+vechi(t,25));
   dot('d-radar',(Date.now()-t)/60000>25?'r':(ech?'y':''));
   const fl=f.lines.find(x=>/^Furtuni/.test(x));
-  if(fl){const ps=[...fl.matchAll(/furtună (\d+)%/g)].map(x=>+x[1]);const mx=ps.length?Math.max(...ps):null;
+  if(!istoric('st-furt','d-furt',t,25)&&fl){const ps=[...fl.matchAll(/furtună (\d+)%/g)].map(x=>+x[1]);const mx=ps.length?Math.max(...ps):null;
    setSt('st-furt',mx==null?'indisponibil':'Probabilitatea maximă în țară: <b>'+mx+'%</b> (2, 6 și 12 h: '+ps.join(' / ')+'%)');dot('d-furt',mx==null?'g':mx>=40?'r':mx>=15?'y':'')}
-  else setSt('st-furt','indisponibil')}
+  else if(!expirat(t,25))setSt('st-furt','indisponibil')}
  catch(e){setSt('st-radar','Buletinul nu poate fi citit acum.');setSt('st-furt','indisponibil')}
  try{await loadJS(W+'harti-observatii/data/meta.js');const M=window.ALARO_META;const d=x=>x.slice(8)+'.'+x.slice(5,7);const t=Date.parse(M.updated);
   setSt('st-obs','Actualizat <b>'+fmt.format(new Date(t))+'</b> · zile: '+d(M.days[0])+' – '+d(M.days[M.days.length-1])+vechi(t,100));dot('d-obs',(Date.now()-t)/60000>100?'r':'')}catch(e){setSt('st-obs','Datele nu pot fi citite acum.')}
  try{await loadJS(W+'harti-observatii/drumuri/index.js');const D=window.DRUM;const g=(D.galati||{}).rows||[];const r0=g[0];
-  const w=g.reduce((a,r)=>r.rec>a.rec?r:a,{rec:0});const t=Date.parse(D.updated);
+  const w=g.reduce((a,r)=>r.rec>a.rec?r:a,{rec:0});const t=Date.parse(D.frame);
+  if(!istoric('st-drum','d-drum',t,60)){
   let h='La <b>'+fmtH.format(new Date(r0.t))+'</b>: <b>'+D.stari[Math.max(r0.st_max,r0.stp_max)]+'</b>, carosabil '+dc(r0.ts_min,1)+'…'+dc(r0.ts_med,1)+' °C';
   h+=w.rec>0?' · în 12 h: <b>'+D.recom[w.rec]+'</b>, '+(w===r0?'de acum':'de la '+fmtH.format(new Date(w.t))):' · fără intervenții în 12 h';
-  setSt('st-drum',h+vechi(t,60));dot('d-drum',w.rec>=3?'r':w.rec>=1?'y':'')}catch(e){setSt('st-drum','Starea nu poate fi citită acum.')}
- try{await loadJS(W+'harti-observatii/drumuri_tara/index.js');const T=window.DRUMT;const r=(T.rezumat||[])[0];const t=Date.parse(T.updated);
-  if(r){const n=r.n||T.celule;const pc=k=>Math.round(100*(r.rec[k]||0)/n);
-   setSt('st-drumro','Acum, din '+n.toLocaleString('ro-RO')+' celule cu drumuri: '+T.recom.slice(1).map((x,k)=>r.rec[k+1]?'<b>'+pc(k+1)+'%</b> '+x:'').filter(Boolean).join(', ')+(r.rec.slice(1).some(Boolean)?'':'<b>fără intervenții</b>')+vechi(t,75));dot('d-drumro',(Date.now()-t)/60000>75?'r':r.rec.slice(1).some(Boolean)?'y':'')}}
- catch(e){setSt('st-drumro','Prima hartă pe țară apare după prima rulare.')}
+  setSt('st-drum',h+vechi(t,60));dot('d-drum',w.rec>=3?'r':w.rec>=1?'y':'')}}catch(e){setSt('st-drum','Starea nu poate fi citită acum.')}
+ try{await loadJS(W+'harti-observatii/drumuri_tara/index.js');const T=window.DRUMT;const r=(T.rezumat||[])[0];const t=Date.parse(T.frame);
+  if(!r)throw new Error('rezumat indisponibil');
+  if(!istoric('st-drumro','d-drumro',t,75)){const n=r.n||T.celule;const pc=k=>Math.round(100*(r.rec[k]||0)/n);
+   setSt('st-drumro','La '+fmtH.format(new Date(t))+', din '+n.toLocaleString('ro-RO')+' celule cu drumuri: '+T.recom.slice(1).map((x,k)=>r.rec[k+1]?'<b>'+pc(k+1)+'%</b> '+x:'').filter(Boolean).join(', ')+(r.rec.slice(1).some(Boolean)?'':'<b>fără intervenții</b>')+vechi(t,75));dot('d-drumro',(Date.now()-t)/60000>75?'r':r.rec.slice(1).some(Boolean)?'y':'')}}
+ catch(e){setSt('st-drumro','Datele rutiere naționale sunt indisponibile.')}
  try{await loadJS(W+'harti-observatii/inundatii/index.js');const I=window.INUND;const t=Date.parse(I.updated),now=Date.now();
   const P=(I.glofas||{}).puncte||[];const al=P.filter(p=>p.alerta&&!/inactive/i.test(p.alerta));
   const act=(I.avertizari||[]).filter(a=>Date.parse(a.t0)<=now&&now<=Date.parse(a.t1));
@@ -364,12 +378,13 @@ const DIR=['N','NE','E','SE','S','SV','V','NV'];
  for(const [k,[n,repo,maxH]] of Object.entries(names)){try{window.ALARO_RUNS=null;await loadJS(W+repo+'/data/runs.js');const r=(window.ALARO_RUNS||[])[0];
   if(r){const rt=Date.UTC(+r.run.slice(0,4),+r.run.slice(4,6)-1,+r.run.slice(6,8),+r.run.slice(8,10));
    out.push(n+' <b>'+r.run.slice(6,8)+'.'+r.run.slice(4,6)+' '+r.run.slice(8,10)+' UTC</b>'+((Date.now()-rt)/3600e3>maxH?' <span class="warn">⚠ veche</span>':''))}else out.push(n+' –')}catch(e){out.push(n+' –')}}
- setSt('st-prog','Ultimele rulări: '+out.join(' · '));dot('d-prog',out.some(x=>x.includes('veche'))?'y':'')})();
+ setSt('st-prog','Ultimele rulări: '+out.join(' · '));dot('d-prog',out.some(x=>x.includes('veche'))?'y':'')}
+rezumate();
 // ================= tabloul paginii de start =================
 // cutia miniaturilor: proiecția Mercator (ca imaginile WMS EPSG:3857), cu raportul exact al pânzei 540 × 360
 const TW=540,TH=360;
 const mX=lon=>lon*Math.PI/180,mY=lat=>Math.log(Math.tan(Math.PI/4+lat*Math.PI/360)),iY=y=>(2*Math.atan(Math.exp(y))-Math.PI/2)*180/Math.PI;
-const BOX=(()=>{const lo0=19.7,lo1=30.3,yc=mY(45.85),hh=(mX(lo1)-mX(lo0))*TH/TW/2;return [lo0,iY(yc-hh),lo1,iY(yc+hh)]})();
+const BOX=(()=>{const lo0=19.7,lo1=30.3,yc=(mY(43.62)+mY(48.27))/2,hh=(mX(lo1)-mX(lo0))*TH/TW/2;return [lo0,iY(yc-hh),lo1,iY(yc+hh)]})();
 const BX0=mX(BOX[0]),BX1=mX(BOX[2]),BY0=mY(BOX[1]),BY1=mY(BOX[3]);
 const tp=(lon,lat)=>[(mX(lon)-BX0)/(BX1-BX0)*TW,(BY1-mY(lat))/(BY1-BY0)*TH];
 const m3857=(lo,la)=>[lo*20037508.34/180,mY(la)*20037508.34/Math.PI];
@@ -389,10 +404,10 @@ const tLegend=el=>{el.innerHTML=TCOL.map(c=>'<i style="background:'+c[1]+'"></i>
 // conturul județelor, pentru miniaturi
 let RO=null;
 async function roMap(){if(RO)return RO;await loadJS(W+'harti-observatii/radar/harta_ro.js?v=4');RO=window.RO_MAP;return RO}
-const rings=f=>f.geometry.type==='Polygon'?[f.geometry.coordinates[0]]:f.geometry.coordinates.map(p=>p[0]);
+const rings=f=>f.geometry.type==='Polygon'?f.geometry.coordinates:f.geometry.coordinates.flat();
 function roPath(){return RO.judete.features.map(f=>rings(f).map(r=>'M'+r.map(p=>tp(p[0],p[1]).map(v=>v.toFixed(1)).join(' ')).join('L')+'Z').join('')).join('')}
 function outline(id,col){$(id).innerHTML='<path d="'+roPath()+'" fill="none" stroke="'+col+'" stroke-opacity=".8" stroke-width="1"/>'}
-function roFill(ctx,col){ctx.save();ctx.fillStyle=col;ctx.beginPath();RO.judete.features.forEach(f=>rings(f).forEach(r=>{r.forEach((p,i)=>{const [x,y]=tp(p[0],p[1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath()}));ctx.fill();ctx.restore()}
+function roFill(ctx,col){ctx.save();ctx.fillStyle=col;ctx.beginPath();RO.judete.features.forEach(f=>rings(f).forEach(r=>{r.forEach((p,i)=>{const [x,y]=tp(p[0],p[1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath()}));ctx.fill('evenodd');ctx.restore()}
 // masca României pe pânza miniaturii (pentru minimul și maximul prognozei)
 let MASK=null;
 function roMask(){if(MASK)return MASK;const c=document.createElement('canvas');c.width=TW;c.height=TH;const x=c.getContext('2d');roFill(x,'#000');MASK=x.getImageData(0,0,TW,TH).data;return MASK}
@@ -492,7 +507,7 @@ function unMED(z,off,w,h,k0,st,out){const n=w*h,x=new Int32Array(n),Z=z.length/2
 const afterEq=s=>JSON.parse(s.slice(s.indexOf('=')+1).trim().replace(/;\s*$/,''));
 async function pmShow(k){PMK=k;const my=++PMN;const [nm,repo,view]=PM[k];
  document.querySelectorAll('[data-pm]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pm===k));
- const cv=$('pm-cv'),ctx=cv.getContext('2d');ctx.clearRect(0,0,TW,TH);roFill(ctx,'#173a5c');$('pm-lg').innerHTML='';$('pm-rng').textContent='…';$('pm-when').textContent='Se încarcă '+nm+'…';$('pm-run').textContent='';
+ const cv=$('pm-cv'),ctx=cv.getContext('2d');ctx.clearRect(0,0,TW,TH);roFill(ctx,'#173a5c');outline('pm-ol','#e3edf9');$('pm-lg').innerHTML='';$('pm-rng').textContent='…';$('pm-when').textContent='Se încarcă '+nm+'…';$('pm-run').textContent='';
  try{const runs=afterEq(await fetch(W+repo+'/data/runs.js?t='+Math.floor(Date.now()/6e5)).then(r=>r.text()));const run=runs[0].run;
   const r0=Date.UTC(+run.slice(0,4),+run.slice(4,6)-1,+run.slice(6,8),+run.slice(8,10));
   const meta=afterEq(await fetch(W+repo+'/data/'+run+'/meta.js').then(r=>r.text()));const G=meta.grid,hrs=meta.hours;
@@ -543,17 +558,25 @@ $('po-go').onclick=()=>go(POK==='rad'?'radar':POK==='ir'?'sat':'obs');
 
 // ---------- avertizările ANM în vigoare ----------
 async function avStat(){try{window.AVERT=null;await loadJS(W+'harti-observatii/radar/avertizari.js');const A=window.AVERT;const now=Date.now();
+  const citit=Date.parse(A.updated);
+  if(expirat(citit,120)||!Array.isArray(A.w)){
+   setSt('st-av','Situație neconfirmată'+(Number.isFinite(citit)?' · ultima preluare '+fmt.format(new Date(citit)):'')+'. Verifică ANM (meteoromania.ro).');
+   dot('d-av','r');return;
+  }
   const act=A.w.filter(w=>Date.parse(w.de)<=now&&now<=Date.parse(w.pana)),viit=A.w.filter(w=>Date.parse(w.de)>now);const mx=Math.max(0,...act.map(w=>w.lvl||0));
   const cod=act.length?act.slice().sort((a,b)=>b.lvl-a.lvl).map(w=>'cod '+w.cod+' ('+w.tip+')').filter((v,i,a)=>a.indexOf(v)===i).join(', '):'';
   setSt('st-av',(act.length?'<b>'+act.length+(act.length===1?' avertizare în vigoare':' avertizări în vigoare')+'</b>: '+esc(cod):'Nicio avertizare în vigoare')+(viit.length?' · '+viit.length+' anunțate':'')+vechi(Date.parse(A.updated),120));
-  /* nivelurile ANM: 2 galben, 3 portocaliu, 4 roșu */dot('d-av',mx>=3?'r':act.length||viit.length?'y':'')}catch(e){setSt('st-av','Avertizările nu pot fi citite acum.')}}
+  /* nivelurile ANM: 2 galben, 3 portocaliu, 4 roșu */dot('d-av',mx>=3?'r':act.length||viit.length?'y':'')}catch(e){dot('d-av','r');setSt('st-av','Situație neconfirmată. Verifică ANM (meteoromania.ro).')}}
 
 // ---------- „Ultima actualizare” din antet: ora ultimei imagini radar (datele cele mai dese) ----------
 async function updTime(){try{await loadJS(W+'harti-observatii/radar/frames.js');const S=window.RADAR_STATE;const t=new Date(S.frames[S.frames.length-1].t).getTime();
   $('upd-t').textContent=fmt.format(new Date(t));const m=(Date.now()-t)/60000;$('upd-d').className=m>60?'r':m>25?'y':''}catch(e){$('upd-t').textContent='indisponibilă'}}
 
 function dashLoad(){if(LOCAL)return;roMap().then(()=>{pmShow(PMK);poShow(POK);v6()}).catch(()=>{});updTime();avStat();cityLoad()}
-$('refresh').onclick=()=>{RAD=null;IRT=null;updTime();avStat();if(MAP&&MAP.getSource('radar')){MAP.removeLayer('radar');MAP.removeSource('radar')}
+function actualizeazaStarea(){if(!LOCAL&&!document.hidden){rezumate();avStat();updTime()}}
+setInterval(actualizeazaStarea,120000);
+document.addEventListener('visibilitychange',actualizeazaStarea);
+$('refresh').onclick=()=>{rezumate();RAD=null;IRT=null;updTime();avStat();if(MAP&&MAP.getSource('radar')){MAP.removeLayer('radar');MAP.removeSource('radar')}
  if(MAP&&MAP.getSource('sat')){MAP.removeLayer('sat');MAP.removeSource('sat')}setLayer(LAY);pmShow(PMK);poShow(POK);v6();cityLoad()};
 if(!LOCAL){initMap();dashLoad()}
 </script>
