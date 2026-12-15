@@ -1758,6 +1758,8 @@ def gh(conf, method, path, data=None, ok404=False):
 
 
 def publish(force=False):
+    if os.environ.get("PRODUSE_FARA_PUBLICARE") == "1":
+        return
     from publicare import inventar, pastreaza
     conf = gh_config()
     if not conf or not os.path.exists(os.path.join(DATA, "meta.js")):

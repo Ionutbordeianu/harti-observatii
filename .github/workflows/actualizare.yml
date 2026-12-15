@@ -8,19 +8,18 @@ on:
     branches: [main]
     paths: ['nowcast_pro.html', 'cloud_obs.py', 'instabilitate.py', 'conv_fizica.py']
 
-concurrency:
-  group: publicare
-  cancel-in-progress: false
-
 permissions:
   contents: write
   pages: write
   actions: write
 
 jobs:
-  actualizare:
+  radar:
+    concurrency:
+      group: publicare
+      cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -49,14 +48,19 @@ jobs:
             _ultima_inund.txt
           key: stare-${{ github.run_id }}
           restore-keys: stare-
-      - name: Drumuri, radar și observații
+      - name: Ultimul set complet de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v1-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v1-
+      - name: Radar ANM și publicare
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          CRONJOB_KEY: ${{ secrets.CRONJOB_KEY }}
-        run: python cloud_obs.py
+        run: python cloud_obs.py radar
       - name: Păstrarea stării
-        if: always()
+        if: success()
         uses: actions/cache/save@v4
         with:
           path: |
@@ -78,9 +82,69 @@ jobs:
             _ultima_inund.txt
           key: stare-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Ștergerea memoriilor vechi (păstrează ultimele 3)
-        if: always()
+        if: success()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh cache list --key stare- --sort created_at --order desc --limit 100 --json id --jq '.[3:][].id' \
             | xargs -r -n1 gh cache delete || true
+  produse:
+    concurrency:
+      group: produse-anm
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set complet de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v1-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v1-
+      - name: Calcul separat pentru drumuri, observații și atmosferă
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          CRONJOB_KEY: ${{ secrets.CRONJOB_KEY }}
+        run: python cloud_obs.py produse
+
+      - name: Păstrează numai setul complet
+        uses: actions/cache/save@v4
+        with:
+          path: _produse
+          key: produse-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Păstrează ultimele trei seturi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh cache list --key produse-v1- --sort created_at --order desc --limit 100 --json id --jq '.[3:][].id'             | xargs -r -n1 gh cache delete || true
