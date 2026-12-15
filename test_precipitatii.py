@@ -76,3 +76,38 @@ class TestPloaie(unittest.TestCase):
             compara(t.replace(minute=0), rate, nl, radar, t + timedelta(hours=5))
             self.assertEqual(len(json.loads((folder/"ploaie_ab_v1.json").read_text())), 1)
             self.assertEqual(compara(t, rate, nl, radar, t + timedelta(days=4)), {})
+
+    def test_expirare_si_plafon(self):
+        from precipitatii import persist, FILE, MAX_BYTES
+        now = datetime(2026, 12, 14, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / FILE
+            items = {(now-timedelta(minutes=30*i)).isoformat(): "a"*30000 for i in range(50)}
+            items[(now+timedelta(minutes=30)).isoformat()] = "viitor"
+            saved = persist(path, items, now)
+            self.assertLessEqual(path.stat().st_size, MAX_BYTES)
+            self.assertEqual(len(saved), 34)
+            self.assertIn(now.isoformat(), saved)
+            persist(path, saved, now+timedelta(hours=24))
+            self.assertEqual(json.loads(path.read_bytes()), {})
+
+    def test_selectie(self):
+        from precipitatii import select_model
+        obs = [1]*20 + [0]*5
+        ref = [1]*10+[0]*10+[1]*5
+        scores = scoruri(obs, [ref, obs, ref])
+        self.assertEqual(select_model(scores, 2), 0)
+        self.assertEqual(select_model(scores, 3), 1)
+        scores["A"]["1"]["false"] = 5
+        self.assertEqual(select_model(scores, 3), 0)
+
+    def test_decizie_fixata(self):
+        t = datetime(2026, 12, 14, tzinfo=timezone.utc)
+        rec = {t.isoformat(): dict(ids=["a"], lead=120, end=(t+timedelta(hours=2)).isoformat(),
+                                   choice=2, mm=[[0], [0], [1]])}
+        st = dict(st=[["a"]], h={"2026-12-14T02": {"pr": [1]}})
+        self.assertFalse(verifica(rec, st, t+timedelta(hours=4)))
+        r = verifica(rec, st, t+timedelta(hours=5))[120]
+        self.assertEqual(r["adaptiv"]["1"]["hit"],1)
+        self.assertEqual(r["actual"]["1"]["hit"],0)
+        self.assertFalse(verifica(rec, st, t+timedelta(hours=24)))

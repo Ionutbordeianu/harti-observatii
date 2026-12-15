@@ -46,7 +46,7 @@ def scoruri(obs, forecasts):
     def ratio(a, b):
         return round(a / b, 5) if b else None
     results = {}
-    for name, f in zip(("actual", "A", "B"), forecasts[:, keep]):
+    for name, f in zip(("actual", "A", "B", "adaptiv"), forecasts[:, keep]):
         row = {"n": len(obs), "MAE": round(float(np.abs(obs-f).mean()), 6) if len(obs) else None}
         for threshold in (.1, 1):
             wet, pred = obs >= threshold, f >= threshold
@@ -60,9 +60,51 @@ def scoruri(obs, forecasts):
 GALATI = "0-20000-0-15310"
 
 
-def verifica(records, stations, now, station_id=None):
+WINDOW = timedelta(hours=24)
+MAX_BYTES = 1024 * 1024
+FILE = "ploaie_ab_v1.json"
+
+
+def recent(records, now):
+    return {k: v for k, v in records.items() if now-WINDOW < datetime.fromisoformat(k) <= now}
+
+
+def persist(path, records, now):
+    records = recent(records, now)
+    while True:
+        data = json.dumps(records, allow_nan=False, separators=(",", ":")).encode()
+        if len(data) <= MAX_BYTES:
+            break
+        del records[min(records)]
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(data)
+    tmp.replace(path)
+    return records
+
+
+def select_model(models, wet_hours):
+    """Alegere experimentală pe aceeași scadență. Zero indică prognoza curentă."""
+    if not models or wet_hours < 3:
+        return 0
+    ref = models["actual"]
+    best, gain = 0, 0
+    for i, name in enumerate(("A", "B"), 1):
+        candidate = models[name]
+        for th in ("0.1", "1"):
+            a, b = ref[th], candidate[th]
+            if (a["hit"] + a["miss"] < 20 or a["FAR"] is None or b["FAR"] is None
+                    or b["hit"] <= a["hit"] or b["false"] >= a["false"]):
+                break
+        else:
+            delta = sum(candidate[k]["CSI"]-ref[k]["CSI"] for k in ("0.1", "1"))
+            if delta > gain:
+                best, gain = i, delta
+    return best
+
+
+def verifica(records, stations, now, station_id=None, choices=None):
     groups = {}
-    for key, rec in records.items():
+    for rec in recent(records, now).values():
         end = datetime.fromisoformat(rec["end"])
         if end + timedelta(hours=3) > now:
             continue
@@ -71,21 +113,27 @@ def verifica(records, stations, now, station_id=None):
             continue
         by_id = dict(zip((s[0] for s in stations["st"]), pr))
         obs = [by_id.get(i) for i in rec["ids"]]
-        values = np.array([obs] + rec["mm"], float)
+        values = np.array([obs] + rec["mm"] + [rec["mm"][rec.get("choice", 0)]], float)
         if station_id:
             if station_id not in rec["ids"]:
                 continue
             values = values[:, [rec["ids"].index(station_id)]]
         groups.setdefault(rec["lead"], []).append(values)
-    return {lead: scoruri(data[0], data[1:]) for lead, rows in groups.items()
-            for data in [np.hstack(rows)]}
+    scores = {}
+    for lead, rows in groups.items():
+        data = np.hstack(rows)
+        scores[lead] = scoruri(data[0], data[1:])
+        if choices is not None:
+            wet = sum(bool(np.any((r[0] >= 1) & np.isfinite(r).all(axis=0))) for r in rows)
+            choices[lead] = select_model(scores[lead], wet)
+    return scores
 
 
 def compara(t, rate, nl, radar, now=None):
     """Reține prima prognoză disponibilă înaintea orei întregi următoare."""
     if t.minute not in (0, 30):
         return
-    path = Path(radar.CACHE) / "ploaie_ab_v1.json"
+    path = Path(radar.CACHE) / FILE
     raw = (Path(radar.HERE) / "data/stations.js").read_text(encoding="utf-8")
     stations = json.loads(raw.split("=", 1)[1].strip().rstrip(";"))
     records = json.loads(path.read_text()) if path.exists() else {}
@@ -111,22 +159,21 @@ def compara(t, rate, nl, radar, now=None):
             a, b = ajustare(L, base, *(radar.bilinear(f, oy, ox) for f in fields))
             rates.append([base, a, b])
         mm = total_ora(np.asarray(rates))
+        choices = {}
+        verifica(records, stations, current, choices=choices)
         current = now or datetime.now(timezone.utc)
         if current < end - timedelta(hours=1):
-            records[key] = dict(end=end.isoformat(), lead=lead, ids=ids, issued=current.isoformat(),
+            records[key] = dict(end=end.isoformat(), lead=lead, ids=ids, issued=current.isoformat(), choice=choices.get(lead, 0),
                                 mm=np.where(np.isfinite(mm), mm, None).tolist())
-    records = {k: v for k, v in records.items() if datetime.fromisoformat(k) >= current-timedelta(hours=72)}
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(records, allow_nan=False))
-    tmp.replace(path)
+    records = persist(path, records, current)
     scores = verifica(records, stations, current)
-    print("Ploaie A/B, stații, ultimele 72 h, termene în minute", json.dumps(scores), flush=True)
+    print("Ploaie A/B, stații, ultimele 24 h, termene în minute", json.dumps(scores), flush=True)
     local = verifica(records, stations, current, GALATI)
     if local:
         print("Ploaie A/B, Galați", json.dumps(local), flush=True)
     if scores and os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
-            out.write("### Ploaie experimentală la stații · ultimele 72 h\n\n")
+            out.write("### Ploaie experimentală la stații · ultimele 24 h\n\n")
             out.write("|Zonă|Min|Model|mm/oră|Perechi|Detectate|False|Ratate|POD|FAR|CSI|\n|---|---|---|---|---|---|---|---|---|---|---|\n")
             rows = [(zone, L, models) for zone, data in (("RO", scores), ("Galați", local))
                     for L, models in sorted(data.items())]
