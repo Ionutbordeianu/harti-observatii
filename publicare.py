@@ -19,6 +19,8 @@ def pastreaza(existente, fisiere, *, observatii):
     else:
         obligatorii = {"radar.html", "radar/frames.js", "radar/harta_ro.js"}
         directoare = ["radar/"]
+        if "data/meta.js" in noi and "data/stations.js" in noi and "index.html" in noi:
+            directoare.append("data/")
         for prefix in ("drumuri/", "drumuri_tara/", "inundatii/tara/", "instabilitate/"):
             if prefix + "index.js" in noi:
                 directoare.append(prefix)
@@ -27,3 +29,33 @@ def pastreaza(existente, fisiere, *, observatii):
         raise RuntimeError("Publicare incompletă: " + ", ".join(sorted(obligatorii - noi)))
     return [{"path": p, "mode": "100644", "type": "blob", "sha": sha}
             for p, sha in existente.items() if p not in noi and not p.startswith(directoare)]
+
+
+def observatii_complete(root):
+    from pathlib import Path
+    root = Path(root)
+    if not all((root / p).is_file() for p in ("data/meta.js","data/stations.js","index.html")):
+        return []
+    return [("index.html", str(root/"index.html"))] + [
+        (p.relative_to(root).as_posix(), str(p)) for p in sorted((root/"data").rglob("*.js"))]
+
+
+def incarca(files, have, upload):
+    """Încarcă simultan cel mult patru fișiere. Un eșec oprește mutarea ramurii."""
+    import base64
+    import hashlib
+    from pathlib import Path
+    from concurrent.futures import ThreadPoolExecutor
+
+    def entry(item):
+        path, local = item
+        data = Path(local).read_bytes()
+        sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+        new = sha not in have
+        if new:
+            sha = upload({"content":base64.b64encode(data).decode(), "encoding":"base64"})
+        return {"path":path, "mode":"100644", "type":"blob", "sha":sha}, new
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(entry,files))
+    return [item for item,_ in results],sum(new for _,new in results)

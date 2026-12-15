@@ -4960,6 +4960,9 @@ def publish():
         for nm in sorted(os.listdir(da)):
             if nm.endswith((".html", ".js", ".webmanifest", ".png")):
                 mine.append(("aplicatie/" + nm, os.path.join(da, nm)))
+    if os.environ.get("RADAR_SEPARAT"):
+        from publicare import observatii_complete
+        mine.extend(observatii_complete(HERE))
     # gh-pages e scris și de obs_harti.py: fiecare publicare pornește de la ce e publicat și înlocuiește doar fișierele ei.
     # Ca două publicări simultane să nu se suprascrie (cea mai lentă ar readuce fișierele vechi ale celeilalte),
     # ramura se mută doar dacă e încă la versiunea citită la început; altfel se reface cu versiunea nouă.
@@ -4973,13 +4976,10 @@ def publish():
         existing = inventar(t)
         have = set(existing.values())
         tree = pastreaza(existing, mine, observatii=False)
-        for path, local in mine:
-            data = open(local, "rb").read()
-            sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
-            if sha not in have:
-                sha = gh(conf, "POST", "/git/blobs", {"content": base64.b64encode(data).decode(), "encoding": "base64"})["sha"]
-                sent += 1; have.add(sha)
-            tree.append({"path": path, "mode": "100644", "type": "blob", "sha": sha})
+        from publicare import incarca
+        entries, uploaded = incarca(mine, have, lambda body: gh(conf, "POST", "/git/blobs", body)["sha"])
+        tree.extend(entries)
+        sent += uploaded
         if existing == {e["path"]: e["sha"] for e in tree}:
             log.info("Nicio schimbare de publicat")
             return
@@ -5777,7 +5777,8 @@ def main():
         os.makedirs(d, exist_ok=True)
     migreaza_grila()
     now = datetime.now(timezone.utc)
-    refresh_stations(now)
+    if not os.environ.get("RADAR_SEPARAT"):
+        refresh_stations(now)
     if os.path.exists(os.path.join(HERE, "drumuri_descarca.py")) and not os.path.exists(os.path.join(HERE, "drumuri_date", "brut", "gata.txt")):
         spawn_script("drumuri_descarca.py", "drumuri_descarca_pornit.txt", 60)
     try:                                   # verificarea modelului de drum: descărcarea datelor la cerere (verif/cerere.txt ≠ 0)
