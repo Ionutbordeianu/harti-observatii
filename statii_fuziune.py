@@ -61,6 +61,7 @@ def extract(frame,issue,locations):
                 fields[m]=(frame[str(m)][0],frame['s%d'%m][0],*frame['w%d'%m])
         if lead not in fields:
             continue
+        tests={m:frame["i%d"%m] for m in fields if "i%d"%m in frame}
         rows={}
         for sid,r,c,local in locations:
             base,_,new,phase=fields[lead]
@@ -72,6 +73,11 @@ def extract(frame,issue,locations):
                 old_hour=int(any(a[1][r,c] for a in fields.values()))
                 new_hour=int(any(a[2][r,c] for a in fields.values()))
             rows[sid]=[local,old_hour,new_hour,int(new[r,c]),int(phase[r,c])]
+            if lead in tests:
+                extra=None
+                if new_hour==0 and len(tests)==3 and any(a[r,c]>0 for a in tests.values()):
+                    extra=int(any(a[r,c]>=2 for a in tests.values()))
+                rows[sid].extend([int(tests[lead][r,c]),extra])
         yield valid.strftime("%Y-%m-%dT%H"),lead,rows
 
 
@@ -82,7 +88,8 @@ def score(rows,amounts,weather):
         counts=np.zeros(7,int)
         # Rânduri observate 1..6. Coloane fără semnal, incert, clasele 1..4.
         matrix=np.zeros((6,6),int)
-        for sid,(local,old,new,signal,kind) in rows.items():
+        for sid,row in rows.items():
+            local,old,new,signal,kind=row[:5]
             if local!=region:
                 continue
             if sid in weather:
@@ -97,6 +104,22 @@ def score(rows,amounts,weather):
                 counts[1:4]+=[1,old,new]
         result.append([counts.tolist(),matrix.tolist()])
     return result
+
+
+def onset_score(rows,amounts,weather):
+    result=np.zeros((2,7),int)
+    for sid,row in rows.items():
+        if len(row)<7:
+            continue
+        zone,code,extra=row[0],row[5],row[6]
+        if code>0 and sid in weather:
+            result[zone,5:]+=[1,int(code>=2)]
+        q=amounts.get(sid)
+        if extra is None or q is None or not np.isfinite(q) or q<0:
+            continue
+        result[zone]+=[1,int(q>=.1),int(q>=.1 and extra),int(.1<=q<1 and extra),
+                       int(q<.1 and extra),0,0]
+    return result.tolist()
 
 
 def run(root,cache,t,grid,center,step,fetch=True):
@@ -138,6 +161,12 @@ def run(root,cache,t,grid,center,step,fetch=True):
         amounts={sid:v[key][4] for sid,v in store.items() if key in v and len(v[key])>4}
         for lead,rows in item.get("fc",{}).items():
             stats=score(rows,amounts,item.get("weather",{}))
+            if any(len(row)>=7 for row in rows.values()):
+                test=onset_score(rows,amounts,item.get("weather",{}))
+                past=item.setdefault("onset",{})
+                if past.get(lead)!=test:
+                    past[lead]=test
+                    logging.info("Formare la stații %s UTC +%s exterior/Galați %s",key,lead,test)
             saved=item.setdefault("scores",{})
             if saved.get(lead)!=stats:
                 saved[lead]=stats
