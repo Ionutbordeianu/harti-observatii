@@ -159,7 +159,12 @@ def run(cache,t,geo,tracks,obs,center,step,sat_folder):
         return
     points = next(iter(tracks.values()))[0]
     try:
-        atmosphere = profiles(Path(cache)/"inst_pagina",t,[sample(g,points) for g in geo])
+        coords = [sample(g,points) for g in geo]
+        try:
+            atmosphere = profiles(Path(cache)/"inst_pagina",t,coords)
+        except (OSError,ValueError,KeyError):
+            atmosphere = profiles(Path(cache)/"inst_anterior",t,coords)
+            logging.info("Fuziune cu setul atmosferic anterior verificat la ora cadrului")
         # Exclusiv din imaginile folosite deja la testul EUMETSAT.
         images = stratiform.imagery(sat_folder,t)
     except (OSError,ValueError,KeyError,IndexError) as err:

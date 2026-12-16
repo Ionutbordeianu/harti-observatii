@@ -70,3 +70,29 @@ class Winter(unittest.TestCase):
             row=next(iter(rec.values()))
             self.assertEqual(row[18:24],[25,1,0,0,1,24])
             self.assertFalse(f.eligible([row[:18],row]*3))
+
+    def test_previous(self):
+        from schimb import apply_products
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            cache=root/"radar_cache"
+            current=cache/"inst_pagina"
+            current.mkdir(parents=True)
+            (current/"index.js").write_text("1")
+            for _ in range(2):
+                new=root/"_produse/radar_cache/inst_pagina"
+                new.mkdir(parents=True)
+                (new/"index.js").write_text("2")
+                (root/"_produse/complet").touch()
+                self.assertTrue(apply_products(root))
+                self.assertEqual((cache/"inst_anterior/index.js").read_text(),"1")
+                self.assertEqual((current/"index.js").read_text(),"2")
+            xy=np.indices((5,5),dtype="f")
+            tracks={240:(xy,xy*0,self.b)}
+            with patch.object(f,"profiles",side_effect=[ValueError(),lambda lead:self.env]) as profiles, \
+                 patch.object(s,"imagery",return_value=[]),patch.object(f,"signals",return_value=self.sat):
+                f.run(cache,self.t,(self.r,self.r),tracks,self.r,(0,0),8,root)
+                self.assertEqual(profiles.call_args.args[0],cache/"inst_anterior")
+                self.assertEqual(profiles.call_args.args[1],self.t)
+                self.assertTrue((cache/"fuziune_v1/202612160600.npz").exists())
