@@ -9,9 +9,10 @@ import struct
 
 import numpy as np
 from evolutie import sample
-from satelit_nori import decode, signals
+from satelit_nori import signals
+import stratiform
 
-FIELDS = ("rh850", "rh700", "conv10", "mucape", "mucin", "nm")
+FIELDS = ("rh850", "rh700", "conv10", "mucape", "mucin", "nm", "wbz")
 TERMS = tuple(range(150,361,30))
 
 
@@ -29,6 +30,7 @@ def hourly(folder, name, grid):
     for field,(key,scale) in zip(raw,head["f"]):
         if key in FIELDS and scale > 0:
             result[key] = np.where(field < -32700, np.nan, field.astype("f")/scale)
+    result.setdefault("wbz", np.full((h,w),np.nan,dtype="f"))
     return np.stack([result[k] for k in FIELDS])
 
 
@@ -86,7 +88,7 @@ def eligible(rows):
     # Condiții de prudență pentru test, fără efect asupra produsului public.
     if len(rows)<6 or sum(r[0]>0 for r in rows)<3:
         return False
-    wet,h,f,ha,fa = np.sum(rows,axis=0)[:5]
+    wet,h,f,ha,fa = np.sum([r[:5] for r in rows],axis=0)
     return wet>=20 and ha>h and fa<f
 
 
@@ -115,6 +117,7 @@ def verify(folder,t,obs,local):
             if str(lead) not in old or old["initial"].shape!=obs.shape:
                 continue
             base,proposal,adaptive,covered = old[str(lead)]
+            extra = old.get(f"s{lead}")
             initial = old["initial"]
         ok = (base<=5)&np.isfinite(obs)&(obs>=0)&np.isfinite(initial)&(initial>=0)
         for region,area in enumerate((~local,local)):
@@ -135,6 +138,7 @@ def verify(folder,t,obs,local):
             logging.info("Fuziune +%d min %s ploi, radar D/F, test D/F, adaptiv D/F, apariții, "
                          "detectate radar/test, acoperire/total, încetări și semnale radar/test, dublări și semnale radar/test %s",lead,
                          "Galați" if region else "exterior",records[key])
+            records[key].extend(stratiform.score(lead,region,mask,wet,proposal,extra))
     tmp = scores.with_suffix(".tmp")
     tmp.write_text(json.dumps(records))
     tmp.replace(scores)
@@ -157,8 +161,7 @@ def run(cache,t,geo,tracks,obs,center,step,sat_folder):
     try:
         atmosphere = profiles(Path(cache)/"inst_pagina",t,[sample(g,points) for g in geo])
         # Exclusiv din imaginile folosite deja la testul EUMETSAT.
-        images = [decode((Path(sat_folder)/((t-timedelta(minutes=m)).strftime("%Y%m%d%H%M")+k+".png")).read_bytes(),k)
-                  for m in (30,60) for k in ("ir","ct")]
+        images = stratiform.imagery(sat_folder,t)
     except (OSError,ValueError,KeyError,IndexError) as err:
         logging.warning("Fuziune fără date complete, rămâne radarul (%s)",err)
         return
@@ -169,7 +172,14 @@ def run(cache,t,geo,tracks,obs,center,step,sat_folder):
         except (OSError,ValueError,KeyError,EOFError) as err:
             logging.warning("Fuziune +%d indisponibilă (%s)",lead,err)
             continue
-        proposal,covered = candidate(base,obs,signals(images,geo,points,delta,lead),env)
+        satellite = signals(images,geo,points,delta,lead)
+        proposal,covered = candidate(base,obs,satellite,env[:6])
+        new,usable,cold,partial = stratiform.band(base,obs,satellite,env,proposal)
+        result[f"s{lead}"] = np.stack((new,usable,cold,partial)).astype("u1")
+        union = covered | usable
+        logging.info("Stratiform +%d min acoperire %d -> %d, Galați %d -> %d, IR fără pereche CTH %d, rece %d, adăugări %d, retrageri %d",
+                     lead,covered.sum(),union.sum(),(covered&local).sum(),(union&local).sum(),
+                     partial.sum(),cold.sum(),(new&~proposal).sum(),(~new&proposal).sum())
         adaptive = base>=3
         for region,area in enumerate((~local,local)):
             history = [v for k,v in records.items() if k.endswith(f"/{lead}/{region}")]
