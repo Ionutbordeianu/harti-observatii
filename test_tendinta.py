@@ -96,3 +96,20 @@ class TestTendinta(unittest.TestCase):
         from tendinta import skill_text
         self.assertIn("POD 50.0%, FAR 20.0%, CSI 44.4%",skill_text(4,8,1))
         self.assertEqual(skill_text(0,0,0).count("n/d"),3)
+
+    def test_partial(self):
+        from tendinta import partial_codes, paired
+        v=np.array([1,1,1,1,1,1,0,1],bool)
+        n=np.array([0,1,2,3,4,5,4,3],dtype="u1")
+        a=np.array([0,1,2,1,4,5,1,4],dtype="u1")
+        np.testing.assert_equal(partial_codes(v,n,a),[0,0,0,31,44,0,0,0])
+        self.motion["u"][:]=12
+        self.rate[50,80]=np.nan
+        original=dict(scenarios(self.rate,self.motion,self.window))
+        part={}
+        for lead,full,_ in paired(self.rate,self.motion,self.window,partial=part):
+            np.testing.assert_equal(full,original[lead])
+            self.assertFalse(part[lead][full!=MISSING].any())
+            self.assertEqual(part[lead][30,60],0)
+            self.assertTrue(np.all(np.isin(part[lead],[0,33,44])))
+        self.assertTrue(any(x.any() for x in part.values()))

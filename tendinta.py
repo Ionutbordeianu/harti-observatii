@@ -19,7 +19,7 @@ def scenarios(rate, motion, window):
         yield lead, count
 
 
-def paired(rate, motion, window, previous=None, reference=None, coords=None, tracks=None, fusion=None):
+def paired(rate, motion, window, previous=None, reference=None, coords=None, tracks=None, fusion=None, partial=None):
     """Transport înapoi cu pas de 5 min. Interpolăm deplasarea, nu ploaia."""
     ys, xs = window
     h, w = rate[window].shape
@@ -56,6 +56,8 @@ def paired(rate, motion, window, previous=None, reference=None, coords=None, tra
         dy, dx = [sample(d, grid/4, True) for d in pos-start]
         count = np.zeros(grid.shape[1:], np.uint8)
         ok = valid[indexes].copy()
+        if partial is not None:
+            available = np.zeros_like(count)
         candidate = None
         if fields is not None:
             candidate = np.zeros_like(count)
@@ -63,11 +65,18 @@ def paired(rate, motion, window, previous=None, reference=None, coords=None, tra
         for u, v in MEMBERS:
             pos_src = (points[0]+u*dy-v*dx, points[1]+u*dx+v*dy)
             values = sample(source, pos_src)
-            ok &= np.isfinite(values)
+            finite = np.isfinite(values)
+            ok &= finite
+            if partial is not None:
+                available += finite
             base = values >= .1
             count += base
             if candidate is not None:
-                candidate += vote(fields, pos_src, path, destination, base)
+                candidate += finite & vote(fields, pos_src, path, destination, base)
+        # Doar harta națională. Păstrăm intacte grilele de validare cu 5 membri.
+        if partial is not None:
+            selected = candidate if use_evolution(lead, candidate) else count
+            partial[lead] = partial_codes(valid[indexes], available, selected)
         count[~ok] = MISSING
         if candidate is not None:
             candidate[~ok] = MISSING
@@ -80,6 +89,12 @@ def paired(rate, motion, window, previous=None, reference=None, coords=None, tra
             if fusion is not None:
                 fusion[lead] = item
         yield lead, count, candidate
+
+
+def partial_codes(valid, available, votes):
+    # Zeci = număr de scenarii valide. Unități = scenarii cu precipitații.
+    ok = valid & ((available==3)|(available==4)) & (votes<=available)
+    return np.where(ok, 10*available+votes, 0).astype("u1")
 
 
 def encode(values):
@@ -208,7 +223,9 @@ def build(cache, t, rate, motion, window, center, previous=None, reference=None,
     snapshot = {"base":np.where(np.isfinite(a), a>=.1, MISSING).astype("u1"),
                 "initial":a.astype("f")}
     out = {}
-    for lead, values, alt in paired(rate, motion, window, previous, reference, tracks=tracks, fusion=fusion):
+    partial = {}
+    for lead, values, alt in paired(rate, motion, window, previous, reference, tracks=tracks,
+                                    fusion=fusion, partial=partial):
         snapshot[str(lead)] = values[::STEP, ::STEP].copy()
         use = use_evolution(lead, alt)
         if alt is not None and t.minute in (0, 30):
@@ -229,9 +246,11 @@ def build(cache, t, rate, motion, window, center, previous=None, reference=None,
         local = values[i-60:i+61, j-60:j+61][x*x+y*y <= 3600]
         if (local != MISSING).mean() < .75:
             flags[1] = "stop"
+        national = flags[0]
         if (values != MISSING).mean() < .5:
             flags[0] = "stop"
-        out[str(lead)] = dict(data=encode(alt if use else values), quality=flags, evolution=use)
+        out[str(lead)] = dict(data=encode(alt if use else values), quality=flags, evolution=use,
+                              national=national, partial=encode(partial.pop(lead)))
     if t.minute in (0, 30):
         dest = folder / (t.strftime("%Y%m%d%H%M")+".npz")
         if not dest.exists():
