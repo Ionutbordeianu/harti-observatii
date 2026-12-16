@@ -45,6 +45,13 @@ def read(path,stamp):
         rate=raw*float(a["gain"])+float(a["offset"])
         rate[raw==a["undetect"]]=0
         rate[(raw==a["nodata"])|(rate<0)|(rate>500)|~np.isfinite(rate)]=np.nan
+        quality=h["dataset1/data1/quality1"]
+        if (quality["how"].attrs["task"]!=b"pl.imgw.quality.qi_total" or
+                quality["data"].shape!=rate.shape):
+            raise ValueError("Indicator de calitate OPERA necunoscut")
+        qa=quality["what"].attrs
+        qi=quality["data"][...].astype("f")*float(qa["gain"])+float(qa["offset"])
+        rate[~np.isfinite(qi)|(qi<=0)|(qi>1)]=np.nan
         if not np.isfinite(rate).any():
             raise ValueError("Cadru OPERA gol")
         return rate
