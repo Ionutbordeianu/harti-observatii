@@ -79,7 +79,15 @@ if mode == "radar":
         os.remove("_obs_cerere.txt")  # cererile noi se gestionează în procesul de produse
     # Nu așteptăm descărcarea CAP înainte de calculul radarului.
     import concurrent.futures
-    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+    def opera():
+        try:
+            subprocess.run([sys.executable,"opera_radar.py"],timeout=22,check=True)
+        except (OSError,subprocess.SubprocessError) as err:
+            log("OPERA opțional indisponibil (%s)" % err)
+
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        if os.path.exists("opera_radar.py"):
+            pool.submit(opera)
         alert = pool.submit(run,"avertizari.py",60) if os.path.exists("avertizari.py") else None
         radar_rc = run("radar_galati.py", 9*60, "--publica")
         if alert:

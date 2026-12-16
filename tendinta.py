@@ -19,7 +19,7 @@ def scenarios(rate, motion, window):
         yield lead, count
 
 
-def paired(rate, motion, window, previous=None, reference=None, coords=None, tracks=None, fusion=None, partial=None):
+def paired(rate, motion, window, previous=None, reference=None, coords=None, tracks=None, fusion=None, partial=None, opera=None, europe=None):
     """Transport înapoi cu pas de 5 min. Interpolăm deplasarea, nu ploaia."""
     ys, xs = window
     h, w = rate[window].shape
@@ -58,17 +58,21 @@ def paired(rate, motion, window, previous=None, reference=None, coords=None, tra
         ok = valid[indexes].copy()
         if partial is not None:
             available = np.zeros_like(count)
+            if opera is not None:
+                missing = np.zeros_like(count)
         candidate = None
         if fields is not None:
             candidate = np.zeros_like(count)
             path = corridor(fields[4], points, np.stack((dy,dx)))
-        for u, v in MEMBERS:
+        for bit,(u,v) in enumerate(MEMBERS):
             pos_src = (points[0]+u*dy-v*dx, points[1]+u*dx+v*dy)
             values = sample(source, pos_src)
             finite = np.isfinite(values)
             ok &= finite
             if partial is not None:
                 available += finite
+                if opera is not None:
+                    missing |= (~finite).astype("u1") << bit
             base = values >= .1
             count += base
             if candidate is not None:
@@ -77,6 +81,12 @@ def paired(rate, motion, window, previous=None, reference=None, coords=None, tra
         if partial is not None:
             selected = candidate if use_evolution(lead, candidate) else count
             partial[lead] = partial_codes(valid[indexes], available, selected)
+            if opera is not None and europe is not None:
+                try:
+                    europe[lead]=opera.supplement(points,dy,dx,MEMBERS,lead,missing,valid[indexes],available,selected)
+                except Exception:
+                    logging.exception("Omit completarea OPERA, păstrez ANM")
+                    opera=None
         count[~ok] = MISSING
         if candidate is not None:
             candidate[~ok] = MISSING
@@ -127,6 +137,13 @@ def check(folder, t, obs, center):
                 initial = old["initial"] if "initial" in old else None
                 if pred.shape != obs.shape:
                     continue
+                eu = old.get("opera%d" % minutes)
+                if eu is not None and eu.shape==obs.shape:
+                    comparable = (eu>=30)&(eu<=55)&np.isfinite(obs)&(obs>=0)
+                    wet = comparable&(obs>=.1)
+                    forecast = comparable&(2*(eu%10)>eu//10)
+                    logging.info("OPERA verificare +%d fereastră, puncte %d, umede %d, detectate %d, false %d",
+                                 minutes,comparable.sum(),wet.sum(),(wet&forecast).sum(),(forecast&~wet).sum())
                 ok = np.isfinite(obs) & (pred != MISSING) & (base != MISSING)
                 if alt is not None and (alt.shape != obs.shape or np.any((alt == MISSING) != (pred == MISSING))):
                     alt = None
@@ -223,9 +240,15 @@ def build(cache, t, rate, motion, window, center, previous=None, reference=None,
     snapshot = {"base":np.where(np.isfinite(a), a>=.1, MISSING).astype("u1"),
                 "initial":a.astype("f")}
     out = {}
-    partial = {}
+    partial, europe = {}, {}
+    try:
+        from opera_radar import latest
+        opera=latest(cache,t,geo)
+    except Exception:
+        logging.exception("Date OPERA indisponibile, păstrez ANM")
+        opera=None
     for lead, values, alt in paired(rate, motion, window, previous, reference, tracks=tracks,
-                                    fusion=fusion, partial=partial):
+                                    fusion=fusion, partial=partial, opera=opera, europe=europe):
         snapshot[str(lead)] = values[::STEP, ::STEP].copy()
         use = use_evolution(lead, alt)
         if alt is not None and t.minute in (0, 30):
@@ -251,6 +274,12 @@ def build(cache, t, rate, motion, window, center, previous=None, reference=None,
             flags[0] = "stop"
         out[str(lead)] = dict(data=encode(alt if use else values), quality=flags, evolution=use,
                               national=national, partial=encode(partial.pop(lead)))
+        if lead in europe:
+            supplement=europe.pop(lead)
+            snapshot["opera%d"%lead]=supplement[::STEP,::STEP].copy()
+            stamp=opera.stamp.strftime("%Y-%m-%dT%H:%MZ")
+            out[str(lead)].update(opera=encode(supplement),operaTime=stamp)
+            logging.info("OPERA %s +%d min, %d celule suplimentare în fereastră",stamp,lead,np.count_nonzero(supplement))
     if t.minute in (0, 30):
         dest = folder / (t.strftime("%Y%m%d%H%M")+".npz")
         if not dest.exists():
