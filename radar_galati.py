@@ -6354,7 +6354,8 @@ if __name__ == "__main__":
                         stamp, rate, _, fusion, public_flow, sfc_obs = validation[0]
                         sat = CACHE if public_flow else os.path.join(CACHE,"respins_v1")
                         run_fusion(CACHE, stamp, (GLAT,GLON), fusion, rate[PSL][::STEP,::STEP],
-                                   (GI,GJ), STEP, os.path.join(sat,"nori_v1"), sfc_obs[PSL][::STEP,::STEP])
+                                   (GI,GJ), STEP, os.path.join(sat,"nori_v1"), sfc_obs[PSL][::STEP,::STEP],
+                                   origin=(PSL[0].start,PSL[1].start))
                     except Exception:
                         log.exception("Fuziune indisponibilă după publicare")
                     try:

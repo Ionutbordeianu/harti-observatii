@@ -12,6 +12,7 @@ from evolutie import sample
 from satelit_nori import signals
 import stratiform
 import faza
+import formare
 
 FIELDS = ("rh850", "rh700", "conv10", "mucape", "mucin", "nm", "wbz")
 TERMS = tuple(range(150,361,30))
@@ -117,11 +118,20 @@ def verify(folder,t,obs,local,actual=None):
             continue
         lead = int(minutes)
         with np.load(path) as old:
-            if str(lead) not in old or old["initial"].shape!=obs.shape:
+            if old["initial"].shape!=obs.shape:
+                continue
+            if str(lead) not in old:
+                if f"i{lead}" in old:
+                    field=old[f"i{lead}"]
+                    for region,area in enumerate((~local,local)):
+                        mask=area&np.isfinite(obs)&(obs>=0)
+                        key=f"{int(issue.timestamp())}/fara_miscare/{lead}/{region}/independent"
+                        records[key]=formare.score(field,mask,obs,lead,region)
                 continue
             base,proposal,adaptive,covered = old[str(lead)]
             extra = old.get(f"s{lead}")
             weak = old.get(f"w{lead}")
+            initiation = old.get(f"i{lead}")
             initial = old["initial"]
         ok = (base<=5)&np.isfinite(obs)&(obs>=0)&np.isfinite(initial)&(initial>=0)
         for region,area in enumerate((~local,local)):
@@ -145,13 +155,15 @@ def verify(folder,t,obs,local,actual=None):
             records[key].extend(stratiform.score(lead,region,mask,wet,proposal,extra))
             if weak is not None and extra is not None:
                 records[key].extend(faza.score(obs,actual,mask,extra[0]>0,weak[0]>0,weak[1],lead,region))
+            if initiation is not None:
+                records[key].extend(formare.score(initiation,mask,obs,lead,region))
     tmp = scores.with_suffix(".tmp")
     tmp.write_text(json.dumps(records))
     tmp.replace(scores)
     return records
 
 
-def run(cache,t,geo,tracks,obs,center,step,sat_folder,actual=None):
+def run(cache,t,geo,tracks,obs,center,step,sat_folder,actual=None,origin=None):
     t = t.astimezone(timezone.utc)
     if t.minute not in (0,30):
         return
@@ -161,9 +173,12 @@ def run(cache,t,geo,tracks,obs,center,step,sat_folder,actual=None):
     local = (y-center[0])**2+(x-center[1])**2<=3600
     records = verify(folder,t,obs,local,actual)
     dest = folder/t.strftime("%Y%m%d%H%M.npz")
-    if not tracks or dest.exists():
+    if dest.exists() or (not tracks and origin is None):
         return
-    points = next(iter(tracks.values()))[0]
+    if tracks:
+        points = next(iter(tracks.values()))[0]
+    else:
+        points = np.indices(obs.shape,dtype="f")*step+np.asarray(origin)[:,None,None]
     try:
         coords = [sample(g,points) for g in geo]
         try:
@@ -171,12 +186,31 @@ def run(cache,t,geo,tracks,obs,center,step,sat_folder,actual=None):
         except (OSError,ValueError,KeyError):
             atmosphere = profiles(Path(cache)/"inst_anterior",t,coords)
             logging.info("Fuziune cu setul atmosferic anterior verificat la ora cadrului")
-        # Exclusiv din imaginile folosite deja la testul EUMETSAT.
+        # Fără traiectorii, testul EUMETSAT obișnuit sare peste încărcarea imaginilor.
+        if not tracks:
+            from satelit_nori import load
+            Path(sat_folder).mkdir(exist_ok=True,parents=True)
+            try:
+                load(Path(sat_folder),t)
+            except (OSError,ValueError):
+                pass  # se poate lucra cu cele două imagini IR fără înălțimi
         images = stratiform.imagery(sat_folder,t)
     except (OSError,ValueError,KeyError,IndexError) as err:
         logging.warning("Fuziune fără date complete, rămâne radarul (%s)",err)
         return
+    # Imaginile fixe măsoară evoluția locală, indiferent de deplasarea ecourilor.
+    sky = signals(images,geo,points,np.zeros_like(points),1)
     result = {"initial":obs.astype("f")}
+    if not tracks:
+        # Fără termen de comparație radar. Nu fabricăm prognoze pentru metodele vechi.
+        logging.info("Formare independentă fără traiectorii radar")
+        for lead in TERMS:
+            try:
+                env,earlier=atmosphere(lead),atmosphere(lead-60)
+            except (OSError,ValueError,KeyError,EOFError):
+                continue
+            empty=np.zeros_like(obs,dtype="u1")
+            result[f"i{lead}"]=formare.diagnose(obs,empty,empty,sky,env,earlier)
     for lead,(points,delta,base) in tracks.items():
         try:
             env = atmosphere(lead)
@@ -194,6 +228,16 @@ def run(cache,t,geo,tracks,obs,center,step,sat_folder,actual=None):
         logging.info("Slabe +%d min adăugări %d, retrageri %d, tipuri P/L/N/PI %s, incerte %d",
                      lead,(light&~new).sum(),(~light&new).sum(),np.bincount(kinds.ravel(),minlength=5)[1:].tolist(),
                      ((base<=5)&light&(kinds==0)).sum())
+        try:
+            earlier = atmosphere(lead-60)
+        except (OSError,ValueError,KeyError,EOFError):
+            logging.info("Formare +%d fără ora atmosferică precedentă",lead)
+        else:
+            field=formare.diagnose(obs,base,light,sky,env,earlier)
+            result[f"i{lead}"]=field
+            logging.info("Formare +%d eligibile %d, stratiform/convectiv/IR %s, Galați %d",lead,
+                         (field>0).sum(),np.bincount(field.ravel(),minlength=5)[2:].tolist(),
+                         ((field>=2)&local).sum())
         union = covered | usable
         logging.info("Stratiform +%d min acoperire %d -> %d, Galați %d -> %d, IR fără pereche CTH %d, rece %d, adăugări %d, retrageri %d",
                      lead,covered.sum(),union.sum(),(covered&local).sum(),(union&local).sum(),
