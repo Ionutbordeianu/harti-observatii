@@ -146,6 +146,7 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
  #home{overflow:visible}.body{overflow:auto}
  .brand b{font-size:20px}.brand small{display:none}.mapc{height:420px}.mcap{left:14px;right:auto;bottom:auto;top:72px;max-width:calc(100% - 28px)}.legend{min-width:0;right:64px}.pc .bd{flex-direction:column}.pc .th{width:100%;flex:none!important}.cityc .t{font-size:60px}
  footer .in{grid-template-columns:1fr}}
+@media(min-width:901px){.menu .it .dd{max-height:calc(100dvh - 90px);overflow-y:auto}}
 </style>
 </head>
 <body class="vh">
@@ -160,6 +161,7 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
     <button data-v="prog-alaro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><div><b>ALARO-4</b><span>modelul ANM de 4 km</span></div></button>
     <button data-v="prog-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><div><b>ICON</b><span>DWD, EU + global, până la 180 h</span></div></button>
     <button data-v="prog-ecmwf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><div><b>ECMWF</b><span>Centrul European, până la 240 h</span></div></button>
+    <button data-v="prog-imgw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg><div><b>IMGW · Polonia</b><span>ALARO · AROME · ICON 2,5 km</span></div></button>
     <button data-v="merge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 15a4 4 0 0 1 .5-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17.5 15z"/><path d="M8 18l-1 2M12 18l-1 2M16 18l-1 2"/></svg><div><b>Precipitații 0–8 h</b><span>radar îmbinat cu modelele, ca MERGE</span></div></button>
     <button data-v="cmp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg><div><b>Comparare modele</b><span>hărți sincronizate, față de stațiile ANM</span></div></button>
     <button data-v="mgr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4v16h18M7 14l3-4 3 2 5-6"/></svg><div><b>Meteograma</b><span>24 h măsurat + 10 zile, 7 modele</span></div></button>
@@ -278,6 +280,7 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
 const LOCAL=location.protocol==='file:';
 const W='https://ionutbordeianu.github.io/';
 const URLS={
+ 'prog-imgw':'imgw.html',
  'prog-aladin':LOCAL?'../HartiAladin4/index.html':W+'harti-aladin/',
  'prog-alaro':LOCAL?'../HartiALARO4/index.html':W+'harti-meteo/',
  'prog-icon':LOCAL?'../HartiICON/index.html':W+'harti-icon/',
@@ -298,7 +301,7 @@ const URLS={
  alerte:LOCAL?'aplicatie/index.html?tab=alerte':W+'harti-observatii/aplicatie/?tab=alerte',
  merge:LOCAL?'merge.html':W+'harti-observatii/merge.html',
  analiz:LOCAL?'radar_analizor.html':W+'harti-observatii/radar_analizor.html'};
-const GRUP={prog:['prog-aladin','prog-alaro','prog-icon','prog-ecmwf','merge','cmp','mgr','mg','sez','eval'],obs:['radar','analiz','sat','obs'],risc:['alerte','pro','nowcastgl','drum','drumro','inund']};
+const GRUP={prog:['prog-aladin','prog-alaro','prog-icon','prog-ecmwf','prog-imgw','merge','cmp','mgr','mg','sez','eval'],obs:['radar','analiz','sat','obs'],risc:['alerte','pro','nowcastgl','drum','drumro','inund']};
 // meniul lateral: ce buton e „aici” pentru fiecare pagină
 const SIDE={home:'home',merge:'merge',radar:'radar',analiz:'analiz',sat:'sat',obs:'obs',alerte:'alerte',pro:'radar',nowcastgl:'drum',drum:'drum',drumro:'drum',inund:'drum'};
 const home=document.getElementById('home');let frame=document.getElementById('frame');const nt=document.getElementById('newtab'),top_=document.getElementById('top');

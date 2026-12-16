@@ -1,0 +1,40 @@
+name: Modele IMGW
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [imgw.html, imgw.py, .github/workflows/imgw.yml]
+  schedule:
+    - cron: '21 */3 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: imgw-publicare
+  cancel-in-progress: false
+jobs:
+  grib:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        model: [page, ALARO, AROME]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            imgw.py
+            imgw.html
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.3.5 eccodes==2.50.1
+      - if: matrix.model != 'page' || github.event_name != 'schedule'
+        run: python imgw.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODEL: ${{ matrix.model }}
