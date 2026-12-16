@@ -36,6 +36,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import radar_galati as rg          # noqa: E402
+import faza
 import conv_fizica as cf           # noqa: E402
 
 log = logging.getLogger("instabilitate")
@@ -254,9 +255,9 @@ def env_hour(mi, run, sub, h):
     yy = (ULAT[:, None] - g["lat0"]) / (g["dlat"] * st) + 0 * ULON[None, :]
     xx = (ULON[None, :] - g["lon0"]) / (g["dlon"] * st) + 0 * ULAT[:, None]
     E = {}
-    for k in ENV_FIELDS:
+    for k in ENV_FIELDS + faza.KEYS:
         a = np.asarray(out[k], np.float64).reshape(uh, uw)
-        if k in EXTRA:
+        if k in EXTRA + faza.KEYS:
             # Nu completa nivelurile sub relief sau punctele din afara grilei.
             E[k] = rg.bilinear(a, yy, xx)
             continue
@@ -299,7 +300,7 @@ def env_at(mi, run, sub, base, vt):
     if Eb is None:
         return None
     w = (x - a) / float(b - a)
-    return {k: Ea[k] * (1 - w) + Eb[k] * w for k in ENV_FIELDS}
+    return {k: Ea[k] * (1 - w) + Eb[k] * w for k in ENV_FIELDS + faza.KEYS if k in Ea and k in Eb}
 
 
 # ---------------- verificarea și recalibrarea pe radar ----------------
@@ -524,6 +525,14 @@ def write_outputs(issue, res, models, cal):
            "verif": cal.get("verif", {})}
     with open(os.path.join(PAG, "index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.INST=" + json.dumps(idx, ensure_ascii=False) + ";\n")
+    # Fișierul NPZ rămâne în cache. Publicarea acceptă numai .dat și .js.
+    phase = {str(k):v["phase"] for k,v in res.items() if v.get("phase") is not None}
+    target=os.path.join(PAG,"faza.npz")
+    try:
+        faza.write(target, idx["updated"], phase)
+        log.info("Fază privată, %d ore cu profile termice",len(phase))
+    except OSError as err:
+        log.warning("Fază indisponibilă (%s)",err)
     os.replace(os.path.join(PAG, "index.js.tmp"), os.path.join(PAG, "index.js"))
 
 
@@ -574,6 +583,7 @@ def main():
                   "lr75", "pw", "rh85", "wbz", "dcape", "wmaxshear", "scp", "stp", "ship", "rmu", "rmv"):
             R[k] = np.nanmean(np.stack([e[0][k] for e in envs]), 0)
         R["nm"] = np.full((UH, UW), float(n))
+        R["phase"] = faza.votes(envs)
         res[L] = R
         # pentru verificare: probabilitățile la termenele 1, 2, 6, 12 h; la +1 h și predictorii (antrenare)
         if L in VER_LEADS:

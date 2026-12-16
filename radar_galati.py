@@ -6265,7 +6265,7 @@ def main(validation=None):
             # În orele eligibile publicului verificăm și prognozele respinse anterior.
             rejected = local_nc.get("mot") if flow is None else None
             fusion = {}
-            validation.append((t, C["rate"], rejected, fusion, flow is not None))
+            validation.append((t, C["rate"], rejected, fusion, flow is not None, C["sfc"]))
         prior, reference = {}, None
         if flow is not None:
             try:
@@ -6340,7 +6340,7 @@ if __name__ == "__main__":
                 if validation and time.time()-RUN_T0 < 180:
                     try:
                         from tendinta import shadow
-                        stamp, rate, motion, fusion, public_flow = validation[0]
+                        stamp, rate, motion, fusion, public_flow, _ = validation[0]
                         def past(minutes):
                             return load_comp((stamp-timedelta(minutes=minutes)).strftime("%Y%m%d%H%M"))
                         prior = {m: past(m) for m in (10,30,60)} if motion is not None else {}
@@ -6351,10 +6351,10 @@ if __name__ == "__main__":
                     try:
                         from fuziune import run as run_fusion
                         from tendinta import STEP
-                        stamp, rate, _, fusion, public_flow = validation[0]
+                        stamp, rate, _, fusion, public_flow, sfc_obs = validation[0]
                         sat = CACHE if public_flow else os.path.join(CACHE,"respins_v1")
                         run_fusion(CACHE, stamp, (GLAT,GLON), fusion, rate[PSL][::STEP,::STEP],
-                                   (GI,GJ), STEP, os.path.join(sat,"nori_v1"))
+                                   (GI,GJ), STEP, os.path.join(sat,"nori_v1"), sfc_obs[PSL][::STEP,::STEP])
                     except Exception:
                         log.exception("Fuziune indisponibilă după publicare")
     except Exception:
