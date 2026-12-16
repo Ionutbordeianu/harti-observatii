@@ -6365,6 +6365,14 @@ if __name__ == "__main__":
                         check_stations(HERE, CACHE, validation[0][0], grid, (GI,GJ), STEP)
                     except Exception:
                         log.exception("Verificarea la stații a eșuat după publicare")
+                    try:
+                        from miscare_opera import run as check_opera
+                        from tendinta import STEP
+                        stamp, rate, _, fusion, public_flow, _ = validation[0]
+                        check_opera(CACHE,stamp,(GLAT,GLON),fusion if public_flow else {},
+                                    rate[PSL][::STEP,::STEP],(GLAT[PSL][::STEP,::STEP],GLON[PSL][::STEP,::STEP]))
+                    except Exception:
+                        log.exception("Verificarea mișcării OPERA a eșuat după publicare")
     except Exception:
         log.exception("radarul a eșuat")
         sys.exit(1)

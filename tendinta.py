@@ -19,7 +19,7 @@ def scenarios(rate, motion, window):
         yield lead, count
 
 
-def paired(rate, motion, window, previous=None, reference=None, coords=None, tracks=None, fusion=None, partial=None, opera=None, europe=None):
+def paired(rate, motion, window, previous=None, reference=None, coords=None, tracks=None, fusion=None, partial=None, opera=None, europe=None, audit=None):
     """Transport înapoi cu pas de 5 min. Interpolăm deplasarea, nu ploaia."""
     ys, xs = window
     h, w = rate[window].shape
@@ -84,6 +84,9 @@ def paired(rate, motion, window, previous=None, reference=None, coords=None, tra
             if opera is not None and europe is not None:
                 try:
                     europe[lead]=opera.supplement(points,dy,dx,MEMBERS,lead,missing,valid[indexes],available,selected)
+                    if audit is not None and lead>=240:
+                        audit["operaStamp"]=opera.stamp.strftime("%Y%m%d%H%M")
+                        audit[f"lipsa{lead}"]=(missing[::STEP,::STEP] if coords is None else missing).copy()
                 except Exception:
                     logging.exception("Omit completarea OPERA, păstrez ANM")
                     opera=None
@@ -248,7 +251,8 @@ def build(cache, t, rate, motion, window, center, previous=None, reference=None,
         logging.exception("Date OPERA indisponibile, păstrez ANM")
         opera=None
     for lead, values, alt in paired(rate, motion, window, previous, reference, tracks=tracks,
-                                    fusion=fusion, partial=partial, opera=opera, europe=europe):
+                                    fusion=fusion, partial=partial, opera=opera, europe=europe,
+                                    audit=snapshot if t.minute in (0,30) else None):
         snapshot[str(lead)] = values[::STEP, ::STEP].copy()
         use = use_evolution(lead, alt)
         if alt is not None and t.minute in (0, 30):
