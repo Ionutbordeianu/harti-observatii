@@ -6260,10 +6260,12 @@ def main(validation=None):
     try:
         from tendinta import build
         flow = local_nc.get("mot") if local_nc.get("hz", 0) >= 120 else None
+        fusion = None
         if validation is not None and t.minute in (0, 30):
             # În orele eligibile publicului verificăm și prognozele respinse anterior.
             rejected = local_nc.get("mot") if flow is None else None
-            validation.append((t, C["rate"], rejected))
+            fusion = {}
+            validation.append((t, C["rate"], rejected, fusion, flow is not None))
         prior, reference = {}, None
         if flow is not None:
             try:
@@ -6273,7 +6275,7 @@ def main(validation=None):
                     prior[minutes] = load_comp(past)
             except (OSError, ValueError, EOFError) as err:
                 log.warning("Istoric radar incomplet (%s)", err)
-        trend = build(CACHE, t, C["rate"], flow, PSL, (GI, GJ), prior, reference, geo=(GLAT, GLON))
+        trend = build(CACHE, t, C["rate"], flow, PSL, (GI, GJ), prior, reference, geo=(GLAT, GLON), fusion=fusion)
     except Exception as e:
         log.exception("Tendința experimentală 2–6 h este indisponibilă (%s)", e)
     try:
@@ -6338,14 +6340,23 @@ if __name__ == "__main__":
                 if validation and time.time()-RUN_T0 < 180:
                     try:
                         from tendinta import shadow
-                        stamp, rate, motion = validation[0]
+                        stamp, rate, motion, fusion, public_flow = validation[0]
                         def past(minutes):
                             return load_comp((stamp-timedelta(minutes=minutes)).strftime("%Y%m%d%H%M"))
                         prior = {m: past(m) for m in (10,30,60)} if motion is not None else {}
                         shadow(CACHE, stamp, rate, motion, PSL, (GI,GJ), prior,
-                               past(0) if motion is not None else None, (GLAT,GLON))
+                               past(0) if motion is not None else None, (GLAT,GLON), fusion=fusion)
                     except Exception:
                         log.exception("Testul separat 2–6 h a eșuat după publicare")
+                    try:
+                        from fuziune import run as run_fusion
+                        from tendinta import STEP
+                        stamp, rate, _, fusion, public_flow = validation[0]
+                        sat = CACHE if public_flow else os.path.join(CACHE,"respins_v1")
+                        run_fusion(CACHE, stamp, (GLAT,GLON), fusion, rate[PSL][::STEP,::STEP],
+                                   (GI,GJ), STEP, os.path.join(sat,"nori_v1"))
+                    except Exception:
+                        log.exception("Fuziune indisponibilă după publicare")
     except Exception:
         log.exception("radarul a eșuat")
         sys.exit(1)

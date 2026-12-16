@@ -19,7 +19,7 @@ def scenarios(rate, motion, window):
         yield lead, count
 
 
-def paired(rate, motion, window, previous=None, reference=None, coords=None, tracks=None):
+def paired(rate, motion, window, previous=None, reference=None, coords=None, tracks=None, fusion=None):
     """Transport înapoi cu pas de 5 min. Interpolăm deplasarea, nu ploaia."""
     ys, xs = window
     h, w = rate[window].shape
@@ -71,10 +71,14 @@ def paired(rate, motion, window, previous=None, reference=None, coords=None, tra
         count[~ok] = MISSING
         if candidate is not None:
             candidate[~ok] = MISSING
-        if tracks is not None and lead >= 240:
+        if fusion is not None or (tracks is not None and lead >= 240):
             selected = candidate if use_evolution(lead, candidate) else count
             sub = (..., slice(None,None,STEP),slice(None,None,STEP)) if coords is None else (...,)
-            tracks[lead] = (points[sub].copy(), np.stack((dy[sub],dx[sub])), selected[sub].copy())
+            item = (points[sub].copy(), np.stack((dy[sub],dx[sub])), selected[sub].copy())
+            if tracks is not None and lead >= 240:
+                tracks[lead] = item
+            if fusion is not None:
+                fusion[lead] = item
         yield lead, count, candidate
 
 
@@ -184,7 +188,7 @@ def evolution_quality(history, lead, region):
     return quality(rows[:,[0,1,2,8,9,10,6]], lead, region)
 
 
-def build(cache, t, rate, motion, window, center, previous=None, reference=None, geo=None):
+def build(cache, t, rate, motion, window, center, previous=None, reference=None, geo=None, fusion=None):
     folder = Path(cache)/"gl6_v1"
     a = rate[window][::STEP, ::STEP]
     history = check(folder, t, a, center)
@@ -204,7 +208,7 @@ def build(cache, t, rate, motion, window, center, previous=None, reference=None,
     snapshot = {"base":np.where(np.isfinite(a), a>=.1, MISSING).astype("u1"),
                 "initial":a.astype("f")}
     out = {}
-    for lead, values, alt in paired(rate, motion, window, previous, reference, tracks=tracks):
+    for lead, values, alt in paired(rate, motion, window, previous, reference, tracks=tracks, fusion=fusion):
         snapshot[str(lead)] = values[::STEP, ::STEP].copy()
         use = use_evolution(lead, alt)
         if alt is not None and t.minute in (0, 30):
@@ -247,7 +251,7 @@ def skill_text(hits, wet, false):
             f"ratări {int(wet-hits)}, alarme false {int(false)}")
 
 
-def shadow(cache, t, rate, motion, window, center, previous=None, reference=None, geo=None):
+def shadow(cache, t, rate, motion, window, center, previous=None, reference=None, geo=None, fusion=None):
     """Evaluează separat cazurile respinse la +120 min, fără export sau recalibrare."""
     if t.minute not in (0, 30):
         return
@@ -270,7 +274,7 @@ def shadow(cache, t, rate, motion, window, center, previous=None, reference=None
     if motion is not None and not path.exists():
         coords = np.indices(obs.shape, dtype="f")*STEP
         snap = dict(initial=obs.astype("f"), base=np.where(np.isfinite(obs), obs>=.1, MISSING).astype("u1"))
-        for lead, base, alt in paired(rate, motion, window, previous, reference, coords, tracks):
+        for lead, base, alt in paired(rate, motion, window, previous, reference, coords, tracks, fusion=fusion):
             snap[str(lead)] = base
             if alt is not None:
                 snap["e%d"%lead] = alt
