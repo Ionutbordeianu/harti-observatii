@@ -34,6 +34,7 @@ td small{display:block;font-size:12px}.source{padding-bottom:20px}select{max-wid
 <div class="grid"><section><div class="line"><h2>Precipitații</h2><select aria-label="Termen radar" id="lead" disabled><option>Observație</option></select></div>
 <div class="modes"><button id="near" aria-pressed="true">Galați · 0–2 h</button><button id="far" aria-pressed="false" disabled>Galați · 2–6 h</button><button id="ro" aria-pressed="false" disabled>România · 2–6 h</button></div>
 <p class="status" role="status" id="stamp">Se caută ultimul cadru…</p>
+<p class="note" id="coverage" aria-live="polite" hidden style="margin-bottom:10px"></p>
 <canvas id="map" width="968" height="968" aria-label="Intensitatea precipitațiilor pe grila de 1 km în jurul Galațiului"></canvas>
 <div class="line timeline"><button id="prev" aria-label="Termen anterior">−</button><input id="slider" type="range" min="0" max="0" value="0" aria-label="Termen de prognoză"><button id="next" aria-label="Termen următor">+</button></div>
 <div class="legend" id="legend"></div>
@@ -57,14 +58,57 @@ const thresholds=[0,0.1,1,5,10,25];
 const names=['0–0,09','0,1+','1+','5+','10+','25+ mm/h'];
 const colors=['#163d55','#3a709a','#328caa','#12b6b0','#77d581','#ffcf59'];
 let R,D,x=60,y=60,mode='near',leads=[],decoded=new Map();
+let footprint=null;
+const summaries=new Map();
+function makeMask(){
+ const features=window.RO_MAP?.judete?.features;
+ if(!features?.length)return null;
+ const r=R.region,buf=document.createElement('canvas');
+ buf.width=r.w;buf.height=r.h;
+ const c=buf.getContext('2d');
+ for(const f of features){
+  const polygons=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates;
+  for(const polygon of polygons){
+   c.beginPath();
+   for(const ring of polygon){
+    ring.forEach(([lon,lat],i)=>{
+     const x=r.j+.5+(lon-R.center[1])*R.kx,y=r.i+.5-(lat-R.center[0])*R.ky;
+     if(i)c.lineTo(x,y);else c.moveTo(x,y);
+    });
+    c.closePath();
+   }
+   c.fill('evenodd');
+  }
+ }
+ const pixels=c.getImageData(0,0,r.w,r.h).data;
+ const mask=new Uint8Array(r.w*r.h);
+ for(let i=0;i<mask.length;i++)mask[i]=pixels[4*i+3]>=110;
+ return mask.some(Boolean)?mask:null;
+}
+function isPartial(v){return (v>=30&&v<=33)||(v>=40&&v<=44)}
+function summary(m){
+ if(summaries.has(m))return summaries.get(m);
+ const grid=decode(m);
+ let n=0,full=0,part=0;
+ for(let k=0;k<grid.length;k++)if(footprint[k]){
+  n++;
+  if(grid[k]<=5)full++;else if(isPartial(grid[k]))part++;
+ }
+ const stats={n,full,part};
+ summaries.set(m,stats);return stats;
+}
 function legend(){
  const far=mode!=='near';
+ if(mode==='ro'){
+  el('legend').innerHTML=['0%','20%','40%','60%','80%','100%'].map((n,k)=>'<span><i style="background:'+colors[k]+'"></i>'+n+'</span>').join('')+
+   '<span><i style="background:repeating-linear-gradient(135deg,#2c5e74 0 3px,#92ced7 3px 5px)"></i>3–4 scenarii</span><span><i style="background:#536675"></i>date insuficiente</span>';
+  return;
+ }
  el('legend').innerHTML=(far?['0/5','1/5','2/5','3/5','4/5','5/5 scenarii']:names).map((n,k)=>'<span><i style="background:'+(far?colors:palette)[k]+'"></i>'+n+'</span>').join('')+'<span><i style="background:#75818a"></i>fără date</span>';
 }
 legend();
-function decode(m){
- if(decoded.has(m))return decoded.get(m);
- const [type,data]=R.trend[m].data.split(':'),s=atob(data),n=R.region.w*R.region.h;
+function unpack(payload){
+ const [type,data]=payload.split(':'),s=atob(data),n=R.region.w*R.region.h;
  const a=new Uint8Array(n);let j=0;
  if(type==='raw'&&s.length===n){for(;j<n;j++)a[j]=s.charCodeAt(j)}
  else if(type==='rle'&&s.length%5===0){
@@ -75,11 +119,26 @@ function decode(m){
   }
  }
  if(j!==n)throw Error();
+ return a;
+}
+function decode(m){
+ if(decoded.has(m))return decoded.get(m);
+ const a=unpack(R.trend[m].data);
+ for(let i=0;i<a.length;i++)if(a[i]>5)a[i]=255;
+ if(R.trend[m].partial){
+  const more=unpack(R.trend[m].partial);
+  for(let i=0;i<a.length;i++)if(a[i]===255&&isPartial(more[i]))a[i]=more[i];
+ }
  decoded.set(m,a);return a;
 }
 function available(id){
  if(id==='near')return Object.keys(R.grids).map(Number).sort((a,b)=>a-b);
- return Object.keys(R.trend).map(Number).sort((a,b)=>a-b).filter(m=>R.trend[m].quality[id==='ro'?0:1]!=='stop');
+ return Object.keys(R.trend).map(Number).sort((a,b)=>a-b).filter(m=>{
+  if(id!=='ro')return R.trend[m].quality[1]!=='stop';
+  if(!footprint)return R.trend[m].quality[0]!=='stop';
+  if((R.trend[m].national??R.trend[m].quality[0])==='stop')return false;
+  try{const a=summary(m);return (a.full+a.part)>=a.n/2}catch{return false}
+ });
 }
 function choose(id){
  if(!R)return;
@@ -87,6 +146,7 @@ function choose(id){
  if(el(id).disabled)id='near';
  if((mode==='ro')!==(id==='ro')){x=id==='ro'?R.region.j:60;y=id==='ro'?R.region.i:60}
  mode=id;leads=available(id);
+ if(mode==='ro'&&footprint&&!footprint[y*R.region.w+x]){x=R.region.j;y=R.region.i}
  for(const k of ['near','far','ro'])el(k).setAttribute('aria-pressed',String(k===mode));
  options('lead',leads,Date.parse(R.t),'Observație');
  el('slider').max=leads.length-1;el('slider').disabled=leads.length<2;
@@ -115,14 +175,31 @@ function draw(){
  let g;
  try{g=far?decode(m):R.grids[m]}catch(e){el('rate').textContent='—';el('why').textContent='Termen deteriorat.';return}
  const value=(i,j)=>far?g[(j+r.i-cy)*r.w+i+r.j-cx]:g[j*w+i];
- const inside=(i,j)=>!local||(i-60)**2+(j-60)**2<=3600;
+ const coverage=el('coverage');
+ coverage.hidden=local;
+ if(!local){
+  if(footprint){
+   const {n,full,part}=summary(m),percent=v=>(100*v/n).toLocaleString('ro-RO',{maximumFractionDigits:1})+'%';
+   coverage.textContent='România · '+percent(full+part)+' acoperire · '+percent(full)+' completă · '+percent(part)+' parțială · '+percent(n-full-part)+' fără date suficiente';
+  }else coverage.textContent='Contur indisponibil · se afișează grila radar integrală.';
+ }
+ const inside=(i,j)=>!local?(!footprint||footprint[j*w+i]):(i-60)**2+(j-60)**2<=3600;
  const px=lon=>d*(cx+.5+(lon-R.center[1])*R.kx),py=lat=>d*(cy+.5-(lat-R.center[0])*R.ky);
  c.fillStyle='#092536';c.fillRect(0,0,map.width,map.height);
  const img=c.createImageData(w,h),rgb=(far?colors:palette).concat('#75818a').map(s=>parseInt(s.slice(1),16));
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
   if(!inside(i,j))continue;
   const v=value(i,j),idx=far?(v<=5?v:6):v<0?6:thresholds.filter(k=>100*k<=v).length-1;
-  const col=rgb[idx],q=(j*w+i)*4;
+  let col=rgb[idx];
+  if(!local&&v>5){
+   if(isPartial(v)){
+    const fraction=(v%10)/Math.floor(v/10),p=fraction*5,k=Math.floor(p),f=p-k;
+    const channel=b=>Math.round(((rgb[k]>>b)&255)*(1-f)+((rgb[Math.min(k+1,5)]>>b)&255)*f);
+    col=(channel(16)<<16)|(channel(8)<<8)|channel(0);
+    if((i+j)%9<2)col=((col&0xfefefe)>>1)+0x49676b;
+   }else col=0x536675;
+  }
+  const q=(j*w+i)*4;
   img.data[q]=col>>16;img.data[q+1]=(col>>8)&255;img.data[q+2]=col&255;img.data[q+3]=255;
  }
  const buf=document.createElement('canvas');buf.width=w;buf.height=h;buf.getContext('2d').putImageData(img,0,0);
@@ -152,6 +229,15 @@ function draw(){
  el('rate').textContent=far?(val>5?'Fără date':val+' din 5 scenarii'):val<0?'Fără date':(val/100).toLocaleString('ro-RO')+' mm/h';
  el('why').textContent=far?'Experimental · '+stamp(t+m*60000)+'. Câte scenarii indică cel puțin 0,1 mm/h. Acordul nu este o probabilitate calibrată.':m?'Extrapolare radar pentru '+stamp(t+m*60000)+'.':leads.length>1?'Observație radar · pași de 5 minute până la +'+leads[leads.length-1]+' min.':'Observație radar.';
  if(far)el('why').textContent+=' '+(R.trend[m].evolution===true?'Cu evoluția ecourilor.':'Deplasarea ecourilor.');
+ if(!local){
+  const part=isPartial(val),n=part?Math.floor(val/10):5;
+  el('rate').textContent=part?(val%10)+' din '+n+' scenarii · parțial':val>5?'Date insuficiente':val+' din 5 scenarii';
+  el('why').textContent='Experimental · '+stamp(t+m*60000)+'. '+(val>5&&!part?'Nu există suficiente observații pentru a estima precipitațiile aici. ':'Procentul arată acordul scenariilor disponibile la pragul de 0,1 mm/h. Nu reprezintă probabilitatea de ploaie. ')+
+   (R.trend[m].evolution?'Cu evoluția ecourilor.':'Deplasarea ecourilor.');
+  el('availability').textContent=((R.trend[m].national??R.trend[m].quality[0])==='test'?'Prea puține verificări recente. ':'')+
+   'Hașurile indică acoperire parțială. Gri înseamnă date insuficiente. La termene mai lungi, unele traiectorii ies din raza radarelor. Termene ascunse din cauza acoperirii sau a rezultatelor slabe · '+(8-leads.length)+'.';
+  return;
+ }
  el('availability').textContent=far?(R.trend[m].quality[local?1:0]==='test'?'Prea puține verificări recente. ':'')+'Pași de 30 min. Termene ascunse din cauza acoperirii sau a rezultatelor slabe · '+(8-leads.length)+'. Pot apărea ploi noi în zonele cu 0/5. Verificarea se face separat pentru Galați și harta națională.':leads.length===1?(R.why||'Prognoză indisponibilă.'):(el('far').disabled?'Tendința locală 2–6 h este indisponibilă sau nu a trecut verificarea.':'Tendința 2–6 h este experimentală.');
 }
 function roads(){
@@ -175,8 +261,8 @@ async function refresh(){
  await Promise.all([load('radar/galati.js').then(()=>{
   const a=window.GL_RADAR;
   if(!a||!Number.isFinite(Date.parse(a.t))||!a.grids[0]||a.w!==121||a.h!==121||!a.region||!a.trend||Object.values(a.grids).some(g=>g.length!==14641))throw Error();
-  R=a;decoded.clear();choose(mode)
- }).catch(()=>{R=null;for(const k of ['near','far','ro','slider','prev','next'])el(k).disabled=true;el('availability').textContent='';el('stamp').textContent='Radar local indisponibil.';el('map').getContext('2d').clearRect(0,0,968,968);el('rate').textContent='—';el('why').textContent='';el('lead').disabled=true}),
+  R=a;decoded.clear();summaries.clear();footprint=makeMask();choose(mode)
+ }).catch(()=>{R=null;el('coverage').hidden=true;for(const k of ['near','far','ro','slider','prev','next'])el(k).disabled=true;el('availability').textContent='';el('stamp').textContent='Radar local indisponibil.';el('map').getContext('2d').clearRect(0,0,968,968);el('rate').textContent='—';el('why').textContent='';el('lead').disabled=true}),
  load('drumuri/index.js').then(()=>{
   const d=window.DRUM;
   if(!d||!d.galati.poduri.length||!Number.isFinite(Date.parse(d.frame)))throw Error();
@@ -189,6 +275,7 @@ el('map').onclick=e=>{
  const b=e.currentTarget.getBoundingClientRect(),local=mode!=='ro',w=local?121:R.region.w,h=local?121:R.region.h;
  const i=Math.floor((e.clientX-b.left)*w/b.width),j=Math.floor((e.clientY-b.top)*h/b.height);
  if(i<0||i>=w||j<0||j>=h||local&&(i-60)**2+(j-60)**2>3600)return;
+ if(!local&&footprint&&!footprint[j*w+i])return;
  x=i;y=j;draw();
 };
 for(const id of ['near','far','ro'])el(id).onclick=()=>choose(id);
@@ -197,7 +284,7 @@ el('prev').onclick=()=>move(+el('slider').value-1);
 el('next').onclick=()=>move(+el('slider').value+1);
 el('slider').oninput=e=>move(+e.target.value);
 el('lead').onchange=draw;el('when').onchange=roads;el('reload').onclick=refresh;
-load('radar/harta_ro.js').then(draw).catch(()=>{});refresh();
+load('radar/harta_ro.js').then(()=>{if(R){footprint=makeMask();summaries.clear();choose(mode)}}).catch(()=>{});refresh();
 setInterval(()=>{if(!document.hidden)refresh()},300000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 </script></body></html>
