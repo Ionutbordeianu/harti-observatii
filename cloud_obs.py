@@ -92,6 +92,11 @@ if mode == "radar":
         radar_rc = run("radar_galati.py", 9*60, "--publica")
         if alert:
             alert.result()
+    if not radar_rc and os.path.exists("imgw_shadow.py"):
+        try:
+            subprocess.run([sys.executable, "-u", "imgw_shadow.py"], timeout=35, check=True)
+        except (OSError, subprocess.SubprocessError) as err:
+            log("Testul IMGW s-a oprit după publicare (%s)" % err)
     if erori:
         log("Etape nereușite: " + ", ".join(erori))
     raise SystemExit(int(bool(radar_rc)))
