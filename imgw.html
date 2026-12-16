@@ -1,0 +1,176 @@
+<!doctype html><html lang="ro"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modele IMGW · România</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1120px;padding:14px;background:#081934;color:#ecf6ff;font:15px/1.45 system-ui}h1{font-size:21px;margin:0 0 12px}small,footer,#info{color:#b4cbe6}a{color:#81dffc}button,select{background:#123460;color:inherit;border:1px solid #486590;border-radius:9px;padding:9px;font:inherit;min-width:0;max-width:100%;cursor:pointer}button:disabled,select:disabled{opacity:.55}button[aria-pressed=true]{color:#052444;background:#74e4ef}
+nav,.row{display:flex;gap:6px;margin-bottom:8px;align-items:center}nav button,.row select{flex:1}#field{flex:2}#status{color:#84e4ff;margin:8px 0}article{position:relative;background:repeating-linear-gradient(45deg,#203756,#203756 4px,#293e5d 4px,#293e5d 8px);border-radius:12px;overflow:hidden}canvas{display:block;width:100%}#legend{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:#fff;border-radius:5px;max-height:98%;max-width:9%}#scale{padding:7px 0}i{display:inline-block;width:38%;height:10px;border-radius:4px;background:linear-gradient(to right,#1244ae,#00b8db,#6ad393,#ffd44d,#ef573f,#960f65)}footer{font-size:12px;margin-top:18px}#value{color:#ffdc88}p{margin:6px 0} @media(max-width:620px){body{padding:8px;font-size:13px}.params{display:grid;grid-template-columns:1fr}nav button{padding:7px 2px}h1{font-size:18px}#legend{max-width:8%}}
+</style>
+<h1>IMGW <small> · Prognoză pentru România</small></h1>
+<nav><button data-m="ALARO">ALARO 4 km</button><button data-m="AROME">AROME 2 km</button><button data-m="ICON">ICON 2,5 km</button></nav>
+<div class="row params"><select id="src" aria-label="Sursa"><option value="live">Hărți IMGW</option><option value="raw">Grile GRIB · nordul țării</option></select><select id="field" aria-label="Parametru"></select></div>
+<div class="row"><button id="prev" aria-label="Înapoi">◀</button><select id="time" aria-label="Ora României"></select><button id="next" aria-label="Înainte">▶</button><button id="zoom">Nord ↗</button></div>
+<div role="status" id="status"></div>
+<article><canvas width="1100" height="760" id="map" aria-label="Harta județelor"></canvas><img id="legend" alt="Scară IMGW" hidden></article>
+<div id="scale"></div><div id="value"></div>
+<p id="info"></p>
+<small>Orele sunt afișate pentru România. Hașura indică lipsa stratului colorat. La precipitații, transparența poate indica și absența precipitațiilor. Conturul punctat marchează limita orientativă a domeniului. Datele nu modifică avertizările.</small>
+<footer><a href="https://meteo.imgw.pl/dyn/index.html" target="_blank" rel="noopener">Hărți IMGW</a> · <a href="https://danepubliczne.imgw.pl/pl/datastore?product=ALARO_pub" target="_blank" rel="noopener">ALARO GRIB</a> · <a href="https://danepubliczne.imgw.pl/pl/datastore?product=AROME_pub" target="_blank" rel="noopener">AROME GRIB</a> · Județe © civicnet/geojson-romania (INS)
+<p>Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.</p></footer>
+<script src="radar/harta_ro.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), ctx=$('map').getContext('2d'),
+models={ALARO:['alaro4k0',6,39,32.971],AROME:['arome2k0',7,45.305,28.364],ICON:['icon2k5',7,45.45,28.03]},
+layers={'t-2-agl':'Temperatură la 2 m · °C','precip-0-sfc':'Precipitații · mm/h','ra-0-sfc':'Ploaie · mm/h','sn-0-sfc':'Ninsoare · mm/h','rh-2-agl':'Umiditate la 2 m · %','tcc-0-sfc':'Nebulozitate · %','press-0-amsl':'Presiune la nivelul mării · hPa','spd-10-agl':'Vânt la 10 m · km/h','gust-10-agl':'Rafale la 10 m · km/h'},
+names={2:'Presiune la nivelul mării',6:'Geopotențial',8:'Altitudine',11:'Temperatură',15:'Temperatură maximă',16:'Temperatură minimă',33:'Vânt U',34:'Vânt V',51:'Umiditate specifică',52:'Umiditate relativă',62:'Precipitații stratiforme',63:'Precipitații convective',71:'Nebulozitate totală',72:'Nori convectivi',73:'Nori joși',74:'Nori medii',75:'Nori înalți',78:'Ninsoare convectivă',79:'Ninsoare stratiformă',99:'Topirea zăpezii'},
+A='https://tilesources-a.imgw.pl', B='https://tilesources-b.imgw.pl',
+stamp=t=>new Date(+t).toLocaleString('ro-RO',{timeZone:'Europe/Bucharest',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),
+utc=s=>Date.UTC(+s.slice(0,4),s.slice(4,6)-1,+s.slice(6,8),+s.slice(9,11)),
+option=(label,key)=>new Option(label,key),
+raw=()=>$('src').value==='raw';
+let model='ALARO',north=false,seq=0,catalog=[],index,frame,read,valid=Date.now(),key='t-2-agl',rawKey='';
+function project(lon,lat){return [(lon+180)/360,(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2]}
+function view(){
+ const [cx,cy]=north?[23.35,47.55]:[25,46], [u,v]=project(cx,cy), s=north?49000:33500;
+ return {s,u,v,xy:(lon,lat)=>{let [x,y]=project(lon,lat);return [550+s*(x-u),380+s*(y-v)]}};
+}
+function outline(bounds){
+ const {xy}=view();
+ ctx.save();
+ for(const f of RO_MAP.judete.features){
+  const g=f.geometry;
+  for(const poly of g.type==='Polygon'?[g.coordinates]:g.coordinates){
+   ctx.beginPath();for(const ring of poly)ring.forEach(([x,y],j)=>ctx[j?'lineTo':'moveTo'](...xy(x,y)));
+   ctx.strokeStyle='#09152abd';ctx.lineWidth=3;ctx.stroke();ctx.lineWidth=1;ctx.strokeStyle='#ffffffaa';ctx.stroke();
+  }
+ }
+ if(bounds){
+  const [x,y]=xy(bounds[0],bounds[3]),[a,b]=xy(bounds[2],bounds[1]);
+  ctx.setLineDash([9,6]);ctx.strokeStyle='#ffe674';ctx.lineWidth=3;ctx.strokeRect(x,y,a-x,b-y);ctx.setLineDash([]);
+ }
+ for(const [city,x,y] of [['Galați',28.008,45.435],['Iași',27.59,47.16],['Cluj',23.59,46.77],['București',26.1,44.43],['Timișoara',21.23,45.75],['Suceava',26.26,47.65],['Satu Mare',22.89,47.79],['Brașov',25.6,45.65]]){
+  const [a,b]=xy(x,y);ctx.font=innerWidth<620?'bold 26px system-ui':'bold 20px system-ui';ctx.lineWidth=4;ctx.strokeStyle='#091831';ctx.fillStyle='white';ctx.strokeText('• '+city,a,b);ctx.fillText('• '+city,a,b)
+ }
+ ctx.restore()
+}
+function clear(){
+ ctx.clearRect(0,0,1100,760);read=null;$('legend').hidden=true;
+ for(const id of ['scale','info','value'])$(id).textContent='';
+ $('status').textContent='Se încarcă…';outline()
+}
+async function get(url){const r=await fetch(url,{cache:'no-cache'});if(!r.ok)throw Error('Sursa nu răspunde ('+r.status+').');return r}
+function times(list){
+ if(!list.length)throw Error('Nu există termene pentru acest strat.');
+ $('time').replaceChildren(...list.map(([t,h])=>option(stamp(t)+(h!=null?' · +'+h+' h':''),t)));
+ $('time').value=list.reduce((a,b)=>Math.abs(a[0]-valid)<=Math.abs(b[0]-valid)?a:b)[0]
+}
+function liveTimes(){
+ const prefix=models[model][0]+'-'+key+'-';
+ times(catalog.filter(x=>x.startsWith(prefix)).sort().map(x=>[utc(x.slice(-16))]))
+}
+async function init(){
+ const n=++seq;clear();$('field').replaceChildren();$('time').replaceChildren();frame=null;index=null;
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===model));
+ $('src').disabled=model==='ICON';
+ try{
+  if(raw()){
+   const data=await (await get('imgw/'+model+'/index.json')).json();if(n!==seq)return;
+   index=data;times(index.hours.map(h=>[utc(index.run)+h*36e5,h]))
+  }else{
+   const xml=await (await get(A+'/vector/tms.xml')).text();if(n!==seq)return;
+   catalog=Array.from(new DOMParser().parseFromString(xml,'application/xml').querySelectorAll('TileMap'),e=>e.getAttribute('title')).filter(x=>x?.startsWith(models[model][0]+'-')&&/\d{8}T\d{2}0000Z$/.test(x));
+   const keys=[...new Set(catalog.map(x=>x.slice(models[model][0].length+1,-17)))];
+   $('field').replaceChildren(...keys.map(k=>option(layers[k]||k,k)));
+   if(!keys.includes(key))key=keys[0];$('field').value=key;liveTimes()
+  }
+  draw()
+ }catch(e){if(n===seq)$('status').textContent=(raw()?'Grile indisponibile momentan. Alege Hărți IMGW. ':'')+e.message}
+}
+async function live(n){
+ const [id,z,south,east]=models[model], tag=id+'-'+key+'-'+new Date(valid).toISOString().replace(/[-:]/g,'').slice(0,13)+'00Z';
+ const {s,u,v}=view(),count=2**z,size=s/count, work=[];
+ $('legend').src=B+'/legends/'+key+'.png';
+ const meta=get(B+'/'+tag+'/metadata.json').then(r=>r.json()).catch(()=>null);
+ for(let x=Math.floor((u-550/s)*count);x<(u+550/s)*count;x++)
+ for(let y=Math.floor((v-380/s)*count);y<(v+380/s)*count;y++){
+  const [right,bottom]=project(east,south);
+  if(x>=right*count||y>=bottom*count)continue;
+  const im=new Image();im.src=A+'/tileserver.php?/index.json?/'+tag+'/'+z+'/'+y+'/'+x+'.png';
+  work.push(im.decode().then(()=>[im,550+x*size-u*s,380+y*size-v*s]).catch(()=>null))
+ }
+ const [tiles,m]=await Promise.all([Promise.all(work),meta]);if(n!==seq)return;
+ if(!tiles.some(Boolean))throw Error('Harta IMGW nu a putut fi încărcată.');
+ ctx.clearRect(0,0,1100,760);
+ for(const tile of tiles)if(tile)ctx.drawImage(...tile,size+.4,size+.4);
+ outline([0,south,east,60]);
+ $('legend').hidden=false;
+ const run=m?.['metadata-when'];
+ $('status').textContent='Valabil '+stamp(valid)+' · '+(run?'Rulare '+stamp(Date.parse(run.replace(' ','T')+'Z')):'Rulare neconfirmată')+(valid<Date.now()-36e5?' · termen trecut':'')+(tiles.includes(null)?' · hartă incompletă':'');
+ $('info').textContent='IMGW · '+model+' · '+$('field').selectedOptions[0].text+' · '+(model==='ICON'?'Galați este la marginea sudică, în afara limitei nominale. Disponibile doar hărți.':'Domeniul hărții diferă de cel al grilei GRIB.')
+}
+function label(f){
+ const [code,type,level,unit]=f;
+ const lev=type==='isobaricInhPa'?level+' hPa':type==='heightAboveGround'?level+' m':type==='surface'?'suprafață':type==='meanSea'?'nivelul mării':type+' '+level;
+ return (names[code]||'Cod GRIB '+code)+' · '+lev+' · '+(['~','unknown'].includes(unit)?'unitate neconfirmată':unit)
+}
+function color(t){
+ const ramp=[[18,68,174],[0,184,219],[106,211,147],[255,212,77],[239,87,63],[150,15,101]];
+ const f=t*5,j=Math.min(4,Math.floor(f));return 'rgb('+ramp[j].map((x,i)=>Math.round(x+(ramp[j+1][i]-x)*(f-j))).join(',')+')'
+}
+const num=x=>Number(x.toPrecision(5)).toLocaleString('ro-RO',{maximumSignificantDigits:5});
+async function grid(n){
+ const h=(valid-utc(index.run))/36e5;
+ if(!frame||frame.hour!==h){
+  const r=await get('imgw/'+model+'/'+h+'.bin?run='+index.run);
+  const bytes=new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  if(n!==seq)return;
+  const off=bytes.indexOf(10),data=JSON.parse(new TextDecoder().decode(bytes.slice(0,off)));
+  if(data.run!==index.run||data.hour!==h||bytes.length-off-1!==data.grid[4]*data.grid[5]*2*data.fields.length)throw Error('Rulare în curs de actualizare. Reîncarcă pagina.');
+  frame=data;frame.view=new DataView(bytes.buffer,off+1);
+  $('field').replaceChildren(...data.fields.map(f=>option(label(f),f.slice(0,3).join('/'))));
+  if([...$('field').options].some(o=>o.value===rawKey))$('field').value=rawKey
+ }
+ const k=$('field').selectedIndex,f=frame.fields[k],[,,,,span,lo,hi]=f;
+ const [w,s,e,northEdge,nx,ny]=frame.grid,dx=(e-w)/(nx-1),dy=(northEdge-s)/(ny-1),{xy}=view();
+ const val=(i,j)=>frame.view.getUint16(2*((k*ny+j)*nx+i),true);
+ ctx.clearRect(0,0,1100,760);
+ for(let j=0;j<ny;j++){
+  const [x,y]=xy(w-dx/2,s+(j+.5)*dy),[x2,y2]=xy(w+dx/2,s+(j-.5)*dy);
+  for(let i=0;i<nx;i++){
+   const q=val(i,j);if(q===65535)continue;
+   ctx.fillStyle=color(q/65534);ctx.fillRect(x+(x2-x)*i,y,x2-x+.5,y2-y+.5)
+  }
+ }
+ outline(frame.grid);
+ $('scale').innerHTML=num(lo)+' <i></i> '+num(hi)+' · scară locală pentru acest termen';
+ $('info').textContent=label(f)+' · '+(String(span).includes('-')?'Interval +'+span+' h de la inițializare. ':'')+'Decupaj GRIB din nordul României. Galați este în afara grilei.';
+ $('status').textContent='Valabil '+stamp(valid)+' · Rulare '+stamp(utc(index.run))+' · '+frame.fields.length+' câmpuri'+(valid<Date.now()?' · termen trecut':'');
+ $('value').textContent='Atinge harta pentru valoarea din celula cea mai apropiată.';
+ read=(x,y)=>{
+  const [a,b]=xy(w,s),[c,d]=xy(e,northEdge);
+  const i=Math.round((x-a)*(nx-1)/(c-a)),j=Math.round((y-b)*(ny-1)/(d-b));
+  if(i<0||j<0||i>=nx||j>=ny||val(i,j)===65535)return 'Fără date aici.';
+  return (s+j*dy).toFixed(3)+'° N · '+(w+i*dx).toFixed(3)+'° E · '+num(lo+(hi-lo)*val(i,j)/65534)+' '+(['unknown','~'].includes(f[3])?'':f[3])
+ }
+}
+async function draw(){
+ const n=++seq;clear();const t=$('time');
+ $('prev').disabled=t.selectedIndex<=0;$('next').disabled=t.selectedIndex>=t.length-1;
+ if(!t.value){$('status').textContent='Selectează o sursă disponibilă.';return}
+ valid=+t.value;
+ try{await (raw()?grid(n):live(n))}catch(e){if(n===seq){clear();$('status').textContent=e.message}}
+}
+$('map').onclick=e=>{const b=e.target.getBoundingClientRect();if(read)$('value').textContent=read((e.clientX-b.left)*1100/b.width,(e.clientY-b.top)*760/b.height)};
+$('prev').onclick=()=>{$('time').selectedIndex--;draw()};
+$('next').onclick=()=>{$('time').selectedIndex++;draw()};
+$('time').onchange=draw;
+$('field').onchange=()=>{if(raw())rawKey=$('field').value;else{key=$('field').value;liveTimes()}draw()};
+function focusMap(flag){north=flag;$('zoom').textContent=north?'România':'Nord ↗'}
+$('zoom').onclick=()=>{focusMap(!north);if($('time').value)draw()};
+$('src').onchange=()=>{focusMap(raw());init()};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ model=b.dataset.m;if(model==='ICON'){$('src').value='live';focusMap(false)}init()
+});
+setInterval(()=>{if(!document.hidden){if(valid<Date.now()-36e5)valid=Date.now();init()}},900000);
+init()
+</script></html>
