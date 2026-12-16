@@ -11,6 +11,7 @@ import numpy as np
 from evolutie import sample
 from satelit_nori import signals
 import stratiform
+import faza
 
 FIELDS = ("rh850", "rh700", "conv10", "mucape", "mucin", "nm", "wbz")
 TERMS = tuple(range(150,361,30))
@@ -58,6 +59,8 @@ def profiles(folder, t, latlon):
             return at(start)
         weight = (valid-start).total_seconds()/3600
         return (1-weight)*at(start)+weight*at(start+timedelta(hours=1))
+    phase_at=faza.reader(folder,idx["updated"],coords,(g["h"],g["w"]))
+    interpolate.phase=lambda lead:phase_at((t-issue).total_seconds()/3600+lead/60)
     return interpolate
 
 
@@ -99,7 +102,7 @@ def save(path, **data):
     tmp.replace(path)
 
 
-def verify(folder,t,obs,local):
+def verify(folder,t,obs,local,actual=None):
     stamp = t.timestamp()
     scores = folder/"istoric.json"
     records = json.loads(scores.read_text()) if scores.exists() else {}
@@ -118,6 +121,7 @@ def verify(folder,t,obs,local):
                 continue
             base,proposal,adaptive,covered = old[str(lead)]
             extra = old.get(f"s{lead}")
+            weak = old.get(f"w{lead}")
             initial = old["initial"]
         ok = (base<=5)&np.isfinite(obs)&(obs>=0)&np.isfinite(initial)&(initial>=0)
         for region,area in enumerate((~local,local)):
@@ -139,13 +143,15 @@ def verify(folder,t,obs,local):
                          "detectate radar/test, acoperire/total, încetări și semnale radar/test, dublări și semnale radar/test %s",lead,
                          "Galați" if region else "exterior",records[key])
             records[key].extend(stratiform.score(lead,region,mask,wet,proposal,extra))
+            if weak is not None and extra is not None:
+                records[key].extend(faza.score(obs,actual,mask,extra[0]>0,weak[0]>0,weak[1],lead,region))
     tmp = scores.with_suffix(".tmp")
     tmp.write_text(json.dumps(records))
     tmp.replace(scores)
     return records
 
 
-def run(cache,t,geo,tracks,obs,center,step,sat_folder):
+def run(cache,t,geo,tracks,obs,center,step,sat_folder,actual=None):
     t = t.astimezone(timezone.utc)
     if t.minute not in (0,30):
         return
@@ -153,7 +159,7 @@ def run(cache,t,geo,tracks,obs,center,step,sat_folder):
     folder.mkdir(exist_ok=True,parents=True)
     y,x = np.indices(obs.shape)*step
     local = (y-center[0])**2+(x-center[1])**2<=3600
-    records = verify(folder,t,obs,local)
+    records = verify(folder,t,obs,local,actual)
     dest = folder/t.strftime("%Y%m%d%H%M.npz")
     if not tracks or dest.exists():
         return
@@ -181,6 +187,13 @@ def run(cache,t,geo,tracks,obs,center,step,sat_folder):
         proposal,covered = candidate(base,obs,satellite,env[:6])
         new,usable,cold,partial = stratiform.band(base,obs,satellite,env,proposal)
         result[f"s{lead}"] = np.stack((new,usable,cold,partial)).astype("u1")
+        light=faza.weak(base,new,usable,env,satellite)
+        kinds=atmosphere.phase(lead) if hasattr(atmosphere,"phase") else np.zeros_like(base)
+        kinds=np.where(light & (base<=5),kinds,0).astype("u1")
+        result[f"w{lead}"]=np.stack((light,kinds)).astype("u1")
+        logging.info("Slabe +%d min adăugări %d, retrageri %d, tipuri P/L/N/PI %s, incerte %d",
+                     lead,(light&~new).sum(),(~light&new).sum(),np.bincount(kinds.ravel(),minlength=5)[1:].tolist(),
+                     ((base<=5)&light&(kinds==0)).sum())
         union = covered | usable
         logging.info("Stratiform +%d min acoperire %d -> %d, Galați %d -> %d, IR fără pereche CTH %d, rece %d, adăugări %d, retrageri %d",
                      lead,covered.sum(),union.sum(),(covered&local).sum(),(union&local).sum(),
