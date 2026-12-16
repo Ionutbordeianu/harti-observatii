@@ -18,6 +18,46 @@ import numpy as np
 ROOT = 'https://danepubliczne.imgw.pl/pl/datastore/'
 API = 'https://api.github.com/repos/' + os.getenv('GITHUB_REPOSITORY', '')
 HOURS = {'ALARO': list(range(0, 100, 3)), 'AROME': list(range(43))}
+SERIES_ORDER = ('temperature_2m', 'wind_u_10m', 'wind_v_10m',
+                'precipitation_accumulation', 'snowfall_accumulation')
+ACCUMULATIONS = {
+    'precipitation_accumulation': (62, 63),
+    'snowfall_accumulation': (78, 79),
+}
+
+
+def quantize(a, valid):
+    lo, hi = (float(a[valid].min()), float(a[valid].max())) if valid.any() else (0., 0.)
+    q = np.full(a.shape, 65535, dtype='<u2')
+    q[valid] = np.rint((a[valid]-lo)*65534/(hi-lo or 1))
+    return q.tobytes(), lo, hi
+
+
+def surface_series_key(code, level_type, level):
+    fields = {
+        (11, 'heightAboveGround', 2): 'temperature_2m',
+        (33, 'heightAboveGround', 10): 'wind_u_10m',
+        (34, 'heightAboveGround', 10): 'wind_v_10m',
+    }
+    return fields.get((code, level_type, level))
+
+
+def accumulation_span(span):
+    parts = str(span).split('-')
+    return len(parts) == 2 and parts[0] == '0' and all(part.isdigit() for part in parts)
+
+
+def combine_components(product, components):
+    codes = ACCUMULATIONS[product]
+    pair = components.get(product, {})
+    if any(code not in pair for code in codes):
+        return None
+    left, right = (pair[code] for code in codes)
+    if left[2:] != right[2:]:
+        raise ValueError(f'Componente GRIB incompatibile pentru {product}')
+    values = np.maximum(left[0] + right[0], 0)
+    valid = left[1] & right[1]
+    return values, valid, left[2], left[3], left[4], left[5]
 
 
 def source(path, data=None):
@@ -45,7 +85,7 @@ def encode(raw, run, hour):
         raise ValueError('GRIB incomplet')
     origin = dt.datetime.strptime(run, '%Y%m%d_%H')
     valid = origin + dt.timedelta(hours=hour)
-    fields, planes = [], []
+    fields, planes, sampled, components = [], [], {}, {}
     grid = None
     with tempfile.TemporaryFile() as stream:
         stream.write(raw)
@@ -76,18 +116,49 @@ def encode(raw, run, hour):
                     a, unit = a - 273.15, '°C'
                 if unit == 'Pa':
                     a, unit = a / 100, 'hPa'
-                lo, hi = (float(a[ok].min()), float(a[ok].max())) if ok.any() else (0.,0.)
-                q = np.full(a.shape, 65535, dtype='<u2')
-                q[ok] = np.rint((a[ok]-lo)*65534/(hi-lo or 1))
-                planes.append(q.tobytes())
-                fields.append([get('indicatorOfParameter'),get('typeOfLevel'),get('level'),unit,
-                               get('stepRange'),lo,hi])
+                code, level_type, level, span = (get('indicatorOfParameter'), get('typeOfLevel'),
+                                                  get('level'), get('stepRange'))
+                packed, lo, hi = quantize(a, ok)
+                planes.append(packed)
+                fields.append([code, level_type, level, unit, span, lo, hi])
+                key = surface_series_key(code, level_type, level)
+                if key:
+                    sampled[key] = (a.copy(), ok.copy(), unit, span)
+                for product, codes in ACCUMULATIONS.items():
+                    if code in codes and accumulation_span(span):
+                        components.setdefault(product, {})[code] = (
+                            a.copy(), ok.copy(), unit, span, level_type, level)
             finally:
                 ec.codes_release(g)
     if len(fields) < 36:
         raise ValueError('Prea puține câmpuri')
+
+    for product in ACCUMULATIONS:
+        combined = combine_components(product, components)
+        if combined is None:
+            continue
+        a, valid, unit, span, level_type, level = combined
+        packed, lo, hi = quantize(a, valid)
+        fields.append([product, level_type, level, unit, span, lo, hi])
+        planes.append(packed)
+        sampled[product] = (a, valid, unit, span)
+
     header = json.dumps(dict(run=run,hour=hour,grid=grid,fields=fields)).encode()
-    return gzip.compress(header+b'\n'+b''.join(planes), compresslevel=3, mtime=0)
+    frame = gzip.compress(header+b'\n'+b''.join(planes), compresslevel=3, mtime=0)
+
+    series_fields, series_planes = [], []
+    if 'temperature_2m' not in sampled:
+        raise ValueError('Temperatura la 2 m lipsește din seria meteogramei')
+    for key in SERIES_ORDER:
+        if key not in sampled:
+            continue
+        a, valid, unit, span = sampled[key]
+        packed, lo, hi = quantize(a, valid)
+        series_fields.append([key, unit, span, lo, hi])
+        series_planes.append(packed)
+    series_header = json.dumps(dict(run=run,hour=hour,grid=grid,fields=series_fields)).encode()
+    series = gzip.compress(series_header+b'\n'+b''.join(series_planes), compresslevel=3, mtime=0)
+    return frame, series
 
 
 def github(path, body=None, method=None):
@@ -102,7 +173,10 @@ def publish(model):
     folder = 'imgw/'+model
     try:
         index = github('/contents/'+folder+'/index.json?ref=gh-pages')
-        if json.loads(base64.b64decode(index['content']))['run'] >= run:
+        published = json.loads(base64.b64decode(index['content']))
+        series_index = github('/contents/'+folder+'/series/index.json?ref=gh-pages')
+        series_published = json.loads(base64.b64decode(series_index['content']))
+        if published['run'] >= run and series_published['run'] >= run:
             print(model, run, 'deja disponibil')
             return
     except HTTPError as exc:
@@ -115,13 +189,15 @@ def publish(model):
 
     def convert(hour):
         raw = source(f'getfiledown/Oper/ALADIN/{model}_pub/fc{run}+{hour:03d}gl')
-        result = encode(raw, run, hour)
-        print(model, run, hour, len(result), flush=True)
-        return blob(f'{hour}.bin', result)
+        result, series = encode(raw, run, hour)
+        print(model, run, hour, len(result), len(series), flush=True)
+        return [blob(f'{hour}.bin', result), blob(f'series/{hour}.bin', series)]
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        items = list(pool.map(convert, HOURS[model]))
+        items = [item for result in pool.map(convert, HOURS[model]) for item in result]
     items.append(blob('index.json',json.dumps(dict(run=run,hours=HOURS[model])).encode()))
+    items.append(blob('series/index.json',
+                      json.dumps(dict(run=run,hours=HOURS[model])).encode()))
     tree = github('/git/trees', dict(tree=items))['sha']
     commit_pages([dict(path=folder, mode='040000', type='tree', sha=tree)], f'IMGW {model} {run}')
 
