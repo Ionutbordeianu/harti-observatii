@@ -37,6 +37,19 @@ def apply_products(root):
     package = root / "_produse"
     if not (package / "complet").is_file():
         return False
+    # O singură versiune privată pentru verificarea la ora observației.
+    current = root/"radar_cache/inst_pagina"
+    incoming = package/"radar_cache/inst_pagina"
+    previous = root/"radar_cache/inst_anterior"
+    if (current/"index.js").is_file() and (incoming/"index.js").is_file():
+        try:
+            if (current/"index.js").read_bytes() != (incoming/"index.js").read_bytes():
+                if previous.exists():
+                    shutil.rmtree(previous)
+                current.replace(previous)
+        except OSError:
+            # Eșecul rezervei nu oprește aplicarea produselor curente.
+            pass
     # Elimină prognozele expirate și cele deja verificate în procesul secundar.
     for pattern in PRODUCTS:
         if "*" in pattern:
