@@ -66,3 +66,33 @@ class TestTendinta(unittest.TestCase):
             self.assertEqual(out,{})
             self.assertEqual(list(folder.glob('*.npz')),[])
             self.assertEqual(len(np.load(folder/'skill.npy')),0)
+
+    def test_respins(self):
+        from tendinta import shadow, paired
+        from unittest.mock import patch
+        self.rate[:,60:90]=0
+        self.motion["u"][:]=4
+        args=(self.rate, self.motion, self.window, (60,60))
+        before={k:self.rate for k in (10,30,60)}
+        with tempfile.TemporaryDirectory() as d, patch('satelit_nori.experiment') as sat:
+            root=Path(d)/'respins_v1'/'scenarii'
+            shadow(d,self.t+timedelta(minutes=5),*args)
+            self.assertFalse(root.exists())
+            self.assertIsNone(shadow(d,self.t,*args,before,self.rate,geo=(1,2)))
+            self.assertEqual(set(sat.call_args.args[3]),set(range(240,361,30)))
+            with np.load(next(root.glob('*.npz'))) as data:
+                for lead,b,c in paired(self.rate,self.motion,self.window,before,self.rate):
+                    np.testing.assert_array_equal(data[str(lead)],b[::8,::8])
+                    np.testing.assert_array_equal(data['e%d'%lead],c[::8,::8])
+            for _ in range(2):
+                shadow(d,self.t+timedelta(hours=6),self.rate,None,self.window,(60,60))
+            self.assertEqual(np.load(root/'skill.npy').shape,(2,12))
+            self.assertFalse((Path(d)/'gl6_v1').exists())
+            shadow(d,self.t+timedelta(hours=24),self.rate,None,self.window,(60,60))
+            self.assertFalse(list(root.glob('*.npz')))
+            self.assertEqual(len(np.load(root/'skill.npy')),0)
+
+    def test_scoruri(self):
+        from tendinta import skill_text
+        self.assertIn("POD 50.0%, FAR 20.0%, CSI 44.4%",skill_text(4,8,1))
+        self.assertEqual(skill_text(0,0,0).count("n/d"),3)

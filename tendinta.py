@@ -237,3 +237,48 @@ def build(cache, t, rate, motion, window, center, previous=None, reference=None,
             tmp.replace(dest)
     verify()
     return out
+
+
+def skill_text(hits, wet, false):
+    def ratio(a, b):
+        return f"{100*a/b:.1f}%" if b else "n/d"
+    return (f"POD {ratio(hits, wet)}, FAR {ratio(false, hits+false)}, "
+            f"CSI {ratio(hits, wet+false)}, detecții {int(hits)}, "
+            f"ratări {int(wet-hits)}, alarme false {int(false)}")
+
+
+def shadow(cache, t, rate, motion, window, center, previous=None, reference=None, geo=None):
+    """Evaluează separat cazurile respinse la +120 min, fără export sau recalibrare."""
+    if t.minute not in (0, 30):
+        return
+    root = Path(cache)/"respins_v1"
+    folder = root/"scenarii"
+    obs = rate[window][::STEP, ::STEP]
+    history = check(folder, t, obs, center)
+    for lead in LEADS:
+        for region in (0, 1):
+            # Numai perechi verificate pe aceleași puncte pentru ambele metode.
+            rows = history[(history[:,1]==lead)&(history[:,2]==region)&np.isfinite(history[:,8])]
+            if not len(rows):
+                continue
+            hits, wet, false, new_hits, new_false = rows[:,[5,6,7,10,11]].sum(axis=0)
+            logging.info("Test separat +%d min %s (%d emiteri) transport %s | evoluție %s",
+                         lead, "Galați" if region else "regional", len(rows),
+                         skill_text(hits, wet, false), skill_text(new_hits, wet, new_false))
+    tracks = {}
+    path = folder/t.strftime("%Y%m%d%H%M.npz")
+    if motion is not None and not path.exists():
+        coords = np.indices(obs.shape, dtype="f")*STEP
+        snap = dict(initial=obs.astype("f"), base=np.where(np.isfinite(obs), obs>=.1, MISSING).astype("u1"))
+        for lead, base, alt in paired(rate, motion, window, previous, reference, coords, tracks):
+            snap[str(lead)] = base
+            if alt is not None:
+                snap["e%d"%lead] = alt
+        tmp = path.with_suffix(".tmp")
+        with tmp.open("wb") as stream:
+            np.savez_compressed(stream, **snap)
+        tmp.replace(path)
+        logging.info("Test separat %s UTC, %d termene radar salvate fără afișare", path.stem, len(LEADS))
+    if geo is not None:
+        from satelit_nori import experiment
+        experiment(root, t, geo, tracks, obs, center, STEP)

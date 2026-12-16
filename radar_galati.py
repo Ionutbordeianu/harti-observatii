@@ -5771,7 +5771,7 @@ def migreaza_grila():
     log.info("grila nouă (România, %d × %d km): %d fișiere mutate, %d șterse (%.0f s)", GW, GH, nm_ok, nm_del, time.time() - t0)
 
 
-def main():
+def main(validation=None):
     t_start = time.time()
     for d in (OUT, CACHE, QPE):
         os.makedirs(d, exist_ok=True)
@@ -6260,6 +6260,10 @@ def main():
     try:
         from tendinta import build
         flow = local_nc.get("mot") if local_nc.get("hz", 0) >= 120 else None
+        if validation is not None and t.minute in (0, 30):
+            # În orele eligibile publicului verificăm și prognozele respinse anterior.
+            rejected = local_nc.get("mot") if flow is None else None
+            validation.append((t, C["rate"], rejected))
         prior, reference = {}, None
         if flow is not None:
             try:
@@ -6326,10 +6330,22 @@ if __name__ == "__main__":
     log.info("pornit")
     RUN_T0 = time.time()
     try:
-        changed = "--doar-publicare" in sys.argv or main()
+        validation = [] if os.environ.get("RADAR_SEPARAT") else None
+        changed = "--doar-publicare" in sys.argv or main(validation)
         if changed or "--publica" in sys.argv:
             if "--fara-publicare" not in sys.argv:
                 publish()
+                if validation and time.time()-RUN_T0 < 180:
+                    try:
+                        from tendinta import shadow
+                        stamp, rate, motion = validation[0]
+                        def past(minutes):
+                            return load_comp((stamp-timedelta(minutes=minutes)).strftime("%Y%m%d%H%M"))
+                        prior = {m: past(m) for m in (10,30,60)} if motion is not None else {}
+                        shadow(CACHE, stamp, rate, motion, PSL, (GI,GJ), prior,
+                               past(0) if motion is not None else None, (GLAT,GLON))
+                    except Exception:
+                        log.exception("Testul separat 2–6 h a eșuat după publicare")
     except Exception:
         log.exception("radarul a eșuat")
         sys.exit(1)
