@@ -6357,6 +6357,13 @@ if __name__ == "__main__":
                                    (GI,GJ), STEP, os.path.join(sat,"nori_v1"), sfc_obs[PSL][::STEP,::STEP])
                     except Exception:
                         log.exception("Fuziune indisponibilă după publicare")
+                    try:
+                        from statii_fuziune import run as check_stations
+                        from tendinta import STEP
+                        grid = (GLAT[PSL][::STEP,::STEP], GLON[PSL][::STEP,::STEP])
+                        check_stations(HERE, CACHE, validation[0][0], grid, (GI,GJ), STEP)
+                    except Exception:
+                        log.exception("Verificarea la stații a eșuat după publicare")
     except Exception:
         log.exception("radarul a eșuat")
         sys.exit(1)
