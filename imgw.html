@@ -1,21 +1,122 @@
-<!doctype html><html lang="ro"><meta charset="utf-8">
+<!doctype html><html lang="ro"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Modele IMGW · România</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
 <style>
-*{box-sizing:border-box}body{margin:auto;max-width:1120px;padding:14px;background:#081934;color:#ecf6ff;font:15px/1.45 system-ui}h1{font-size:21px;margin:0 0 12px}small,footer,#info{color:#b4cbe6}a{color:#81dffc}button,select{background:#123460;color:inherit;border:1px solid #486590;border-radius:9px;padding:9px;font:inherit;min-width:0;max-width:100%;cursor:pointer}button:disabled,select:disabled{opacity:.55}button[aria-pressed=true]{color:#052444;background:#74e4ef}
-nav,.row{display:flex;gap:6px;margin-bottom:8px;align-items:center}nav button,.row select{flex:1}#field{flex:2}#status{color:#84e4ff;margin:8px 0}article{position:relative;background:repeating-linear-gradient(45deg,#203756,#203756 4px,#293e5d 4px,#293e5d 8px);border-radius:12px;overflow:hidden}canvas{display:block;width:100%}#legend{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:#fff;border-radius:5px;max-height:98%;max-width:9%}#scale{padding:7px 0}i{display:inline-block;width:38%;height:10px;border-radius:4px;background:linear-gradient(to right,#1244ae,#00b8db,#6ad393,#ffd44d,#ef573f,#960f65)}footer{font-size:12px;margin-top:18px}#value{color:#ffdc88}p{margin:6px 0} @media(max-width:620px){body{padding:8px;font-size:13px}.params{display:grid;grid-template-columns:1fr}nav button{padding:7px 2px}h1{font-size:18px}#legend{max-width:8%}}
-</style>
-<h1>IMGW <small> · Prognoză pentru România</small></h1>
-<nav><button data-m="ALARO">ALARO 4 km</button><button data-m="AROME">AROME 2 km</button><button data-m="ICON">ICON 2,5 km</button></nav>
-<div class="row params"><select id="src" aria-label="Sursa"><option value="live">Hărți IMGW</option><option value="raw">Grile GRIB · nordul țării</option></select><select id="field" aria-label="Parametru"></select></div>
-<div class="row"><button id="prev" aria-label="Înapoi">◀</button><select id="time" aria-label="Ora României"></select><button id="next" aria-label="Înainte">▶</button><button id="zoom">Nord ↗</button></div>
-<div role="status" id="status"></div>
-<article><canvas width="1100" height="760" id="map" aria-label="Harta județelor"></canvas><img id="legend" alt="Scară IMGW" hidden></article>
-<div id="scale"></div><div id="value"></div>
-<p id="info"></p>
-<small>Orele sunt afișate pentru România. Hașura indică lipsa stratului colorat. La precipitații, transparența poate indica și absența precipitațiilor. Conturul punctat marchează limita orientativă a domeniului. Datele nu modifică avertizările.</small>
+:root{color-scheme:dark;--bg:#0f1418;--panel:#161d23;--line:#26313a;--ink:#e6ecef;--muted:#a2afb9;--mut:var(--muted);--accent:#5cc8d6;--acc:var(--accent);--display:"Archivo",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body)}
+body>header{background:var(--bg);padding:12px 18px;gap:6px 18px;border-bottom:1px solid var(--line)}
+body>header h1{font:700 19px/1.2 var(--display);margin:0;letter-spacing:.01em;text-wrap:balance}
+aside h2{font:500 11px/1.3 var(--body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+aside,button,select{scrollbar-color:#40515e var(--bg)}
+input{accent-color:var(--accent)}
+button:not([class^=maplibregl]),select{font-family:var(--body);border-radius:6px}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+aside button[aria-pressed=true],main button[aria-pressed=true],.var[aria-pressed=true]{color:var(--ink);background:#1f3540;border-color:#31525b;box-shadow:inset 3px 0 var(--accent)}
+aside button:hover:enabled,main button:not(.maplibregl-ctrl-icon):hover:enabled{background-color:#253943;color:var(--ink)}
+.maplibregl-popup-content{background:#161d23;color:#e6ecef}
+.maplibregl-popup-close-button{color:inherit}
+.maplibregl-ctrl-attrib,.maplibregl-ctrl-scale{color:#22313a!important;background:rgba(255,255,255,.88)!important}
+.maplibregl-ctrl-attrib a{color:#1a3b4a!important}
+@media(max-width:760px){body>header{padding:9px 12px}body>header h1{font-size:17px}}
+#hov b,#hov .m{color:var(--ink)}
+.maplibregl-ctrl-group{background:var(--panel)!important;border:1px solid var(--line)}
+.maplibregl-ctrl-group button{background:transparent!important;color:var(--ink)}
+.maplibregl-ctrl-group button+button{border-top:1px solid var(--line)!important}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}
+.maplibregl-ctrl-attrib a{font-size:11px}
+*{box-sizing:border-box}
+body{margin:0;display:flex;flex-direction:column;height:100dvh}
+header,.links,.bar,.timeline,.row,.chips,.modes,.times,nav,#hours,.legend,.opacity{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.links{margin-left:auto;font-size:13px;gap:14px}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+p{margin:5px 0}
+.note,small,footer,aside p,#info,.status,.help,#scale,#value{color:var(--muted);font-size:12px}
+button,select{cursor:pointer;background:var(--panel);color:var(--ink);border:1px solid var(--line);font-size:13px;min-height:32px;padding:5px 10px;max-width:100%;min-width:0}
+button:disabled,select:disabled{color:#94a1ac;cursor:default;border-color:transparent}
+main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);padding:12px;overflow:auto;min-width:0}
+h2,.cap{font:500 11px/1.3 var(--body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:16px 0 7px 5px}
+aside h2:first-child{margin-top:0}
+aside select{width:100%;margin-bottom:6px}
+.modes,nav,#variables{display:grid;grid-template-columns:1fr;gap:4px;min-width:0}
+#variables[hidden]{display:none}
+.modes button,nav button,#variables button{text-align:left;padding:7px 10px;border:0;background:transparent;font-size:14px;line-height:1.26}
+#variables button[aria-pressed=true],.modes button[aria-pressed=true],nav button[aria-pressed=true]{background:#1f3540}
+.stage{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:auto}
+.chips{padding:9px 14px;border-bottom:1px solid var(--line)}
+.chip{display:flex;flex-direction:column;border-radius:6px;padding:5px 10px;background:var(--panel);border:1px solid var(--line);gap:2px;max-width:100%}
+.chip>span:first-child{font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.chip>b,.chip>strong,#rate{font:500 15px var(--mono);letter-spacing:-.02em}
+#rate,#value,#unit{color:var(--accent)}.late,#notice,#status:not(:empty){color:#ffc580}
+.chips .status{font:13px var(--body);margin-left:auto}
+#surface{position:relative;display:grid;place-items:center;flex:1 0 300px;min-width:0;overflow:hidden;background:#102330}
+#surface>canvas{display:block;position:absolute;max-width:100%;max-height:100%;width:auto;height:auto;cursor:crosshair}
+#geo,#vector,.weatherPixels{position:absolute;inset:0;width:100%;height:100%}
+#geo{visibility:hidden}
+.detailed #geo{visibility:visible}
+.detailed>canvas{opacity:0;pointer-events:none}
+.weatherPixels{pointer-events:none}
+.maplibregl-ctrl-bottom-right{z-index:4}
+#surface img{position:absolute;right:9px;top:50%;transform:translateY(-50%);background:#fff;max-height:83%;max-width:10%;border-radius:4px;pointer-events:none}
+#surface img[src*="precip-"]{max-width:24%}
+.bottom{border-top:1px solid var(--line);padding:9px 14px;display:grid;gap:7px}
+.legend{font-size:12px;gap:4px 12px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:4px}
+#scale i{display:inline-block;width:44%;height:10px;border-radius:3px;background:linear-gradient(to right,#1244ae,#00b8db,#6ad393,#ffd44d,#ef573f,#960f65)}
+.bar,.row{justify-content:space-between}
+.row{border-bottom:1px solid var(--line);padding:5px;font-size:12px}
+.row b,.timeline select,.opacity output,td:last-child{font:500 12px var(--mono)}
+.timeline input,.opacity input{flex:1;min-width:0}
+.timeline select{max-width:100%}
+.timeline button{min-width:36px}
+#hours{gap:4px}#hours button{flex:auto;font:500 12px var(--mono);padding:4px}
+#hours button[aria-pressed=true]{box-shadow:inset 0 -3px var(--accent)}
+#hours+#notice:empty,#info:empty,#value:empty,#scale:empty,.bottom p:empty{display:none}
+#legend.bands{display:flex;gap:0}
+.bands span{flex:1;text-align:center;padding-top:3px;border-top:7px solid;font:11px var(--mono)}
+details{border-top:1px solid var(--line);margin-top:12px;padding:10px 0}
+summary{cursor:pointer;color:var(--accent);font-weight:500}
+table{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}
+td,th{padding:6px 2px;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+td small{display:block;font-size:10px}th:last-child,td:last-child{text-align:right}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:8px;font-size:13px}
+.opacity{flex:1 1 124px;flex-wrap:nowrap;min-width:115px}.opacity input{width:76px}
+#coverage{margin:0!important}
+@media(min-width:761px){aside:has(#variables:not([hidden])) .choose{display:none}}
+@media(max-width:760px){
+ body{height:auto}main{display:flex;flex-direction:column}aside{display:contents}aside>.primary{padding:8px 10px;border-bottom:1px solid var(--line)}aside>.secondary{order:3;padding:10px}
+ #surface{flex:0 0 clamp(300px,54svh,650px)}#surface.local{flex-basis:min(97vw,60svh)}
+ .stage{overflow:visible}.links{margin:0;gap:10px;font-size:12px}
+ #variables,.primary h2{display:none}.modes,nav{display:flex;flex-wrap:wrap;gap:4px}.modes button,nav button{font-size:12px;flex:auto;text-align:center;padding:6px 4px;min-height:37px;border:1px solid var(--line)}
+ .primary select{margin:5px 0 0;width:100%;min-height:36px}
+ .chips{padding:6px 10px;gap:5px}.chip{padding:4px 7px}.chip>b,.chip>strong,#rate{font-size:12px}.chip>span:first-child{font-size:10px}
+ .chips .status{width:100%;margin:0}.bottom{padding:8px 10px;gap:6px}
+ .timeline select{flex:1 1 100%;width:100%}.timeline button{min-height:38px}
+ .legend{font-size:11px}.row,td,th{font-size:13px}
+}
+#surface:not(.detailed){background:repeating-linear-gradient(45deg,#162b38,#162b38 4px,#182e3c 4px,#182e3c 8px)}
+#surface.detailed .maplibregl-canvas{cursor:crosshair}
+#surface.detailed .maplibregl-canvas:active{cursor:grabbing}
+#surface.detailed .maplibregl-canvas-container{position:absolute;inset:0}
+#surface.detailed .maplibregl-ctrl-bottom-right{max-width:100%}
+#surface button.maplibregl-ctrl-attrib-button{padding:0;min-height:0}
+#surface button.maplibregl-ctrl-icon{padding:0;min-height:0}
+#surface .maplibregl-ctrl-attrib a{font-weight:500}
+@media(max-width:760px){.timeline:has(#range){display:grid;grid-template-columns:38px minmax(0,1fr) 38px}.timeline #time{grid-row:2;grid-column:1/3}.timeline #zoom{grid-column:3;grid-row:2;min-width:78px;justify-self:end}.timeline:has(#range){grid-template-columns:38px minmax(0,1fr) 84px}.timeline #next{justify-self:end}.timeline #range{width:100%}}
+</style></head>
+<body><header><h1>Hărți meteo IMGW · România</h1><div class="links"><a href="portal.html" target="_top">Portal</a><a href="nowcast_pro.html">NOWCAST PRO</a></div></header>
+<main><aside><div class="primary"><h2>Model</h2><nav><button data-m="ALARO">ALARO 4 km</button><button data-m="AROME">AROME 2 km</button><button data-m="ICON">ICON 2,5 km</button></nav><h2>Sursa datelor</h2><select id="src" aria-label="Sursa"><option value="live">Hărți IMGW</option><option value="raw">Grile GRIB · nordul țării</option></select><h2>Parametru</h2><div class="choose"><select id="field" aria-label="Parametru"></select></div><div id="variables" hidden></div></div>
+<div class="secondary"><div class="tools"><label><input id="detail" type="checkbox" disabled> Hartă detaliată</label>
+<button id="homeMap" disabled>Recentrează</button>
+<label class="opacity">Opacitate <input id="opacity" type="range" min="30" max="100" value="82" disabled><output id="alpha">82%</output></label></div><hr style="border:0;border-top:1px solid var(--line)"><small>Orele sunt afișate pentru România. Hașura indică lipsa stratului colorat. La precipitații, transparența poate indica și absența precipitațiilor. Conturul punctat marchează limita orientativă a domeniului. Datele nu modifică avertizările.</small>
 <footer><a href="https://meteo.imgw.pl/dyn/index.html" target="_blank" rel="noopener">Hărți IMGW</a> · <a href="https://danepubliczne.imgw.pl/pl/datastore?product=ALARO_pub" target="_blank" rel="noopener">ALARO GRIB</a> · <a href="https://danepubliczne.imgw.pl/pl/datastore?product=AROME_pub" target="_blank" rel="noopener">AROME GRIB</a> · Județe © civicnet/geojson-romania (INS)
-<p>Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.</p></footer>
+<p>Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.</p></footer></div></aside>
+<section class="stage"><div class="chips"><div class="chip"><span>Model</span><b id="selection">ALARO</b></div><div class="chip"><span>Parametru</span><b id="parameter">—</b></div><div class="status" role="status" id="status"></div></div>
+<div id="surface"><canvas width="1100" height="760" id="map" aria-label="Harta județelor"></canvas><div id="geo"><div id="vector"></div></div><img id="legend" alt="Scară IMGW" hidden></div>
+<div class="bottom"><div id="scale"></div><div id="value"></div><div class="timeline"><button id="prev" aria-label="Înapoi">‹</button><input type="range" id="range" aria-label="Termen" disabled><select id="time" aria-label="Ora României"></select><button id="next" aria-label="Înainte">›</button><button id="zoom">Nord ↗</button></div><p id="info"></p></div></section></main>
+<script src="radar/harti_ui.js"></script>
 <script src="radar/harta_ro.js"></script>
 <script>
 'use strict';
@@ -51,7 +152,9 @@ function outline(bounds){
  for(const [city,x,y] of [['Galați',28.008,45.435],['Iași',27.59,47.16],['Cluj',23.59,46.77],['București',26.1,44.43],['Timișoara',21.23,45.75],['Suceava',26.26,47.65],['Satu Mare',22.89,47.79],['Brașov',25.6,45.65]]){
   const [a,b]=xy(x,y);ctx.font=innerWidth<620?'bold 26px system-ui':'bold 20px system-ui';ctx.lineWidth=4;ctx.strokeStyle='#091831';ctx.fillStyle='white';ctx.strokeText('• '+city,a,b);ctx.fillText('• '+city,a,b)
  }
- ctx.restore()
+ ctx.restore();
+ const {s,u,v}=view(), latitude=y=>Math.atan(Math.sinh(Math.PI*(1-2*y)))*180/Math.PI;
+ window.meteoFrame?.([(u-550/s)*360-180,latitude(v-380/s),(u+550/s)*360-180,latitude(v+380/s)],true)
 }
 function clear(){
  ctx.clearRect(0,0,1100,760);read=null;$('legend').hidden=true;
@@ -130,6 +233,7 @@ async function grid(n){
   $('field').replaceChildren(...data.fields.map(f=>option(label(f),f.slice(0,3).join('/'))));
   if([...$('field').options].some(o=>o.value===rawKey))$('field').value=rawKey
  }
+ document.getElementById('parameter').textContent=$('field').selectedOptions[0].text;
  const k=$('field').selectedIndex,f=frame.fields[k],[,,,,span,lo,hi]=f;
  const [w,s,e,northEdge,nx,ny]=frame.grid,dx=(e-w)/(nx-1),dy=(northEdge-s)/(ny-1),{xy}=view();
  const val=(i,j)=>frame.view.getUint16(2*((k*ny+j)*nx+i),true);
@@ -157,7 +261,7 @@ async function draw(){
  const n=++seq;clear();const t=$('time');
  $('prev').disabled=t.selectedIndex<=0;$('next').disabled=t.selectedIndex>=t.length-1;
  if(!t.value){$('status').textContent='Selectează o sursă disponibilă.';return}
- valid=+t.value;
+ valid=+t.value;document.getElementById('selection').textContent=model;document.getElementById('parameter').textContent=$('field').selectedOptions[0]?.text||'Grilă';
  try{await (raw()?grid(n):live(n))}catch(e){if(n===seq){clear();$('status').textContent=e.message}}
 }
 $('map').onclick=e=>{const b=e.target.getBoundingClientRect();if(read)$('value').textContent=read((e.clientX-b.left)*1100/b.width,(e.clientY-b.top)*760/b.height)};
@@ -173,4 +277,4 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
 });
 setInterval(()=>{if(!document.hidden){if(valid<Date.now()-36e5)valid=Date.now();init()}},900000);
 init()
-</script></html>
+</script></body></html>

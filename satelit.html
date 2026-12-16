@@ -6,6 +6,7 @@
 <meta name="description" content="Imagini satelit live Meteosat-12 (MTG) și SEVIRI deasupra României: infraroșu, vizibil, GeoColour, ceață, praf, fulgere LI — EUMETSAT.">
 <title>Satelit · Meteosat-12 (MTG) deasupra României</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#fff;--panel:#f6f8fa;--line:#d9dee3;--ink:#111417;--muted:#566370;--accent:#0b7f8f;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
 *{box-sizing:border-box}html,body{margin:0;height:100%}
@@ -15,9 +16,9 @@ h1{font:600 18px var(--body);margin:0}.sub{color:var(--muted);font-size:13px}
 main{flex:1;min-height:0;display:grid;grid-template-columns:300px 1fr;grid-template-rows:minmax(0,1fr) auto auto}
 aside{grid-row:1/4;border-right:1px solid var(--line);padding:12px;overflow:auto;background:var(--panel)}
 h2{font:600 11px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}h2:first-child{margin-top:0}
-button{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:6px;font:13px var(--body);cursor:pointer}
+button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;font:13px var(--body);cursor:pointer}
 .prod{display:block;width:100%;text-align:left;padding:6px 10px;margin:2px 0;border-color:transparent;background:transparent}
-.prod[aria-pressed=true]{background:#dcf0f3;border-color:#9fd0d8;color:#06424b;font-weight:600}
+.prod[aria-pressed=true]{background:#1f3540;border-color:#31525b;color:#e6ecef;font-weight:600}
 .prod small{display:block;color:var(--muted);font-weight:400;font-size:11.5px}
 #wrap{position:relative;min-height:0}#map{position:absolute;inset:0}
 #bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line);flex-wrap:wrap}
@@ -26,11 +27,41 @@ button{background:#fff;color:var(--ink);border:1px solid var(--line);border-radi
 #leg{display:flex;align-items:center;gap:10px;padding:6px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);flex-wrap:wrap;min-height:34px}
 #leg img{max-height:40px}
 .note{font-size:12px;color:var(--muted)}
-#msg{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#fff;border:1px solid var(--line);padding:6px 10px;border-radius:6px;z-index:4;font-size:13px;display:none}
+#msg{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:6px 10px;border-radius:6px;z-index:4;font-size:13px;display:none}
 label{font-size:13px;display:flex;gap:6px;align-items:center;margin:4px 0}
 .sel{width:100%;font:13px var(--body);padding:4px 6px;border:1px solid var(--line);border-radius:6px;margin:0 0 6px 22px;width:calc(100% - 22px)}
 @media (max-width:900px){html,body{height:auto}main{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}aside{grid-row:auto;order:3;border-right:0;border-top:1px solid var(--line)}#wrap{height:62vh}
  #prods{display:flex;flex-wrap:wrap;gap:4px}#prods .prod{width:auto;border:1px solid var(--line)}#prods .prod small{display:none}}
+:root{color-scheme:dark;--bg:#0f1418;--panel:#161d23;--line:#26313a;--ink:#e6ecef;--muted:#a2afb9;--mut:var(--muted);--accent:#5cc8d6;--acc:var(--accent);--display:"Archivo",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body)}
+body>header{background:var(--bg);padding:12px 18px;gap:6px 18px;border-bottom:1px solid var(--line)}
+body>header h1{font:700 19px/1.2 var(--display);margin:0;letter-spacing:.01em;text-wrap:balance}
+aside h2{font:500 11px/1.3 var(--body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+aside,button,select{scrollbar-color:#40515e var(--bg)}
+input{accent-color:var(--accent)}
+button:not([class^=maplibregl]),select{font-family:var(--body);border-radius:6px}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+aside button[aria-pressed=true],main button[aria-pressed=true],.var[aria-pressed=true]{color:var(--ink);background:#1f3540;border-color:#31525b;box-shadow:inset 3px 0 var(--accent)}
+aside button:hover:enabled,main button:not(.maplibregl-ctrl-icon):hover:enabled{background-color:#253943;color:var(--ink)}
+.maplibregl-popup-content{background:#161d23;color:#e6ecef}
+.maplibregl-popup-close-button{color:inherit}
+.maplibregl-ctrl-attrib,.maplibregl-ctrl-scale{color:#22313a!important;background:rgba(255,255,255,.88)!important}
+.maplibregl-ctrl-attrib a{color:#1a3b4a!important}
+@media(max-width:760px){body>header{padding:9px 12px}body>header h1{font-size:17px}}
+#hov b,#hov .m{color:var(--ink)}
+.maplibregl-ctrl-group{background:var(--panel)!important;border:1px solid var(--line)}
+.maplibregl-ctrl-group button{background:transparent!important;color:var(--ink)}
+.maplibregl-ctrl-group button+button{border-top:1px solid var(--line)!important}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}
+.maplibregl-ctrl-attrib a{font-size:11px}
+
+main>aside,#side{background:var(--bg);padding:14px 12px}
+aside .prod{border-color:transparent;text-align:left;background:transparent;padding:7px 10px}
+aside .prod[aria-pressed=true]{border-color:transparent;background:#1f3540}
+#hov,#msg,#tip,#htip,#loading{color:var(--ink)}
+#side .seg button[aria-pressed=true]{background:#1f3540;color:var(--ink)}
+#side .time button{color:var(--ink)}
+.maplibregl-popup-content .note{color:var(--muted)}
 </style>
 </head>
 <body>

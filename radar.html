@@ -6,11 +6,12 @@
 <meta name="description" content="Radar meteo live România (7 radare ANM): reflectivitate, intensitate precipitații, cumul 1 h / 24 h, tip precipitații la sol, prognoză 0–6 h și furtuni.">
 <title>Radar România · 7 radare ANM</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#ffffff;--panel:#f6f8fa;--line:#d9dee3;--ink:#111417;--muted:#566370;--accent:#0b7f8f;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
 *{box-sizing:border-box}html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body);display:flex;flex-direction:column}
-header{display:flex;align-items:baseline;gap:16px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:#fff}
+header{display:flex;align-items:baseline;gap:16px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:var(--panel)}
 h1{font:600 18px var(--body);margin:0}.sub{color:var(--muted);font-size:13px}header a{color:var(--accent);margin-left:auto;font-size:13px}
 main{display:grid;grid-template-columns:270px minmax(0,1fr);grid-template-rows:minmax(520px,calc(100vh - 150px)) auto auto auto}
 aside{grid-row:1/5;border-right:1px solid var(--line);padding:12px;background:var(--panel)}
@@ -18,10 +19,10 @@ aside{grid-row:1/5;border-right:1px solid var(--line);padding:12px;background:va
 #bul .hd{column-span:all}#bul p{break-inside:avoid}
 h2{font:600 11px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
 h2:first-child{margin-top:0}
-button,select{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:6px;font:13px var(--body);cursor:pointer}
+button,select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;font:13px var(--body);cursor:pointer}
 select{width:100%;padding:5px 6px}
 .prod{display:block;width:100%;text-align:left;padding:7px 10px;margin:2px 0;border-color:transparent;background:transparent}
-.prod[aria-pressed=true]{background:#dcf0f3;border-color:#9fd0d8;color:#06424b;font-weight:600}
+.prod[aria-pressed=true]{background:#1f3540;border-color:#31525b;color:#e6ecef;font-weight:600}
 .prod:hover{background:var(--panel)}
 .prod small{color:var(--muted);float:right}
 #wrap{position:relative;min-height:0}#map{position:absolute;inset:0}
@@ -33,11 +34,41 @@ select{width:100%;padding:5px 6px}
 #bul .hd{font:600 14px var(--body);margin-bottom:8px}#bul p{margin:6px 0}#bul .src{color:var(--muted);font-size:12px}
 #bul .note{color:var(--muted);font-size:12px;border-top:1px solid var(--line);margin-top:12px;padding-top:8px}
 .tg{display:flex;gap:6px;align-items:center;font-size:13px;margin:4px 0}
-#msg{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(255,255,255,.95);box-shadow:0 2px 8px rgba(0,0,0,.15);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;display:none;z-index:3}
-#hov{position:absolute;pointer-events:none;background:rgba(255,255,255,.96);color:#111417;box-shadow:0 2px 8px rgba(0,0,0,.18);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font:12px/1.5 var(--mono);display:none;z-index:4;white-space:nowrap}
+#msg{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(17,24,30,.95);box-shadow:0 2px 8px rgba(0,0,0,.15);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;display:none;z-index:3}
+#hov{position:absolute;pointer-events:none;background:rgba(17,24,30,.96);color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.18);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font:12px/1.5 var(--mono);display:none;z-index:4;white-space:nowrap}
 #hov b{color:#000}#hov .m{color:#566370}
 #pin{font-size:12px;color:var(--muted);margin-top:8px}
 @media (max-width:1100px){html,body{height:auto}main{flex:none;grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}main>*{min-width:0}aside,#bul{grid-column:1;grid-row:auto;overflow:visible;height:auto;max-height:none}aside{display:contents}aside>*{order:4;margin-left:12px!important;margin-right:12px!important;min-width:0}aside>:nth-child(-n+4){order:0}#wrap{order:1}#bar{order:2;flex-wrap:wrap}#leg{order:3}#bul{order:5}#slider{min-width:0;flex:1 1 120px}#prods{display:flex;flex-wrap:wrap;gap:5px}#prods .prod{width:auto;margin:0;padding:6px 10px;font-size:13px;border:1px solid var(--line);border-radius:7px}#prods .prod small{display:none}aside label{white-space:normal}aside>select{width:calc(100% - 24px)!important;box-sizing:border-box}aside,#bul{border:0}#wrap{height:60vh}#bar,#leg{grid-column:1}}
+:root{color-scheme:dark;--bg:#0f1418;--panel:#161d23;--line:#26313a;--ink:#e6ecef;--muted:#a2afb9;--mut:var(--muted);--accent:#5cc8d6;--acc:var(--accent);--display:"Archivo",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body)}
+body>header{background:var(--bg);padding:12px 18px;gap:6px 18px;border-bottom:1px solid var(--line)}
+body>header h1{font:700 19px/1.2 var(--display);margin:0;letter-spacing:.01em;text-wrap:balance}
+aside h2{font:500 11px/1.3 var(--body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+aside,button,select{scrollbar-color:#40515e var(--bg)}
+input{accent-color:var(--accent)}
+button:not([class^=maplibregl]),select{font-family:var(--body);border-radius:6px}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+aside button[aria-pressed=true],main button[aria-pressed=true],.var[aria-pressed=true]{color:var(--ink);background:#1f3540;border-color:#31525b;box-shadow:inset 3px 0 var(--accent)}
+aside button:hover:enabled,main button:not(.maplibregl-ctrl-icon):hover:enabled{background-color:#253943;color:var(--ink)}
+.maplibregl-popup-content{background:#161d23;color:#e6ecef}
+.maplibregl-popup-close-button{color:inherit}
+.maplibregl-ctrl-attrib,.maplibregl-ctrl-scale{color:#22313a!important;background:rgba(255,255,255,.88)!important}
+.maplibregl-ctrl-attrib a{color:#1a3b4a!important}
+@media(max-width:760px){body>header{padding:9px 12px}body>header h1{font-size:17px}}
+#hov b,#hov .m{color:var(--ink)}
+.maplibregl-ctrl-group{background:var(--panel)!important;border:1px solid var(--line)}
+.maplibregl-ctrl-group button{background:transparent!important;color:var(--ink)}
+.maplibregl-ctrl-group button+button{border-top:1px solid var(--line)!important}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}
+.maplibregl-ctrl-attrib a{font-size:11px}
+
+main>aside,#side{background:var(--bg);padding:14px 12px}
+aside .prod{border-color:transparent;text-align:left;background:transparent;padding:7px 10px}
+aside .prod[aria-pressed=true]{border-color:transparent;background:#1f3540}
+#hov,#msg,#tip,#htip,#loading{color:var(--ink)}
+#side .seg button[aria-pressed=true]{background:#1f3540;color:var(--ink)}
+#side .time button{color:var(--ink)}
+.maplibregl-popup-content .note{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -432,7 +463,7 @@ document.getElementById('op').oninput=()=>show();
 function circle(lat,lon,km){const pts=[];for(let a=0;a<=360;a+=3){const r=a*Math.PI/180;pts.push([lon+km*Math.sin(r)/(111.32*Math.cos(lat*Math.PI/180)),lat+km*Math.cos(r)/110.57])}return pts}
 let map=null;
 const BASEMAPS={dark:['întunecată','dark'],positron:['deschisă','positron'],liberty:['detaliată','liberty'],bright:['luminoasă','bright'],relief:['relief (umbrire)','relief']};
-let baseKey='bright';      // la fiecare deschidere: harta luminoasă, fără satelit și fără cercurile radarelor (se pot schimba din panou)
+let baseKey='liberty';      // la fiecare deschidere: harta detaliată, fără satelit și fără cercurile radarelor (se pot schimba din panou)
 async function getStyle(k){const NO=new Set(['transportation','transportation_name','aeroway']);
  if(k==='relief')return {version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',sources:{dem:{type:'raster-dem',url:'https://tiles.mapterhorn.com/tilejson.json'}},layers:[{id:'bg',type:'background',paint:{'background-color':'#eef0ec'}},{id:'hs',type:'hillshade',source:'dem',paint:{'hillshade-shadow-color':'rgba(0,0,0,0.45)','hillshade-highlight-color':'rgba(255,255,255,0.6)'}}]};
  try{const s=await fetch('https://tiles.openfreemap.org/styles/'+BASEMAPS[k][1]).then(r=>r.json());s.layers=s.layers.filter(l=>!NO.has(l['source-layer'])&&!(l['source-layer']==='place'&&/town|village|hamlet|suburb|other/.test(l.id)));
