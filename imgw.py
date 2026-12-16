@@ -123,12 +123,15 @@ def publish(model):
         items = list(pool.map(convert, HOURS[model]))
     items.append(blob('index.json',json.dumps(dict(run=run,hours=HOURS[model])).encode()))
     tree = github('/git/trees', dict(tree=items))['sha']
+    commit_pages([dict(path=folder, mode='040000', type='tree', sha=tree)], f'IMGW {model} {run}')
+
+
+def commit_pages(entries, message):
     for attempt in range(5):
         old = github('/git/ref/heads/gh-pages')['object']['sha']
         base = github('/git/commits/'+old)['tree']['sha']
-        entry = dict(path=folder, mode='040000', type='tree', sha=tree)
-        root = github('/git/trees', dict(base_tree=base, tree=[entry]))['sha']
-        commit = github('/git/commits',dict(tree=root,parents=[old],message=f'IMGW {model} {run}'))
+        root = github('/git/trees', dict(base_tree=base, tree=entries))['sha']
+        commit = github('/git/commits',dict(tree=root,parents=[old],message=message))
         try:
             github('/git/refs/heads/gh-pages', dict(sha=commit['sha'],force=False), 'PATCH')
             return
@@ -139,4 +142,9 @@ def publish(model):
 
 
 if __name__ == '__main__':
-    publish(os.environ['MODEL'])
+    if os.environ.get('MODEL') == 'page':
+        from pathlib import Path
+        html = Path('imgw.html').read_text(encoding='utf-8')
+        commit_pages([dict(path='imgw.html',mode='100644',type='blob',content=html)], 'Pagina IMGW')
+    else:
+        publish(os.environ['MODEL'])

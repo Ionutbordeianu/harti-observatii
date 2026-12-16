@@ -4951,8 +4951,6 @@ def publish():
     # pagina „Precipitații 0–8 h” (datele ei sunt în radar/: mg_ultima.dat, mg_index.js)
     if os.path.exists(os.path.join(HERE, "merge.html")):
         mine.append(("merge.html", os.path.join(HERE, "merge.html")))
-    if os.path.exists(os.path.join(HERE, "imgw.html")):
-        mine.append(("imgw.html", os.path.join(HERE, "imgw.html")))
     # portalul (îl publică și obs_harti.py, o dată pe oră; aici o schimbare ajunge pe site în câteva minute)
     if os.path.exists(os.path.join(HERE, "portal.html")):
         mine.append(("portal.html", os.path.join(HERE, "portal.html")))
