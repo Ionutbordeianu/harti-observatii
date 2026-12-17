@@ -320,16 +320,60 @@ class RoadRain:
         return out,changed
 
 
+def audit_history(cache,grid,mask):
+    """Numai diagnostic. Nu substituim pixelii pierduți cu estimări."""
+    from tendinta import use_evolution
+    folder=cache/'imgw_test_v1'
+    source=folder/'scores.json'
+    if not source.exists():
+        return
+    marker=folder/'audit46.txt'
+    version=str(source.stat().st_size)
+    if marker.exists() and marker.read_text()==version:
+        return
+    rows=json.loads(source.read_text())
+    records={(r[0],r[4],r[3]):r for r in rows if r[1:3]==['4-6','recent']}
+    samples=sorted((s,h,r) for (s,h,m),r in records.items() if m=='mix' and r[5][1])
+    print('IMGW istoric 4-6: ora UTC, termen, umede, detectate, false, modele [umede,detectate,false]; '
+          'cadre disponibile: toate punctele umede ANM pe teritoriul țării, voturi 0..5, inițial uscate, slabe',flush=True)
+    for s,h,r in samples[-96:]:
+        t=datetime.strptime(s,FMT).replace(tzinfo=UTC)
+        previous=t-timedelta(minutes=h)
+        models=[records[s,h,m][6][1:4] if (s,h,m) in records else None for m in MODELS]
+        info=[s,h,r[5][1:4],r[6][1:4],models]
+        try:
+            path=cache/'gl6_v1'
+            with np.load(path/(previous.strftime(FMT)+'.npz')) as issue,np.load(path/(s+'.npz')) as target:
+                alt=issue.get('e'+str(h))
+                votes=alt if use_evolution(h,alt) else issue[str(h)]
+                initial=issue['initial']
+                obs=target['initial']
+                wet=mask&(votes<=5)&np.isfinite(obs)&(obs>=.1)
+                info.append([int(wet.sum()),np.bincount(votes[wet],minlength=6).tolist(),
+                             int((wet&(initial<.1)).sum()),int((wet&(obs<1)).sum())])
+        except (OSError,ValueError,KeyError):
+            pass
+        print('IMGW46H',json.dumps(info,separators=(',',':')),flush=True)
+    marker.write_text(version)
+
+
 def main():
     key=json.loads(Path('radar/galati.js').read_text().split('=',1)[1].strip().rstrip(';'))['key']
     t=datetime.strptime(key,FMT).replace(tzinfo=UTC)
-    if t.minute not in (0,30) or not 0<=(datetime.now(UTC)-t).total_seconds()<1500:
+    due=t.minute in (0,30) and 0<=(datetime.now(UTC)-t).total_seconds()<1500
+    if not due and Path('radar_cache/imgw_test_v1/audit46.txt').exists():
         return
     import radar_galati as radar
     from miscare_opera import national_mask
     from tendinta import STEP
     grid=tuple(g[radar.PSL][::STEP,::STEP] for g in (radar.GLAT,radar.GLON))
     mask=national_mask('radar/harta_ro.js',grid)
+    try:
+        audit_history(Path(radar.CACHE),grid,mask)
+    except Exception as exc:
+        print('IMGW diagnostic indisponibil',exc,flush=True)
+    if not due:
+        return
     obs=radar.load_comp(key)
     run(Path(radar.CACHE),t,grid,mask,None if obs is None else obs[radar.PSL][::STEP,::STEP][mask])
 
