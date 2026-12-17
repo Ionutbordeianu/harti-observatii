@@ -1,8 +1,3 @@
-
-
-
-pictograma MD
-ghid-vara-convec-eumetnet
 # Ghid Operațional de Vară — Convecție & Semnale Satelitare (EUMETNET / EUMETSAT)
 
 Referință rapidă pentru nowcasting convectiv pe România folosind produsele satelitare EUMETSAT (MSG / MTG) și principiile de analiză EUMETNET.
@@ -36,4 +31,3 @@ Referință rapidă pentru nowcasting convectiv pe România folosind produsele s
 | **Forfecare 0–6 km (DLS)** | 12 – 18 m/s | > 20 m/s |
 | **SRH 0–3 km** | 100 – 200 m²/s² | > 250 m²/s² |
 | **BT minim (IR 10.8 µm)** | -50°C … -58°C | < -60°C (cu OT pronunțat) |
-Investigating download failures within browser environments

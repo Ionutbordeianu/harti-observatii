@@ -282,9 +282,9 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
 const LOCAL=location.protocol==='file:';
 const W='https://ionutbordeianu.github.io/';
 const URLS={
- 'prog-imgw-alaro':'imgw.html?model=alaro',
- 'prog-imgw-arome':'imgw.html?model=arome',
- 'prog-imgw-icon':'imgw.html?model=icon',
+ 'prog-imgw-alaro':LOCAL?'imgw.html?model=alaro':W+'harti-observatii/imgw.html?model=alaro',
+ 'prog-imgw-arome':LOCAL?'imgw.html?model=arome':W+'harti-observatii/imgw.html?model=arome',
+ 'prog-imgw-icon':LOCAL?'imgw.html?model=icon':W+'harti-observatii/imgw.html?model=icon',
  'prog-aladin':LOCAL?'../HartiAladin4/index.html':W+'harti-aladin/',
  'prog-alaro':LOCAL?'../HartiALARO4/index.html':W+'harti-meteo/',
  'prog-icon':LOCAL?'../HartiICON/index.html':W+'harti-icon/',
