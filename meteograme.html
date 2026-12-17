@@ -70,7 +70,11 @@ const ENS=[
  {id:"icon_seamless_eps",meta:"dwd_icon_eu_eps_native",n:"DWD ICON-EPS (EU + global)",s:"ICON-EPS",days:8,c:"#2a9d4b",ev:"ICON"}];
 // GEM (Canada) și ansamblul lui GEPS scoase la 07.12.2026: erori de temperatură mult peste celelalte modele (vezi Evaluare)
 const COMBO={id:"combo",n:"Toate ansamblurile combinate (super-ansamblu)"};
-const DET=[
+const IMGW=[
+ {id:"imgw_alaro",img:"alaro",n:"ALARO IMGW · 4 km",c:"#884063"},
+ {id:"imgw_arome",img:"arome",n:"AROME IMGW · 2 km",c:"#0387a6"},
+ {id:"imgw_icon",img:"icon",n:"ICON IMGW · 2,5 km",c:"#64751b"}];
+const DET=[...IMGW,
  {id:"aladin",site:"harti-aladin",n:"ALADIN (2,3 km)",c:"#0e9f9a",ev:"ALADIN"},
  {id:"alaro",site:"harti-meteo",n:"ALARO-4",c:"#b5651d",ev:"ALARO"},
  {id:"ecmwf_ifs025",meta:"ecmwf_ifs025",n:"ECMWF IFS",c:"#1f5fbf",ev:"ECMWF"},
@@ -129,6 +133,7 @@ $("#spag").onchange=()=>render();
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{TAB=b.dataset.t;document.querySelectorAll("#tabs button").forEach(x=>x.setAttribute("aria-pressed",x===b));load()});
 function comboList(){return ENS.filter(m=>!m.nocombo)}
 function modsList(){return TAB==="det"?DET:(ENSI<0?comboList():[])}
+try{if(!localStorage.getItem('mgImgwChoice'))IMGW.forEach(m=>OFF.add('d:'+m.id))}catch{IMGW.forEach(m=>OFF.add('d:'+m.id))}
 const pfx=()=>TAB==="det"?"d:":"e:";
 function ui(){const e=TAB!=="det";$("#ensm").style.display=e?"":"none";$("#spl").style.display=TAB==="ens"&&ENSI>=0?"":"none";
  const L=modsList(),box=$("#mods");box.innerHTML="";box.style.display=L.length?"":"none";
@@ -136,7 +141,7 @@ function ui(){const e=TAB!=="det";$("#ensm").style.display=e?"":"none";$("#spl")
  L.forEach(m=>{const b=document.createElement("button");b.innerHTML="<i style='background:"+m.c+"'></i>"+(m.s||m.n);const key=pfx()+m.id;if(OFF.has(key))b.className="off";
   b.title="Apasă pentru a include / exclude modelul";
   b.onclick=()=>{if(OFF.has(key))OFF.delete(key);else{const on=L.filter(x=>!OFF.has(pfx()+x.id));if(on.length<=1)return;OFF.add(key)}
-   try{localStorage.setItem("mgOff",JSON.stringify([...OFF]))}catch(e){}ui();if(TAB==="det")render();else load()};box.appendChild(b)})}
+   try{if(m.img)localStorage.setItem('mgImgwChoice','1');localStorage.setItem("mgOff" ,JSON.stringify([...OFF]))}catch(e){}ui();if(TAB==="det"){render();if(m.img&&isOn("d:",m))loadImgw(LOADN)}else load()};box.appendChild(b)})}
 const isOn=(p,m)=>!OFF.has(p+m.id);
 
 // ---------- ponderi din evaluare (evaluare/ponderi.js: window.PONDERI = {var: {T: {ECMWF: 0.3, …}, …}}) ----------
@@ -197,17 +202,133 @@ function runTxt(m){const t=m&&m.last_run_initialisation_time;return t&&Date.now(
 const jc={};
 async function getJSON(u){const now=Date.now();if(jc[u]&&now-jc[u].t<10*60000)return jc[u].j;const j=await omJSON(u);jc[u]={t:now,j};return j}
 const LL=()=>"latitude="+LOC.lat.toFixed(4)+"&longitude="+LOC.lon.toFixed(4)+"&timezone=GMT&timeformat=unixtime";
+
+let catalogTime=0,catalog;
+async function imgwPoint(code,loc,active){
+const MODELS={
+ alaro:{name:'ALARO IMGW · 4 km',prefix:'alaro4k0',z:6,south:39,east:32.971},
+ arome:{name:'AROME IMGW · 2 km',prefix:'arome2k0',z:7,south:45.305,east:28.364},
+ icon:{name:'ICON IMGW · 2,5 km',prefix:'icon2k5',z:7,south:45.45,east:28.03}
+};
+const model=MODELS[code],tilesByVar=new Map(),x=+loc.lon,y=+loc.lat;
+const VARS=[
+ {id:'t',tag:'t-2-agl',lab:'Temperatură 2 m',u:'°C'},
+ {id:'rh',tag:'rh-2-agl',lab:'Umezeală relativă',u:'%'},
+ {id:'pr',tag:'precip-0-sfc',lab:'Precipitații',u:'mm/h',acc:true},
+ {id:'imgw_rain_rate',tag:'ra-0-sfc',lab:'Ploaie (intensitate)',u:'mm/h'},
+ {id:'imgw_snow_rate',tag:'sn-0-sfc',lab:'Ninsoare (intensitate)',u:'mm/h'},
+ {id:'w',tag:'spd-10-agl',lab:'Vânt la 10 m',u:'km/h'},
+ {id:'g',tag:'gust-10-agl',lab:'Rafale de vânt',u:'km/h'},
+ {id:'p',tag:'press-0-amsl',lab:'Presiune (nivelul mării)',u:'hPa'},
+ {id:'c',tag:'tcc-0-sfc',lab:'Nebulozitate totală',u:'%'}
+];
+const A='https://tilesources-a.imgw.pl', B='https://tilesources-b.imgw.pl', OFM='https://tiles.openfreemap.org/styles/';
+const utc=s=>Date.UTC(+s.slice(0,4),+s.slice(4,6)-1,+s.slice(6,8),+s.slice(9,11));
+const tileURL=(tag,z,y,x)=>A+'/tileserver.php?/index.json?/'+tag+'/'+z+'/'+y+'/'+x+'.png';
+const proj=(lon,lat)=>[(lon+180)/360,(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2];
+const colors={"t-2-agl":{"2c008c":"-30","380a9b":"-29","4515aa":"-28","5220b9":"-27","5f2bc8":"-26","6c36d8":"-25","7745db":"-24","8254df":"-23","8d63e2":"-22","9872e6":"-21","a482ea":"-20","8479ed":"-19","6571f0":"-18","4569f4":"-17","2661f7":"-16","0759fb":"-15","1c67fa":"-14","3175fa":"-13","4683fa":"-12","5b91fa":"-11","719ffa":"-10","5a99eb":"-9","4394dc":"-8","2d8fce":"-7","168abf":"-6","0085b1":"-5","0a93c0":"-4","14a1d0":"-3","1eafdf":"-2","28bdef":"-1","33ccff":"0","47cdd4":"1","5cceaa":"2","70cf80":"3","85d056":"4","9ad12c":"5","8fc523":"6","85ba1a":"7","7aaf11":"8","70a408":"9","669900":"10","84a300":"11","a3ad00":"12","c1b700":"13","e0c100":"14","ffcc00":"15","f4c300":"16","e9bb00":"17","dfb200":"18","d4aa00":"19","caa200":"20","d4a000":"21","df9e00":"22","e99c00":"23","f49a00":"24","ff9900":"25","f48400":"26","ea7000":"27","e05b00":"28","d64700":"29","cc3300":"30","c23000":"31","b82e00":"32","ae2b00":"33","a52900":"34","9b2600":"35","912400":"36","882100":"37","7e1f00":"38","741c00":"39"},"prec-0-sfc":{"ffffff":"< 0,1","55d2e4":"0,1–0,2","12c0d8":"0,2–0,5","06afc9":"0,5–1","32a2ff":"1–2","0c6bff":"2–5","0140e5":"5–10","5d1bad":"10–15","830088":"15–30","8c0167":"> 30"},"precip-0-sfc":{"ffffff":"fără precipitații","e4f8dc":"ploaie 0,1–0,2","b2eca5":"ploaie 0,2–0,5","80e06e":"ploaie 0,5–1","4ed437":"ploaie 1–2","31bf1a":"ploaie 2–5","29a116":"ploaie 5–10","228312":"ploaie 10–15","a60007":"ploaie 15–30","7c000c":"ploaie > 30","ffefff":"lapoviță 0,1–0,2","ffd6f9":"lapoviță 0,2–0,5","f9b0ec":"lapoviță 0,5–1","e87dd4":"lapoviță 1–2","d74bbd":"lapoviță 2–5","b00793":"lapoviță 5–10","970984":"lapoviță 10–15","b60005":"lapoviță 15–30","990008":"lapoviță > 30","dff3ff":"ninsoare 0,1–0,2","bedfff":"ninsoare 0,2–0,5","9dcbff":"ninsoare 0,5–1","7cb7ff":"ninsoare 1–2","5c9ded":"ninsoare 2–5","3d7dcb":"ninsoare 5–10","fe801b":"ninsoare 10–15","fb4a00":"ninsoare 15–30","f62500":"ninsoare > 30"},"sn-0-sfc":{"ffffff":"< 0,1","afd3ff":"0,1–1","89beff":"1–2","4b9cff":"2–5","0064de":"5–10","003d86":"10–15","ff9900":"15–30","d77407":"> 30"},"rh-2-agl":{"ffffff":"0","fbbcad":"1","f1ab94":"5","e89a7c":"10","de8964":"15","d5784c":"20","ac8d45":"25","84a23f":"30","5bb739":"35","33cc33":"40","35bf35":"45","38b337":"50","3ba739":"55","3e9b3b":"60","3ba76c":"65","38b39d":"70","35bfce":"75","33ccff":"80","19a5d6":"85","007fad":"90","0568a4":"95","0b529b":"100"},"press-0-amsl":{"60ffd4":"970","5bfdcd":"971","56fbc6":"972","52fabf":"973","4df8b9":"974","49f7b2":"975","44f5ab":"976","3ff3a5":"977","3bf29e":"978","36f097":"979","32ef91":"980","32eb9c":"981","32e8a7":"982","32e4b2":"983","32e1bd":"984","32ddc8":"985","32dad3":"986","32d6de":"987","32d3e9":"988","32cff4":"989","33ccff":"990","2dc6f9":"991","28c0f3":"992","23baed":"993","1eb4e7":"994","19aee1":"995","14a8db":"996","0fa2d5":"997","0a9ccf":"998","0596c9":"999","0091c4":"1000","1998bb":"1001","32a0b2":"1002","4ba8a9":"1003","64b0a0":"1004","7eb897":"1005","97c08e":"1006","b0c885":"1007","c9d07c":"1008","e2d873":"1009","fce06a":"1010","fbd868":"1011","fbd166":"1012","fbc964":"1013","fac263":"1014","faba61":"1015","fab35f":"1016","f9ab5e":"1017","f9a45c":"1018","f99c5a":"1019","f99559":"1020","ef8b5a":"1021","e5815b":"1022","dc775c":"1023","d26d5e":"1024","c9645f":"1025","bf5a60":"1026","b55062":"1027","ac4663":"1028","a23c64":"1029","993366":"1030","983265":"1031","983264":"1032","983263":"1033","983162":"1034","983161":"1035","973160":"1036","973060":"1037","97305f":"1038","97305e":"1039","972f5d":"1040","962f5c":"1041","962f5b":"1042","962e5a":"1044","962e59":"1045","962d58":"1046","952d57":"1047","952d56":"1048","952d55":"1049","952c54":"1051","942c53":"1052","942b52":"1053","942b51":"1054","942b50":"1055","942a4f":"1056","932a4e":"1058","93294d":"1059","93294c":"1060","93294b":"1061","93284a":"1062","922849":"1063","922848":"1065","922747":"1066","922746":"1067","912745":"1068","912644":"1069","912643":"1070","912642":"1071","912542":"1072","912541":"1073","902540":"1074","90243f":"1075","90243e":"1076","90243d":"1077","90233c":"1078","8f233c":"1079","8f233b":"1080","8f223a":"1081","8f2239":"1082","8f2238":"1083","8e2237":"1084","8e2136":"1086","8e2135":"1087","8e2034":"1088","8e2033":"1089","8d2032":"1090","8d1f31":"1091","8d1f30":"1093","8d1e2f":"1094","8c1e2e":"1095","8c1e2d":"1096","8c1d2c":"1097","8c1d2b":"1098","8c1d2a":"1100"},"spd-10-agl":{"f3faf1":"0","c3e7bc":"0–5","88d079":"5–10","6ac469":"10–15","4cb85a":"15–20","2eac4b":"20–25","11a03c":"25–30","60a728":"30–35","afae14":"35–40","ffb600":"40–45","ffaa00":"45–50","ff9f00":"50–55","ff9400":"55–60","ff8900":"60–65","ff7e00":"65–70","f35e0a":"70–75","e73f14":"75–80","db1f1e":"80–85","d00028":"85–90","c60226":"90–95","bd0425":"95–100","b40624":"100–105","ab0823":"105–110","a20a22":"110–115","990d21":"115–120","900f20":"120–125","87111f":"125–130","7e131e":"130–135","75151d":"135–140","6c171c":"140–145","631a1b":"145–150","591314":"> 150"},"tcc-0-sfc":{"ffffff":"0","f8f8f8":"5","f1f1f1":"10","eaeaea":"15","e3e3e3":"20","dcdcdc":"25","d5d5d5":"30","cfcfcf":"35","c8c8c8":"40","c1c1c1":"45","bababa":"50","b3b3b3":"55","acacac":"60","a5a5a5":"65","9f9f9f":"70","989898":"75","919191":"80","8a8a8a":"85","838383":"90","7c7c7c":"95","767676":"100"}};
+const west=18.985,north=49.5035,east=Math.min(29.995,model.east),south=Math.max(42.4895,model.south);
+const [left,topY]=proj(west,north),[right,bottomY]=proj(east,south);
+const inside=(x,y)=>x>=west&&x<east&&y>south&&y<=north;
+const tileCache=new Map();
+function tile(tag,x,y){
+ const url=tileURL(tag,model.z,y,x);
+ if(tileCache.has(url))return tileCache.get(url);
+ const im=new Image();im.crossOrigin='anonymous';im.src=url;
+ const promise=im.decode().then(()=>im).catch(()=>{tileCache.delete(url);return null});
+ tileCache.set(url,promise);if(tileCache.size>32)tileCache.delete(tileCache.keys().next().value);return promise
+}
+function decodePixel(tag,[r,g,b,a]){
+ if(!a)return null;
+ if(tag==='precip-0-sfc'&&r===g&&g===b&&[120,133,147,161,174,189,200,214,227,242,255].includes(r)&&a===(r===120?180:r===133?167:154))return 'fără precipitații';
+ const key=({'ra-0-sfc':'prec-0-sfc','gust-10-agl':'spd-10-agl'})[tag]||tag;
+ const hex=((r<<16)|(g<<8)|b).toString(16).padStart(6,'0');
+ return colors[key]?.[hex]??null
+}
+const pixel=document.createElement('canvas');pixel.width=pixel.height=1;
+async function sampleAt(tag,v,x,y){
+ if(!inside(x,y))return null;
+ const [u,w]=proj(x,y),size=256*2**model.z,i=Math.floor(u*size),j=Math.floor(w*size);
+ const im=await tile(tag,i>>8,j>>8);if(!im)return null;
+ const c=pixel.getContext('2d',{willReadFrequently:true});c.clearRect(0,0,1,1);c.drawImage(im,i%256,j%256,1,1,0,0,1,1);
+ return decodePixel(v.tag,c.getImageData(0,0,1,1).data)
+}
+
+function midpoint(label){
+ if(label==='fără precipitații')return 0;
+ const a=label?.replaceAll(',','.').match(/-?\d+(?:\.\d+)?/g)?.map(Number);
+ if(!a)return NaN;
+ return label.includes('<')?a[0]/2:a.length===2?(a[0]+a[1])/2:a[0]
+}
+
+async function series(times,x,y,active){
+ const ids=['t','rh','pr','w','g','c','p'],D={},jobs=[];
+ for(const id of ids){
+  const v=VARS.find(v=>v.id===id);
+  D[id]=times.map(()=>NaN);
+  times.forEach((t,i)=>{
+   const tag=tilesByVar.get(id)?.get(t);
+   if(tag)jobs.push(async()=>{
+    const label=await sampleAt(tag,v,x,y);
+    D[id][i]=label?.includes('>')?NaN:midpoint(label)
+   })
+  })
+ }
+ await Promise.all(Array.from({length:4},async()=>{while(active()&&jobs.length)await jobs.shift()()}));
+ return D
+}
+
+ if(!inside(x,y))throw Error('în afara domeniului');
+ if(!catalog||Date.now()-catalogTime>300000){
+  catalogTime=Date.now();
+  catalog=fetch(A+'/vector/tms.xml').then(r=>{if(!r.ok)throw Error();return r.text()}).then(xml=>new DOMParser().parseFromString(xml,'application/xml')).catch(()=>{catalog=null;throw Error('catalog indisponibil')})
+ }
+ const doc=await catalog,grouped=tilesByVar;
+  for(const entry of doc.querySelectorAll('TileMap')){const name=entry.getAttribute('title')||'',m=name.match(new RegExp('^'+model.prefix+'-(.+)-(\\d{8}T\\d{2}0000Z)$'));if(!m)continue;const v=VARS.find(v=>v.tag===m[1]);if(!v)continue;const t=utc(m[2]);if(!Number.isFinite(t))continue;if(!grouped.has(v.id))grouped.set(v.id,new Map());grouped.get(v.id).set(t,name)}
+
+ const first=Math.floor(Date.now()/36e5)*36e5;
+ const list=Array.from({length:13},(_,i)=>first+i*36e5);
+ const d=await series(list,x,y,active),hourly={time:list.map(t=>t/1000)};
+ let found=false;
+ for(const [id,k] of Object.entries({t:'temperature_2m',p:'pressure_msl',w:'wind_speed_10m',g:'wind_gusts_10m',c:'cloud_cover',pr:'imgw_rate',rh:'imgw_rh'})){
+  if(!d[id].some(Number.isFinite))continue;
+  found=true;hourly[k]=d[id].map(v=>Number.isFinite(v)?v:null)
+ }
+ if(!found)throw Error('fără date la aceste ore');
+ return {hourly}
+}
+async function loadImgw(my){
+ const state=DATA;
+ if(!state?.det||state.busy)return;
+ state.busy=true;
+ const active=()=>my===LOADN&&state===DATA&&TAB==='det';
+ try{
+ while(active()){
+  const m=IMGW.find(m=>isOn('d:',m)&&!state.det.some(r=>r.m===m));
+  if(!m)break;
+  const note=document.createElement('span');$('#info').append(note);
+  note.textContent=' · '+m.n+' …';
+  const keep=()=>active()&&isOn('d:',m);
+  try{
+   const j=await imgwPoint(m.img,LOC,keep);
+   if(keep()){state.det.push({m,j});note.textContent=' · '+m.n+' ≈ clase IMGW, rulări posibil diferite';render()}
+   else note.remove()
+  }catch(e){if(keep()){state.det.push({m,err:true});note.textContent=' · '+m.n+' · '+e.message}else note.remove()}
+ }
+ }finally{state.busy=false}
+}
+
 const HV=VARS.map(v=>v.k).join(",");
 const ensURL=m=>"https://ensemble-api.open-meteo.com/v1/ensemble?"+LL()+"&forecast_days="+m.days+"&hourly="+HV+"&models="+m.id;
 let LOADN=0;
-async function load(){ui();const my=++LOADN;$("#info").textContent="Se încarcă "+LOC.n+"…";$("#main").innerHTML="";CHARTS=[];
+async function load(){DATA=null;ui();const my=++LOADN;$("#info").textContent="Se încarcă "+LOC.n+"…";$("#main").innerHTML="";CHARTS=[];
  await loadPond();
  try{
   if(TAB==="det"){
-   const res=await Promise.all(DET.map(async m=>{try{if(m.site){const d=await siteDet(m.site);return {m,j:d.j,mt:d.mt}}
+   const res=await Promise.all(DET.filter(m=>!m.img).map(async m=>{try{if(m.site){const d=await siteDet(m.site);return {m,j:d.j,mt:d.mt}}
     const [j,mt]=await Promise.all([getJSON("https://api.open-meteo.com/v1/forecast?"+LL()+"&forecast_days=16&hourly="+HV+"&models="+m.id),meta("https://api.open-meteo.com",m.meta)]);return {m,j,mt}}catch(e){return {m,err:e.message}}}));
    if(my!==LOADN)return;DATA={det:res};
-   const ok=res.filter(r=>r.j);if(!ok.length)throw new Error("niciun model nu a răspuns");const el=ok.find(r=>r.j.elevation!=null);
+   const ok=res.filter(r=>r.j);const el=ok.find(r=>r.j.elevation!=null);
    $("#info").innerHTML=esc(LOC.n)+" ("+fmtN(LOC.lat,3)+"°N, "+fmtN(LOC.lon,3)+"°E"+(el?"; altitudine "+fmtN(el.j.elevation,0)+" m":"")+") · "+res.map(r=>"<b style='color:"+r.m.c+"'>"+r.m.n+"</b> "+(r.j?runTxt(r.mt):"<span class=err>indisponibil</span>")).join(" · ");
   }else{
    const list=ENSI<0?comboList().filter(m=>isOn("e:",m)):[ENS[ENSI]];
@@ -220,7 +341,7 @@ async function load(){ui();const my=++LOADN;$("#info").textContent="Se încarcă
     (ENSI<0?"<b>Super-ansamblu</b> · "+res.map(r=>"<b style='color:"+r.m.c+"'>"+r.m.s+"</b> "+(r.j?runTxt(r.mt)+", "+nm(r)+" scenarii":"<span class=err>indisponibil</span>")).join(" · ")
      :"<b>"+ok[0].m.n+"</b> · "+runTxt(ok[0].mt)+" · "+nm(ok[0])+" scenarii");
   }
-  render();
+  render();if(TAB==='det')loadImgw(my);
  }catch(e){if(my===LOADN)$("#info").innerHTML="<span class=err>Datele nu pot fi citite acum: "+esc(e.message)+"</span>"}}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 
@@ -287,14 +408,16 @@ function renderEns(){const S0=DATA.ens,T=S0.T,combo=DATA.combo;
  const n=document.createElement("p");n.className="note";n.innerHTML=(combo?"Super-ansamblul pune laolaltă scenariile tuturor ansamblurilor incluse; fiecare model are aceeași greutate totală (sau ponderea din evaluare, când există destule date), împărțită egal între scenariile lui. Se calculează doar unde există cel puțin două modele. ":"")+"Scenariile ansamblului pornesc din stări inițiale ușor diferite: cu cât banda e mai largă, cu atât prognoza e mai nesigură. Ora afișată: ora României. Precipitațiile pe 6 ore se adună pe intervalele care se încheie la 00, 06, 12 și 18 UTC (iarna 02, 08, 14, 20 ora României). Date: Open-Meteo (ECMWF, UK Met Office, NOAA, DWD, ECCC — licențe deschise).";$("#main").appendChild(n)}
 
 function renderDet(){const R=DATA.det.filter(r=>r.j&&isOn("d:",r.m));
- const leg=R.map(r=>"<span><i style='background:"+r.m.c+";height:3px'></i>"+r.m.n+"</span>").join("")+(R.length>=2?"<span><i style='background:#111;height:4px'></i>combinat</span>":"");
- for(const v of VARS){const L=[];for(const r of R){const h=r.j.hourly,a=h[v.k];if(!a)continue;const n=lastValid([a],a.length);if(!n)continue;L.push({m:r.m,t:h.time.slice(0,n),raw:a.slice(0,n)})}
+ const leg=R.map(r=>"<span><i style='background:"+r.m.c+";height:3px'></i>"+r.m.n+"</span>").join("")+(R.filter(r=>!r.m.img).length>=2?"<span><i style='background:#111;height:4px'></i>combinat</span>":"");
+ const extra=R.some(r=>r.m.img)?[{k:'imgw_rate',t:'Intensitatea precipitațiilor IMGW',u:'mm/h',dec:2},{k:'imgw_rh',t:'Umezeală relativă IMGW',u:'%',dec:0,lo:0,hi:100}]:[];
+ for(const v of [...VARS,...extra]){const L=[];for(const r of R){const h=r.j.hourly,a=h[v.k];if(!a)continue;const n=lastValid([a],a.length);if(!n)continue;L.push({m:r.m,t:h.time.slice(0,n),raw:a.slice(0,n)})}
   if(!L.length){na(v,"Niciun model inclus nu dă această variabilă.");continue}
   // combinatul: media ponderată a modelelor disponibile la fiecare oră (cel puțin două)
   let comb=null,wtxt="";
-  if(L.length>=2){const W=weightsFor(L.map(l=>l.m),v.ev);const t0=Math.min(...L.map(l=>l.t[0])),t1=Math.max(...L.map(l=>l.t[l.t.length-1]));const t=[],y=[];
-   for(let x=t0;x<=t1;x+=3600){let s=0,ws=0,n=0;L.forEach((l,i)=>{const k=Math.round((x-l.t[0])/3600);const q=k>=0&&k<l.raw.length?l.raw[k]:null;if(q!=null){s+=q*W.w[i];ws+=W.w[i];n++}});t.push(x);y.push(n>=2?s/ws:null)}
-   const tw=W.w.reduce((s,a)=>s+a,0);wtxt=(W.src==="evaluare"?"combinat: ponderi după evaluarea la stațiile ANM: ":"combinat: ponderi egale (evaluarea nu are încă destule date): ")+wlist(L.map(l=>l.m.n.split(" (")[0]),W.w);
+  const base=L.filter(l=>!l.m.img);
+  if(base.length>=2){const W=weightsFor(base.map(l=>l.m),v.ev);const t0=Math.min(...base.map(l=>l.t[0])),t1=Math.max(...base.map(l=>l.t[l.t.length-1]));const t=[],y=[];
+   for(let x=t0;x<=t1;x+=3600){let s=0,ws=0,n=0;base.forEach((l,i)=>{const k=Math.round((x-l.t[0])/3600);const q=k>=0&&k<l.raw.length?l.raw[k]:null;if(q!=null){s+=q*W.w[i];ws+=W.w[i];n++}});t.push(x);y.push(n>=2?s/ws:null)}
+   const tw=W.w.reduce((s,a)=>s+a,0);wtxt=(W.src==="evaluare"?"combinat: ponderi după evaluarea la stațiile ANM: ":"combinat: ponderi egale (evaluarea nu are încă destule date): ")+wlist(base.map(l=>l.m.n.split(" (")[0]),W.w);
    comb={m:{n:"Combinat",c:"#111"},t,raw:y,comb:true}}
   const all=comb?L.concat([comb]):L;
   // sumele încep pentru toate modelele de la ora curentă (rulările încep la ore diferite, deci sumele de la
@@ -304,7 +427,7 @@ function renderDet(){const R=DATA.det.filter(r=>r.j&&isOn("d:",r.m));
   const miss=R.filter(r=>!L.some(l=>l.m===r.m)).map(r=>r.m.n);
   const cv=card({t:v.acc?v.t+" cumulate":v.t,u:v.u},(v.acc?"suma de acum înainte (de la ora curentă), la fel pentru toate modelele; ":"")+wtxt+(miss.length?"; fără date la: "+miss.join(", "):""),leg);
   CHARTS.push({cv,v,kind:"det",L:all})}
- const n=document.createElement("p");n.className="note";n.innerHTML="Fiecare linie e un model, cu ultima rulare disponibilă; ALADIN și ALARO vin de pe paginile lor de hărți (punctul de grilă la ~7 km cel mai apropiat; fără temperaturile la 850 și 500 hPa; ninsoarea din mm apă, 1 mm = 0,7 cm); linia neagră groasă e prognoza combinată (media ponderată a modelelor incluse, doar unde sunt cel puțin două). Apasă pe numele unui model, sus, ca să-l incluzi sau să-l excluzi. ICON: ICON-D2 / ICON-EU / ICON global, după distanță. UKMO: modelul global de 10 km. GFS: 0,25°. Ora afișată: ora României. Date: Open-Meteo.";$("#main").appendChild(n)}
+ const n=document.createElement("p");n.className="note";n.innerHTML="IMGW · activează modelele de sus pentru 13 termene. Valorile sunt aproximări din clasele de culoare, excluse din media ponderată. Intensitatea în mm/h este afișată separat de cumul. Fiecare linie e un model, cu ultima rulare disponibilă; ALADIN și ALARO vin de pe paginile lor de hărți (punctul de grilă la ~7 km cel mai apropiat; fără temperaturile la 850 și 500 hPa; ninsoarea din mm apă, 1 mm = 0,7 cm); linia neagră groasă e prognoza combinată (media ponderată a modelelor incluse, doar unde sunt cel puțin două). Apasă pe numele unui model, sus, ca să-l incluzi sau să-l excluzi. ICON: ICON-D2 / ICON-EU / ICON global, după distanță. UKMO: modelul global de 10 km. GFS: 0,25°. Ora afișată: ora României. Date: Open-Meteo.";$("#main").appendChild(n)}
 
 // ---------- zile ----------
 function renderDays(){const S0=DATA.ens,T=S0.T,combo=DATA.combo;const days={};T.forEach((x,i)=>{const d=ymdF.format(new Date(x*1000));(days[d]=days[d]||[]).push(i)});
