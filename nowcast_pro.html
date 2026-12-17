@@ -1,40 +1,122 @@
 <!doctype html>
 <html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NOWCAST PRO · Atmosfera României</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#091622;color:#edf6fb;font:15px/1.5 system-ui,sans-serif}
-main,header{max-width:1320px;margin:auto;padding:20px 3%}header,nav,.bar,.row,.keys{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-header{border-bottom:1px solid #264151}header b{font-size:21px;letter-spacing:-.7px}b em{color:#56e3c6;font-style:normal}a{color:#acddd9;text-decoration:none}a:hover{text-decoration:underline}
-small,p,footer{color:#a7becd;font-size:13px}h1{font-size:clamp(22px,3vw,32px);line-height:1.2;margin:5px 0 8px;letter-spacing:-.7px}p{margin:5px 0}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;margin:17px 0}
-section,aside{background:#102434;border:1px solid #294151;border-radius:17px;overflow:hidden}
-aside,.pad{padding:18px}button,select{color:inherit;background:#183345;border:1px solid #365364;font:inherit;border-radius:9px;min-height:42px;padding:8px 13px;cursor:pointer;max-width:100%}
-button[aria-pressed=true],button:hover{background:#76e5cb;color:#072d34;border-color:#76e5cb}
-select{appearance:none;background:#183345 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='10'%3E%3Cpath d='M1 1L9 8L17 1' stroke='white' fill='none'/%3E%3C/svg%3E") right 12px center no-repeat;font:15px/24px Arial,"DejaVu Sans",sans-serif;height:48px;padding:0 12px;width:100%;margin:7px 0 13px}label,.cap{font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#8eb4c6}
-canvas{width:100%;display:block;cursor:crosshair;background:#0a1c29}#hours{display:flex;gap:5px;flex-wrap:wrap}#hours button{flex:1;padding:6px;min-width:45px;font-size:13px}
-#legend{display:flex;margin:8px 0 16px}#legend span{flex:1;border-top:7px solid;padding-top:5px;text-align:center;font-size:12px}
-#status{color:#ffc580;font-weight:600}#value{font-size:29px;font-weight:650;color:#79e6d3}
-.row{border-bottom:1px solid #294555;padding:8px 0;font-size:13px}.row b{font-variant-numeric:tabular-nums}
-#info{min-height:62px}#time{font-variant-numeric:tabular-nums;color:#7fe6d5}
-footer{padding-bottom:22px}#place{margin-top:16px}#badge{font-size:13px}#notice{color:#ffd697}
-@media(max-width:850px){.grid{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr;gap:14px}.pad,aside{padding:12px}nav{gap:14px;font-size:13px}main,header{padding:14px 3%}}
-@media(max-width:560px){aside{display:block}.grid{gap:10px}header b{font-size:18px}.bar{gap:6px}#hours button{min-width:39px}#info{min-height:0}#badge{width:100%}}
+:root{color-scheme:dark;--bg:#0f1418;--panel:#161d23;--line:#26313a;--ink:#e6ecef;--muted:#a2afb9;--mut:var(--muted);--accent:#5cc8d6;--acc:var(--accent);--display:"Archivo",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body)}
+body>header{background:var(--bg);padding:12px 18px;gap:6px 18px;border-bottom:1px solid var(--line)}
+body>header h1{font:700 19px/1.2 var(--display);margin:0;letter-spacing:.01em;text-wrap:balance}
+aside h2{font:500 11px/1.3 var(--body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+aside,button,select{scrollbar-color:#40515e var(--bg)}
+input{accent-color:var(--accent)}
+button:not([class^=maplibregl]),select{font-family:var(--body);border-radius:6px}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+aside button[aria-pressed=true],main button[aria-pressed=true],.var[aria-pressed=true]{color:var(--ink);background:#1f3540;border-color:#31525b;box-shadow:inset 3px 0 var(--accent)}
+aside button:hover:enabled,main button:not(.maplibregl-ctrl-icon):hover:enabled{background-color:#253943;color:var(--ink)}
+.maplibregl-popup-content{background:#161d23;color:#e6ecef}
+.maplibregl-popup-close-button{color:inherit}
+.maplibregl-ctrl-attrib,.maplibregl-ctrl-scale{color:#22313a!important;background:rgba(255,255,255,.88)!important}
+.maplibregl-ctrl-attrib a{color:#1a3b4a!important}
+@media(max-width:760px){body>header{padding:9px 12px}body>header h1{font-size:17px}}
+#hov b,#hov .m{color:var(--ink)}
+.maplibregl-ctrl-group{background:var(--panel)!important;border:1px solid var(--line)}
+.maplibregl-ctrl-group button{background:transparent!important;color:var(--ink)}
+.maplibregl-ctrl-group button+button{border-top:1px solid var(--line)!important}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}
+.maplibregl-ctrl-attrib a{font-size:11px}
+*{box-sizing:border-box}
+body{margin:0;display:flex;flex-direction:column;height:100dvh}
+header,.links,.bar,.timeline,.row,.chips,.modes,.times,nav,#hours,.legend,.opacity{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.links{margin-left:auto;font-size:13px;gap:14px}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+p{margin:5px 0}
+.note,small,footer,aside p,#info,.status,.help,#scale,#value{color:var(--muted);font-size:12px}
+button,select{cursor:pointer;background:var(--panel);color:var(--ink);border:1px solid var(--line);font-size:13px;min-height:32px;padding:5px 10px;max-width:100%;min-width:0}
+button:disabled,select:disabled{color:#94a1ac;cursor:default;border-color:transparent}
+main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);padding:12px;overflow:auto;min-width:0}
+h2,.cap{font:500 11px/1.3 var(--body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:16px 0 7px 5px}
+aside h2:first-child{margin-top:0}
+aside select{width:100%;margin-bottom:6px}
+.modes,nav,#variables{display:grid;grid-template-columns:1fr;gap:4px;min-width:0}
+#variables[hidden]{display:none}
+.modes button,nav button,#variables button{text-align:left;padding:7px 10px;border:0;background:transparent;font-size:14px;line-height:1.26}
+#variables button[aria-pressed=true],.modes button[aria-pressed=true],nav button[aria-pressed=true]{background:#1f3540}
+.stage{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:auto}
+.chips{padding:9px 14px;border-bottom:1px solid var(--line)}
+.chip{display:flex;flex-direction:column;border-radius:6px;padding:5px 10px;background:var(--panel);border:1px solid var(--line);gap:2px;max-width:100%}
+.chip>span:first-child{font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.chip>b,.chip>strong,#rate{font:500 15px var(--mono);letter-spacing:-.02em}
+#rate,#value,#unit{color:var(--accent)}.late,#notice,#status:not(:empty){color:#ffc580}
+.chips .status{font:13px var(--body);margin-left:auto}
+#surface{position:relative;display:grid;place-items:center;flex:1 0 300px;min-width:0;overflow:hidden;background:#102330}
+#surface>canvas{display:block;position:absolute;max-width:100%;max-height:100%;width:auto;height:auto;cursor:crosshair}
+#geo,#vector,.weatherPixels{position:absolute;inset:0;width:100%;height:100%}
+#geo{visibility:hidden}
+.detailed #geo{visibility:visible}
+.detailed>canvas{opacity:0;pointer-events:none}
+.weatherPixels{pointer-events:none}
+.maplibregl-ctrl-bottom-right{z-index:4}
+#surface img{position:absolute;right:9px;top:50%;transform:translateY(-50%);background:#fff;max-height:83%;max-width:10%;border-radius:4px;pointer-events:none}
+#surface img[src*="precip-"]{max-width:24%}
+.bottom{border-top:1px solid var(--line);padding:9px 14px;display:grid;gap:7px}
+.legend{font-size:12px;gap:4px 12px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:4px}
+#scale i{display:inline-block;width:44%;height:10px;border-radius:3px;background:linear-gradient(to right,#1244ae,#00b8db,#6ad393,#ffd44d,#ef573f,#960f65)}
+.bar,.row{justify-content:space-between}
+.row{border-bottom:1px solid var(--line);padding:5px;font-size:12px}
+.row b,.timeline select,.opacity output,td:last-child{font:500 12px var(--mono)}
+.timeline input,.opacity input{flex:1;min-width:0}
+.timeline select{max-width:100%}
+.timeline button{min-width:36px}
+#hours{gap:4px}#hours button{flex:auto;font:500 12px var(--mono);padding:4px}
+#hours button[aria-pressed=true]{box-shadow:inset 0 -3px var(--accent)}
+#hours+#notice:empty,#info:empty,#value:empty,#scale:empty,.bottom p:empty{display:none}
+#legend.bands{display:flex;gap:0}
+.bands span{flex:1;text-align:center;padding-top:3px;border-top:7px solid;font:11px var(--mono)}
+details{border-top:1px solid var(--line);margin-top:12px;padding:10px 0}
+summary{cursor:pointer;color:var(--accent);font-weight:500}
+table{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}
+td,th{padding:6px 2px;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+td small{display:block;font-size:10px}th:last-child,td:last-child{text-align:right}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:8px;font-size:13px}
+.opacity{flex:1 1 124px;flex-wrap:nowrap;min-width:115px}.opacity input{width:76px}
+#coverage{margin:0!important}
+@media(min-width:761px){aside:has(#variables:not([hidden])) .choose{display:none}}
+@media(max-width:760px){
+ body{height:auto}main{display:flex;flex-direction:column}aside{display:contents}aside>.primary{padding:8px 10px;border-bottom:1px solid var(--line)}aside>.secondary{order:3;padding:10px}
+ #surface{flex:0 0 clamp(300px,54svh,650px)}#surface.local{flex-basis:min(97vw,60svh)}
+ .stage{overflow:visible}.links{margin:0;gap:10px;font-size:12px}
+ #variables,.primary h2{display:none}.modes,nav{display:flex;flex-wrap:wrap;gap:4px}.modes button,nav button{font-size:12px;flex:auto;text-align:center;padding:6px 4px;min-height:37px;border:1px solid var(--line)}
+ .primary select{margin:5px 0 0;width:100%;min-height:36px}
+ .chips{padding:6px 10px;gap:5px}.chip{padding:4px 7px}.chip>b,.chip>strong,#rate{font-size:12px}.chip>span:first-child{font-size:10px}
+ .chips .status{width:100%;margin:0}.bottom{padding:8px 10px;gap:6px}
+ .timeline select{flex:1 1 100%;width:100%}.timeline button{min-height:38px}
+ .legend{font-size:11px}.row,td,th{font-size:13px}
+}
+#surface:not(.detailed){background:repeating-linear-gradient(45deg,#162b38,#162b38 4px,#182e3c 4px,#182e3c 8px)}
+#surface.detailed .maplibregl-canvas{cursor:crosshair}
+#surface.detailed .maplibregl-canvas:active{cursor:grabbing}
+#surface.detailed .maplibregl-canvas-container{position:absolute;inset:0}
+#surface.detailed .maplibregl-ctrl-bottom-right{max-width:100%}
+#surface button.maplibregl-ctrl-attrib-button{padding:0;min-height:0}
+#surface button.maplibregl-ctrl-icon{padding:0;min-height:0}
+#surface .maplibregl-ctrl-attrib a{font-weight:500}
+@media(max-width:760px){.timeline:has(#range){display:grid;grid-template-columns:38px minmax(0,1fr) 38px}.timeline #time{grid-row:2;grid-column:1/3}.timeline #zoom{grid-column:3;grid-row:2;min-width:78px;justify-self:end}.timeline:has(#range){grid-template-columns:38px minmax(0,1fr) 84px}.timeline #next{justify-self:end}.timeline #range{width:100%}}
 </style></head>
-<body><header><b>NOWCAST <em>PRO</em></b><nav><a href="portal.html" target="_top">Portal</a><a href="nowcast_galati.html">Galați</a><a href="radar.html">Radar ANM</a><a href="satelit.html">Satelit și fulgere</a></nav></header>
-<main><div class="bar"><div><div class="cap">România · Profil atmosferic</div><h1 id="title">Umiditate relativă</h1><div id="time"></div></div>
-<div><button id="ro" aria-pressed="true">România</button> <button id="gl" aria-pressed="false">Galați · 60 km</button></div></div>
-<p id="status" role="status"></p>
-<div class="grid"><section><div class="pad">
-<label for="layer">Strat atmosferic</label><select id="layer"></select><div id="hours" aria-label="Ore de la emitere"></div>
-</div><canvas width="1100" height="760" id="map" aria-label="Hartă cu limitele județelor. Alege un punct pentru profil."></canvas>
-<div class="pad"><div class="bar"><small id="unit"></small><small id="badge"></small></div><div id="legend"></div>
-<p id="info"></p><p id="notice"></p></div></section>
-<aside><div><div class="cap">Profil în punct</div><strong id="place">Galați</strong><div id="value">—</div>
-<p>Alege un punct pe hartă pentru a vedea valorile din celula cea mai apropiată.</p><div id="profile"></div></div>
-<div><p id="models"></p><hr style="border:0;border-top:1px solid #355264;margin:18px 0">
+<body><header><h1>NOWCAST PRO · Atmosfera României</h1><div class="links"><a href="portal.html" target="_top">Portal</a><a href="nowcast_galati.html">Galați</a><a href="radar.html">Radar ANM</a><a href="satelit.html">Satelit și fulgere</a></div></header>
+<main><aside><div class="primary"><h2>Domeniu</h2><div class="modes"><button id="ro" aria-pressed="true">România</button> <button id="gl" aria-pressed="false">Galați · 60 km</button></div><h2>Strat atmosferic</h2><div class="choose"><select id="layer"></select></div><div id="variables" hidden></div></div>
+<div class="secondary"><div class="tools"><label><input id="detail" type="checkbox" disabled> Hartă detaliată</label>
+<button id="homeMap" disabled>Recentrează</button>
+<label class="opacity">Opacitate <input id="opacity" type="range" min="30" max="100" value="82" disabled><output id="alpha">82%</output></label></div><details open><summary>Profil în punct</summary><p>Alege un punct pe hartă pentru a vedea valorile din celula cea mai apropiată.</p><div id="profile"></div></details><div><p id="models"></p><hr style="border:0;border-top:1px solid #355264;margin:18px 0">
 <div class="cap">Observații radar</div><p id="radar"></p><a href="nowcast_galati.html">Prognoză locală 0–6 h ↗</a>
-<p><a href="satelit.html">Vârful norilor și fulgere LI ↗</a></p><p><a href="evaluare.html">Evaluarea prognozelor ↗</a></p></div></aside></div>
-<footer>Ore locale ale României · Grilă atmosferică de aproximativ 7 km · Limite județene INS / civicnet. Valorile sunt estimări din modele numerice. Liniuța indică date lipsă. Prognoza radar independentă se consultă separat.</footer></main>
+<p><a href="satelit.html">Vârful norilor și fulgere LI ↗</a></p><p><a href="evaluare.html">Evaluarea prognozelor ↗</a></p></div><footer>Ore locale ale României · Grilă atmosferică de aproximativ 7 km · Limite județene INS / civicnet. Valorile sunt estimări din modele numerice. Liniuța indică date lipsă. Prognoza radar independentă se consultă separat.</footer></div></aside>
+<section class="stage"><div class="chips"><div class="chip"><span>Strat</span><b id="title"></b></div><div class="chip"><span>Punct</span><b id="place">Galați</b></div><div class="chip"><span>Valoare</span><strong id="value">—</strong></div><div class="status" id="time"></div></div>
+<div id="surface"><canvas width="1100" height="760" id="map" aria-label="Hartă cu limitele județelor. Alege un punct pentru profil."></canvas><div id="geo"><div id="vector"></div></div></div>
+<div class="bottom"><div class="bar"><small id="unit"></small><small id="badge"></small></div><div id="legend" class="bands"></div><div id="hours" aria-label="Ore de la emitere"></div><p id="status" role="status"></p><p id="info"></p><p id="notice"></p></div></section></main>
+<script src="radar/harti_ui.js"></script>
 <script src="radar/harta_ro.js"></script>
 <script>
 'use strict';
@@ -97,6 +179,8 @@ function draw(){
  for(const [name,x,y] of local?[['Galați',...gl],['Brăila',27.97,45.27],['Măcin',28.14,45.24],['Tecuci',27.43,45.85],['Isaccea',28.46,45.27]]:cities){
  c.strokeText(name,X(x)+8,Y(y)-8);c.fillText(name,X(x)+8,Y(y)-8)}
  c.beginPath();c.arc(X(point[0]),Y(point[1]),9,0,Math.PI*2);c.stroke();c.fill();
+ document.getElementById('surface').classList.toggle('local',local);
+ window.meteoFrame?.([...axis(0,0),...axis(W,H)]);
 }
 canvas.onclick=e=>{const r=canvas.getBoundingClientRect(),p=axis((e.clientX-r.left)*canvas.width/r.width,(e.clientY-r.top)*canvas.height/r.height);
  if(local&&Math.hypot((p[0]-gl[0])*78.1,(p[1]-gl[1])*110.57)>60)return;point=p;draw()};

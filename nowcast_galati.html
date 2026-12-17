@@ -1,55 +1,122 @@
 <!doctype html>
 <html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Galați · Radar local și poduri</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#eef3f6;color:#102e41;font:16px/1.45 Arial,'DejaVu Sans',sans-serif}
-header{background:#092c42;color:white}main,nav{max-width:1280px;margin:auto;padding:20px 26px}
-nav,.line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
-a{color:#036277;font-weight:650}nav a{color:#a7e8e4;text-decoration:none}
-button,select{cursor:pointer;font:inherit;background:white;color:#124458;border:1px solid #b7cbd3;padding:9px 13px;border-radius:9px;min-height:44px}
-button:disabled,select:disabled{cursor:default;color:#536975;background:#f2f6f7}
-h1,h2,p{margin:0}h1{font-size:clamp(25px,3vw,38px);letter-spacing:-.04em}h2{font-size:20px}
-small,.note{font-size:14px;color:#496578}.tag{color:#046b6d;font-size:12px;font-weight:750;letter-spacing:.11em;text-transform:uppercase}
-.grid{display:grid;grid-template-columns:1.55fr 1fr;gap:18px;margin:18px 0;align-items:start}
-section{min-width:0;background:white;border-radius:16px;border:1px solid #d5e0e5;padding:20px}
-.status{background:#eff7f7;padding:10px 12px;border-radius:8px;margin:14px 0;font-weight:600;font-size:14px}
-.late{background:#fff1d7;color:#854400}
-canvas{display:block;width:100%;height:auto;border-radius:10px;background:#102e41}
-.legend span{margin-right:8px}.legend{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:13px;margin:10px 0 16px}
-i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px}
-#rate{font-weight:750;font-size:24px;color:#036277}
-table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;margin:12px 0}
-th,td{text-align:left;padding:9px 3px;border-bottom:1px solid #dfebef}td:last-child,th:last-child{text-align:right;white-space:nowrap}th{color:#4d6574}
-td small{display:block;font-size:12px}.source{padding-bottom:20px}select{max-width:100%}
-@media(max-width:850px){.grid{grid-template-columns:minmax(0,1fr)}main,nav{padding:14px}section{padding:14px}h2{font-size:18px}.line>*{margin-bottom:4px}td{font-size:13px}nav{font-size:14px}}
-
-.modes{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.modes button{font-size:14px;padding:7px 10px;flex:auto}
-.modes [aria-pressed=true]{background:#075a68;color:white;border-color:#075a68}
-.timeline{margin-top:10px}.timeline button{width:44px;font-size:20px}.timeline input{flex:1;min-width:50px;accent-color:#036277}
-#availability{margin-top:8px}#why{font-weight:600;margin-bottom:6px}#map{cursor:crosshair}
+:root{color-scheme:dark;--bg:#0f1418;--panel:#161d23;--line:#26313a;--ink:#e6ecef;--muted:#a2afb9;--mut:var(--muted);--accent:#5cc8d6;--acc:var(--accent);--display:"Archivo",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body)}
+body>header{background:var(--bg);padding:12px 18px;gap:6px 18px;border-bottom:1px solid var(--line)}
+body>header h1{font:700 19px/1.2 var(--display);margin:0;letter-spacing:.01em;text-wrap:balance}
+aside h2{font:500 11px/1.3 var(--body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+aside,button,select{scrollbar-color:#40515e var(--bg)}
+input{accent-color:var(--accent)}
+button:not([class^=maplibregl]),select{font-family:var(--body);border-radius:6px}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+aside button[aria-pressed=true],main button[aria-pressed=true],.var[aria-pressed=true]{color:var(--ink);background:#1f3540;border-color:#31525b;box-shadow:inset 3px 0 var(--accent)}
+aside button:hover:enabled,main button:not(.maplibregl-ctrl-icon):hover:enabled{background-color:#253943;color:var(--ink)}
+.maplibregl-popup-content{background:#161d23;color:#e6ecef}
+.maplibregl-popup-close-button{color:inherit}
+.maplibregl-ctrl-attrib,.maplibregl-ctrl-scale{color:#22313a!important;background:rgba(255,255,255,.88)!important}
+.maplibregl-ctrl-attrib a{color:#1a3b4a!important}
+@media(max-width:760px){body>header{padding:9px 12px}body>header h1{font-size:17px}}
+#hov b,#hov .m{color:var(--ink)}
+.maplibregl-ctrl-group{background:var(--panel)!important;border:1px solid var(--line)}
+.maplibregl-ctrl-group button{background:transparent!important;color:var(--ink)}
+.maplibregl-ctrl-group button+button{border-top:1px solid var(--line)!important}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}
+.maplibregl-ctrl-attrib a{font-size:11px}
+*{box-sizing:border-box}
+body{margin:0;display:flex;flex-direction:column;height:100dvh}
+header,.links,.bar,.timeline,.row,.chips,.modes,.times,nav,#hours,.legend,.opacity{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.links{margin-left:auto;font-size:13px;gap:14px}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+p{margin:5px 0}
+.note,small,footer,aside p,#info,.status,.help,#scale,#value{color:var(--muted);font-size:12px}
+button,select{cursor:pointer;background:var(--panel);color:var(--ink);border:1px solid var(--line);font-size:13px;min-height:32px;padding:5px 10px;max-width:100%;min-width:0}
+button:disabled,select:disabled{color:#94a1ac;cursor:default;border-color:transparent}
+main{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);padding:12px;overflow:auto;min-width:0}
+h2,.cap{font:500 11px/1.3 var(--body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:16px 0 7px 5px}
+aside h2:first-child{margin-top:0}
+aside select{width:100%;margin-bottom:6px}
+.modes,nav,#variables{display:grid;grid-template-columns:1fr;gap:4px;min-width:0}
+#variables[hidden]{display:none}
+.modes button,nav button,#variables button{text-align:left;padding:7px 10px;border:0;background:transparent;font-size:14px;line-height:1.26}
+#variables button[aria-pressed=true],.modes button[aria-pressed=true],nav button[aria-pressed=true]{background:#1f3540}
+.stage{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:auto}
+.chips{padding:9px 14px;border-bottom:1px solid var(--line)}
+.chip{display:flex;flex-direction:column;border-radius:6px;padding:5px 10px;background:var(--panel);border:1px solid var(--line);gap:2px;max-width:100%}
+.chip>span:first-child{font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.chip>b,.chip>strong,#rate{font:500 15px var(--mono);letter-spacing:-.02em}
+#rate,#value,#unit{color:var(--accent)}.late,#notice,#status:not(:empty){color:#ffc580}
+.chips .status{font:13px var(--body);margin-left:auto}
+#surface{position:relative;display:grid;place-items:center;flex:1 0 300px;min-width:0;overflow:hidden;background:#102330}
+#surface>canvas{display:block;position:absolute;max-width:100%;max-height:100%;width:auto;height:auto;cursor:crosshair}
+#geo,#vector,.weatherPixels{position:absolute;inset:0;width:100%;height:100%}
+#geo{visibility:hidden}
+.detailed #geo{visibility:visible}
+.detailed>canvas{opacity:0;pointer-events:none}
+.weatherPixels{pointer-events:none}
+.maplibregl-ctrl-bottom-right{z-index:4}
+#surface img{position:absolute;right:9px;top:50%;transform:translateY(-50%);background:#fff;max-height:83%;max-width:10%;border-radius:4px;pointer-events:none}
+#surface img[src*="precip-"]{max-width:24%}
+.bottom{border-top:1px solid var(--line);padding:9px 14px;display:grid;gap:7px}
+.legend{font-size:12px;gap:4px 12px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:4px}
+#scale i{display:inline-block;width:44%;height:10px;border-radius:3px;background:linear-gradient(to right,#1244ae,#00b8db,#6ad393,#ffd44d,#ef573f,#960f65)}
+.bar,.row{justify-content:space-between}
+.row{border-bottom:1px solid var(--line);padding:5px;font-size:12px}
+.row b,.timeline select,.opacity output,td:last-child{font:500 12px var(--mono)}
+.timeline input,.opacity input{flex:1;min-width:0}
+.timeline select{max-width:100%}
+.timeline button{min-width:36px}
+#hours{gap:4px}#hours button{flex:auto;font:500 12px var(--mono);padding:4px}
+#hours button[aria-pressed=true]{box-shadow:inset 0 -3px var(--accent)}
+#hours+#notice:empty,#info:empty,#value:empty,#scale:empty,.bottom p:empty{display:none}
+#legend.bands{display:flex;gap:0}
+.bands span{flex:1;text-align:center;padding-top:3px;border-top:7px solid;font:11px var(--mono)}
+details{border-top:1px solid var(--line);margin-top:12px;padding:10px 0}
+summary{cursor:pointer;color:var(--accent);font-weight:500}
+table{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}
+td,th{padding:6px 2px;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+td small{display:block;font-size:10px}th:last-child,td:last-child{text-align:right}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:8px;font-size:13px}
+.opacity{flex:1 1 124px;flex-wrap:nowrap;min-width:115px}.opacity input{width:76px}
+#coverage{margin:0!important}
+@media(min-width:761px){aside:has(#variables:not([hidden])) .choose{display:none}}
+@media(max-width:760px){
+ body{height:auto}main{display:flex;flex-direction:column}aside{display:contents}aside>.primary{padding:8px 10px;border-bottom:1px solid var(--line)}aside>.secondary{order:3;padding:10px}
+ #surface{flex:0 0 clamp(300px,54svh,650px)}#surface.local{flex-basis:min(97vw,60svh)}
+ .stage{overflow:visible}.links{margin:0;gap:10px;font-size:12px}
+ #variables,.primary h2{display:none}.modes,nav{display:flex;flex-wrap:wrap;gap:4px}.modes button,nav button{font-size:12px;flex:auto;text-align:center;padding:6px 4px;min-height:37px;border:1px solid var(--line)}
+ .primary select{margin:5px 0 0;width:100%;min-height:36px}
+ .chips{padding:6px 10px;gap:5px}.chip{padding:4px 7px}.chip>b,.chip>strong,#rate{font-size:12px}.chip>span:first-child{font-size:10px}
+ .chips .status{width:100%;margin:0}.bottom{padding:8px 10px;gap:6px}
+ .timeline select{flex:1 1 100%;width:100%}.timeline button{min-height:38px}
+ .legend{font-size:11px}.row,td,th{font-size:13px}
+}
+#surface:not(.detailed){background:repeating-linear-gradient(45deg,#162b38,#162b38 4px,#182e3c 4px,#182e3c 8px)}
+#surface.detailed .maplibregl-canvas{cursor:crosshair}
+#surface.detailed .maplibregl-canvas:active{cursor:grabbing}
+#surface.detailed .maplibregl-canvas-container{position:absolute;inset:0}
+#surface.detailed .maplibregl-ctrl-bottom-right{max-width:100%}
+#surface button.maplibregl-ctrl-attrib-button{padding:0;min-height:0}
+#surface button.maplibregl-ctrl-icon{padding:0;min-height:0}
+#surface .maplibregl-ctrl-attrib a{font-weight:500}
+@media(max-width:760px){.timeline:has(#range){display:grid;grid-template-columns:38px minmax(0,1fr) 38px}.timeline #time{grid-row:2;grid-column:1/3}.timeline #zoom{grid-column:3;grid-row:2;min-width:78px;justify-self:end}.timeline:has(#range){grid-template-columns:38px minmax(0,1fr) 84px}.timeline #next{justify-self:end}.timeline #range{width:100%}}
 </style></head>
-<body><header><nav><b>METEO ROMÂNIA</b><a href="nowcast_pro.html">NOWCAST PRO</a><a href="portal.html" target="_top">Portal</a></nav></header>
-<main><div class="line"><div><div class="tag">Galați · Dunărea de Jos</div><h1>Radar local și poduri</h1></div>
-<button id="reload">Reîncarcă datele</button></div>
-<div class="grid"><section><div class="line"><h2>Precipitații</h2><select aria-label="Termen radar" id="lead" disabled><option>Observație</option></select></div>
-<div class="modes"><button id="near" aria-pressed="true">Galați · 0–2 h</button><button id="far" aria-pressed="false" disabled>Galați · 2–6 h</button><button id="ro" aria-pressed="false" disabled>România · 2–6 h</button></div>
-<p class="status" role="status" id="stamp">Se caută ultimul cadru…</p>
-<div id="euControl" hidden style="margin:0 0 12px"><label style="display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-weight:600"><input id="useEU" type="checkbox" autocomplete="off" style="width:19px;height:19px;accent-color:#075a68">Completează cu OPERA · experimental</label><p class="note" id="euHint"></p></div>
-<p class="note" id="coverage" aria-live="polite" hidden style="margin-bottom:10px"></p>
-<canvas id="map" width="968" height="968" aria-label="Intensitatea precipitațiilor pe grila de 1 km în jurul Galațiului"></canvas>
-<div class="line timeline"><button id="prev" aria-label="Termen anterior">−</button><input id="slider" type="range" min="0" max="0" value="0" aria-label="Termen de prognoză"><button id="next" aria-label="Termen următor">+</button></div>
-<div class="legend" id="legend"></div>
-<div class="line"><b id="point">Galați · centru</b><span id="rate">—</span></div>
-<p class="note" id="why"></p><p class="note">Selectează o celulă de 1 km. Raza locală este de 60 km. Nordul este sus.</p>
-<p class="note" id="originEU" hidden>Extindere experimentală · <a href="https://eumetnet.github.io/openradardata-documentation/" target="_blank" rel="noopener">EUMETNET OPERA NIMBUS</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · intensitate la 2 km, reproiectată și extrapolată cu mișcarea estimată de radarul ANM. Precipitațiile slabe pot rămâne nedetectate, inclusiv în zonele cu 0 din 5 scenarii. <span id="timeEU"></span></p>
-<p class="note" id="availability"></p><p style="margin-top:14px"><a href="radar.html">Radar național</a> · <a href="merge.html">Precipitații 0–8 h</a></p></section>
-<section><div class="line"><h2>Poduri din Galați</h2><select id="when" aria-label="Termen rutier" disabled><option>Analiză</option></select></div>
-<p class="status" role="status" id="roadtime">Se caută datele rutiere…</p>
+<body><header><h1>Nowcast Galați · Radar și poduri</h1><div class="links"><a href="portal.html" target="_top">Portal</a><a href="nowcast_pro.html">NOWCAST PRO</a><button id="reload">Reîncarcă datele</button></div></header>
+<main><aside><div class="primary"><h2>Precipitații</h2><div class="modes"><button id="near" aria-pressed="true">Galați · 0–2 h</button><button id="far" aria-pressed="false" disabled>Galați · 2–6 h</button><button id="ro" aria-pressed="false" disabled>România · 2–6 h</button></div><div id="euControl" hidden style="margin:0 0 12px"><label style="display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-weight:600"><input id="useEU" type="checkbox" autocomplete="off" style="width:19px;height:19px;accent-color:#075a68">Completează cu OPERA · experimental</label><p class="note" id="euHint"></p></div></div>
+<div class="secondary"><div class="tools"><label><input id="detail" type="checkbox" disabled> Hartă detaliată</label>
+<button id="homeMap" disabled>Recentrează</button>
+<label class="opacity">Opacitate <input id="opacity" type="range" min="30" max="100" value="82" disabled><output id="alpha">82%</output></label></div><p class="note" id="availability"></p><p style="margin-top:14px"><a href="radar.html">Radar național</a> · <a href="merge.html">Precipitații 0–8 h</a></p><details open><summary>Poduri din Galați</summary><select id="when" aria-label="Termen rutier" disabled><option>Analiză</option></select><p class="status" role="status" id="roadtime">Se caută datele rutiere…</p>
 <p class="note">Temperatura suprafeței și starea carosabilului sunt estimate prin model, fără senzori pe poduri.</p>
-<table><thead><tr><th>Pod / pasaj</th><th>Stare estimată</th><th>°C</th></tr></thead><tbody id="rows"></tbody></table>
-<a href="drumuri.html">Harta rutieră detaliată</a></section></div>
-<p class="note source">Ore locale · Europe/Bucharest. Radar ANM și repere din harta portalului. Extrapolarea urmărește ecourile existente. Analiza radar poate folosi nivelul de îngheț din ICON. Cele două produse au ore de referință independente. Pentru avertizări oficiale consultă <a href="https://www.meteoromania.ro/" target="_blank" rel="noopener">ANM</a>.</p>
-</main>
+<table><thead><tr><th>Pod / pasaj</th><th>Stare estimată</th><th>°C</th></tr></thead><tbody id="rows"></tbody></table><a href="drumuri.html">Harta rutieră detaliată</a></details><p class="note source">Ore locale · Europe/Bucharest. Radar ANM și repere din harta portalului. Extrapolarea urmărește ecourile existente. Analiza radar poate folosi nivelul de îngheț din ICON. Cele două produse au ore de referință independente. Pentru avertizări oficiale consultă <a href="https://www.meteoromania.ro/" target="_blank" rel="noopener">ANM</a>.</p></div></aside>
+<section class="stage"><div class="chips"><div class="chip"><span>Punct</span><b id="point">Galați · centru</b></div><div class="chip"><span>Precipitații</span><strong id="rate">—</strong></div><p class="status" role="status" id="stamp">Se caută ultimul cadru…</p></div>
+<div id="surface"><canvas id="map" width="968" height="968" aria-label="Intensitatea precipitațiilor pe grila de 1 km în jurul Galațiului"></canvas><div id="geo"><div id="vector"></div></div></div>
+<div class="bottom"><div class="legend" id="legend"></div><div class="line timeline"><select aria-label="Termen radar" id="lead" disabled><option>Observație</option></select><button id="prev" aria-label="Termen anterior">−</button><input id="slider" type="range" min="0" max="0" value="0" aria-label="Termen de prognoză"><button id="next" aria-label="Termen următor">+</button></div><p class="note" id="coverage" aria-live="polite" hidden style="margin-bottom:10px"></p><p class="note" id="why"></p><p class="note" id="originEU" hidden>Extindere experimentală · <a href="https://eumetnet.github.io/openradardata-documentation/" target="_blank" rel="noopener">EUMETNET OPERA NIMBUS</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · intensitate la 2 km, reproiectată și extrapolată cu mișcarea estimată de radarul ANM. Precipitațiile slabe pot rămâne nedetectate, inclusiv în zonele cu 0 din 5 scenarii. <span id="timeEU"></span></p></div></section></main>
+<script src="radar/harti_ui.js"></script>
 <script>
 'use strict';
 const el=id=>document.getElementById(id);
@@ -209,7 +276,7 @@ function draw(){
  }
  const inside=(i,j)=>!local?(!footprint||footprint[j*w+i]):(i-60)**2+(j-60)**2<=3600;
  const px=lon=>d*(cx+.5+(lon-R.center[1])*R.kx),py=lat=>d*(cy+.5-(lat-R.center[0])*R.ky);
- c.fillStyle='#092536';c.fillRect(0,0,map.width,map.height);
+ c.clearRect(0,0,map.width,map.height);
  const img=c.createImageData(w,h),rgb=(far?colors:palette).concat('#75818a').map(s=>parseInt(s.slice(1),16));
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
   if(!inside(i,j))continue;
@@ -250,6 +317,9 @@ function draw(){
   const dy=local&&n==='Isaccea'?36:-12;c.strokeText(n,u,v+dy);c.fillText(n,u,v+dy);
  }
  c.strokeStyle='#ffdc70';c.lineWidth=4;c.beginPath();c.arc((x+.5)*d,(y+.5)*d,local?12:8,0,Math.PI*2);c.stroke();
+ document.getElementById('surface').classList.toggle('local',local);
+ window.meteoFrame?.([R.center[1]-(cx+.5)/R.kx,R.center[0]+(cy+.5)/R.ky,
+                     R.center[1]+(w-cx-.5)/R.kx,R.center[0]-(h-cy-.5)/R.ky]);
  const val=value(x,y);
  el('point').textContent=x===cx&&y===cy?'Galați · centru':(R.center[0]+(cy-y)/R.ky).toFixed(3)+'° N · '+(R.center[1]+(x-cx)/R.kx).toFixed(3)+'° E';
  el('rate').textContent=far?(val>5?'Fără date':val+' din 5 scenarii'):val<0?'Fără date':(val/100).toLocaleString('ro-RO')+' mm/h';
@@ -288,7 +358,7 @@ async function refresh(){
   const a=window.GL_RADAR;
   if(!a||!Number.isFinite(Date.parse(a.t))||!a.grids[0]||a.w!==121||a.h!==121||!a.region||!a.trend||Object.values(a.grids).some(g=>g.length!==14641))throw Error();
   R=a;decoded.clear();summaries.clear();footprint=makeMask();choose(mode)
- }).catch(()=>{R=null;el('euControl').hidden=true;el('originEU').hidden=true;el('coverage').hidden=true;for(const k of ['near','far','ro','slider','prev','next'])el(k).disabled=true;el('availability').textContent='';el('stamp').textContent='Radar local indisponibil.';el('map').getContext('2d').clearRect(0,0,968,968);el('rate').textContent='—';el('why').textContent='';el('lead').disabled=true}),
+ }).catch(()=>{R=null;el('euControl').hidden=true;el('originEU').hidden=true;el('coverage').hidden=true;for(const k of ['near','far','ro','slider','prev','next'])el(k).disabled=true;el('availability').textContent='';el('stamp').textContent='Radar local indisponibil.';el('map').getContext('2d').clearRect(0,0,968,968);window.meteoClear?.();el('rate').textContent='—';el('why').textContent='';el('lead').disabled=true}),
  load('drumuri/index.js').then(()=>{
   const d=window.DRUM;
   if(!d||!d.galati.poduri.length||!Number.isFinite(Date.parse(d.frame)))throw Error();
