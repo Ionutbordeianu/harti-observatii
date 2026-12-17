@@ -1,0 +1,38 @@
+name: Meteograma - test izolat desktop si mobil
+on:
+  push:
+    branches: [test/meteograma-ui-20261217]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /meteograma.html
+            /tests/meteograma-ui/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verifica regresia numerica si interfata in Chromium
+        working-directory: tests/meteograma-ui
+        run: |
+          cp ../../meteograma.html meteograma.html
+          node test.cjs
+          node render-test.cjs
+          npm install --no-save --ignore-scripts playwright@1.62.1
+          npx playwright install --with-deps chromium
+          node browser-test.cjs
+      - name: Capturi ale testului, fara publicare
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meteograma-desktop-mobil
+          path: tests/meteograma-ui/preview-*.png
+          retention-days: 3
+          if-no-files-found: ignore
