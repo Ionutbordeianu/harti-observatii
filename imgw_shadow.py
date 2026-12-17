@@ -135,6 +135,73 @@ def weight(rows,model,age,band):
     return factor/(1+age/12)
 
 
+def initiation(base,signals,ages,near,near_ages,mask,initial,physical):
+    """Ipoteză testată separat. Niciun câmp de observații de la ora verificării."""
+    from scipy.ndimage import convolve
+    recent=(ages>=0)&(ages<=12)
+    same=recent & np.isfinite(near_ages) & (near_ages==ages)
+    wet=(signals==1)&recent[:,None]
+    sustained=(wet & (near==1) & same[:,None]).sum(axis=0)>=2
+    count=wet.sum(axis=0)
+    # Vecini reali pe grila națională, fără a lega poziții consecutive din vectorul comprimat.
+    field=np.zeros(mask.shape,'i2')
+    field[mask]=count>=2
+    neighbors=convolve(field,np.ones((3,3),'i2'),mode='constant',cval=0)-field
+    coherent=neighbors[mask]>=3
+    corroborated=(count==3)|physical|((base==1)&(initial>=.1))
+    return (base<=1)&np.isfinite(initial)&(initial>=0)&sustained&coherent&corroborated
+
+
+def trial(cache,t,mask,results,initial):
+    from contextlib import nullcontext
+    source=cache/'fuziune_v1'/(t.strftime(FMT)+'.npz')
+    with np.load(source) if source.exists() else nullcontext({}) as fusion:
+        for lead in (240,270,300,330,360):
+            key=str(lead)
+            if key not in results:
+                continue
+            physical=np.zeros(initial.shape,bool)
+            if 'i'+key in fusion:
+                physical |= fusion['i'+key][mask]>=2
+            if 'w'+key in fusion:
+                physical |= fusion['w'+key][0][mask].astype(bool)
+            add=np.zeros_like(physical)
+            for neighbor in (str(lead-60),str(lead+60)):
+                if neighbor in results:
+                    add |= initiation(results[key],results['s'+key],results['a'+key],
+                                      results['s'+neighbor],results['a'+neighbor],mask,initial,physical)
+            results['trial'+key]=add
+            results['initial_wet']=np.where(np.isfinite(initial)&(initial>=0),initial>=.1,255).astype('u1')
+            print('IMGW46 test +%d min: %d adăugări propuse'%(lead,add.sum()),flush=True)
+
+
+def audit_trial(rows,data,key,stamp,obs):
+    base=data[key]
+    age=data['a'+key]
+    signals=np.where(((age>=0)&(age<=12))[:,None],data['s'+key],-1)
+    ok,old=combine(base,signals,data['w'+key])
+    ok &= np.isfinite(obs)&(obs>=0)
+    missed=ok&~old&(obs>=.1)
+    after=old|data['trial'+key]
+    support=(signals==1).sum(axis=0)
+    record=[stamp,'4-6','recent','init_v1',int(key),counts(old,obs,ok),counts(after,obs,ok),
+            np.bincount(base[missed],minlength=6).tolist(),np.bincount(support[missed],minlength=4).tolist(),
+            int((missed&(data['initial_wet']==0)).sum()),int((missed&(obs<1)).sum())]
+    rows.append(record)
+    print('IMGW46 verificare [ora,bandă,grup,test,termen,vechi,nou,voturi radar și IMGW la ratări,'
+          'inițial uscate,slabe]',record,flush=True)
+
+
+def trial_summary(rows):
+    # Nu schimbă prognoza publică. Comparație pereche inclusiv în orele uscate.
+    sub=[r for r in rows if r[3]=='init_v1']
+    if not sub:
+        return
+    before,after=np.sum([[r[5],r[6]] for r in sub],axis=0)
+    print('IMGW46 perechi',len(sub),'N/umede/detecții/false/slabe',before.tolist(),after.tolist(),
+          'alarme false suplimentare',int(after[3]-before[3]),flush=True)
+
+
 def verify(folder,t,obs):
     log=folder/'scores.json'
     rows=json.loads(log.read_text()) if log.exists() else []
@@ -150,11 +217,14 @@ def verify(folder,t,obs):
                 key=str(lead)
                 if key not in data or data[key].shape!=obs.shape:
                     continue
+                if lead>=240 and 'trial'+key in data:
+                    audit_trial(rows,data,key,stamp,obs)
                 signals=data['s'+key]
                 age=data['a'+key]
                 for group,mask in [('recent',age<=12),('vechi',age>12)]:
                     score(rows,stamp,lead,data[key],np.where(mask[:,None],signals,-1),
                           data['w'+key],obs,group)
+    trial_summary(rows)
     tmp=log.with_suffix('.tmp')
     tmp.write_text(json.dumps(rows))
     tmp.replace(log)
@@ -213,6 +283,14 @@ def run(cache,t,grid,mask,obs):
                 print('IMGW +%d min, puncte pe modele'%lead,(signals>=0).sum(axis=1).tolist(),
                       'vârste h',ages.tolist(),flush=True)
                 save(dest,**results)  # păstrează termenele complete dacă expiră bugetul
+
+
+        if results and 'initial' in ref:
+            try:
+                trial(cache,t,mask,results,ref['initial'][mask])
+                save(dest,**results)
+            except Exception as exc:
+                print('IMGW46: test omis',exc,flush=True)
 
 
 # Intensitate în mm/h. Doar ploaie lichidă în clase închise.
@@ -320,6 +398,53 @@ class RoadRain:
         return out,changed
 
 
+def replay46(cache,mask,records):
+    """Teste pe întreaga mască națională, inclusiv termenele complet uscate.
+    Nu putem reconstitui retroactiv masca comună IMGW doar din scoruri."""
+    from tendinta import use_evolution
+    from scipy.ndimage import convolve
+    from functools import lru_cache
+    @lru_cache(maxsize=32)
+    def frame(t):
+        path=cache/'gl6_v1'/(t.strftime(FMT)+'.npz')
+        if not path.exists():
+            return {}
+        with np.load(path) as old:
+            return {k:old[k] for k in old.files if k=='initial' or k.lstrip('e').isdigit()}
+    kernel=np.ones((3,3),'i2')
+    rows=[]
+    for s,h,kind in sorted(records)[-480:]:
+        if kind!='mix':
+            continue
+        t=datetime.strptime(s,FMT).replace(tzinfo=UTC)
+        issue=t-timedelta(minutes=h)
+        valid,old=frame(t),frame(issue)
+        if 'initial' not in valid or str(h) not in old or 'initial' not in old:
+            continue
+        alt=old.get('e'+str(h))
+        v=alt if use_evolution(h,alt) else old[str(h)]
+        obs=valid['initial']
+        initial=old['initial']
+        ok=mask&(v<=5)&np.isfinite(obs)&(obs>=0)
+        wet=ok&(obs>=.1)
+        baseline=v>=3
+        # Gradele de acord și persistența sunt disponibile la emitere.
+        one=(v>=1)&(v<=5)
+        adj=convolve(one.astype('i2'),kernel,mode='constant',cval=0)-one
+        prior=frame(issue-timedelta(minutes=30)).get('initial')
+        stable=(initial>=.1)&(prior>=.1) if prior is not None else np.zeros_like(mask)
+        variants=(baseline,one,baseline|(v==2),baseline|((v>=1)&(adj>=4)&stable),
+                  baseline|stable,baseline|((alt>=3)&(alt<=5)) if alt is not None else baseline)
+        results=[[int((wet&p).sum()),int((ok&~wet&p).sum())] for p in variants]
+        rows.append([s,h,int(ok.sum()),int(wet.sum()),results])
+    if rows:
+        print('IMGW46R național D/F: referință, prag 1, prag 2, vecini+persistență, persistență, evoluție',flush=True)
+        for day in sorted({r[0][:8] for r in rows}):
+            selected=[r for r in rows if r[0][:8]==day]
+            print('IMGW46R',day,len(selected),sum(r[2] for r in selected),sum(r[3] for r in selected),
+                  np.sum([r[4] for r in selected],axis=0).tolist(),flush=True)
+
+
 def audit_history(cache,grid,mask):
     """Numai diagnostic. Nu substituim pixelii pierduți cu estimări."""
     from tendinta import use_evolution
@@ -328,7 +453,7 @@ def audit_history(cache,grid,mask):
     if not source.exists():
         return
     marker=folder/'audit46.txt'
-    version=str(source.stat().st_size)
+    version='r2-'+str(source.stat().st_size)
     if marker.exists() and marker.read_text()==version:
         return
     rows=json.loads(source.read_text())
@@ -354,6 +479,7 @@ def audit_history(cache,grid,mask):
         except (OSError,ValueError,KeyError):
             pass
         print('IMGW46H',json.dumps(info,separators=(',',':')),flush=True)
+    replay46(cache,mask,records)
     marker.write_text(version)
 
 
