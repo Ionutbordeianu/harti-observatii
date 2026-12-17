@@ -192,3 +192,71 @@ class IMGW(unittest.TestCase):
         self.assertGreater(w['alaro'],w['icon'])
         days['5']=days['6']=day([2,1,.1])
         self.assertIsNone(e.imgw_summary(days)['ponderi'])
+
+    def test_initiation_requires_persistent_support(self):
+        mask=np.ones((5,5),bool)
+        initial=np.zeros(25)
+        physical=np.zeros(25,bool)
+        votes=np.zeros(25,'u1')
+        signals=np.ones((3,25),'i1')
+        near=signals.copy()
+        age=np.full(3,6.)
+        def candidate(other=None):
+            return m.initiation(votes,signals,age,near,age if other is None else other,mask,initial,physical)
+        self.assertTrue(candidate()[12])
+        self.assertFalse(candidate(age+1).any())
+        signals[2]=-1
+        self.assertFalse(candidate().any())
+        physical[12]=True
+        self.assertEqual(candidate().sum(),1)
+        near[0,12]=-1
+        self.assertFalse(candidate().any())
+        near[0,12]=1
+        age[0]=13
+        self.assertFalse(candidate().any())
+        age[0]=6
+        signals[:,:]=0
+        signals[:,12]=1
+        self.assertFalse(candidate().any())
+        signals[:,:]=1
+        votes[:]=255
+        self.assertFalse(candidate().any())
+
+    def test_false_addition_counted_and_unknown_excluded(self):
+        d={'300':np.array([0,1,1,0,255]),'a300':np.ones(3),'s300':np.ones((3,5)),
+           'w300':np.ones(3),'initial_wet':np.zeros(5),'trial300':np.ones(5,bool)}
+        rows=[]
+        m.audit_trial(rows,d,'300','202612171000',np.array([.3,0.,np.nan,-1.,2.]))
+        self.assertEqual(rows[0][5:7],[[2,1,0,0,0],[2,1,1,1,1]])
+        self.assertEqual(rows[0][7:9],[[1,0,0,0,0,0],[0,0,0,1]])
+
+    def test_issued_before_observation(self):
+        t=datetime(2026,1,1,10,tzinfo=timezone.utc)
+        d={}
+        for k in ('240','300'):
+            d.update({k:np.zeros(9,'u1'),'s'+k:np.ones((3,9)),'w'+k:np.ones(3),'a'+k:np.ones(3)})
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)
+            m.trial(path,t,np.ones((3,3),bool),d,np.zeros(9))
+            self.assertTrue(d['trial240'].all())
+            m.save(path/'f202601011000.npz',**d)
+            for _ in range(2):
+                result=m.verify(path,t+timedelta(hours=4),np.ones(9))
+                trials=[r for r in result if r[3]=='init_v1']
+                self.assertEqual(len(trials),1)
+                self.assertEqual(trials[0][6],[9,9,9,0,0])
+            self.assertEqual(m.verify(path,t+timedelta(hours=5),None),result)
+
+    def test_replay_dry_and_wet(self):
+        import io,contextlib
+        with TemporaryDirectory() as d:
+            folder=Path(d)/'gl6_v1'
+            folder.mkdir()
+            mask=np.ones((3,3),bool)
+            m.save(folder/'202601010600.npz',initial=np.zeros((3,3)),**{'240':mask.astype('u1'),'300':mask.astype('u1')})
+            m.save(folder/'202601011000.npz',initial=mask.astype(float))
+            m.save(folder/'202601011100.npz',initial=np.zeros((3,3)))
+            buf=io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                m.replay46(Path(d),mask,{('202601011000',240,'mix'):1,('202601011100',300,'mix'):1})
+            self.assertIn('2 18 9 [[0, 0], [9, 9]',buf.getvalue())
