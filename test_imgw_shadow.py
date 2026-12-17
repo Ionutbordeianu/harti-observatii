@@ -126,3 +126,28 @@ class IMGW(unittest.TestCase):
             self.assertEqual(adjust(3.5)[1],n)
             self.assertEqual(adjust(1)[1],0)
             self.assertEqual(adjust(7)[1],0)
+
+    def test_local_window_uses_national_nodes(self):
+        import radar_galati as rg
+        t=datetime(2026,1,1,10,tzinfo=timezone.utc)
+        page=np.s_[rg.PAGE_PR0:rg.PAGE_PR0+rg.PAGE_PH,rg.PAGE_PC0:rg.PAGE_PC0+rg.PAGE_PW]
+        national=(rg.GLAT[page],rg.GLON[page])
+        local=np.s_[-501:,-501:]
+        with TemporaryDirectory() as d:
+            ro=m.RoadRain(d,t,*national)
+            gl=m.RoadRain(d,t,*(a[local] for a in national),national=national)
+            self.assertEqual(ro.mask.sum(),gl.mask.sum())
+            self.assertEqual(gl.y[0],11)
+            self.assertEqual(gl.x[0],47)
+            ro.folder.mkdir()
+            for model in m.MODELS:
+                tag=model+'-precip-0-sfc-20260101T130000Z_202601010600.npz'
+                m.save(ro.folder/tag,rain_class=np.resize(np.array([3,4],'u1'),ro.mask.sum()))
+            def apply(road):
+                base=np.ones(road.lat.shape)
+                return road.adjust(t+timedelta(hours=3),base,base*0,base==0)
+            full,_=apply(ro)
+            selected,n=apply(gl)
+            self.assertGreater(n,0)
+            self.assertEqual(gl.audit['ajustate'],n)
+            np.testing.assert_array_equal(full[local],selected)

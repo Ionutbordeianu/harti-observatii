@@ -232,13 +232,17 @@ def rain_class(pixels):
 
 class RoadRain:
     """Reutilizează exclusiv datele verificate și salvate după radar."""
-    def __init__(self,cache,issue,lat,lon):
+    def __init__(self,cache,issue,lat,lon,national=None):
         from tendinta import STEP
         from miscare_opera import national_mask
         self.step=STEP
         self.issue=issue
         self.folder=Path(cache)/'imgw_test_v1'
-        self.grid=(lat[::STEP,::STEP],lon[::STEP,::STEP])
+        full_lat,full_lon=national if national is not None else (lat,lon)
+        self.grid=(full_lat[::STEP,::STEP],full_lon[::STEP,::STEP])
+        self.audit={}
+        self.y=np.floor(.5+(lat[:,0]-full_lat[0,0])/(full_lat[STEP,0]-full_lat[0,0])).astype(int)
+        self.x=np.floor(.5+(lon[0,:]-full_lon[0,0])/(full_lon[0,STEP]-full_lon[0,0])).astype(int)
         self.mask=national_mask(str(Path(__file__).parent/'radar/harta_ro.js'),self.grid)
         self.hours={}
         self.lat,self.lon=lat,lon
@@ -283,14 +287,14 @@ class RoadRain:
             other,b=right[i]
             if run==other:
                 fields[i]=a+(b-a)*fraction
+        self.audit={"modele":[MODELS[i] for i in sorted(fields)],"confirmate":0,"ajustate":0}
         if len(fields)<2:
             return rain,0
         # Cel mai apropiat nod al grilei experimentale, fără extrapolare la margine.
-        y=(np.arange(rain.shape[0])+self.step//2)//self.step
-        x=(np.arange(rain.shape[1])+self.step//2)//self.step
+        y,x=self.y,self.x
         ny,nx=self.mask.shape
-        valid=(y[:,None]<ny)&(x<nx)
-        index=np.ix_(np.minimum(y,ny-1),np.minimum(x,nx-1))
+        valid=((y[:,None]>=0)&(y[:,None]<ny)&(x>=0)&(x<nx))
+        index=np.ix_(np.clip(y,0,ny-1),np.clip(x,0,nx-1))
         total=np.zeros_like(rain,dtype='f4')
         votes=np.zeros(rain.shape,'u1')
         for i,field in fields.items():
@@ -300,13 +304,16 @@ class RoadRain:
             total[ok]+=value[ok]
             votes[ok]+=1
         use=(votes>=2)&(rain>=.1)&(snow==0)&(~np.asarray(frz,bool))&np.isfinite(rain)
+        self.audit["confirmate"]=int(use.sum())
         if not use.any():
             return rain,0
         out=rain.copy()
         # Pondere experimentală 10%, abatere maximă ±5% față de ploaia de bază.
         ratio=total[use]/votes[use]/rain[use]
         out[use]*=np.clip(1+.1*(ratio-1),.95,1.05)
-        return out,int(use.sum())
+        changed=int(np.count_nonzero(out[use]!=rain[use]))
+        self.audit["ajustate"]=changed
+        return out,changed
 
 
 def main():
