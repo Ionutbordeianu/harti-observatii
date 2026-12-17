@@ -484,7 +484,8 @@ def forecast_series(t0, an):
     imgw=None
     try:
         from imgw_shadow import RoadRain
-        imgw=RoadRain(rg.CACHE,tf,GL,GO)
+        page=np.s_[rg.PAGE_PR0:rg.PAGE_PR0+rg.PAGE_PH,rg.PAGE_PC0:rg.PAGE_PC0+rg.PAGE_PW]
+        imgw=RoadRain(rg.CACHE,tf,GL,GO,(rg.GLAT[page],rg.GLON[page]))
     except Exception as exc:
         log.warning("IMGW indisponibil, păstrez prognoza de bază: %s",exc)
     ms = models_for(tf)
@@ -553,9 +554,11 @@ def forecast_series(t0, an):
             sf = (np.nan_to_num(SN) / np.maximum(rate, 1e-6)) if SN is not None else None
             rain, snow, frz = phase(T, Td, rate, tv, sf)
             psrc = "modele"
+        audit=None
         if imgw is not None and 120<=L<=360:
             try:
                 rain,changed=imgw.adjust(tv,rain,snow,frz)
+                audit=imgw.audit.copy()
                 if changed:
                     psrc+="+IMGW"
                     log.info("IMGW +%d min: %d celule cu ploaie ajustată",L,changed)
@@ -569,7 +572,7 @@ def forecast_series(t0, an):
             WU = WU + a * dWU; WV = WV + a * dWV
         if L == 0 and an is not None and an.get("wu") is not None and an.get("wv") is not None:
             WU = an["wu"].copy(); WV = an["wv"].copy()
-        out.append({"t": tv, "L": L, "T": T, "Td": Td, "U": U, "G": GG, "CL": CL, "rain": rain, "snow": snow, "frz": frz, "src": psrc,
+        out.append({"t": tv, "L": L, "T": T, "Td": Td, "U": U, "G": GG, "CL": CL, "rain": rain, "snow": snow, "frz": frz, "src": psrc,"imgw":audit,
                     "wu": WU, "wv": WV})
     return tf, out
 
@@ -922,7 +925,7 @@ def main():
         nm = "d_%03d.dat" % L
         open(os.path.join(OUTD, nm + ".tmp"), "wb").write(pack(fields, NY, NX))
         put(os.path.join(OUTD, nm + ".tmp"), os.path.join(OUTD, nm))
-        files.append({"L": L, "t": F["t"].strftime("%Y-%m-%dT%H:%MZ"), "f": nm, "src": F["src"]})
+        files.append({"L": L, "t": F["t"].strftime("%Y-%m-%dT%H:%MZ"), "f": nm, "src": F["src"],"imgw":F.get("imgw")})
         if roads5 is not None:
             s5 = snaps5[k_l]
 
@@ -1224,7 +1227,7 @@ def main_tara():
         nm = "t_%03d.dat" % L
         open(os.path.join(OUT_TARA, nm + ".tmp"), "wb").write(pack(fields, H2, W2))
         put(os.path.join(OUT_TARA, nm + ".tmp"), os.path.join(OUT_TARA, nm))
-        files.append({"L": L, "t": F["t"].strftime("%Y-%m-%dT%H:%MZ"), "f": nm, "src": F["src"]})
+        files.append({"L": L, "t": F["t"].strftime("%Y-%m-%dT%H:%MZ"), "f": nm, "src": F["src"],"imgw":F.get("imgw")})
     for nm in os.listdir(OUT_TARA):                     # termene care nu mai există
         if nm.startswith("t_") and nm.endswith(".dat") and nm not in {f["f"] for f in files}:
             try:
