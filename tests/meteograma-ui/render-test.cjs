@@ -1,0 +1,27 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const script=fs.readFileSync('meteograma.html','utf8').match(/<script>([\s\S]*?)<\/script>/)[1].replace('preset();load();','');
+const fixture=fs.readFileSync('fixture.js','utf8');
+const panel={innerHTML:'',textContent:'',hidden:true};
+const chipsNode={innerHTML:''};
+const stub={addEventListener(){},querySelector(s){return s==='#contrib'?panel:s==='#chips'?chipsNode:this},querySelectorAll(){return []}};
+const c=vm.createContext({document:stub,window:stub,URLSearchParams,location:{search:''},setInterval(){},console});
+const exec=s=>vm.runInContext(s,c);
+exec(script+'\n'+fixture+'\nsetPond(true);var F=setupFixture(0,0);RAW={...F,loadN:LOADN};D=build(F.det,F.ens,F.obs)');
+let tries=0;
+function expect(s){assert.ok(panel.innerHTML.includes(s),s);tries++}
+exec('contributions(D.now+5*3600)');
+for(const s of ['Temperatură (9)','Precipitații · coeficienți orari (9)','Vânt mediu (9)','Rafale (8)','Direcție · ponderi vectoriale (7)','ALARO IMGW','AROME IMGW'])expect(s);
+assert.ok(!panel.innerHTML.includes('ICON IMGW'));tries++;
+exec('contributions(D.now+16*3600)');
+for(const s of ['Temperatură (7)','Vânt mediu (7)','Direcție · ponderi vectoriale (7)'])expect(s);
+assert.ok(!panel.innerHTML.includes('ALARO IMGW')&&!panel.innerHTML.includes('AROME IMGW'));tries++;
+exec('contributions(D.now-3600)');assert.ok(panel.textContent.includes('Observații ANM'));tries++;
+exec('OFF.add(IMGW[1].id);D=build(F.det,F.ens,F.obs);contributions(D.now+5*3600)');
+expect('Temperatură (8)');assert.ok(!panel.innerHTML.includes('AROME IMGW'));tries++;
+exec('contributions(D.now);');expect('în afara unui interval de acumulare');
+exec('LOADN++;contributions(D.now+5*3600)');assert.ok(panel.hidden);tries++;
+const orig=fs.readFileSync('meteograma.original.html','utf8'),mod=fs.readFileSync('meteograma.html','utf8');
+assert.equal(orig.match(/<style>[\s\S]*?<\/style>/)[0],mod.match(/<style>[\s\S]*?<\/style>/)[0]);tries++;
+const size='const L=44,R=12,top=20,pw=W-L-R,hT=Math.round((H-top-70)*0.58),hP=Math.round((H-top-70)*0.2),hA=20,hW=H-top-70-hT-hP-hA;';
+assert.ok(orig.includes(size)&&mod.includes(size));tries++;
+console.log({uiMarkupAndCssChecks:tries,failures:0,visualRendering:'not tested'});
