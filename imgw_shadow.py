@@ -232,7 +232,8 @@ def rain_class(pixels):
 
 class RoadRain:
     """Reutilizează exclusiv datele verificate și salvate după radar."""
-    def __init__(self,cache,issue,lat,lon,national=None):
+    def __init__(self,cache,issue,lat,lon,national=None,include_dry=False):
+        self.include_dry=include_dry
         from tendinta import STEP
         from miscare_opera import national_mask
         self.step=STEP
@@ -263,7 +264,10 @@ class RoadRain:
                         if codes.shape!=(self.mask.sum(),) or codes.dtype!=np.uint8 or codes.max()>=len(RAIN_MM):
                             continue
                         field=np.full(self.mask.shape,np.nan,'f4')
-                        field[self.mask]=RAIN_MM[codes]
+                        mm=RAIN_MM[codes]
+                        if self.include_dry:
+                            mm=np.where(data['signal']==0,0.,mm)
+                        field[self.mask]=mm
                         south,east=LIMITS[i]
                         field[(self.grid[0]<=south)|(self.grid[1]>=east)]=np.nan
                         result[i]=(run,field)

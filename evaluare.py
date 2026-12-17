@@ -723,6 +723,108 @@ def save_json(p, obj):
     os.replace(p + ".tmp", p)
 
 
+def imgw_sample(ids, lon, lat, now):
+    """O singură prognoză de ploaie pe oră validă, înainte de observație."""
+    import radar_galati as rg
+    from imgw_shadow import RoadRain, LIMITS
+    page = np.s_[rg.PAGE_PR0:rg.PAGE_PR0+rg.PAGE_PH, rg.PAGE_PC0:rg.PAGE_PC0+rg.PAGE_PW]
+    reader = RoadRain(rg.CACHE, now, rg.GLAT[page], rg.GLON[page], include_dry=True)
+    gy, gx = reader.grid
+    iy = np.rint((lat-gy[0,0])/(gy[1,0]-gy[0,0])).astype(int)
+    ix = np.rint((lon-gx[0,0])/(gx[0,1]-gx[0,0])).astype(int)
+    valid = (iy>=0)&(ix>=0)&(iy<len(gy))&(ix<gx.shape[1])
+    for south,east in LIMITS:
+        valid &= (lat>south)&(lon<east)
+    j = np.flatnonzero(valid)
+    # Ortogonal față de scorul binar radar: integrăm două intensități consecutive.
+    for lead in (5, 6):
+        end = now.replace(minute=0,second=0,microsecond=0)+timedelta(hours=lead)
+        left,right = reader.hour(end-timedelta(hours=1)),reader.hour(end)
+        if any(i not in left or i not in right or left[i][0]!=right[i][0] for i in range(3)):
+            continue
+        rates = np.array([(left[i][1][iy[j],ix[j]]+right[i][1][iy[j],ix[j]])*.5 for i in range(3)]).T
+        values = {str(ids[k]):row.tolist() for k,row in zip(j,rates) if np.isfinite(row).all()}
+        if values:
+            return str(ep_h(end)),values
+    return None
+
+
+def imgw_summary(days):
+    # Matricea sumelor produselor erorilor permite evaluarea mediei pe zile independente.
+    dates=sorted(days)
+    result={"zile":len(dates),"n":sum(v["n"] for v in days.values()),
+            "umede":sum(v["wet"] for v in days.values()),"ponderi":None}
+    if len(dates)<POND_MIN_DAYS+2:
+        return result
+    train,test = dates[:-2],dates[-2:]
+    def pool(keys):
+        return (sum(days[k]["n"] for k in keys),sum(days[k]["wet"] for k in keys),
+                sum(np.asarray(days[k]["cross"],float) for k in keys))
+    n,wet,cross=pool(train)
+    size,events,check=pool(test)
+    if n<POND_MIN_N or wet<100 or size<400 or events<20:
+        return result
+    inv=1/np.maximum(np.diag(cross)/n,1e-6)
+    w=.5*inv/inv.sum()+.5/3
+    base=np.ones(3)/3
+    old=float(base@check@base)/size
+    new=float(w@check@w)/size
+    result.update(validare=test,mse_egal=old,mse_ponderat=new)
+    if old>0 and 0<=new<.98*old and np.isfinite(w).all():
+        result["ponderi"]=dict(zip(("alaro","arome","icon"),w.tolist()))
+    return result
+
+
+def imgw_verify(state,store,now):
+    pending=state.setdefault("pending",{})
+    days=state.setdefault("days",{})
+    done=state.setdefault("done",{})
+    for key,forecast in list(pending.items()):
+        t=from_ep_h(key)
+        if now<t+timedelta(hours=OBS_DELAY_H):
+            continue
+        if now>t+timedelta(hours=GIVE_UP_H):
+            del pending[key]
+            continue
+        errors=[]
+        wet=0
+        for station,row in forecast.items():
+            value=obs_value(store.get(station),t,"P")
+            if value is None or not np.isfinite(value) or value<0:
+                continue
+            errors.append(np.asarray(row)-value)
+            wet+=int(value>=.1)
+        if not errors:
+            continue
+        a=np.array(errors)
+        day=days.setdefault(t.strftime("%Y-%m-%d"),dict(n=0,wet=0,cross=np.zeros((3,3)).tolist()))
+        day["cross"]=(np.asarray(day["cross"])+a.T@a).tolist()
+        day["n"]+=len(errors)
+        day["wet"]+=wet
+        done[key]=True
+        del pending[key]
+    limit=(now-timedelta(days=30)).strftime("%Y-%m-%d")
+    state["days"]={k:v for k,v in days.items() if k>limit}
+    state["done"]={k:v for k,v in done.items() if int(k)>ep_h(now)-48}
+    return imgw_summary(state["days"])
+
+
+def imgw_evaluation(ids,slon,slat,store):
+    path=os.path.join(ED,"imgw_statii.json")
+    state=load_json(path,{})
+    now=datetime.now(timezone.utc)
+    result=imgw_verify(state,store,now)
+    try:
+        sample=imgw_sample(ids,slon,slat,now)
+        if sample and sample[0] not in state["done"]:
+            state["pending"].setdefault(*sample)
+    except Exception:
+        log.exception("IMGW: nu am putut salva prognoza la stații")
+    save_json(path,state)
+    result["asteptare"]=len(state["pending"])
+    return result
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     t_start = time.time()
@@ -763,6 +865,11 @@ def main():
     save_json(os.path.join(OUTE, "zile.json"), days)
     pond = weights(days)
     pond["updated"] = meta["updated"]
+    try:
+        pond["imgw_ploaie"]=imgw_evaluation(ids,slon,slat,store)
+        log.info("IMGW stații: %s",pond["imgw_ploaie"])
+    except Exception:
+        log.exception("IMGW: ponderi egale între modelele IMGW")
     with open(os.path.join(OUTE, "ponderi.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.PONDERI=" + json.dumps(pond, ensure_ascii=False) + ";\n")
     os.replace(os.path.join(OUTE, "ponderi.js.tmp"), os.path.join(OUTE, "ponderi.js"))

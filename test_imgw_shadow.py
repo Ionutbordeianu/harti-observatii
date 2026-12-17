@@ -151,3 +151,44 @@ class IMGW(unittest.TestCase):
             self.assertGreater(n,0)
             self.assertEqual(gl.audit['ajustate'],n)
             np.testing.assert_array_equal(full[local],selected)
+
+    def test_station_pairs(self):
+        import evaluare as e
+        import radar_galati as rg
+        t=datetime(2026,1,1,10,20,tzinfo=timezone.utc)
+        with TemporaryDirectory() as d,patch.object(rg,'CACHE',d):
+            mask=m.RoadRain(d,t,rg.GLAT[rg.PSL],rg.GLON[rg.PSL]).mask
+            folder=Path(d)/'imgw_test_v1'
+            folder.mkdir()
+            args=(['Tecuci','Galati'],np.array([27.4339,28.008]),np.array([45.8481,45.4353]),t)
+            def write(i,h,code,signal):
+                tag=m.MODELS[i]+'-precip-0-sfc-20260101T%d0000Z_202601010600.npz'%h
+                m.save(folder/tag,rain_class=np.full(mask.sum(),code,'u1'),signal=np.full(mask.sum(),signal,'i1'))
+            for i in range(3):
+                write(i,14,4,1)
+                write(i,15,0,-1)
+            self.assertIsNone(e.imgw_sample(*args))
+            for i in range(3):
+                write(i,15,0,0)
+            key,values=e.imgw_sample(*args)
+            self.assertEqual(values,{'Tecuci':[.75]*3})
+            state={'pending':{key:values}}
+            store={'Tecuci':{'2026-01-01T15':[0,0,0,0,1.]}}
+            self.assertEqual(e.imgw_verify(state,store,t)['n'],0)
+            for _ in range(2):
+                result=e.imgw_verify(state,store,t+timedelta(hours=7))
+                self.assertEqual(result['n'],1)
+                self.assertIsNone(result['ponderi'])
+
+    def test_independent_validation(self):
+        import evaluare as e
+        def day(x):
+            return dict(n=650,wet=40,cross=(np.outer(x,x)*650).tolist())
+        days={str(i):day([.1,1,2]) for i in range(6)}
+        self.assertIsNone(e.imgw_summary(days)['ponderi'])
+        days['6']=day([.1,1,2])
+        w=e.imgw_summary(days)['ponderi']
+        self.assertAlmostEqual(sum(w.values()),1)
+        self.assertGreater(w['alaro'],w['icon'])
+        days['5']=days['6']=day([2,1,.1])
+        self.assertIsNone(e.imgw_summary(days)['ponderi'])

@@ -281,6 +281,20 @@ function sunTimes(dayUTC,lat,lon){const rad=Math.PI/180,J=dayUTC/86400+2440587.5
  dec=Math.asin(Math.sin(L*rad)*Math.sin(23.44*rad)),cw=(Math.sin(-0.833*rad)-Math.sin(lat*rad)*Math.sin(dec))/(Math.cos(lat*rad)*Math.cos(dec));
  if(cw<-1||cw>1)return null;const w0=Math.acos(cw)/rad/360;return [(Jt-w0-2440587.5)*86400,(Jt+w0-2440587.5)*86400]}
 
+function rainWeights(on,base,hours,start,end){
+ const weights=POND?.imgw_ploaie?.ponderi,age=Date.now()-Date.parse(POND?.updated);
+ if(!weights||!(age>=0&&age<86400000)||end<=hours+3*3600||start>=hours+6*3600)return base;
+ const group=on.filter(r=>r.m.img);
+ if(group.length!==3)return base;
+ for(const r of group){
+  if(!(Number.isFinite(weights[r.m.img])&&weights[r.m.img]>0))return base;
+  for(let t=start+3600;t<=end;t+=3600){
+   if(!Number.isFinite(at(r.h,"precipitation",t))||at(r.h,"snowfall",t)!==0)return base
+  }
+ }
+ const sum=group.reduce((a,r)=>a+weights[r.m.img],0);
+ return base.map((v,i)=>on[i].m.img?v*3*weights[on[i].m.img]/sum:v)
+}
 function build(det,ens,obs){const now=Math.floor(Date.now()/3600000)*3600,t0=now-HIST*3600,t1=now+HMAX*3600,T=[];for(let t=t0;t<=t1;t+=3600)T.push(t);
  const on=det.filter(r=>r.h&&!r.stale&&!OFF.has(r.m.id));
  const comb=(k,ev,list)=>{const W=weightsFor(list.map(r=>r.m),ev);return {src:W.src,a:T.map(t=>{if(t<now)return null;let s=0,sw=0,n=0;list.forEach((r,i)=>{const v=at(r.h,k,t);if(v!=null&&isFinite(v)){s+=v*W.w[i];sw+=W.w[i];n++}});return n>=2?s/sw:(n===1&&list.filter(r=>!r.m.img).length<=1?s/sw:null)})}};
@@ -297,12 +311,15 @@ function build(det,ens,obs){const now=Math.floor(Date.now()/3600000)*3600,t0=now
  // precipitații pe intervale: 3 h până la +72 h, apoi 6 h (aliniate la ore UTC fixe)
  const Wp=weightsFor(on.map(r=>r.m),"P"),blocks=[];let a=now;
  while(a<t1){const st=a-now<72*3600?3:6;let b=Math.ceil((a+1)/(st*3600))*st*3600;if(b>t1)break;
-  let s=0,sw=0,sn=0,n=0,tmin=Infinity;on.forEach((r,i)=>{let p=0,q=0,got=0;for(let t=a+3600;t<=b;t+=3600){const v=at(r.h,"precipitation",t);if(v!=null){p+=v;got++;const z=at(r.h,"snowfall",t);if(z!=null)q+=z/0.7}}if(got&&(!r.m.img||got===(b-a)/3600)){s+=p*Wp.w[i];sn+=Math.min(q,p)*Wp.w[i];sw+=Wp.w[i];n++}});
+  const rainW=rainWeights(on,Wp.w,now,a,b);
+  let s=0,sw=0,sn=0,n=0,tmin=Infinity;on.forEach((r,i)=>{let p=0,q=0,got=0;for(let t=a+3600;t<=b;t+=3600){const v=at(r.h,"precipitation",t);if(v!=null){
+    const scale=r.m.img&&Wp.w[i]>0&&t>now+3*3600&&t<=now+6*3600?rainW[i]/Wp.w[i]:1;
+    p+=v*scale;got++;const z=at(r.h,"snowfall",t);if(z!=null)q+=z/0.7}}if(got&&(!r.m.img||got===(b-a)/3600)){s+=p*Wp.w[i];sn+=Math.min(q,p)*Wp.w[i];sw+=Wp.w[i];n++}});
   for(let t=a+3600;t<=b;t+=3600){const i=T.indexOf(t);if(i>=0&&CT.a[i]!=null)tmin=Math.min(tmin,CT.a[i])}
   let pw=0,pt=0;const msx=new Set();mem.forEach(e=>{let p=0,got=0;for(let t=a+3600;t<=b;t+=3600){const v=at(e.h,e.kp,t);if(v!=null){p+=v;got++}}if(got){pt+=e.w;msx.add(e.m);if(p>=PTHR)pw+=e.w}});
   const P=n>=2?s/sw:null,sf=P&&P>0?(sn/sw)/P:0;
   let ty="rain";if(sf>=0.8)ty="snow";else if(sf>=0.2)ty="sleet";else if(tmin<=0)ty="frz";
-  blocks.push({a,b,P,ty,prob:msx.size>=2?pw/pt:null,n});a=b}
+  blocks.push({a,b,P,ty,calibrated:rainW!==Wp.w,prob:msx.size>=2?pw/pt:null,n});a=b}
  const O={t:[],w:[],g:[],pr:[]};T.forEach(t=>{const o=obs&&obs.S[t];O.t.push(t<=now&&o?o.t:null);O.w.push(t<=now&&o?o.w:null);O.g.push(t<=now&&o?o.g:null);O.pr.push(t<=now&&o?o.pr:null)});
  return {now,t0,t1,T,CT,CW,CG,CD,BL,BH,blocks,O,on,mem:mem.length}}
 
@@ -335,7 +352,7 @@ async function load(){const my=++LOADN;$("#chips").innerHTML='<span class="lab">
  function details(){
  $("#info").innerHTML=esc(LOC.n)+" ("+fmtN(LOC.lat,3)+"°N, "+fmtN(LOC.lon,3)+"°E) · "+(obs?"măsurat: stația ANM <b>"+esc(obs.name)+"</b> ("+fmtN(obs.km,0)+" km)":"nicio stație ANM la cel mult 40 km: fără măsurători")+
   " · "+det.map(r=>"<b style='color:"+r.m.c+"'>"+r.m.n+"</b> "+(r.h?(r.run?(r.mixed?"mai multe rulări, cea mai veche ":"rularea ")+utcF(r.run)+(r.stale?" <span class=err>(veche, exclusă)</span>":""):"rularea necunoscută"):"<span class=err>"+(r.m.img?esc(r.err):"indisponibil")+"</span>")).join(" · ")+
-  " · ansambluri: "+ens.map(e=>e.h?e.m.s:"<s>"+e.m.s+"</s>").join(", ")+" ("+D.mem+" scenarii) · combinat: "+(D.CT.src==="evaluare"?"ponderi după evaluarea la stațiile ANM":"ponderi egale")+" · IMGW ≈ clase orare, 0–12 h, pondere totală de cel mult un model mediu. Precipitații estimate din intensități consecutive."}}
+  " · ansambluri: "+ens.map(e=>e.h?e.m.s:"<s>"+e.m.s+"</s>").join(", ")+" ("+D.mem+" scenarii) · combinat: "+(D.CT.src==="evaluare"?"ponderi după evaluarea la stațiile ANM":"ponderi egale")+" · IMGW ≈ clase orare, 0–12 h, pondere totală de cel mult un model mediu. Precipitații estimate din intensități consecutive. "+(D.blocks.some(b=>b.calibrated)?"Ponderi IMGW validate la stații pentru ploaie la +4–6 h.":"Ponderi egale în grupul IMGW.")}}
 function recompute(){D=build(RAW.det,RAW.ens,RAW.obs);legend()}
 function legend(){const L=$("#leg");L.innerHTML="";const add=(h,fn,cls)=>{const b=document.createElement("button");b.innerHTML=h;if(cls)b.className=cls;if(fn)b.onclick=fn;else b.style.cursor="default";L.appendChild(b)};
  if(RAW.obs)add('<span class="sw" style="border-color:'+COL.obs+'"></span><b>Măsurat ANM</b>');
