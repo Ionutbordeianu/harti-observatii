@@ -59,7 +59,8 @@ def tile(tag,part):
         with Image.open(BytesIO(get(url,400000))) as image:
             if image.size!=(256,256) or image.format!='PNG':
                 raise ValueError('format')
-            return idx,classify(np.asarray(image.convert('RGBA'))[y,x])
+            pixels=np.asarray(image.convert('RGBA'))[y,x]
+            return idx,classify(pixels),rain_class(pixels)
     except (OSError,ValueError):
         return idx,-1
 
@@ -77,19 +78,22 @@ def collect(folder,issue,valid,model,parts,size,pool):
     path=folder/(tag+'_'+run.strftime(FMT)+'.npz')
     if path.exists():
         with np.load(path) as old:
-            data=old['signal']
+            data=old['signal'] if 'rain_class' in old else np.empty(0)
         if data.shape==(size,):
             return data,run
     data=np.full(size,-1,'i1')
     complete=True
-    for idx,signal in pool.map(lambda part:tile(tag,part),parts):
+    rain=np.zeros(size,'u1')
+    for idx,signal,*classes in pool.map(lambda part:tile(tag,part),parts):
+        if classes:
+            rain[idx]=classes[0]
         if np.isscalar(signal):
             complete=False
         data[idx]=signal
     if not (data>=0).any() or metadata(tag,issue)!=run:
         raise ValueError('strat absent sau rulare schimbată')
     if complete:
-        save(path,signal=data)
+        save(path,signal=data,rain_class=rain)
     return data,run
 
 
@@ -209,6 +213,100 @@ def run(cache,t,grid,mask,obs):
                 print('IMGW +%d min, puncte pe modele'%lead,(signals>=0).sum(axis=1).tolist(),
                       'vârste h',ages.tolist(),flush=True)
                 save(dest,**results)  # păstrează termenele complete dacă expiră bugetul
+
+
+# Intensitate în mm/h. Doar ploaie lichidă în clase închise.
+# 0 = fără estimare cantitativă, inclusiv pixel transparent sau fază mixtă.
+RAIN_MM = np.array([np.nan,.15,.35,.75,1.5,3.5,7.5,12.5,22.5],dtype='f4')
+LIMITS = ((39.,32.971),(45.305,28.364),(45.45,28.03))
+
+
+def rain_class(pixels):
+    r,g,b,a = pixels.astype('i4').T
+    rgb=(r<<16)+(g<<8)+b
+    out=np.zeros(len(rgb),'u1')
+    for i,color in enumerate(WET[8:0:-1],1):
+        out[(a==255)&(rgb==color)]=i
+    return out
+
+
+class RoadRain:
+    """Reutilizează exclusiv datele verificate și salvate după radar."""
+    def __init__(self,cache,issue,lat,lon):
+        from tendinta import STEP
+        from miscare_opera import national_mask
+        self.step=STEP
+        self.issue=issue
+        self.folder=Path(cache)/'imgw_test_v1'
+        self.grid=(lat[::STEP,::STEP],lon[::STEP,::STEP])
+        self.mask=national_mask(str(Path(__file__).parent/'radar/harta_ro.js'),self.grid)
+        self.hours={}
+        self.lat,self.lon=lat,lon
+
+    def hour(self,t):
+        if t in self.hours:
+            return self.hours[t]
+        result={}
+        for i,name in enumerate(MODELS):
+            prefix=name+'-precip-0-sfc-'+t.strftime('%Y%m%dT%H0000Z_')
+            for path in sorted(self.folder.glob(prefix+'*.npz'),reverse=True):
+                try:
+                    run=datetime.strptime(path.stem.split('_')[-1],FMT).replace(tzinfo=UTC)
+                    if not timedelta(0)<=self.issue-run<=timedelta(hours=18):
+                        continue
+                    with np.load(path,allow_pickle=False) as data:
+                        codes=data['rain_class']
+                        if codes.shape!=(self.mask.sum(),) or codes.dtype!=np.uint8 or codes.max()>=len(RAIN_MM):
+                            continue
+                        field=np.full(self.mask.shape,np.nan,'f4')
+                        field[self.mask]=RAIN_MM[codes]
+                        south,east=LIMITS[i]
+                        field[(self.grid[0]<=south)|(self.grid[1]>=east)]=np.nan
+                        result[i]=(run,field)
+                    break
+                except (KeyError,ValueError,OSError):
+                    continue
+        self.hours[t]=result
+        return result
+
+    def adjust(self,t,rain,snow,frz):
+        if not timedelta(hours=2)<=t-self.issue<=timedelta(hours=6):
+            return rain,0
+        hour=t.replace(minute=0,second=0,microsecond=0)
+        fraction=(t-hour).total_seconds()/3600
+        left=self.hour(hour)
+        right=self.hour(hour+timedelta(hours=1)) if fraction else left
+        # Fiecare pereche trebuie să confirme aceeași fază și intensități apropiate.
+        fields={}
+        for i in left.keys() & right.keys():
+            run,a=left[i]
+            other,b=right[i]
+            if run==other:
+                fields[i]=a+(b-a)*fraction
+        if len(fields)<2:
+            return rain,0
+        # Cel mai apropiat nod al grilei experimentale, fără extrapolare la margine.
+        y=(np.arange(rain.shape[0])+self.step//2)//self.step
+        x=(np.arange(rain.shape[1])+self.step//2)//self.step
+        ny,nx=self.mask.shape
+        valid=(y[:,None]<ny)&(x<nx)
+        index=np.ix_(np.minimum(y,ny-1),np.minimum(x,nx-1))
+        total=np.zeros_like(rain,dtype='f4')
+        votes=np.zeros(rain.shape,'u1')
+        for i,field in fields.items():
+            value=field[index]
+            south,east=LIMITS[i]
+            ok=valid&(self.lat>south)&(self.lon<east)&(value>=.5*rain)&(value<=2*rain)
+            total[ok]+=value[ok]
+            votes[ok]+=1
+        use=(votes>=2)&(rain>=.1)&(snow==0)&(~np.asarray(frz,bool))&np.isfinite(rain)
+        if not use.any():
+            return rain,0
+        out=rain.copy()
+        # Pondere experimentală 10%, abatere maximă ±5% față de ploaia de bază.
+        ratio=total[use]/votes[use]/rain[use]
+        out[use]*=np.clip(1+.1*(ratio-1),.95,1.05)
+        return out,int(use.sum())
 
 
 def main():
