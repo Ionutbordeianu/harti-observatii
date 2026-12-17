@@ -83,3 +83,46 @@ class IMGW(unittest.TestCase):
             m.save(folder/'f202601010600.npz',**data)
             rows=m.verify(folder,t,np.array([1.]))
             self.assertEqual([(r[2],r[3]) for r in rows],[('recent','alaro4k0'),('vechi','arome2k0')])
+
+    def test_rain_class(self):
+        px=np.array([[228,248,220,255],[78,212,55,255],[166,0,7,255],[124,0,12,255],
+                     [255,239,255,255],[223,243,255,255],[228,248,220,0]])
+        np.testing.assert_array_equal(m.rain_class(px),[1,4,8,0,0,0,0])
+
+    def test_roads_and_flash_flood_forcing(self):
+        t=datetime(2026,1,1,12,tzinfo=timezone.utc)
+        y,x=np.mgrid[0:17,0:17]
+        with TemporaryDirectory() as d:
+            road=m.RoadRain(d,t,46+y*.01,25+x*.01)
+            road.folder.mkdir()
+            self.assertTrue(road.mask.all())
+            rain=np.ones(x.shape)
+            snow=np.zeros(x.shape)
+            ice=np.zeros(x.shape,bool)
+            rain[0,0]=0
+            snow[0,1]=1
+            ice[0,2]=True
+            def adjust(hours):
+                return road.adjust(t+timedelta(hours=hours),rain,snow,ice)
+            def write(i,h,age):
+                tag=m.MODELS[i]+(t+timedelta(hours=h)).strftime('-precip-0-sfc-%Y%m%dT%H0000Z_')
+                m.save(road.folder/(tag+(t-timedelta(hours=age)).strftime(m.FMT)+'.npz'),
+                       rain_class=np.full(road.mask.sum(),4,'u1'))
+                road.hours.clear()
+            write(0,3,1)
+            write(1,3,19)
+            self.assertEqual(adjust(3)[1],0)
+            write(2,3,1)
+            out,n=adjust(3)
+            self.assertEqual(n,rain.size-3)
+            np.testing.assert_array_equal(out[0,:3],rain[0,:3])
+            self.assertAlmostEqual(out[2,2],1.05)
+            self.assertEqual(adjust(3.5)[1],0)
+            write(2,4,1)
+            write(0,4,0)
+            self.assertEqual(adjust(3.5)[1],0)
+            write(1,3,1)
+            write(1,4,1)
+            self.assertEqual(adjust(3.5)[1],n)
+            self.assertEqual(adjust(1)[1],0)
+            self.assertEqual(adjust(7)[1],0)
