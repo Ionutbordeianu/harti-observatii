@@ -481,6 +481,12 @@ def forecast_series(t0, an):
         _, N = read_pack(os.path.join(rg.OUT, "%s_N.dat" % key))
     except Exception:
         N = {}
+    imgw=None
+    try:
+        from imgw_shadow import RoadRain
+        imgw=RoadRain(rg.CACHE,tf,GL,GO)
+    except Exception as exc:
+        log.warning("IMGW indisponibil, păstrez prognoza de bază: %s",exc)
     ms = models_for(tf)
     dT = dTd = dU = dG = dWU = dWV = None
     if an is not None:
@@ -547,6 +553,14 @@ def forecast_series(t0, an):
             sf = (np.nan_to_num(SN) / np.maximum(rate, 1e-6)) if SN is not None else None
             rain, snow, frz = phase(T, Td, rate, tv, sf)
             psrc = "modele"
+        if imgw is not None and 120<=L<=360:
+            try:
+                rain,changed=imgw.adjust(tv,rain,snow,frz)
+                if changed:
+                    psrc+="+IMGW"
+                    log.info("IMGW +%d min: %d celule cu ploaie ajustată",L,changed)
+            except Exception as exc:
+                log.warning("IMGW +%d min indisponibil: %s",L,exc)
         U_ = U if U is not None else np.full(T.shape, 3.0, np.float32)
         GG = np.maximum(GG, U_) if GG is not None else U_ * 1.6
         # direcția vântului: componentele modelelor, corectate cu stațiile la început (corecția se estompează ca la T)
