@@ -1,7 +1,11 @@
 name: Meteograma - test izolat desktop si mobil
 on:
-  push:
-    branches: [test/meteograma-ui-20261217]
+  pull_request:
+    paths:
+      - meteograma.html
+      - tests/meteograma-ui/**
+      - .github/workflows/test_meteograma_ui.yml
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
