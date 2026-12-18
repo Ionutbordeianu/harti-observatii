@@ -6,18 +6,17 @@
 <title>Precipitații 0–8 h · radar îmbinat cu modelele</title>
 <meta name="description" content="Prognoza precipitațiilor pe 0–8 ore pentru România: radarul ANM îmbinat cu modelele ALADIN, ICON și ECMWF, ponderate după scorurile ultimelor ore, cu harta de încredere.">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#14202b;--mut:#5b6b7a;--line:#dfe5ec;--bg:#f3f5f8;--acc:#0b5cad;color-scheme:light}
 *{box-sizing:border-box;min-width:0}html,body{margin:0;height:100%}
 body{font:14.5px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
 a{color:var(--acc)}
 :focus-visible{outline:3px solid #f2b632;outline-offset:2px}
-header{background:var(--panel);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}
+header{background:#fff;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}
 header h1{margin:0;font-size:19px}
 header .sub{color:var(--mut);font-size:13.5px}
 main{flex:1;min-height:0;display:flex}
-#side{flex:0 0 340px;overflow:auto;background:var(--panel);border-right:1px solid var(--line);padding:12px 14px 20px}
+#side{flex:0 0 340px;overflow:auto;background:#fff;border-right:1px solid var(--line);padding:12px 14px 20px}
 #wrap{flex:1;position:relative;min-height:340px}
 #map{position:absolute;inset:0}
 .seg{display:flex;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}
@@ -25,52 +24,22 @@ main{flex:1;min-height:0;display:flex}
 .seg button[aria-pressed=true]{background:var(--acc);color:#fff}
 h2{font-size:14px;margin:16px 0 6px}
 .time{display:flex;align-items:center;gap:8px;margin-top:10px}
-.time button{min-width:44px;min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer;font-size:16px}
+.time button{min-width:44px;min-height:40px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-size:16px}
 .time input{flex:1;accent-color:var(--acc)}
 #tl{font-weight:700;font-size:16px;margin-top:6px}
 #tl small{font-weight:400;color:var(--mut);font-size:13px}
 .note{color:var(--mut);font-size:12.5px}
-.err{color:#ff9981;font-weight:600}
+.err{color:#b3261e;font-weight:600}
 table{border-collapse:collapse;width:100%;font-size:12.5px}
 th,td{padding:3px 4px;border-bottom:1px solid var(--line);text-align:right}
 th:first-child,td:first-child{text-align:left}
 th{color:var(--mut);font-weight:600}
 .scroll{overflow-x:auto}
-#leg{position:absolute;left:10px;bottom:28px;z-index:2;background:rgba(17,24,30,.94);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;max-width:calc(100% - 20px)}
+#leg{position:absolute;left:10px;bottom:28px;z-index:2;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;max-width:calc(100% - 20px)}
 #leg .b{display:flex;margin-top:4px}#leg .b span{display:flex;flex-direction:column;align-items:center;min-width:26px}
 #leg .b i{display:block;width:100%;height:12px}
 #hov{position:absolute;z-index:3;pointer-events:none;background:rgba(20,32,43,.92);color:#fff;border-radius:8px;padding:5px 8px;font-size:12.5px;display:none;white-space:nowrap}
 @media (max-width:820px){main{flex-direction:column}#side{flex:0 0 auto;border-right:0;border-bottom:1px solid var(--line);order:2}#wrap{order:1;flex:0 0 62vh}main{overflow:auto}}
-:root{color-scheme:dark;--bg:#0f1418;--panel:#161d23;--line:#26313a;--ink:#e6ecef;--muted:#a2afb9;--mut:var(--muted);--accent:#5cc8d6;--acc:var(--accent);--display:"Archivo",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
-body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body)}
-body>header{background:var(--bg);padding:12px 18px;gap:6px 18px;border-bottom:1px solid var(--line)}
-body>header h1{font:700 19px/1.2 var(--display);margin:0;letter-spacing:.01em;text-wrap:balance}
-aside h2{font:500 11px/1.3 var(--body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
-aside,button,select{scrollbar-color:#40515e var(--bg)}
-input{accent-color:var(--accent)}
-button:not([class^=maplibregl]),select{font-family:var(--body);border-radius:6px}
-button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-aside button[aria-pressed=true],main button[aria-pressed=true],.var[aria-pressed=true]{color:var(--ink);background:#1f3540;border-color:#31525b;box-shadow:inset 3px 0 var(--accent)}
-aside button:hover:enabled,main button:not(.maplibregl-ctrl-icon):hover:enabled{background-color:#253943;color:var(--ink)}
-.maplibregl-popup-content{background:#161d23;color:#e6ecef}
-.maplibregl-popup-close-button{color:inherit}
-.maplibregl-ctrl-attrib,.maplibregl-ctrl-scale{color:#22313a!important;background:rgba(255,255,255,.88)!important}
-.maplibregl-ctrl-attrib a{color:#1a3b4a!important}
-@media(max-width:760px){body>header{padding:9px 12px}body>header h1{font-size:17px}}
-#hov b,#hov .m{color:var(--ink)}
-.maplibregl-ctrl-group{background:var(--panel)!important;border:1px solid var(--line)}
-.maplibregl-ctrl-group button{background:transparent!important;color:var(--ink)}
-.maplibregl-ctrl-group button+button{border-top:1px solid var(--line)!important}
-.maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}
-.maplibregl-ctrl-attrib a{font-size:11px}
-
-main>aside,#side{background:var(--bg);padding:14px 12px}
-aside .prod{border-color:transparent;text-align:left;background:transparent;padding:7px 10px}
-aside .prod[aria-pressed=true]{border-color:transparent;background:#1f3540}
-#hov,#msg,#tip,#htip,#loading{color:var(--ink)}
-#side .seg button[aria-pressed=true]{background:#1f3540;color:var(--ink)}
-#side .time button{color:var(--ink)}
-.maplibregl-popup-content .note{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -161,7 +130,7 @@ async function start(){try{await loadJS('radar/frames.js');S=window.RADAR_STATE;
   map.addLayer({id:'mg',type:'raster',source:'mg',paint:{'raster-opacity':1,'raster-resampling':'nearest','raster-fade-duration':0}},first);addRo();setLay(lay)});
  map.on('mousemove',hover);map.on('click',hover);map.on('mouseout',()=>{$('hov').style.display='none'})}
 async function style(){const NO=new Set(['transportation','transportation_name','aeroway']);
- try{const s=await fetch('https://tiles.openfreemap.org/styles/liberty').then(r=>r.json());s.layers=s.layers.filter(l=>!NO.has(l['source-layer'])&&!(l['source-layer']==='place'&&/town|village|hamlet|suburb|other/.test(l.id)));return s}
+ try{const s=await fetch('https://tiles.openfreemap.org/styles/bright').then(r=>r.json());s.layers=s.layers.filter(l=>!NO.has(l['source-layer'])&&!(l['source-layer']==='place'&&/town|village|hamlet|suburb|other/.test(l.id)));return s}
  catch(e){return {version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#eef1f4'}}]}}}
 // județele și localitățile, ca pe pagina Radar (după populație, pe trepte de zoom)
 function addRo(){const go=()=>{const R=window.RO_MAP;if(!R||map.getSource('jud'))return;

@@ -1758,9 +1758,6 @@ def gh(conf, method, path, data=None, ok404=False):
 
 
 def publish(force=False):
-    if os.environ.get("PRODUSE_FARA_PUBLICARE") == "1":
-        return
-    from publicare import inventar, pastreaza
     conf = gh_config()
     if not conf or not os.path.exists(os.path.join(DATA, "meta.js")):
         return
@@ -1779,7 +1776,7 @@ def publish(force=False):
             ref = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
             com = gh(conf, "GET", "/git/commits/" + ref["object"]["sha"])
             t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
-            pub = inventar(t)
+            pub = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob"}
             ok_all = True
             for n_, p_ in files:
                 if n_ in ("data/stations.js", "data/meta.js"):
@@ -1789,7 +1786,8 @@ def publish(force=False):
                 return
             log.info("pe GitHub sunt fișiere de observații mai vechi decât cele locale: republic")
         except Exception as e:
-            raise RuntimeError("Nu pot verifica pagina publicată") from e
+            log.warning("nu pot verifica ce e publicat (%s)", e)
+            return
     log.info("public pe GitHub (%s)...", conf["repo"])
     first = gh(conf, "POST", "/git/blobs", {"content": "", "encoding": "utf-8"}, ok404=True)
     if first.get("_status") == 409:
@@ -1800,21 +1798,26 @@ def publish(force=False):
     sent = 0
     nojk = gh(conf, "POST", "/git/blobs", {"content": "", "encoding": "utf-8"})["sha"]
     for attempt in range(5):
-        ref = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
-        if ref.get("_status") == 404:
-            publicat = {}
-        else:
-            com = gh(conf, "GET", "/git/commits/" + ref["object"]["sha"])
-            publicat = inventar(gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"]))
-        existing = set(publicat.values())
-        tree = pastreaza(publicat, files, observatii=True)
+        existing = {}; radar_keep = {}; ref = {}
+        try:
+            ref = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
+            if not ref.get("_status") and "object" in ref:
+                com = gh(conf, "GET", "/git/commits/" + ref["object"]["sha"])
+                t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
+                existing = {e["sha"]: True for e in t.get("tree", []) if e.get("type") == "blob"}
+                radar_keep = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob" and e["path"].startswith(("radar", "drumuri", "inundatii", "evaluare", "meteograme", "aplicatie/"))}
+        except Exception as e:
+            log.warning("nu pot citi ce e publicat (%s)", e)
+        # fișierele publicate de radar_galati.py (radar, drumuri, inundații, evaluare, meteograme, aplicația) rămân;
+        # fără meteograme și aplicatie/ aici, paginile dispăreau de pe site la fiecare publicare a observațiilor
+        tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s_} for p, s_ in radar_keep.items()]
         tree += [{"path": ".nojekyll", "mode": "100644", "type": "blob", "sha": nojk}]
         for path, local in files:
             data = open(local, "rb").read()
             sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
             if sha not in existing:
                 sha = gh(conf, "POST", "/git/blobs", {"content": base64.b64encode(data).decode(), "encoding": "base64"})["sha"]
-                sent += 1; existing.add(sha)
+                sent += 1; existing[sha] = True
             tree.append({"path": path, "mode": "100644", "type": "blob", "sha": sha})
         tsha = gh(conf, "POST", "/git/trees", {"tree": tree})["sha"]
         csha = gh(conf, "POST", "/git/commits", {"message": "observatii " + stamp[:10], "tree": tsha, "parents": []})["sha"]
@@ -1824,12 +1827,10 @@ def publish(force=False):
                 log.info("publicare: între timp s-a publicat radarul; reiau cu versiunea nouă")
                 time.sleep(2)
                 continue
-            gh(conf, "PATCH", "/git/refs/heads/gh-pages", {"sha": csha, "force": True})
-        else:
+        r = gh(conf, "PATCH", "/git/refs/heads/gh-pages", {"sha": csha, "force": True}, ok404=True)
+        if r.get("_status"):
             gh(conf, "POST", "/git/refs", {"ref": "refs/heads/gh-pages", "sha": csha})
         break
-    else:
-        raise RuntimeError("Conflict repetat la publicarea observațiilor")
     pg = gh(conf, "GET", "/pages", ok404=True)
     if pg.get("_status") in (403, 404):
         r = gh(conf, "POST", "/pages", {"source": {"branch": "gh-pages", "path": "/"}}, ok404=True)
@@ -1853,8 +1854,11 @@ def main():
         pass
     try:
         update()
-        publish("--publica" in sys.argv)
     finally:
+        try:
+            publish("--publica" in sys.argv)
+        except Exception:
+            log.exception("publicarea pe GitHub a eșuat (se reîncearcă la următoarea rulare)")
         try:
             os.remove(lock)
         except Exception:

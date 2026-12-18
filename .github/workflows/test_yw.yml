@@ -7,15 +7,6 @@ on:
       - test_yw.py
       - .github/workflows/test_yw.yml
   workflow_dispatch:
-    inputs:
-      run_id_1:
-        description: 'Run ID pentru prima bancă de test (opțional, expiră după 30 zile)'
-        required: false
-        default: '49177480728'
-      run_id_2:
-        description: 'Run ID pentru a doua bancă de test (opțional, expiră după 30 zile)'
-        required: false
-        default: '49216768971'
 
 concurrency:
   group: test-yw
@@ -63,7 +54,7 @@ jobs:
           pattern: banca-*
           path: banca_test
           merge-multiple: true
-          run-id: ${{ inputs.run_id_1 || '49177480728' }}
+          run-id: 49177480728
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Banca de test (a doua rulare, 11–14.12.2026)
         continue-on-error: true
@@ -72,7 +63,7 @@ jobs:
           pattern: banca-*
           path: banca_test
           merge-multiple: true
-          run-id: ${{ inputs.run_id_2 || '49216768971' }}
+          run-id: 49216768971
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Verificarea
         run: python test_yw.py

@@ -41,7 +41,7 @@ OUTD = os.path.join(HERE, "drumuri")
 DT = os.path.join(DD, "tara")                    # starea și pagina hărții pe toată țara (drumuri_date e în memoria cloud)
 STATE = os.path.join(DT if TARA else DD, "stare_drum.npz")
 STATE_TR = os.path.join(DT if TARA else DD, "stare_troiene.npz")
-OUT_TARA = os.path.join(DT, "pagina")             # se publică drept drumuri_tara/
+OUT_TARA = os.path.join(DT, "pagina")             # se publică drept drumuri_tara/ (radar_galati.py)
 RES_TARA = 2                                      # km: celulele hărții pe țară
 SPIN_TARA_H = 12                                  # pornirea de la zero pe țară: 12 h de analize (se continuă la rulările următoare)
 PLOI = os.path.join(DD, "ploaie_ore.npz")          # ploaia orară analizată, ultimele 13 ore (inundații locale)
@@ -54,9 +54,30 @@ R1_KM = 60.0                                   # zona de 1 km: cercul de 60 km d
 G500 = os.path.join(DD, "drumuri_500m.npz")      # zona de 500 m: cercul de 10 km (grila din drumuri_500m.py, o singură dată)
 STATE5 = os.path.join(DD, "stare_drum_500m.npz")
 LAPSE_T, LAPSE_TD = 0.0065, 0.002              # °C/m: aceiași gradienți ca analiza orară (residual_field)
-LEADS = list(range(0, 361, 30)) + list(range(420, 721, 60))
+LAPSE_MIN_DZ = 150.0                           # m: sub această diferență de altitudine, analiza nu corectează cu gradientul
+                                               # (nici stațiile în residual_field, nici celulele de 500 m: aceeași referință)
+LEADS = sorted(set(list(range(0, 121, 10)) + list(range(0, 121, 15)) +
+                   list(range(135, 361, 15)) + list(range(420, 721, 60))))
 GL, GO = rg.GLAT[rg.PSL], rg.GLON[rg.PSL]
 NY, NX = GL.shape
+BOUNDS_RO = [[43.50, 20.10], [48.40, 29.90]]
+BRIDGES_GALATI = [
+    {"id": "pod_dunare", "name": "Podul Suspendat peste Dunăre (Galați–Brăila)", "type": "Pod suspendat", "lat": 45.3155, "lon": 28.0035, "elev_m": 38},
+    {"id": "pod_siret", "name": "Podul peste Siret (DN2B · Șendreni)", "type": "Pod rutier", "lat": 45.4018, "lon": 27.9265, "elev_m": 12},
+    {"id": "pasaj_viaduct", "name": "Pasajul Viaduct (Combinat / Bd. Dunărea)", "type": "Pasaj suprateran", "lat": 45.4322, "lon": 27.9885, "elev_m": 26},
+    {"id": "pod_prut", "name": "Podul peste Prut (Vama Giurgiulești)", "type": "Pod rutier", "lat": 45.4682, "lon": 28.1980, "elev_m": 9},
+    {"id": "pasaj_badalan", "name": "Pasajul Bădălan / Port Bazinul Nou", "type": "Pasaj rutier", "lat": 45.4485, "lon": 28.0710, "elev_m": 11},
+]
+BRIDGES_RO = [
+    {"id": "cernavoda_a2", "name": "Podul Cernavodă A2", "type": "Pod rutier · A2", "lat": 44.3410, "lon": 28.0340, "elev_m": 20},
+    {"id": "fetesti_a2", "name": "Podul Fetești A2", "type": "Pod rutier · A2", "lat": 44.3790, "lon": 27.8320, "elev_m": 20},
+    {"id": "giurgiu_ruse_dn5", "name": "Podul Giurgiu–Ruse DN5", "type": "Pod rutier · DN5", "lat": 43.8880, "lon": 26.0550, "elev_m": 20},
+    {"id": "calafat_vidin_dn56", "name": "Podul Calafat–Vidin DN56", "type": "Pod rutier · DN56", "lat": 43.9910, "lon": 22.9320, "elev_m": 20},
+    {"id": "aciliu_a1", "name": "Viaductul Aciliu A1", "type": "Viaduct · A1", "lat": 45.8530, "lon": 23.7980, "elev_m": 500},
+    {"id": "olt_slatina_dex12", "name": "Podul peste Olt Slatina DEx12", "type": "Pod rutier · DEx12", "lat": 44.4300, "lon": 24.3600, "elev_m": 130},
+    {"id": "galati_braila", "name": "Podul Suspendat Galați–Brăila", "type": "Pod suspendat", "lat": 45.3155, "lon": 28.0035, "elev_m": 38},
+    {"id": "siret_tisita_dn2", "name": "Podul peste Siret Tișița DN2", "type": "Pod rutier · DN2", "lat": 45.8720, "lon": 27.2620, "elev_m": 50},
+]
 
 
 def put(tmp, dst):
@@ -70,6 +91,96 @@ def put(tmp, dst):
             os.remove(tmp)
         except OSError:
             pass
+
+
+def json_safe(value):
+    if isinstance(value, dict):
+        return {key: json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_safe(item) for item in value]
+    if isinstance(value, (float, np.floating)):
+        return float(value) if math.isfinite(float(value)) else None
+    if isinstance(value, np.integer):
+        return int(value)
+    if isinstance(value, np.bool_):
+        return bool(value)
+    return value
+
+
+def write_json_atomic(path, payload):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(json_safe(payload), fh, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        fh.flush()
+        os.fsync(fh.fileno())
+    put(tmp, path)
+
+
+def render_forecast_frames(tf, FC, national=False):
+    import render_leaflet_frames as leaflet_frames
+    frames = {int(F["L"]): np.asarray(F["rain"], np.float32) + np.asarray(F["snow"], np.float32) for F in FC}
+    out_dir = OUT_TARA if national else OUTD
+    frame_dir = os.path.join(out_dir, "frames")
+    if national:
+        rows = np.flatnonzero((GL[:, 0] >= BOUNDS_RO[0][0]) & (GL[:, 0] <= BOUNDS_RO[1][0]))
+        cols = np.flatnonzero((GO[0, :] >= BOUNDS_RO[0][1]) & (GO[0, :] <= BOUNDS_RO[1][1]))
+        if not rows.size or not cols.size:
+            raise RuntimeError("grila radar nu intersectează bounds-urile României")
+        r0, r1, c0, c1 = int(rows[0]), int(rows[-1]) + 1, int(cols[0]), int(cols[-1]) + 1
+        lat, lon = GL[r0:r1, c0:c1], GO[r0:r1, c0:c1]
+        frames = {lead: field[r0:r1, c0:c1] for lead, field in frames.items()}
+        leads = list(range(120, 361, 15))
+        leaflet_frames.render_precip_frames(frames, lat, lon, frame_dir, "v2", leads, put)
+        leaflet_frames.render_precip_frames(frames, lat, lon, frame_dir, "v3", leads, put)
+        return BOUNDS_RO
+    else:
+        leaflet_frames.render_precip_frames(frames, GL, GO, frame_dir, "v1", range(0, 121, 10), put)
+        leaflet_frames.render_precip_frames(frames, GL, GO, frame_dir, "v2", range(0, 361, 15), put)
+        leaflet_frames.render_precip_frames(frames, GL, GO, frame_dir, "v3", range(0, 721, 60), put)
+    return compute_grid_bounds(GL, GO)
+
+
+def render_road500_frames(snaps5, leads, grid, road_indices):
+    if grid is None or not snaps5:
+        return None
+    import render_leaflet_frames as leaflet_frames
+    h, w = grid["road"].shape
+    road_frames = {}
+    for snap, lead in zip(snaps5, leads):
+        terrain = snap["teren"]
+        fields = {}
+        for out_name, source_name in (("Ts", "Ts"), ("ice", "I"), ("water", "W"), ("swe", "S"), ("frz", "frost")):
+            values = np.zeros(h * w, dtype=bool) if out_name == "frz" else np.full(h * w, np.nan, np.float32)
+            values[road_indices] = terrain[source_name]
+            fields[out_name] = values.reshape(h, w)
+        road_frames[int(lead)] = fields
+    info = leaflet_frames.render_all_leaflet_frames(
+        {}, road_frames, GL, GO,
+        {"lat": grid["lat"], "lon": grid["lon"], "road_mask": (grid["road"] > 0) & grid["inside"]},
+        os.path.join(OUTD, "frames"), replace_fn=put)
+    return info["g500_bounds"]
+
+
+def compute_grid_bounds(lat, lon):
+    import render_leaflet_frames as leaflet_frames
+    return leaflet_frames.compute_grid_bounds(lat, lon)
+
+
+def station_points(st, store, when):
+    key = when.strftime("%Y-%m-%dT%H")
+    result = []
+    for s in st:
+        row = store.get(s[0], {}).get(key)
+        def val(i):
+            try:
+                v = float(row[i])
+                return v if math.isfinite(v) else None
+            except (TypeError, ValueError, IndexError):
+                return None
+        result.append({"id": s[0], "name": s[1], "lon": float(s[2]), "lat": float(s[3]),
+                       "T": val(2), "U": val(0), "G": val(1), "dir_deg": val(3)})
+    return result
 
 
 # ---------------- câmpurile modelelor ----------------
@@ -333,7 +444,7 @@ def residual_field(M, key, col, sc, lapse):
         zp = rg.bilinear(zw, np.array([fr]), np.array([fc]), edge=True)[0]
         if not np.isfinite(mv):
             continue
-        ms = mv - lapse * (s_[4] - zp) if abs(s_[4] - zp) > 150 else mv
+        ms = mv - lapse * (s_[4] - zp) if abs(s_[4] - zp) > LAPSE_MIN_DZ else mv
         la.append(s_[3]); lo.append(s_[2]); dv.append(ov - ms); mar.append(rg.station_marina(s_))
     if len(dv) < 10:
         return None, 0
@@ -488,6 +599,19 @@ def forecast_series(t0, an):
         imgw=RoadRain(rg.CACHE,tf,GL,GO,(rg.GLAT[page],rg.GLON[page]))
     except Exception as exc:
         log.warning("IMGW indisponibil, păstrez prognoza de bază: %s",exc)
+    def radar_lead_field(prefix, lead):
+        exact = N.get("%s%d" % (prefix, lead))
+        if exact is not None or not 0 < lead <= 120:
+            return exact
+        lo = max(10, lead // 10 * 10)
+        hi = min(120, lo + 10)
+        lower, upper = N.get("%s%d" % (prefix, lo)), N.get("%s%d" % (prefix, hi))
+        if lower is None:
+            return upper
+        if upper is None or hi == lo:
+            return lower
+        fraction = (lead - lo) / float(hi - lo)
+        return lower * (1.0 - fraction) + upper * fraction
     ms = models_for(tf)
     dT = dTd = dU = dG = dWU = dWV = None
     if an is not None:
@@ -532,8 +656,11 @@ def forecast_series(t0, an):
         U = U if U is not None else np.full(T.shape, 3.0, np.float32)
         CL = CL if CL is not None else np.full(T.shape, 0.7, np.float32)
         # precipitații: 0–6 h din prognoza radar îmbinată (intensitate + tip la sol), apoi modelele
-        frate = C.get("rate") if L == 0 else N.get("f%d" % L)
+        frate = C.get("rate") if L == 0 else radar_lead_field("f", L)
         ftyp = C.get("sfc") if L == 0 else N.get("t%d" % L)
+        if L > 0 and L <= 120 and ftyp is None:
+            nearest = max(10, min(120, int(math.floor((L + 5) / 10.0) * 10)))
+            ftyp = N.get("t%d" % nearest)
         if frate is not None and L <= 360:
             rate = np.nan_to_num(frate)
             if PR is not None:
@@ -708,7 +835,7 @@ def main():
         y5, x5 = G5["y1"].ravel()[i5], G5["x1"].ravel()[i5]
         z5 = G5["z"].ravel()[i5].astype(np.float64)
         zref = Pts(y=y5, x=x5).bil(rg.relief_grid()[rg.PSL])       # altitudinea la care e valabilă analiza de 1 km
-        P5 = Pts(y=y5, x=x5, dz=np.where(np.isfinite(z5) & np.isfinite(zref), z5 - zref, 0.0))
+        P5 = Pts(y=y5, x=x5, dz=np.where(np.isfinite(z5) & np.isfinite(zref) & (np.abs(z5 - zref) > LAPSE_MIN_DZ), z5 - zref, 0.0))
         pos5_b = np.searchsorted(i5, i5_b)
         lat5a, lon5a = G5["lat"].ravel()[i5], G5["lon"].ravel()[i5]
         # celula-părinte de 1 km a fiecărei străzi de 500 m intră și ea în calculul de 1 km (troiene, pornire, hartă)
@@ -717,7 +844,7 @@ def main():
         ia5 = np.flatnonzero(in5.ravel())                           # toate celulele cercului (aerul, vântul)
         PA5 = Pts(y=G5["y1"].ravel()[ia5], x=G5["x1"].ravel()[ia5])
         za, zra = G5["z"].ravel()[ia5].astype(np.float64), PA5.bil(rg.relief_grid()[rg.PSL])
-        PA5.dz = np.where(np.isfinite(za) & np.isfinite(zra), za - zra, 0.0)
+        PA5.dz = np.where(np.isfinite(za) & np.isfinite(zra) & (np.abs(za - zra) > LAPSE_MIN_DZ), za - zra, 0.0)
     road1 &= area; bridge1 &= area
     idx = np.flatnonzero(road1.ravel())
     idx_b = np.flatnonzero((bridge1 & road1).ravel())
@@ -854,6 +981,10 @@ def main():
     except Exception as e:
         log.warning("inundații locale: ploaia orară nu a putut fi pregătită (%s)", e)
     tf, FC = forecast_series(now, Fa)
+    try:
+        frame_bounds = render_forecast_frames(tf, FC)
+    except Exception as exc:
+        log.warning("cadrele de precipitații nu s-au generat: %s", exc); frame_bounds = None
     snaps = []; Ls = []; snaps5 = []
     prev = Fa
     for F in FC:
@@ -874,6 +1005,10 @@ def main():
             # troienele și stratul de zăpadă: din celula-părinte de 1 km (modelul de troiene rulează pe 1 km)
             s5["tro"] = {"D": sn["tro"]["D"][k5], "P": sn["tro"]["P"][k5], "zs": np.asarray(sn["tro"]["zs"])[k5]}
             snaps5.append(s5)
+    try:
+        g500_bounds = render_road500_frames(snaps5, Ls, G5 if roads5 is not None else None, i5) if roads5 is not None else None
+    except Exception as exc:
+        log.warning("cadrele de 500 m nu s-au generat: %s", exc); g500_bounds = None
     # inundații locale și viituri rapide (relief + ploaie observată + prognoză)
     flood = None
     relief_src = None
@@ -1001,6 +1136,45 @@ def main():
     with open(os.path.join(OUTD, "index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.DRUM=" + json.dumps(meta, ensure_ascii=False) + ";\n")
     put(os.path.join(OUTD, "index.js.tmp"), os.path.join(OUTD, "index.js"))
+    try:
+        frame_leads = [int(F["L"]) for F in FC]
+        model_names = sorted({rg.SM_MODELS[k[0]][0] for k in models_for(tf)})
+        model_missing = sorted({"ALADIN", "ALARO", "ICON", "ECMWF"} - set(model_names))
+        variants = {
+            "V1_radar_2h": {"horizon_min": 120, "step_min": 10, "leads": [l for l in frame_leads if 0 <= l <= 120 and l % 10 == 0], "bounds": frame_bounds},
+            "V2_hybrid_6h": {"horizon_min": 360, "step_min": 15, "leads": [l for l in frame_leads if 0 <= l <= 360 and l % 15 == 0], "bounds": frame_bounds},
+            "V3_synoptic_12h": {"horizon_min": 720, "step_min": 60, "leads": [l for l in frame_leads if l % 60 == 0], "bounds": frame_bounds},
+        }
+        recent5 = [s for s, lead in zip(snaps5, Ls) if lead <= 720]
+        status = {"status": "ok", "updated_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                  "analysis_hour_utc": tf.strftime("%Y-%m-%dT%H:%MZ"), "radar_scan_utc": tf.strftime("%Y-%m-%dT%H:%MZ"),
+                  "bounds": frame_bounds, "variants": variants, "models_active": model_names, "models_missing": model_missing,
+                  "qpe_source": FC[0]["src"] if FC else "indisponibil", "stations_used": int(Fa["n"]),
+                  "grid_500m": {"enabled": roads5 is not None, "radius_km": 10,
+                                "bounds": g500_bounds,
+                                "leads_min": [lead for lead in Ls if lead <= 720],
+                                "min_Ts_12h_C": round(float(min(np.nanmin(s["teren"]["Ts"]) for s in recent5)), 1) if recent5 else None,
+                                "max_ice_12h_mm": round(float(max(np.nanmax(s["teren"]["I"]) for s in recent5)), 2) if recent5 else None}}
+        local_bridges = []
+        for bridge in BRIDGES_GALATI:
+            bridge_idx = idx_b if idx_b.size else idx
+            bridge_lats, bridge_lons = GL.ravel()[bridge_idx], GO.ravel()[bridge_idx]
+            dx = (bridge_lons - bridge["lon"]) * 111.0 * math.cos(math.radians(bridge["lat"]))
+            dy = (bridge_lats - bridge["lat"]) * 111.0
+            nearest = int(np.argmin(dx * dx + dy * dy))
+            timeline = {}
+            for F, snap in snaps:
+                road = snap["pod"] if idx_b.size else snap["teren"]
+                lead = str(int(F["L"]))
+                timeline[lead] = {"Ts": float(road["Ts"][nearest]), "ice": float(road["I"][nearest]),
+                                  "water": float(road["W"][nearest]), "frz": bool(road["frost"][nearest])}
+            local_bridges.append(dict(bridge, timeline=timeline))
+        write_json_atomic(os.path.join(OUTD, "status.json"), status)
+        write_json_atomic(os.path.join(OUTD, "points_status.json"),
+                          {"updated_utc": status["updated_utc"], "analysis_hour_utc": status["analysis_hour_utc"],
+                           "stations": station_points(st, store, Hlast), "bridges": local_bridges})
+    except Exception as exc:
+        log.warning("status.json/points_status.json (Galați) nu s-au scris: %s", exc)
     log.info("hărți drumuri: %d termene (acum … +12 h), %d celule de 1 km (cercul de %.0f km), %d celule de 500 m, %.0f s; Galați: %s",
              len(files), idx.size, R1_KM, i5.size if roads5 is not None else 0, time.time() - t_start, gal.get("text", ""))
     try:
@@ -1181,6 +1355,10 @@ def main_tara():
              nh, H.strftime("%d.%m %H"), Fa["n"], Fa["src"], time.time() - t_start)
     # 2. prognoza 0–12 h
     tf, FC = forecast_series(now, Fa)
+    try:
+        frame_bounds = render_forecast_frames(tf, FC, national=True)
+    except Exception as exc:
+        log.warning("cadrele naționale nu s-au generat: %s", exc); frame_bounds = BOUNDS_RO
     snaps = []; Ls = []
     prev = Fa
     for F in FC:
@@ -1254,6 +1432,40 @@ def main_tara():
     with open(os.path.join(OUT_TARA, "index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.DRUMT=" + json.dumps(meta, ensure_ascii=False) + ";\n")
     put(os.path.join(OUT_TARA, "index.js.tmp"), os.path.join(OUT_TARA, "index.js"))
+    try:
+        national_leads = [int(F["L"]) for F in FC if 120 <= int(F["L"]) <= 360 and int(F["L"]) % 15 == 0]
+        model_names = sorted({rg.SM_MODELS[k[0]][0] for k in models_for(tf)})
+        model_missing = sorted({"ALADIN", "ALARO", "ICON", "ECMWF"} - set(model_names))
+        status = {"status": "ok", "updated_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                  "analysis_hour_utc": tf.strftime("%Y-%m-%dT%H:%MZ"), "radar_scan_utc": tf.strftime("%Y-%m-%dT%H:%MZ"),
+                  "bounds": BOUNDS_RO, "variants": {"RO_2_6h": {"horizon_min": 360, "step_min": 15,
+                                                                  "leads": national_leads, "bounds": BOUNDS_RO}},
+                  "models_active": model_names, "models_missing": model_missing, "qpe_source": FC[0]["src"] if FC else "indisponibil",
+                  "stations_used": int(Fa["n"])}
+        road_lats, road_lons = GL.ravel()[idx], GO.ravel()[idx]
+        bridges = []
+        for bridge in BRIDGES_RO:
+            dx = (road_lons - bridge["lon"]) * 111.0 * math.cos(math.radians(bridge["lat"]))
+            dy = (road_lats - bridge["lat"]) * 111.0
+            nearest = int(np.argmin(dx * dx + dy * dy))
+            timeline = {}
+            for F, snap in snaps:
+                lead = int(F["L"])
+                if not 120 <= lead <= 360:
+                    continue
+                road = snap["teren"]
+                ts_value, ice_value, water_value = float(road["Ts"][nearest]), float(road["I"][nearest]), float(road["W"][nearest])
+                timeline[str(lead)] = {"Ts": ts_value if math.isfinite(ts_value) else None,
+                                       "ice": ice_value if math.isfinite(ice_value) else None,
+                                       "water": water_value if math.isfinite(water_value) else None,
+                                       "frz": bool(road["frost"][nearest])}
+            bridges.append(dict(bridge, timeline=timeline))
+        write_json_atomic(os.path.join(OUT_TARA, "status.json"), status)
+        write_json_atomic(os.path.join(OUT_TARA, "points_status.json"),
+                          {"updated_utc": status["updated_utc"], "analysis_hour_utc": status["analysis_hour_utc"],
+                           "stations": station_points(st, store, Hlast), "bridges": bridges})
+    except Exception as exc:
+        log.warning("status.json/points_status.json (țara) nu s-au scris: %s", exc)
     log.info("țara: %d termene, %d celule de %d km (fără date de model: %d), %.0f s; acum: %s", len(files), idx.size, RES_TARA, nfara, time.time() - t_start,
              ", ".join("%s %d" % (dm.RECOM[k], n) for k, n in enumerate(rez[0]["rec"]) if n))
     # 4. ploaia pentru inundațiile pe țară (inundatii_tara.py): măsurată în ultimele 12 ore (radar + pluviometre) și
@@ -1508,14 +1720,18 @@ def bridges_galati(snaps, Ls, rec_p, idx_b, h5=None):
                 k = np.searchsorted(i5_b, c)
                 if k < i5_b.size and i5_b[k] == c:
                     rows = [{"L": L, "ts": round(float(s5["pod"]["Ts"][k]), 1), "st": int(s5["pod"]["st"][k]),
-                             "rec": int(rec5_p[L][k]), "sn": round(float(s5["pod"]["S"][k]), 1), "res": 500}
+                             "rec": int(rec5_p[L][k]), "sn": round(float(s5["pod"]["S"][k]), 1),
+                             "ice": round(float(s5["pod"]["I"][k]), 2), "water": round(float(s5["pod"]["W"][k]), 2),
+                             "frz": bool(s5["pod"]["frost"][k]), "res": 500}
                             for s5, L in zip(snaps5, Ls)]
         if rows is None:
             k = np.searchsorted(idx_b, b["cell"])
             if k >= idx_b.size or idx_b[k] != b["cell"]:
                 continue
             rows = [{"L": L, "ts": round(float(sn["pod"]["Ts"][k]), 1), "st": int(sn["pod"]["st"][k]), "rec": int(rec_p[L][k]),
-                     "sn": round(float(sn["pod"]["S"][k]), 1), "res": 1000} for (F, sn), L in zip(snaps, Ls)]
+                     "sn": round(float(sn["pod"]["S"][k]), 1), "ice": round(float(sn["pod"]["I"][k]), 2),
+                     "water": round(float(sn["pod"]["W"][k]), 2), "frz": bool(sn["pod"]["frost"][k]), "res": 1000}
+                    for (F, sn), L in zip(snaps, Ls)]
         out.append({"n": b["n"], "len": b["len"], "lat": b["lat"], "lon": b["lon"], "rows": rows})
     return out
 

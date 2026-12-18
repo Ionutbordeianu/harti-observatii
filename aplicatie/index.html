@@ -594,18 +594,11 @@ async function loadAlerts(){try{await loadScript(SITE+"harti-observatii/radar/av
  alertsRender()}
 const LVC={2:"#f2c200",3:"#ff8a00",4:"#d7191c"};
 function wTime(w){return wF.format(new Date(w.de))+" – "+wF.format(new Date(w.pana))}
-function dateVechi(iso,minute){
- const age=Date.now()-Date.parse(iso);
- return !Number.isFinite(age)||age < -300000||age>minute*60000;
-}
 function alertsRender(){const box=$("#aoff"),ban=$("#wban");if(!box)return;
- const valid=AV&&!dateVechi(AV.updated,120)&&Array.isArray(AV.w);
- const active=valid?AV.w.filter(w=>Date.parse(w.pana)>Date.now()):[];
- const mine=JUD?active.filter(w=>w.jud.includes(JUD)):[];
- const oth=active.filter(w=>!mine.includes(w));
+ const mine=AV&&JUD?AV.w.filter(w=>w.jud.includes(JUD)):[];const oth=AV?AV.w.filter(w=>!mine.includes(w)):[];
  const now=Date.now();
  $("#ajt").textContent="Avertizări meteo oficiale ANM"+(JUD?" · "+(JUD==="București"?"București":"județul "+JUD):"");
- if(!valid)box.innerHTML="<div class='card' style='font-size:13.5px'>Situație neconfirmată. Verifică <a href='https://www.meteoromania.ro/' target='_blank' rel='noopener'>avertizările ANM</a>.</div>";
+ if(!AV)box.innerHTML="<div class='card' style='font-size:13.5px'>Avertizările ANM nu pot fi citite acum.</div>";
  else{let h=mine.length?mine.map(w=>"<div class='wcard lv"+w.lvl+"'><div class=wt>Cod "+w.cod+" · "+w.tip+(new Date(w.de).getTime()<=now?" · ÎN VIGOARE":"")+"</div><div class=wi>"+wTime(w)+"</div>"+(w.text||w.titlu)+(w.instr?"<div style='margin-top:6px'><b>Ce e de făcut:</b> "+w.instr+"</div>":"")+"</div>").join("")
    :"<div class='card' style='font-size:13.5px'>"+(JUD?"Nicio avertizare ANM în vigoare sau anunțată pentru "+(JUD==="București"?"București":"județul "+JUD)+".":"Locul ales nu e în România: avertizările ANM nu se aplică.")+"</div>";
   if(oth.length)h+="<details class='card' style='margin-top:10px'><summary>În alte județe: "+oth.length+(oth.length===1?" avertizare":" avertizări")+"</summary>"+oth.map(w=>"<div class='wcard lv"+w.lvl+"' style='margin:8px 0'><div class=wt>Cod "+w.cod+" · "+w.tip+"</div><div class=wi>"+wTime(w)+"</div><div style='font-size:12.5px'>"+w.jud.join(", ")+"</div></div>").join("")+"</details>";
@@ -615,7 +608,7 @@ function alertsRender(){const box=$("#aoff"),ban=$("#wban");if(!box)return;
  ban.innerHTML=top?"<div class='wb lv"+top.lvl+"' id=wbgo><svg width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='#14202b' stroke-width='2' aria-hidden='true' style='flex:none'><path d='M12 3l9.5 17h-19z'/><path d='M12 10v4.5M12 17.2v.3'/></svg><div><b>Cod "+top.cod+" ANM · "+top.tip+"</b>"+wTime(top)+(mine.length>1?" · încă "+(mine.length-1):"")+"</div></div>":"";
  const dot=$("#adot");if(top){dot.style.display="block";dot.style.background=LVC[top.lvl]}else dot.style.display="none";
  if($("#wbgo"))$("#wbgo").onclick=()=>tab("alerte");
- if($("#qa-alt"))$("#qa-alt").textContent=!valid?"situație neconfirmată":!JUD?"doar pentru România":mine.length?mine.length+(mine.length===1?" avertizare":" avertizări")+" pentru "+(JUD==="București"?"București":"județ"):"niciuna pentru "+(JUD==="București"?"București":"județ");
+ if($("#qa-alt"))$("#qa-alt").textContent=!AV?"indisponibile acum":!JUD?"doar pentru România":mine.length?mine.length+(mine.length===1?" avertizare":" avertizări")+" pentru "+(JUD==="București"?"București":"județ"):"niciuna pentru "+(JUD==="București"?"București":"județ");
  sigRender()}
 // semnalele din prognoză (nu sunt avertizări oficiale): intervalele de ore consecutive în care e îndeplinită condiția
 function sigRender(){const el=$("#asig");if(!RES){el.innerHTML="Se încarcă…";return}
@@ -631,8 +624,8 @@ function sigRender(){const el=$("#asig");if(!RES){el.innerHTML="Se încarcă…"
  for(const [a,b,m] of spans(x=>x.T!=null&&x.T<=-15?-x.T:0))out.push(["#3b5fc9","Ger: −15 °C sau mai puțin",tt(a,b)+" · minim "+fmt(m.T,0)+" °C"]);
  for(const [a,b,m] of spans(x=>x.T!=null&&x.T>=35?x.T:0))out.push(["#e8683c","Caniculă: 35 °C sau mai mult",tt(a,b)+" · maxim "+fmt(m.T,0)+" °C"]);
  let h=out.length?out.map(([i,t,d])=>"<div class=sig><div class=si style='background:"+i+"'></div><div><b>"+t+"</b><br><span style='color:var(--mut)'>"+d+"</span></div></div>").join(""):"<div style='font-size:13.5px'>Niciun semnal în următoarele 72 de ore (polei, oraj, rafale ≥ 60 km/h, ninsoare ≥ 5 cm/24 h, ger ≤ −15 °C, caniculă ≥ 35 °C).</div>";
- if(DR&&!dateVechi(DR.frame,60)&&DR.galati&&DR.galati.rows&&DR.galati.rows.length){const rs=DR.galati.rows.filter(r=>Date.parse(r.t)<=Date.now()+6*3600e3);const r0=DR.galati.rows[0];const mx=rs.reduce((m,r)=>r.rec>m.rec?r:m,r0);
-  h+="<div class=sig style='border-top:1px solid var(--line)'><div class=si style='background:#b8860b'></div><div><b>Drumuri Galați: "+DR.recom[mx.rec]+"</b><br><span style='color:var(--mut)'>cel mai mare nivel în următoarele 6 ore ("+wF.format(new Date(mx.t))+"); carosabil la "+wF.format(new Date(r0.t))+", minim "+fmt(r0.ts_min,1)+" °C · <a href='#' id=drgo>harta drumurilor</a></span></div></div>"}
+ if(DR&&DR.galati&&DR.galati.rows&&DR.galati.rows.length){const rs=DR.galati.rows.filter(r=>Date.parse(r.t)<=Date.now()+6*3600e3);const r0=DR.galati.rows[0];const mx=rs.reduce((m,r)=>r.rec>m.rec?r:m,r0);
+  h+="<div class=sig style='border-top:1px solid var(--line)'><div class=si style='background:#b8860b'></div><div><b>Drumuri Galați: "+DR.recom[mx.rec]+"</b><br><span style='color:var(--mut)'>cel mai mare nivel în următoarele 6 ore ("+wF.format(new Date(mx.t))+"); carosabil acum: minim "+fmt(r0.ts_min,1)+" °C · <a href='#' id=drgo>harta drumurilor</a></span></div></div>"}
  el.innerHTML=h;if($("#drgo"))$("#drgo").onclick=e=>{e.preventDefault();tab("harti");mapShow("drg")}}
 
 // ---------- hărți (paginile site-ului, în aplicație) ----------
@@ -685,7 +678,6 @@ function installRender(){const el=$("#inst");if(!el)return;const ios=/iPhone|iPa
 
 window.addEventListener("resize",()=>{if(RES&&TAB==="prog")drawChart();if(TAB==="harti")sizeMap()});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(RES&&(RES.offline||Date.now()/1000-RES.now>3600))load();else loadAlerts()}});
-setInterval(()=>{if(!PORTAL&&!document.hidden&&LOC)loadAlerts()},120000);
 window.addEventListener("online",()=>{if(RES&&RES.offline)load()});
 if("serviceWorker" in navigator&&!PORTAL)navigator.serviceWorker.register("sw.js").catch(()=>{});
 // pagina deschisă direct pe o filă (ex. din portal: aplicatie/?tab=alerte)

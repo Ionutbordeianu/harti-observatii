@@ -80,6 +80,17 @@ body.vh #side{display:flex}
 .maplibregl-ctrl-attrib{background:rgba(6,22,58,.7)!important;color:#cfe0fb}.maplibregl-ctrl-attrib a{color:#cfe0fb}
 .cityc{padding:20px 20px 16px;display:flex;flex-direction:column}
 .cityc .loc{display:flex;align-items:center;gap:10px;font:700 20px var(--body)}
+#city{display:flex;flex-direction:column;flex:1}
+.csr{position:relative;display:flex;gap:8px;margin:-4px 0 12px}
+.csr label{flex:1;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:10px;padding:0 10px}
+.csr label svg{width:16px;height:16px;flex:0 0 16px;color:#9cc4ff}
+.csr input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#fff;font:15px var(--body);padding:9px 0}
+.csr input::placeholder{color:#9cc4ff}
+.csr button{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:10px;color:#fff;font:600 14px var(--body);padding:0 12px;cursor:pointer;white-space:nowrap}
+.csr button svg{width:17px;height:17px}.csr button:hover,.csr label:focus-within{border-color:#9cc4ff}
+#c-res{display:none;position:absolute;top:100%;left:0;right:0;margin-top:4px;z-index:20;background:#0d2a5c;border:1px solid var(--line);border-radius:10px;max-height:280px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#c-res div{padding:9px 12px;cursor:pointer;font-size:14.5px}#c-res div:hover,#c-res div.on{background:rgba(156,196,255,.18)}
+#c-res small{color:var(--mut);margin-left:6px}
 .cityc .loc svg{width:22px;height:22px;color:#fff}
 .cityc .now{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
 .cityc .t{font:700 76px/1 var(--body);letter-spacing:-.04em}.cityc .t small{font-size:36px;vertical-align:top;margin-left:4px;letter-spacing:0}
@@ -223,9 +234,12 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
    <div class="ov mcap" id="mcap">se încarcă…</div>
   </section>
 
-  <section class="card cityc" id="city" aria-live="polite">
-   <div class="loc"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span id="c-loc">Prognoza combinată</span></div>
-   <div class="msg" id="c-msg">Se calculează prognoza din toate modelele…</div>
+  <section class="card cityc" id="cityw">
+   <div class="csr"><label><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="c-q" placeholder="Caută localitatea" autocomplete="off" aria-label="Caută localitatea"></label><button id="c-gps" type="button" title="Prognoza pentru locul în care mă aflu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7.5"/></svg>Locația mea</button><div id="c-res" role="listbox"></div></div>
+   <div id="city" aria-live="polite">
+    <div class="loc"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span id="c-loc">Prognoza combinată</span></div>
+    <div class="msg" id="c-msg">Se calculează prognoza din toate modelele…</div>
+   </div>
   </section>
 
   <div class="row3">
@@ -502,6 +516,27 @@ window.addEventListener('message',e=>{if(e.origin!==self.origin)return;const m=e
   '<div class="st3"><div>Umezeală<b>'+esc(n.R)+' %</b></div><div>Vânt<b>'+esc(n.W)+' km/h'+(n.dir?' ('+esc(n.dir)+')':'')+'</b></div><div>Presiune<b>'+esc(n.M)+' hPa</b></div></div>'+
   '<div class="d4">'+d.map(x=>'<div><b>'+esc(x.wd.charAt(0).toUpperCase()+x.wd.slice(1))+'</b><small>'+esc(x.dt)+'</small><div class="di">'+x.ic+'</div><span class="tt">'+esc(x.tx)+'° / '+esc(x.tn)+'°</span></div>').join('')+'</div>'+
   '<div class="go"><span style="color:var(--mut)">Prognoza combinată din toate modelele'+(m.offline?' · <span class="warn">salvată, fără internet</span>':'')+'</span><a href="'+A+'" target="_blank" rel="noopener">în aplicație →</a></div>'});
+
+// ---------- alegerea localității pentru card: căutare sau locația dispozitivului ----------
+// se salvează în aceeași memorie a browserului ca aplicația („apLoc”), deci și aplicația deschide apoi acest loc
+function citySet(l,msg){try{localStorage.setItem('apLoc',JSON.stringify(l))}catch(e){}
+ $('city').innerHTML='<div class="loc"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span>'+esc(l.n)+'</span></div><div class="msg" id="c-msg">'+esc(msg||'Se calculează prognoza din toate modelele…')+'</div>';
+ cityLoad()}
+let CQT=null,CRES=[];
+$('c-q').addEventListener('input',e=>{clearTimeout(CQT);const v=e.target.value.trim(),r=$('c-res');if(v.length<2){r.style.display='none';return}
+ CQT=setTimeout(async()=>{try{const j=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=10&language=ro&format=json&name='+encodeURIComponent(v)).then(x=>x.json());
+  if($('c-q').value.trim()!==v)return;CRES=j.results||[];r.innerHTML='';
+  CRES.forEach((x,k)=>{const d=document.createElement('div');d.setAttribute('role','option');d.innerHTML=esc(x.name)+'<small>'+esc([x.admin2&&x.admin2!==x.name?x.admin2:'',x.admin1,x.country].filter(Boolean).join(', '))+'</small>';
+   d.onclick=()=>{r.style.display='none';$('c-q').value='';$('c-q').blur();citySet({n:x.name,lat:x.latitude,lon:x.longitude})};r.appendChild(d)});
+  if(!CRES.length)r.innerHTML='<div>nicio localitate găsită</div>';r.style.display='block'}catch(err){r.innerHTML='<div>căutarea nu e disponibilă acum</div>';r.style.display='block'}},300)});
+$('c-q').addEventListener('keydown',e=>{if(e.key==='Enter'&&CRES.length){e.preventDefault();const x=CRES[0];$('c-res').style.display='none';$('c-q').value='';$('c-q').blur();citySet({n:x.name,lat:x.latitude,lon:x.longitude})}
+ if(e.key==='Escape')$('c-res').style.display='none'});
+document.addEventListener('click',e=>{if(!e.target.closest('.csr'))$('c-res').style.display='none'});
+$('c-gps').onclick=()=>{if(!navigator.geolocation){$('c-q').placeholder='Locația nu e disponibilă pe acest dispozitiv';return}
+ $('c-q').value='';$('c-q').placeholder='Se caută locația…';
+ navigator.geolocation.getCurrentPosition(p=>{$('c-q').placeholder='Caută localitatea';const la=p.coords.latitude,lo=p.coords.longitude,acc=p.coords.accuracy;
+  citySet({n:'Locația mea',lat:la,lon:lo},'Locația: '+la.toFixed(3).replace('.',',')+' N, '+lo.toFixed(3).replace('.',',')+' E'+(acc?' (precizie ~'+(acc>=1000?(acc/1000).toFixed(acc>=10000?0:1).replace('.',',')+' km':Math.round(acc)+' m')+')':'')+'. Se calculează prognoza…')},
+  e=>{$('c-q').placeholder='Locația nu e disponibilă ('+(e.code===1?'permisiune refuzată':e.message)+')'},{enableHighAccuracy:true,timeout:15000,maximumAge:0})};
 
 // ---------- cardul Prognoze: temperatura prognozată de fiecare model la ora 12 UTC (14:00 iarna, 15:00 vara, ora României) ----------
 const PM={aladin:['ALADIN','harti-aladin','prog-aladin'],alaro:['ALARO-4','harti-meteo','prog-alaro'],icon:['ICON','harti-icon','prog-icon'],ecmwf:['ECMWF','harti-ecmwf','prog-ecmwf']};

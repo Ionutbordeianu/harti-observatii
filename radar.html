@@ -6,12 +6,11 @@
 <meta name="description" content="Radar meteo live România (7 radare ANM): reflectivitate, intensitate precipitații, cumul 1 h / 24 h, tip precipitații la sol, prognoză 0–6 h și furtuni.">
 <title>Radar România · 7 radare ANM</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#ffffff;--panel:#f6f8fa;--line:#d9dee3;--ink:#111417;--muted:#566370;--accent:#0b7f8f;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
 *{box-sizing:border-box}html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body);display:flex;flex-direction:column}
-header{display:flex;align-items:baseline;gap:16px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:var(--panel)}
+header{display:flex;align-items:baseline;gap:16px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:#fff}
 h1{font:600 18px var(--body);margin:0}.sub{color:var(--muted);font-size:13px}header a{color:var(--accent);margin-left:auto;font-size:13px}
 main{display:grid;grid-template-columns:270px minmax(0,1fr);grid-template-rows:minmax(520px,calc(100vh - 150px)) auto auto auto}
 aside{grid-row:1/5;border-right:1px solid var(--line);padding:12px;background:var(--panel)}
@@ -19,10 +18,10 @@ aside{grid-row:1/5;border-right:1px solid var(--line);padding:12px;background:va
 #bul .hd{column-span:all}#bul p{break-inside:avoid}
 h2{font:600 11px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
 h2:first-child{margin-top:0}
-button,select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;font:13px var(--body);cursor:pointer}
+button,select{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:6px;font:13px var(--body);cursor:pointer}
 select{width:100%;padding:5px 6px}
 .prod{display:block;width:100%;text-align:left;padding:7px 10px;margin:2px 0;border-color:transparent;background:transparent}
-.prod[aria-pressed=true]{background:#1f3540;border-color:#31525b;color:#e6ecef;font-weight:600}
+.prod[aria-pressed=true]{background:#dcf0f3;border-color:#9fd0d8;color:#06424b;font-weight:600}
 .prod:hover{background:var(--panel)}
 .prod small{color:var(--muted);float:right}
 #wrap{position:relative;min-height:0}#map{position:absolute;inset:0}
@@ -34,41 +33,17 @@ select{width:100%;padding:5px 6px}
 #bul .hd{font:600 14px var(--body);margin-bottom:8px}#bul p{margin:6px 0}#bul .src{color:var(--muted);font-size:12px}
 #bul .note{color:var(--muted);font-size:12px;border-top:1px solid var(--line);margin-top:12px;padding-top:8px}
 .tg{display:flex;gap:6px;align-items:center;font-size:13px;margin:4px 0}
-#msg{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(17,24,30,.95);box-shadow:0 2px 8px rgba(0,0,0,.15);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;display:none;z-index:3}
-#hov{position:absolute;pointer-events:none;background:rgba(17,24,30,.96);color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.18);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font:12px/1.5 var(--mono);display:none;z-index:4;white-space:nowrap}
+#msg{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(255,255,255,.95);box-shadow:0 2px 8px rgba(0,0,0,.15);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;display:none;z-index:3}
+#hov{position:absolute;pointer-events:none;background:rgba(255,255,255,.96);color:#111417;box-shadow:0 2px 8px rgba(0,0,0,.18);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font:12px/1.5 var(--mono);display:none;z-index:4;white-space:nowrap}
 #hov b{color:#000}#hov .m{color:#566370}
 #pin{font-size:12px;color:var(--muted);margin-top:8px}
+#cmpbar{position:absolute;top:0;bottom:0;width:30px;margin-left:-15px;cursor:ew-resize;touch-action:none;z-index:4}
+#cmpbar::before{content:'';position:absolute;left:14px;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.9)}
+#cmpbar .h{position:absolute;top:50%;left:2px;width:26px;height:26px;margin-top:-13px;border-radius:50%;background:#fff;border:1px solid #333;box-shadow:0 1px 4px rgba(0,0,0,.4);font:14px/24px var(--body);text-align:center;color:#111}
+.cmpt{position:absolute;top:8px;z-index:4;background:rgba(255,255,255,.92);color:#111;border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-size:11.5px;pointer-events:none;max-width:42%}
+#cmpl{left:8px}#cmpr{right:8px;text-align:right}
+#satexp div p{margin:5px 0}
 @media (max-width:1100px){html,body{height:auto}main{flex:none;grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}main>*{min-width:0}aside,#bul{grid-column:1;grid-row:auto;overflow:visible;height:auto;max-height:none}aside{display:contents}aside>*{order:4;margin-left:12px!important;margin-right:12px!important;min-width:0}aside>:nth-child(-n+4){order:0}#wrap{order:1}#bar{order:2;flex-wrap:wrap}#leg{order:3}#bul{order:5}#slider{min-width:0;flex:1 1 120px}#prods{display:flex;flex-wrap:wrap;gap:5px}#prods .prod{width:auto;margin:0;padding:6px 10px;font-size:13px;border:1px solid var(--line);border-radius:7px}#prods .prod small{display:none}aside label{white-space:normal}aside>select{width:calc(100% - 24px)!important;box-sizing:border-box}aside,#bul{border:0}#wrap{height:60vh}#bar,#leg{grid-column:1}}
-:root{color-scheme:dark;--bg:#0f1418;--panel:#161d23;--line:#26313a;--ink:#e6ecef;--muted:#a2afb9;--mut:var(--muted);--accent:#5cc8d6;--acc:var(--accent);--display:"Archivo",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
-body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body)}
-body>header{background:var(--bg);padding:12px 18px;gap:6px 18px;border-bottom:1px solid var(--line)}
-body>header h1{font:700 19px/1.2 var(--display);margin:0;letter-spacing:.01em;text-wrap:balance}
-aside h2{font:500 11px/1.3 var(--body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
-aside,button,select{scrollbar-color:#40515e var(--bg)}
-input{accent-color:var(--accent)}
-button:not([class^=maplibregl]),select{font-family:var(--body);border-radius:6px}
-button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-aside button[aria-pressed=true],main button[aria-pressed=true],.var[aria-pressed=true]{color:var(--ink);background:#1f3540;border-color:#31525b;box-shadow:inset 3px 0 var(--accent)}
-aside button:hover:enabled,main button:not(.maplibregl-ctrl-icon):hover:enabled{background-color:#253943;color:var(--ink)}
-.maplibregl-popup-content{background:#161d23;color:#e6ecef}
-.maplibregl-popup-close-button{color:inherit}
-.maplibregl-ctrl-attrib,.maplibregl-ctrl-scale{color:#22313a!important;background:rgba(255,255,255,.88)!important}
-.maplibregl-ctrl-attrib a{color:#1a3b4a!important}
-@media(max-width:760px){body>header{padding:9px 12px}body>header h1{font-size:17px}}
-#hov b,#hov .m{color:var(--ink)}
-.maplibregl-ctrl-group{background:var(--panel)!important;border:1px solid var(--line)}
-.maplibregl-ctrl-group button{background:transparent!important;color:var(--ink)}
-.maplibregl-ctrl-group button+button{border-top:1px solid var(--line)!important}
-.maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}
-.maplibregl-ctrl-attrib a{font-size:11px}
-
-main>aside,#side{background:var(--bg);padding:14px 12px}
-aside .prod{border-color:transparent;text-align:left;background:transparent;padding:7px 10px}
-aside .prod[aria-pressed=true]{border-color:transparent;background:#1f3540}
-#hov,#msg,#tip,#htip,#loading{color:var(--ink)}
-#side .seg button[aria-pressed=true]{background:#1f3540;color:var(--ink)}
-#side .time button{color:var(--ink)}
-.maplibregl-popup-content .note{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -89,14 +64,20 @@ aside .prod[aria-pressed=true]{border-color:transparent;background:#1f3540}
     <label class="tg" style="display:block">Hartă de fundal <select id="base"></select></label>
     <label class="tg"><input type="checkbox" id="rings"> Radarele și raza lor (230 km)</label>
     <label class="tg"><input type="checkbox" id="arrows" checked> Săgeți de deplasare (drumul în 30 min)</label>
-    <label class="tg"><input type="checkbox" id="sat"> Satelit Meteosat — GeoColour (culori reale ziua, luminile orașelor noaptea)</label>
+    <label class="tg">Opacitate <input type="range" id="op" min="20" max="100" value="80"></label>
+    <h2>Satelit Meteosat</h2>
+    <label class="tg" style="display:block">Produsul <select id="satp"></select></label>
+    <label id="sandbox" class="tg" style="display:none">IR colorat peste vizibil <input type="range" id="sandop" min="20" max="90" value="60"></label>
+    <label class="tg"><input type="checkbox" id="satcmp"> Compară cu <select id="satp2"></select></label>
+    <label class="tg"><input type="checkbox" id="lion"> Fulgere (Lightning Imager, Meteosat-12)</label>
+    <label class="tg"><input type="checkbox" id="rdton"> Furtuni cu dezvoltare rapidă (RDT)</label>
     <label class="tg" style="display:block">Corecție de paralaxă <select id="plx">
       <option value="0">fără</option><option value="6">vârfuri de nori la ~6 km (iarnă, nori stratiformi)</option>
       <option value="10">vârfuri la ~10 km (furtuni)</option><option value="12">vârfuri la ~12 km (furtuni puternice)</option></select></label>
     <div id="satinfo" style="font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:4px"></div>
-    <label class="tg">Opacitate <input type="range" id="op" min="20" max="100" value="80"></label>
+    <details id="satexp" style="font-size:12px;line-height:1.5;margin-top:6px;display:none"><summary style="cursor:pointer">Cum recunoști vârfurile furtunilor pe această imagine</summary><div id="satexpt"></div></details>
   </aside>
-  <div id="wrap"><div id="map"></div><div id="msg"></div><div id="hov"></div></div>
+  <div id="wrap"><div id="map"></div><div id="cmpbar" style="display:none" aria-label="Linia de comparare"><div class="h">⇆</div></div><div id="cmpl" class="cmpt" style="display:none"></div><div id="cmpr" class="cmpt" style="display:none"></div><div id="msg"></div><div id="hov"></div></div>
   <section id="bul"></section>
   <div id="bar"><button id="prev" aria-label="Cadrul anterior">‹</button><button id="play" aria-label="Animație">▶</button><button id="next" aria-label="Cadrul următor">›</button><span id="when"></span><input type="range" id="slider" min="0" max="0" value="0" aria-label="Momentul"></div>
   <div id="leg"></div>
@@ -463,7 +444,7 @@ document.getElementById('op').oninput=()=>show();
 function circle(lat,lon,km){const pts=[];for(let a=0;a<=360;a+=3){const r=a*Math.PI/180;pts.push([lon+km*Math.sin(r)/(111.32*Math.cos(lat*Math.PI/180)),lat+km*Math.cos(r)/110.57])}return pts}
 let map=null;
 const BASEMAPS={dark:['întunecată','dark'],positron:['deschisă','positron'],liberty:['detaliată','liberty'],bright:['luminoasă','bright'],relief:['relief (umbrire)','relief']};
-let baseKey='liberty';      // la fiecare deschidere: harta detaliată, fără satelit și fără cercurile radarelor (se pot schimba din panou)
+let baseKey='bright';      // la fiecare deschidere: harta luminoasă, fără satelit și fără cercurile radarelor (se pot schimba din panou)
 async function getStyle(k){const NO=new Set(['transportation','transportation_name','aeroway']);
  if(k==='relief')return {version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',sources:{dem:{type:'raster-dem',url:'https://tiles.mapterhorn.com/tilejson.json'}},layers:[{id:'bg',type:'background',paint:{'background-color':'#eef0ec'}},{id:'hs',type:'hillshade',source:'dem',paint:{'hillshade-shadow-color':'rgba(0,0,0,0.45)','hillshade-highlight-color':'rgba(255,255,255,0.6)'}}]};
  try{const s=await fetch('https://tiles.openfreemap.org/styles/'+BASEMAPS[k][1]).then(r=>r.json());s.layers=s.layers.filter(l=>!NO.has(l['source-layer'])&&!(l['source-layer']==='place'&&/town|village|hamlet|suburb|other/.test(l.id)));
@@ -514,7 +495,7 @@ async function init(){if(!window.maplibregl||!S)return;const c=S.center;
  map.addControl(new maplibregl.NavigationControl(),'top-left');map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-right');
  map.on('style.load',addOverlays);
  map.on('mousemove',hover);map.on('mouseout',()=>{lastHover=null;hov.style.display='none'});
- map.on('click',hover);
+ map.on('click',hover);map.on('move',cmpPlace);
  document.getElementById('rings').onchange=e=>['ring','sites','sites-l'].forEach(id=>map.getLayer(id)&&map.setLayoutProperty(id,'visibility',e.target.checked?'visible':'none'));
  const bs=document.getElementById('base');bs.innerHTML=Object.entries(BASEMAPS).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');bs.value=baseKey;
  bs.onchange=async()=>{baseKey=bs.value;try{localStorage.setItem('radarBase',baseKey)}catch(e){}map.setStyle(await getStyle(baseKey))}}
@@ -524,49 +505,140 @@ function setArrows(){if(!map||!map.getSource('arr'))return;const f=curFrame();co
   feats.push({type:'Feature',properties:{s:Math.round(sp)},geometry:{type:'MultiLineString',coordinates:[[[lo,la],[ex,ey]],[pts[0],[ex,ey],pts[1]]]}})}
  map.getSource('arr').setData({type:'FeatureCollection',features:feats})}
 document.getElementById('arrows').onchange=setArrows;
-// ---------- satelit: Meteosat-12 (MTG-I1, FCI) infraroșu 10,5 µm, rezoluție 1 km, paleta cu vârfurile reci colorate ----------
-// stratul ales automat: serviciul de scanare rapidă MTG-I2 (la 2,5 min) când EUMETSAT îl publică, altfel Meteosat-12 (disc complet, 10 min)
+// ---------- satelit: produsele Meteosat de la EUMETSAT (EUMETView); GeoColour trece singur pe scanarea rapidă MTG-I2 (2,5 min) când EUMETSAT o publică
 const SATW='https://view.eumetsat.int/geoserver/wms';
 const SAT_CAND=[['mtg_rss','rgb_geocolour','MTG-I2, scanare rapidă Europa'],['mtg_i2','rgb_geocolour','MTG-I2, scanare rapidă Europa'],['mtg_fd','rgb_geocolour','Meteosat-12, disc complet']];
-let SATL=null,SATNAME='',satStepMin=10;
-let satLatest=null,satShown=null;
 let SATAV=null;   // straturile existente la EUMETSAT (o singură cerere), ca să nu se ceară straturi inexistente (erori 404)
 async function satAvail(){if(SATAV)return SATAV;try{const t=await (await fetch('https://view.eumetsat.int/geoserver/ows?service=WMS&request=GetCapabilities&version=1.3.0')).text();SATAV=new Set([...t.matchAll(/<Name>([^<]+)<\/Name>/g)].map(m=>m[1]))}catch(e){SATAV=null}return SATAV}
-async function satCaps(){const av=await satAvail();for(const [ws,ly,nm] of (SATL?SAT_CAND.filter(c=>c[0]+':'+c[1]===SATL):SAT_CAND).filter(c=>!av||av.has(c[0]+':'+c[1]))){
-  try{const t=await (await fetch('https://view.eumetsat.int/geoserver/'+ws+'/'+ly+'/ows?service=WMS&request=GetCapabilities&version=1.3.0&_='+Date.now())).text();
-   const m=t.match(/<Dimension name="time" default="([^"]+)"[^>]*>([^<]*)</);if(!m)continue;
-   satLatest=new Date(m[1]);SATL=ws+':'+ly;SATNAME=nm;const st=(m[2].match(/PT([\d.]+)M/)||[])[1];if(st)satStepMin=+st;
-   if(new Date()-satLatest>3*3600e3&&ws!=='mtg_fd'){SATL=null;continue}   // serviciul există dar nu primește imagini: rămân pe Meteosat-12
-   return}catch(e){}}}
-function satTime(){const f=curFrame();if(!satLatest)return null;if(!f)return satLatest;
- // în prognoză: imaginea de la ora emiterii prognozei (ultima observație radar), nu una mai nouă decât radarul,
- // altfel, dacă radarul rămâne în urmă, satelitul și radarul ar arăta momente diferite
- // fiecare imagine FCI (ciclu de 10 min) scanează Europa spre finalul ciclului: imaginea potrivită pentru radar e cea începută cu ~8 min înainte
- const step=satStepMin*60e3,scan=satStepMin>=10?8*60e3:0.8*step;const t=new Date(Math.floor((new Date(f.t).getTime()-scan)/step)*step);return t>satLatest?satLatest:t}
 const merc3857=(lo,la)=>[lo*20037508.34/180,Math.log(Math.tan((90+la)*Math.PI/360))*20037508.34/Math.PI];
 // paralaxa: vârful norului apare deplasat de la satelit (0° E, 0° N, 35 786 km) cu H·tan(z); corecția îl mută înapoi spre satelit
 function parallax(Hkm){const la=S.center[0]*Math.PI/180,lo=S.center[1]*Math.PI/180,Re=6378.137,Rs=42164;
  const cg=Math.cos(la)*Math.cos(lo),sg=Math.sqrt(1-cg*cg);const z=Math.atan2(sg,cg-Re/Rs);const d=Hkm*Math.tan(z);
  const brg=Math.atan2(Math.sin(-lo)*Math.cos(0),Math.cos(la)*Math.sin(0)-Math.sin(la)*Math.cos(0)*Math.cos(-lo));   // azimutul spre punctul subsatelit
  return {d,z:z*180/Math.PI,brg:((brg*180/Math.PI)+360)%360,dx:d*Math.sin(brg),dy:d*Math.cos(brg)}}
-function setSat(){if(!map||!map.getLayer('rad'))return;const on=document.getElementById('sat').checked;const info=document.getElementById('satinfo');
- if(!on){if(map.getLayer('sat'))map.setLayoutProperty('sat','visibility','none');info.textContent='';return}
- const T=satTime();if(!T){info.textContent='Se citește ora ultimei imagini…';satCaps().then(()=>satLatest&&setSat());return}
- const H=+document.getElementById('plx').value;const P=parallax(H);
- const kx=111.32*Math.cos(S.center[0]*Math.PI/180),dlo=P.dx/kx,dla=P.dy/110.57;
- const [x0,y0]=merc3857(B[0],B[1]),[x1,y1]=merc3857(B[2],B[3]);const W=1000,Hh=Math.round(W*(y1-y0)/(x1-x0));
- const iso=T.toISOString().replace('.000Z','Z');
- const url=SATW+'?service=WMS&version=1.3.0&request=GetMap&layers='+encodeURIComponent(SATL)+'&styles=&format=image/jpeg&crs=EPSG:3857&bbox='+[x0,y0,x1,y1].map(v=>v.toFixed(0)).join(',')+'&width='+W+'&height='+Hh+'&time='+encodeURIComponent(iso);
- const C2=[[B[0]+dlo,B[3]+dla],[B[2]+dlo,B[3]+dla],[B[2]+dlo,B[1]+dla],[B[0]+dlo,B[1]+dla]];
+// ---------- produsele de satelit (ca în manualul EUMeTrain „Cumulonimbus”, capitolul despre vârfurile norilor) ----------
+// imaginile vin gata făcute de la EUMETSAT (EUMETView, WMS); sandwich-ul și compararea se compun aici, în pagină
+const EMT='https://resources.eumetrain.org/satmanu/CMs/Cb/navmenu.php?page=8.0.0';
+const M12='Meteosat-12 (FCI, disc complet)',MSG0='Meteosat de la 0° (SEVIRI)';
+const SATP=[
+ ['off','fără',null],
+ ['geo','GeoColour (culori reale ziua, luminile orașelor noaptea)',{cand:SAT_CAND}],
+ ['vis','Vizibil 0,6 µm (500 m)',{cand:[['mtg_fd','vis06_hrfi',M12]],day:1}],
+ ['ir','Infraroșu 10,5 µm colorat (vârfurile reci)',{cand:[['mtg_fd','ir105_hrfi',M12]],style:'mtg_fd_ir105_hrfi_style_02'}],
+ ['sand','Sandwich: vizibil 0,6 µm + IR 10,5 µm colorat',{parts:['vis','ir'],day:1}],
+ ['conv','Convection RGB',{cand:[['msg_fes','rgb_convection',MSG0]],day:1}],
+ ['micro','Day Microphysics RGB',{cand:[['msg_fes','rgb_microphysics',MSG0]],day:1}],
+ ['hrv','HRV RGB Europa (1 km)',{cand:[['msg_fes','rgb_eview',MSG0]],day:1}],
+ ['phase','Cloud Phase RGB',{cand:[['mtg_fd','rgb_cloudphase',M12]],day:1}]];
+const SPD=Object.fromEntries(SATP.map(p=>[p[0],p]));
+const OVL={li:{cand:[['mtg_fd','li_afa',M12]],nm:'fulgere (Lightning Imager)'},rdt:{cand:[['msg_fes','rdt',MSG0]],style:'rdt_black',nm:'RDT (NWC SAF)'}};
+// explicațiile: rezumate în cuvintele noastre din manualul EUMeTrain (și din ghidurile EUMeTrain ale fiecărui RGB)
+const OTX='<p><b>Vârful care depășește nicovala</b> (overshooting top): o cupolă deasupra nicovalei, unde curentul ascendent foarte puternic trece de nivelul de echilibru. Durează adesea sub 15 min, uneori sub 5 min, și are cel mult ~15 km diametru, deci se vede doar pe imagini detaliate și dese.</p>';
+const SEXP={
+ geo:'<p>Imagine de ansamblu. Ziua, culorile reale: norii groși de furtună sunt albi strălucitori; dimineața și seara, soarele jos pune umbre care scot în relief vârfurile. Noaptea se vede doar norul din infraroșu peste luminile orașelor: pentru vârfuri, alege IR 10,5 µm colorat.</p>'+OTX,
+ vis:OTX+'<p>Pe vizibil, vârfurile apar ca zone „cocoloșite”, cu textură și umbre, în norul convectiv matur. Se văd cel mai bine dimineața și seara, când soarele jos lungește umbrele. Doar ziua.</p>',
+ ir:OTX+'<p>Pe IR 10,5 µm colorat, un grup mic de pixeli foarte reci arată un vârf, ziua și noaptea. Atenție: vârful nu e întotdeauna cel mai rece loc al norului.</p><p><b>Inelul rece și U/V rece</b>: o zonă rece în formă de inel în jurul unui punct mai cald, respectiv o zonă rece în formă de U sau V, cu o zonă caldă apropiată în interior și una mai depărtată, în aval. Inelul apare la forfecare slabă a vântului în altitudine, U/V la forfecare puternică. Când persistă 30–40 min, sunt asociate cu vreme severă: în studiul Bedka et al. (2011), 74% din cazuri au avut grindină peste 2 cm, vânt peste 25 m/s sau tornadă.</p><p><b>Pana de cirrus deasupra nicovalei</b> pornește din vârf, în aval; e mai caldă decât nicovala și o maschează.</p><p>Culorile EUMETSAT, de la cel mai rece la mai cald: roșu închis, roșu, galben, cian, albastru închis, apoi gri (alb → negru) pentru norii mai calzi.</p>',
+ sand:OTX+'<p>Sandwich: vizibilul dă forma 3D a norului (umbre, textură), iar IR 10,5 µm colorat, pus semitransparent peste, dă temperatura vârfului. Combinația e cea recomandată în manual pentru a găsi și a urmări vârfurile; aici, doar părțile reci colorate ale IR se suprapun. Doar ziua.</p>',
+ conv:OTX+'<p>Convection RGB: norul convectiv matur e roșiatic, iar vârfurile cu curenți ascendenți puternici apar ca pixeli galbeni (particule mici de gheață). Atenție: unii pixeli galbeni vin doar din vârfuri foarte reci (în jur de −70 °C) cu particule obișnuite, fără curent ascendent puternic. Doar ziua; Meteosat de la 0°, la 15 min.</p>',
+ micro:OTX+'<p>Day Microphysics RGB: norul convectiv matur, gros, cu cristale mari, e roșiatic; vârfurile apar mai ales ca pixeli portocalii (cristale mici de gheață). Doar ziua; Meteosat de la 0°, la 15 min.</p>',
+ hrv:OTX+'<p>HRV RGB: canalul vizibil de înaltă rezoluție al Meteosat de la 0° (1 km), pentru forma 3D a norilor: vârfurile se văd ca la vizibil, cu umbre. Doar ziua; la 15 min.</p>',
+ phase:OTX+'<p>Cloud Phase RGB (Meteosat-12): faza și mărimea particulelor de la vârful norului. Norii de gheață groși acoperiți de cristale mari sunt albastru mediu; furtunile cu curent ascendent puternic au adesea cristale mici la vârf și apar albastru deschis. Doar ziua.</p>'};
+let SATCAP={},satFetchT=0;          // ultima imagine și pasul fiecărui strat EUMETSAT
+async function capOf(ws,ly){const k=ws+':'+ly;const c=SATCAP[k];if(c&&Date.now()-c.at<240e3)return c.ok?c:null;
+ try{const t=await (await fetch('https://view.eumetsat.int/geoserver/'+ws+'/'+ly+'/ows?service=WMS&request=GetCapabilities&version=1.3.0&_='+Date.now())).text();
+  const m=t.match(/<Dimension name="time" default="([^"]+)"[^>]*>([^<]*)</);if(!m)throw 0;const st=(m[2].match(/PT([\d.]+)M/)||[])[1];
+  SATCAP[k]={ok:1,at:Date.now(),latest:new Date(m[1]),step:st?+st:10}}catch(e){SATCAP[k]={ok:0,at:Date.now()}}
+ return SATCAP[k].ok?SATCAP[k]:null}
+// stratul de folosit: primul candidat existent cu imagini recente (scanarea rapidă MTG-I2 când apare, altfel Meteosat-12)
+async function layerOf(spec){const av=await satAvail();for(const [ws,ly,nm] of spec.cand.filter(c=>!av||av.has(c[0]+':'+c[1]))){const c=await capOf(ws,ly);if(!c)continue;
+  if(Date.now()-c.latest>3*3600e3&&ws!=='mtg_fd'&&ws!=='msg_fes')continue;return {ws,ly,nm,style:spec.style||'',latest:c.latest,step:c.step}}return null}
+// ora imaginii potrivite pentru cadrul radar: FCI scanează Europa spre finalul ciclului de 10 min (~8 min după început),
+// SEVIRI scanează de la sud la nord în ~12 min din ciclul de 15 min (România ~10 min după început); fulgerele: imaginea de la sau dinaintea cadrului
+function timeOf(L,kind){const f=curFrame();if(!f)return L.latest;const step=L.step*60e3;
+ const scan=kind==='li'?0:(L.ws.startsWith('msg')?10*60e3:(L.step>=10?8*60e3:0.8*step));
+ const t=new Date(Math.floor((new Date(f.t).getTime()-scan)/step)*step);return t>L.latest?L.latest:t}
+const W_SAT=1000;
+function satBox(){const [x0,y0]=merc3857(B[0],B[1]),[x1,y1]=merc3857(B[2],B[3]);return {x0,y0,x1,y1,W:W_SAT,H:Math.round(W_SAT*(y1-y0)/(x1-x0))}}
+function wmsUrl(L,T,png){const b=satBox();return SATW+'?service=WMS&version=1.3.0&request=GetMap&layers='+encodeURIComponent(L.ws+':'+L.ly)+'&styles='+encodeURIComponent(L.style)+
+ '&format='+(png?'image/png&transparent=true':'image/jpeg')+'&crs=EPSG:3857&bbox='+[b.x0,b.y0,b.x1,b.y1].map(v=>v.toFixed(0)).join(',')+'&width='+b.W+'&height='+b.H+'&time='+encodeURIComponent(T.toISOString().replace('.000Z','Z'))}
+const IMGC=new Map();
+function loadImg(u){if(IMGC.has(u))return IMGC.get(u);const p=new Promise((ok,ko)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>ok(im);im.onerror=()=>ko(new Error('imagine indisponibilă'));im.src=u});
+ IMGC.set(u,p);p.catch(()=>IMGC.delete(u));if(IMGC.size>40)IMGC.delete(IMGC.keys().next().value);return p}
+// imaginea unui produs, compusă pe canvas; întoarce și sursele (strat, oră) pentru text
+async function prodCanvas(pk){const spec=SPD[pk][2];const b=satBox();const cv=document.createElement('canvas');cv.width=b.W;cv.height=b.H;const ctx=cv.getContext('2d');const src=[];
+ if(spec.parts){const Lv=await layerOf(SPD.vis[2]),Li=await layerOf(SPD.ir[2]);if(!Lv||!Li)throw new Error('strat indisponibil');
+  const Tv=timeOf(Lv),Ti=timeOf(Li);const [iv,ii]=await Promise.all([loadImg(wmsUrl(Lv,Tv)),loadImg(wmsUrl(Li,Ti,true))]);ctx.drawImage(iv,0,0,b.W,b.H);
+  // doar părțile colorate (reci) ale IR se suprapun; partea gri (nori mai calzi, sol) rămâne transparentă
+  const tc=document.createElement('canvas');tc.width=b.W;tc.height=b.H;const tx=tc.getContext('2d');tx.drawImage(ii,0,0,b.W,b.H);const D=tx.getImageData(0,0,b.W,b.H),d=D.data;
+  const al=Math.round(+document.getElementById('sandop').value/100*255);
+  for(let o=0;o<d.length;o+=4){const mx=Math.max(d[o],d[o+1],d[o+2]),mn=Math.min(d[o],d[o+1],d[o+2]);d[o+3]=(d[o+3]>0&&mx-mn>=40)?al:0}
+  tx.putImageData(D,0,0);ctx.drawImage(tc,0,0);src.push([SPD.vis[1],Lv,Tv],[SPD.ir[1],Li,Ti])}
+ else{const L=await layerOf(spec);if(!L)throw new Error('strat indisponibil');const T=timeOf(L);const im=await loadImg(wmsUrl(L,T));ctx.drawImage(im,0,0,b.W,b.H);src.push([SPD[pk][1],L,T])}
+ return {cv,src,day:!!spec.day}}
+async function prodKey(pk){const spec=SPD[pk][2];const out=[pk];for(const q of (spec.parts||[pk])){const L=await layerOf(SPD[q][2]);out.push(L?L.ws+':'+L.ly+'@'+timeOf(L).toISOString():'-')}return out.join('|')}
+// înălțimea soarelui (grade) — formula aproximativă USNO, suficientă pentru zi/noapte
+function sunElev(la,lo,t){const r=Math.PI/180,d=(t-Date.UTC(2000,0,1,12))/864e5,g=(357.529+0.98560028*d)*r,q=280.459+0.98564736*d;
+ const L=(q+1.915*Math.sin(g)+0.020*Math.sin(2*g))*r,e=(23.439-0.00000036*d)*r;const ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L)),dec=Math.asin(Math.sin(e)*Math.sin(L));
+ const gmst=((18.697374558+24.06570982441908*d)%24+24)%24;const H=(gmst*15+lo)*r-ra;return Math.asin(Math.sin(la*r)*Math.sin(dec)+Math.cos(la*r)*Math.cos(dec)*Math.cos(H))/r}
+function satShift(){const H=+document.getElementById('plx').value;const P=parallax(H);const kx=111.32*Math.cos(S.center[0]*Math.PI/180);return {H,P,dlo:P.dx/kx,dla:P.dy/110.57}}
+function satCoords(sh){return [[B[0]+sh.dlo,B[3]+sh.dla],[B[2]+sh.dlo,B[3]+sh.dla],[B[2]+sh.dlo,B[1]+sh.dla],[B[0]+sh.dlo,B[1]+sh.dla]]}
+let satA=null,satB=null,satSplit=0.5,satKey='',satSeq=0,satInfoBase='';
+// imaginea afișată: un produs sau doi, despărțiți de linia de comparare (stânga: produsul ales, dreapta: cel comparat)
+function satCompose(){if(!satA)return null;if(!satB)return satA.cv;const W=satA.cv.width,H=satA.cv.height,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+ const xs=Math.max(0,Math.min(W,Math.round(satSplit*W)));x.drawImage(satA.cv,0,0);if(xs<W)x.drawImage(satB.cv,xs,0,W-xs,H,xs,0,W-xs,H);return c}
+function satPut(){const c=satCompose();if(!c)return;const sh=satShift(),C2=satCoords(sh),url=c.toDataURL('image/jpeg',0.9);
  if(!map.getSource('sat')){map.addSource('sat',{type:'image',url,coordinates:C2});map.addLayer({id:'sat',type:'raster',source:'sat',paint:{'raster-opacity':0.9,'raster-fade-duration':0}},'rad')}
- else if(satShown!==url){map.getSource('sat').updateImage({url,coordinates:C2})}
- map.setLayoutProperty('sat','visibility','visible');satShown=url;
- info.innerHTML=`${SATNAME} (EUMETSAT), GeoColour, imaginea de la ${fmtH.format(T)}, o imagine nouă la ${String(satStepMin).replace('.',',')} min${isFc()?' — imaginea de la ora emiterii prognozei':''}. `+
-  `Ziua culori reale; noaptea norii din infraroșu peste luminile orașelor.${SATL&&SATL.startsWith('mtg_fd')?' Scanarea rapidă la 2,5 min (MTG-I2) e încă în punere în funcțiune la EUMETSAT; pagina trece singură pe ea când apare.':''} `+
-  (H?`Paralaxă corectată pentru vârfuri la ${H} km: imaginea mutată ${P.d.toFixed(0)} km spre ${brg(P.brg)} (satelitul vede Galațiul sub ${P.z.toFixed(0)}° de la verticală).`:`Fără corecție de paralaxă: vârfurile înalte apar deplasate spre NE față de radar (~${(10*Math.tan(P.z*Math.PI/180)).toFixed(0)} km la 10 km înălțime).`)}
-document.getElementById('sat').onchange=setSat;document.getElementById('plx').onchange=()=>{satShown=null;setSat()};
+ else map.getSource('sat').updateImage({url,coordinates:C2});map.setLayoutProperty('sat','visibility','visible');cmpPlace()}
+const fmtSrc=([nm,L,T],part)=>`${part?nm.replace(/ \(.*\)$/,'')+' — ':''}${L.nm}, imaginea de la ${fmtH.format(T)} (o imagine la ${String(L.step).replace('.',',')} min)`;
+const fmtProd=(pk,P,side)=>`${side?side+' ':''}<b>${SPD[pk][1]}</b>: `+P.src.map(x=>fmtSrc(x,P.src.length>1)).join('; ');
+async function setSat(){if(!map||!map.getLayer('rad'))return;const pk=document.getElementById('satp').value,info=document.getElementById('satinfo');
+ const cmp=document.getElementById('satcmp').checked&&pk!=='off',pk2=document.getElementById('satp2').value;
+ document.getElementById('sandbox').style.display=(pk==='sand'||(cmp&&pk2==='sand'))?'flex':'none';
+ const ex=document.getElementById('satexp');ex.style.display=pk==='off'?'none':'block';if(pk!=='off')document.getElementById('satexpt').innerHTML=SEXP[pk]+(cmp&&pk2!==pk?'<p><b>Produsul comparat</b>: '+SPD[pk2][1]+'.</p>'+SEXP[pk2].replace(OTX,''):'')+
+  `<p>Sursa explicațiilor: manualul de satelit EUMeTrain, <a href="${EMT}" target="_blank" rel="noopener">Cumulonimbus — trăsăturile de la vârful norului</a>, și ghidurile EUMeTrain ale fiecărui RGB.</p>`;
+ await setOverlays();
+ if(pk==='off'){satA=satB=null;satKey='';if(map.getLayer('sat'))map.setLayoutProperty('sat','visibility','none');cmpPlace();info.innerHTML=ovlText();return}
+ const my=++satSeq;const sh=satShift();
+ // aceeași imagine ca înainte (alt cadru radar în același interval de satelit): nu se recompune
+ const key=JSON.stringify([await prodKey(pk),cmp&&pk2!==pk?await prodKey(pk2):null,document.getElementById('sandop').value,sh.H]);
+ if(my!==satSeq)return;if(key===satKey&&satA){map.setLayoutProperty('sat','visibility','visible');cmpPlace();info.innerHTML=satInfoBase+ovlText();return}
+ try{const [A,Bp]=await Promise.all([prodCanvas(pk),cmp&&pk2!==pk?prodCanvas(pk2):null]);if(my!==satSeq)return;satKey=key;
+  satA=A;satB=Bp;satPut();
+  const t0=A.src[0][2],el=sunElev(S.center[0],S.center[1],t0);const night=(A.day||(Bp&&Bp.day))&&el<3;
+  satInfoBase=(Bp?fmtProd(pk,A,'◀ stânga')+'<br>'+fmtProd(pk2,Bp,'dreapta ▶'):fmtProd(pk,A,''))+(isFc()?' — imaginile de la ora emiterii prognozei':'')+'.<br>'+
+   (night?`<b>Produs de zi:</b> soarele e ${el<0?'sub orizont':'foarte jos'} la Galați (${el.toFixed(0)}°), imaginea e întunecată; pentru vârfuri, alege IR 10,5 µm colorat. `:'')+
+   (sh.H?`Paralaxă corectată pentru vârfuri la ${sh.H} km: imaginea mutată ${sh.P.d.toFixed(0)} km spre ${brg(sh.P.brg)} (satelitul vede Galațiul sub ${sh.P.z.toFixed(0)}° de la verticală).`:`Fără corecție de paralaxă: vârfurile înalte apar deplasate spre NE față de radar (~${(10*Math.tan(sh.P.z*Math.PI/180)).toFixed(0)} km la 10 km înălțime).`);info.innerHTML=satInfoBase+ovlText()}
+ catch(e){if(my!==satSeq)return;satKey='';info.innerHTML='Imaginea de satelit nu e disponibilă acum la EUMETSAT ('+e.message+').'+ovlText()}}
+// straturile peste radar: fulgerele și obiectele RDT (imagini transparente EUMETSAT, aceeași paralaxă)
+let OVLS={};
+async function setOverlays(){for(const [id,ck] of [['li','lion'],['rdt','rdton']]){const on=document.getElementById(ck).checked;
+  if(!on){if(map.getLayer('o_'+id))map.setLayoutProperty('o_'+id,'visibility','none');OVLS[id]=null;continue}
+  const L=await layerOf(OVL[id]);if(!L){OVLS[id]={err:1};continue}const T=timeOf(L,id);const url=wmsUrl(L,T,true);const C2=satCoords(satShift());
+  if(!map.getSource('o_'+id)){const ls=map.getStyle().layers,k=ls.findIndex(l=>l.id==='rad'),nx=ls[k+1]&&ls[k+1].id;map.addSource('o_'+id,{type:'image',url,coordinates:C2});
+   map.addLayer({id:'o_'+id,type:'raster',source:'o_'+id,paint:{'raster-opacity':1,'raster-fade-duration':0}},nx)}
+  else map.getSource('o_'+id).updateImage({url,coordinates:C2});map.setLayoutProperty('o_'+id,'visibility','visible');OVLS[id]={L,T}}
+ }
+function ovlText(){return Object.entries(OVLS).filter(([k,v])=>v).map(([k,v])=>v.err?`<br>${OVL[k].nm}: indisponibil acum la EUMETSAT.`:`<br>${OVL[k].nm[0].toUpperCase()+OVL[k].nm.slice(1)}: ${v.L.nm}, imaginea de la ${fmtH.format(v.T)} (o imagine la ${v.L.step} min).`).join('')}
+// linia de comparare: se trage cu mouse-ul sau cu degetul; poziția ei pe hartă se păstrează la mutarea hărții
+const cmpEl=document.getElementById('cmpbar');
+function cmpPlace(){const on=!!(satA&&satB);for(const id of ['cmpbar','cmpl','cmpr'])document.getElementById(id).style.display=on?'block':'none';if(!on)return;
+ const sh=satShift(),[x0]=merc3857(B[0]+sh.dlo,0),[x1]=merc3857(B[2]+sh.dlo,0),xm=x0+satSplit*(x1-x0),lon=xm/20037508.34*180;
+ const c=map.getCenter(),p=map.project([lon,c.lat]);cmpEl.style.left=Math.max(0,Math.min(map.getContainer().clientWidth,p.x))+'px';
+ document.getElementById('cmpl').textContent='◀ '+SPD[document.getElementById('satp').value][1];document.getElementById('cmpr').textContent=SPD[document.getElementById('satp2').value][1]+' ▶'}
+let cmpDrag=false,cmpRaf=0;
+cmpEl.addEventListener('pointerdown',e=>{cmpDrag=true;cmpEl.setPointerCapture(e.pointerId);e.preventDefault()});
+cmpEl.addEventListener('pointermove',e=>{if(!cmpDrag)return;const r=map.getContainer().getBoundingClientRect(),x=Math.max(0,Math.min(r.width,e.clientX-r.left));
+ const ll=map.unproject([x,r.height/2]),sh=satShift(),[x0]=merc3857(B[0]+sh.dlo,0),[x1]=merc3857(B[2]+sh.dlo,0),[xm]=merc3857(ll.lng,0);
+ satSplit=Math.max(0,Math.min(1,(xm-x0)/(x1-x0)));cmpEl.style.left=x+'px';if(!cmpRaf)cmpRaf=requestAnimationFrame(()=>{cmpRaf=0;satPut()})});
+cmpEl.addEventListener('pointerup',()=>{cmpDrag=false});cmpEl.addEventListener('pointercancel',()=>{cmpDrag=false});
+(function(){const s1=document.getElementById('satp'),s2=document.getElementById('satp2');
+ for(const [k,nm] of SATP){s1.add(new Option(nm,k));if(k!=='off')s2.add(new Option(nm,k))}s1.value='off';s2.value='ir';
+ s1.onchange=()=>{if(s2.value===s1.value)s2.value=s1.value==='ir'?'sand':'ir';setSat()};s2.onchange=setSat;
+ for(const id of ['satcmp','lion','rdton'])document.getElementById(id).onchange=setSat;
+ let st=0;document.getElementById('sandop').oninput=()=>{clearTimeout(st);st=setTimeout(setSat,150)}})();
+document.getElementById('plx').onchange=setSat;
 document.getElementById('plx').value=(m=>m>=5&&m<=9?'10':'6')(new Date().getMonth()+1);
-setInterval(()=>{if(document.getElementById('sat').checked)satCaps().then(()=>setSat())},300000);
+setInterval(()=>{SATCAP={};const any=document.getElementById('satp').value!=='off'||document.getElementById('lion').checked||document.getElementById('rdton').checked;if(any)setSat()},300000);
 function season(){const m=new Date().getMonth()+1;return m===12||m<=2?0:(m>=5&&m<=9?2:1)}
 function showVis(){const sel=document.getElementById('sez').value,info=document.getElementById('sezinfo');const V=(S&&S.vis)||[];
  if(sel==='off'||!V.length){info.textContent='';if(map&&map.getLayer('vis')){map.setLayoutProperty('vis','visibility','none');map.getSource('visr').setData({type:'FeatureCollection',features:[]})}return}
@@ -577,32 +649,7 @@ function showVis(){const sel=document.getElementById('sez').value,info=document.
  map.getSource('visr').setData({type:'FeatureCollection',features:v.r>0?[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:circle(c[0],c[1],v.r)}}]:[]})}
 document.getElementById('sez').onchange=showVis;
 show();init();showVis();
-let radarPending=false;
-function checkRadar(){
- if(document.hidden||play||radarPending)return;
- radarPending=true;
- const s=document.createElement('script');
- const done=()=>{s.remove();radarPending=false};
- s.src='radar/frames.js?t='+Date.now();
- s.onerror=done;
- s.onload=()=>{
-  done();
-  const next=window.RADAR_STATE;
-  if(!next?.frames?.length||play||document.hidden)return;
-  if(!S||Date.parse(next.updated)>Date.parse(S.updated)){
-   if(!S||fi===frames.length-1)location.reload();
-   else{
-    const m=document.getElementById('msg');
-    m.innerHTML='A apărut o imagine radar mai nouă. <button type="button" onclick="location.reload()" style="margin-left:6px;padding:2px 8px">Actualizează</button>';
-    m.style.display='block';
-   }
-  }
- };
- document.head.appendChild(s);
-}
-setInterval(checkRadar,60000);
-document.addEventListener('visibilitychange',checkRadar);
-window.addEventListener('online',checkRadar);
+setInterval(()=>{if(!S||play)return;const s=document.createElement('script');s.src='radar/frames.js?t='+Date.now();s.onload=()=>{s.remove();const Nw=window.RADAR_STATE;if(Nw&&Nw.updated!==S.updated){if(fi===frames.length-1&&!play)location.reload();else{const m=document.getElementById('msg');m.innerHTML='A apărut o imagine radar mai nouă. <button type="button" onclick="location.reload()" style="margin-left:6px;padding:2px 8px">Actualizează</button>';m.style.display='block'}}};document.head.appendChild(s)},300000);
 </script>
 </body>
 </html>

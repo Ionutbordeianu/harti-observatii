@@ -4880,7 +4880,6 @@ def gh(conf, method, path, data=None, ok404=False):
 
 # ---------------- publicare ----------------
 def publish():
-    from publicare import inventar, pastreaza
     conf = gh_conf()
     if not conf:
         return
@@ -4890,10 +4889,6 @@ def publish():
     for nm in sorted(os.listdir(OUT)):
         if nm.endswith((".dat", ".png", ".js")) and not nm.endswith(".key"):
             mine.append(("radar/" + nm, os.path.join(OUT, nm)))
-    if os.path.isfile(os.path.join(HERE, "nowcast_pro.html")):
-        mine.append(("nowcast_pro.html", os.path.join(HERE,"nowcast_pro.html")))
-    if os.path.isfile(os.path.join(HERE, "nowcast_galati.html")):
-        mine.append(("nowcast_galati.html", os.path.join(HERE, "nowcast_galati.html")))
     # pagina „Drumuri” (drumuri.py scrie fișierele; se publică aici, ca să nu existe două publicări simultane)
     dd = os.path.join(HERE, "drumuri")
     if os.path.exists(os.path.join(HERE, "drumuri.html")) and os.path.isdir(dd):
@@ -4960,9 +4955,6 @@ def publish():
         for nm in sorted(os.listdir(da)):
             if nm.endswith((".html", ".js", ".webmanifest", ".png")):
                 mine.append(("aplicatie/" + nm, os.path.join(da, nm)))
-    if os.environ.get("RADAR_SEPARAT"):
-        from publicare import observatii_complete
-        mine.extend(observatii_complete(HERE))
     # gh-pages e scris și de obs_harti.py: fiecare publicare pornește de la ce e publicat și înlocuiește doar fișierele ei.
     # Ca două publicări simultane să nu se suprascrie (cea mai lentă ar readuce fișierele vechi ale celeilalte),
     # ramura se mută doar dacă e încă la versiunea citită la început; altfel se reface cu versiunea nouă.
@@ -4970,19 +4962,21 @@ def publish():
     for attempt in range(5):
         ref = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
         if ref.get("_status") or "object" not in ref:
-            raise RuntimeError("Nu pot citi ramura gh-pages pentru publicarea radarului")
+            log.warning("depozitul nu are încă pagina principală publicată; rulează întâi obs_harti.py")
+            return
         com = gh(conf, "GET", "/git/commits/" + ref["object"]["sha"])
         t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
-        existing = inventar(t)
+        existing = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob"}
         have = set(existing.values())
-        tree = pastreaza(existing, mine, observatii=False)
-        from publicare import incarca
-        entries, uploaded = incarca(mine, have, lambda body: gh(conf, "POST", "/git/blobs", body)["sha"])
-        tree.extend(entries)
-        sent += uploaded
-        if existing == {e["path"]: e["sha"] for e in tree}:
-            log.info("Nicio schimbare de publicat")
-            return
+        # "portal.html" e publicat aici (o singură intrare în arbore); "portal_nou": pagina de probă, scoasă de pe site
+        tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in existing.items() if not p.startswith(("radar", "drumuri", "inundatii", "meteograme", "sezonier", "satelit", "aplicatie/", "instabilitate/", "portal_nou", "portal.html", "merge.html") + (("evaluare",) if have_eval else ()))]
+        for path, local in mine:
+            data = open(local, "rb").read()
+            sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+            if sha not in have:
+                sha = gh(conf, "POST", "/git/blobs", {"content": base64.b64encode(data).decode(), "encoding": "base64"})["sha"]
+                sent += 1; have.add(sha)
+            tree.append({"path": path, "mode": "100644", "type": "blob", "sha": sha})
         tsha = gh(conf, "POST", "/git/trees", {"tree": tree})["sha"]
         csha = gh(conf, "POST", "/git/commits", {"message": "radar Galați", "tree": tsha, "parents": []})["sha"]
         cur = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
@@ -4992,22 +4986,7 @@ def publish():
             continue
         gh(conf, "PATCH", "/git/refs/heads/gh-pages", {"sha": csha, "force": True})
         break
-    else:
-        raise RuntimeError("Conflict repetat la publicarea radarului")
     log.info("publicat radar (%d fișiere trimise)", sent)
-    if os.environ.get("GITHUB_STEP_SUMMARY"):
-        try:
-            with open(os.path.join(OUT, "frames.json"), encoding="utf-8") as f:
-                frames = json.load(f)["frames"]
-            times = sorted({datetime.fromisoformat(x["t"].replace("Z", "+00:00")) for x in frames})
-            age = (datetime.now(timezone.utc) - times[-1]).total_seconds() / 60
-            gap = max(((b-a).total_seconds()/60 for a,b in zip(times,times[1:])), default=0)
-            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-                f.write(f"\n**Radar** · {times[-1]:%d.%m %H:%M} UTC · întârziere la commit {age:.1f} min · pauză maximă între cadre {gap:.0f} min\n")
-            if age > 25:
-                print(f"::warning::Radar întârziat cu {age:.0f} minute")
-        except Exception as e:
-            log.warning("Nu pot scrie indicatorii radar: %s", e)
 
 
 def ro_num(s):
@@ -5771,14 +5750,13 @@ def migreaza_grila():
     log.info("grila nouă (România, %d × %d km): %d fișiere mutate, %d șterse (%.0f s)", GW, GH, nm_ok, nm_del, time.time() - t0)
 
 
-def main(validation=None):
+def main():
     t_start = time.time()
     for d in (OUT, CACHE, QPE):
         os.makedirs(d, exist_ok=True)
     migreaza_grila()
     now = datetime.now(timezone.utc)
-    if not os.environ.get("RADAR_SEPARAT"):
-        refresh_stations(now)
+    refresh_stations(now)
     if os.path.exists(os.path.join(HERE, "drumuri_descarca.py")) and not os.path.exists(os.path.join(HERE, "drumuri_date", "brut", "gata.txt")):
         spawn_script("drumuri_descarca.py", "drumuri_descarca_pornit.txt", 60)
     try:                                   # verificarea modelului de drum: descărcarea datelor la cerere (verif/cerere.txt ≠ 0)
@@ -5833,21 +5811,14 @@ def main(validation=None):
             log.info("momentul %s: fără %s (volum întârziat sau lipsă la ANM)", m[8:], ", ".join(c for c in RCODES if c not in avail[m]))
     if not ready:
         log.info("niciun volum nou")
-    latest = max((f["key"] for f in state["frames"]), default="")
-    newest = ready[-1] if ready and ready[-1] > latest else None
-    # Nu readuce o imagine istorică în locul celei mai recente.
-    budget = 60 if newest and os.environ.get("HARTI_CLOUD") else BUDGET_S
-    # Dacă ultimul volum este incomplet, încearcă imediat precedentul.
-    recent = [m for m in reversed(ready) if m > latest][:2]
-    order = recent + [m for m in ready if m not in recent]
+    newest = ready[-1] if ready else None
+    order = ([newest] if newest else []) + [m for m in ready if m != newest]      # întâi cel mai nou (pentru pagină), apoi recuperarea
     hours = Hours()
     shown = None
     recovered = []
     nproc = 0
     for m in order:
-        if shown is None and m in recent:
-            newest = m
-        if m != newest and time.time() - t_start > budget:
+        if time.time() - t_start > BUDGET_S:
             log.info("timp epuizat: %d momente rămân pentru rularea următoare", len(order) - nproc)
             break
         # volumul complet (strat de topire + profil vertical) se citește cel mult o dată la 30 de minute pe radar
@@ -6127,12 +6098,6 @@ def main(validation=None):
             nc["fc"] = nl["fc"]; nc["fz"] = nl["fz"]; nc["prob"] = nl["p"]; nc["zlag_all"] = None
             nc["from_nwp"] = False; nc["lag"] = True; nc["hz"] = nl_h; nc["r0"] = C["rate"]
             nl_save(m, nl, C["rate"])
-            if m[10:12] in ("00", "30"):
-                try:
-                    from precipitatii import compara
-                    compara(ts_time(m), C["rate"], nl, sys.modules[__name__])
-                except Exception as err:
-                    log.warning("comparația experimentală la stații a eșuat (%s)", err)
             if nl_h < 10:
                 nc = {"mot": nc["mot"], "fc": None, "why": "verificarea arată că extrapolarea nu bate persistența nici la +10 min"}
             log.info("prognoza 0–3 h: extrapolare lagrangiană; termene afișate până la +%d min (%s)", nl_h,
@@ -6255,38 +6220,6 @@ def main(validation=None):
                   "kx": KX, "ky": KY, "classes": CLASSES, "cls_col": CLS_COL, "sfc": SFC, "sfc_col": SFC_COL, "wxc": WX_CLASSES, "wx_col": WX_COL,
                   "radar_names": RADARS, "rcodes": RCODES, "pal": PAL,
                   "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
-    trend = {}
-    local_nc = nc if nc and nc.get("lag") and nc.get("fc") else {}
-    try:
-        from tendinta import build
-        flow = local_nc.get("mot") if local_nc.get("hz", 0) >= 120 else None
-        fusion = None
-        if validation is not None and t.minute in (0, 30):
-            # În orele eligibile publicului verificăm și prognozele respinse anterior.
-            rejected = local_nc.get("mot") if flow is None else None
-            fusion = {}
-            validation.append((t, C["rate"], rejected, fusion, flow is not None, C["sfc"]))
-        prior, reference = {}, None
-        if flow is not None:
-            try:
-                reference = load_comp(m)
-                for minutes in (10, 30, 60):
-                    past = (t - timedelta(minutes=minutes)).strftime("%Y%m%d%H%M")
-                    prior[minutes] = load_comp(past)
-            except (OSError, ValueError, EOFError) as err:
-                log.warning("Istoric radar incomplet (%s)", err)
-        trend = build(CACHE, t, C["rate"], flow, PSL, (GI, GJ), prior, reference, geo=(GLAT, GLON), fusion=fusion)
-    except Exception as e:
-        log.exception("Tendința experimentală 2–6 h este indisponibilă (%s)", e)
-    try:
-        from galati_local import export
-        forecasts = ((k * NC_DT, a[PSL]) for k, a in enumerate(local_nc.get("fc", []), 1)
-                     if k * NC_DT <= min(120, local_nc.get("hz", 0)))
-        export(OUT, frame, state, C["rate"][PSL], forecasts, trend)
-    except Exception:
-        log.exception("Decupajul Galați a eșuat. Public doar radarul național.")
-        if os.path.exists(os.path.join(OUT, "galati.js")):
-            os.remove(os.path.join(OUT, "galati.js"))
     with open(state_p + ".tmp", "w", encoding="utf-8") as fh:
         json.dump(state, fh, ensure_ascii=False)
     os.replace(state_p + ".tmp", state_p)
@@ -6332,47 +6265,10 @@ if __name__ == "__main__":
     log.info("pornit")
     RUN_T0 = time.time()
     try:
-        validation = [] if os.environ.get("RADAR_SEPARAT") else None
-        changed = "--doar-publicare" in sys.argv or main(validation)
+        changed = main()
         if changed or "--publica" in sys.argv:
             if "--fara-publicare" not in sys.argv:
                 publish()
-                if validation and time.time()-RUN_T0 < 180:
-                    try:
-                        from tendinta import shadow
-                        stamp, rate, motion, fusion, public_flow, _ = validation[0]
-                        def past(minutes):
-                            return load_comp((stamp-timedelta(minutes=minutes)).strftime("%Y%m%d%H%M"))
-                        prior = {m: past(m) for m in (10,30,60)} if motion is not None else {}
-                        shadow(CACHE, stamp, rate, motion, PSL, (GI,GJ), prior,
-                               past(0) if motion is not None else None, (GLAT,GLON), fusion=fusion)
-                    except Exception:
-                        log.exception("Testul separat 2–6 h a eșuat după publicare")
-                    try:
-                        from fuziune import run as run_fusion
-                        from tendinta import STEP
-                        stamp, rate, _, fusion, public_flow, sfc_obs = validation[0]
-                        sat = CACHE if public_flow else os.path.join(CACHE,"respins_v1")
-                        run_fusion(CACHE, stamp, (GLAT,GLON), fusion, rate[PSL][::STEP,::STEP],
-                                   (GI,GJ), STEP, os.path.join(sat,"nori_v1"), sfc_obs[PSL][::STEP,::STEP],
-                                   origin=(PSL[0].start,PSL[1].start))
-                    except Exception:
-                        log.exception("Fuziune indisponibilă după publicare")
-                    try:
-                        from statii_fuziune import run as check_stations
-                        from tendinta import STEP
-                        grid = (GLAT[PSL][::STEP,::STEP], GLON[PSL][::STEP,::STEP])
-                        check_stations(HERE, CACHE, validation[0][0], grid, (GI,GJ), STEP)
-                    except Exception:
-                        log.exception("Verificarea la stații a eșuat după publicare")
-                    try:
-                        from miscare_opera import run as check_opera
-                        from tendinta import STEP
-                        stamp, rate, _, fusion, public_flow, _ = validation[0]
-                        check_opera(CACHE,stamp,(GLAT,GLON),fusion if public_flow else {},
-                                    rate[PSL][::STEP,::STEP],(GLAT[PSL][::STEP,::STEP],GLON[PSL][::STEP,::STEP]))
-                    except Exception:
-                        log.exception("Verificarea mișcării OPERA a eșuat după publicare")
     except Exception:
         log.exception("radarul a eșuat")
         sys.exit(1)

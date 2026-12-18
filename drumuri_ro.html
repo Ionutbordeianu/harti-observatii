@@ -6,7 +6,6 @@
 <meta name="description" content="Starea carosabilului pe drumurile din România: polei, carosabil umed, zăpadă, troiene și recomandări de intervenție.">
 <title>Drumuri România · starea carosabilului</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#fff;--panel:#f6f8fa;--line:#d9dee3;--ink:#111417;--muted:#566370;--accent:#0b7f8f;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
 *{box-sizing:border-box}html,body{margin:0;height:100%}
@@ -20,9 +19,9 @@ main>aside{grid-row:1/4}
 #wctl{display:flex;align-items:center;gap:6px;margin:6px 0 0;font-size:13px}
 aside{border-right:1px solid var(--line);padding:12px;overflow:auto;background:var(--panel)}
 h2{font:600 11px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}h2:first-child{margin-top:0}
-button,select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;font:13px var(--body);cursor:pointer}
+button,select{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:6px;font:13px var(--body);cursor:pointer}
 .seg{display:flex;gap:4px}.seg button{flex:1;padding:6px}
-.seg button[aria-pressed=true],.prod[aria-pressed=true]{background:#1f3540;border-color:#31525b;color:#e6ecef;font-weight:600}
+.seg button[aria-pressed=true],.prod[aria-pressed=true]{background:#dcf0f3;border-color:#9fd0d8;color:#06424b;font-weight:600}
 .prod{display:block;width:100%;text-align:left;padding:7px 10px;margin:2px 0;border-color:transparent;background:transparent}
 #wrap{position:relative;min-height:0}#map{position:absolute;inset:0}#wind{position:absolute;inset:0;pointer-events:none;z-index:2}
 #bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line);grid-column:2;flex-wrap:wrap}
@@ -30,46 +29,16 @@ button,select{background:var(--panel);color:var(--ink);border:1px solid var(--li
 #bar button{height:30px;min-width:34px}
 #leg{display:flex;align-items:center;gap:8px;padding:6px 12px;border-top:1px solid var(--line);grid-column:2;font-size:12px;color:var(--muted);flex-wrap:wrap}
 .sw{display:inline-block;width:14px;height:12px;border:1px solid #0002;vertical-align:-2px;margin-right:4px}
-#hov{position:absolute;z-index:5;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;box-shadow:0 2px 8px #0002;display:none;max-width:280px}
+#hov{position:absolute;z-index:5;pointer-events:none;background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;box-shadow:0 2px 8px #0002;display:none;max-width:280px}
 #hov .m{color:var(--muted)}
 table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:3px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{color:var(--muted);font-weight:600}
 .note{font-size:12px;color:var(--muted)}
-#msg{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:6px 10px;border-radius:6px;z-index:4;font-size:13px}
+#msg{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#fff;border:1px solid var(--line);padding:6px 10px;border-radius:6px;z-index:4;font-size:13px}
 .rec2{color:#8a6a00}.rec3{color:#c45000;font-weight:600}.rec4{color:#c62828;font-weight:700}
 @media (max-width:1100px){html,body{height:auto}main{grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:auto}#split{display:none}main>*{min-width:0}
  main>aside{border-right:0;border-bottom:1px solid var(--line);order:3;grid-row:auto}main{grid-template-rows:none}#wrap{order:1;height:62vh}#bar{order:2;grid-column:1}#leg{order:2;grid-column:1}
  #prods{display:flex;flex-wrap:wrap;gap:5px}#prods .prod{width:auto;margin:0;padding:6px 10px;border:1px solid var(--line);border-radius:7px}}
-:root{color-scheme:dark;--bg:#0f1418;--panel:#161d23;--line:#26313a;--ink:#e6ecef;--muted:#a2afb9;--mut:var(--muted);--accent:#5cc8d6;--acc:var(--accent);--display:"Archivo",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
-body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body)}
-body>header{background:var(--bg);padding:12px 18px;gap:6px 18px;border-bottom:1px solid var(--line)}
-body>header h1{font:700 19px/1.2 var(--display);margin:0;letter-spacing:.01em;text-wrap:balance}
-aside h2{font:500 11px/1.3 var(--body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
-aside,button,select{scrollbar-color:#40515e var(--bg)}
-input{accent-color:var(--accent)}
-button:not([class^=maplibregl]),select{font-family:var(--body);border-radius:6px}
-button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-aside button[aria-pressed=true],main button[aria-pressed=true],.var[aria-pressed=true]{color:var(--ink);background:#1f3540;border-color:#31525b;box-shadow:inset 3px 0 var(--accent)}
-aside button:hover:enabled,main button:not(.maplibregl-ctrl-icon):hover:enabled{background-color:#253943;color:var(--ink)}
-.maplibregl-popup-content{background:#161d23;color:#e6ecef}
-.maplibregl-popup-close-button{color:inherit}
-.maplibregl-ctrl-attrib,.maplibregl-ctrl-scale{color:#22313a!important;background:rgba(255,255,255,.88)!important}
-.maplibregl-ctrl-attrib a{color:#1a3b4a!important}
-@media(max-width:760px){body>header{padding:9px 12px}body>header h1{font-size:17px}}
-#hov b,#hov .m{color:var(--ink)}
-.maplibregl-ctrl-group{background:var(--panel)!important;border:1px solid var(--line)}
-.maplibregl-ctrl-group button{background:transparent!important;color:var(--ink)}
-.maplibregl-ctrl-group button+button{border-top:1px solid var(--line)!important}
-.maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}
-.maplibregl-ctrl-attrib a{font-size:11px}
-
-main>aside,#side{background:var(--bg);padding:14px 12px}
-aside .prod{border-color:transparent;text-align:left;background:transparent;padding:7px 10px}
-aside .prod[aria-pressed=true]{border-color:transparent;background:#1f3540}
-#hov,#msg,#tip,#htip,#loading{color:var(--ink)}
-#side .seg button[aria-pressed=true]{background:#1f3540;color:var(--ink)}
-#side .time button{color:var(--ink)}
-.maplibregl-popup-content .note{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -267,7 +236,7 @@ async function hover(e){lastE=e;const ll=e.lngLat;const d=await load(lead().f);c
   if(tro!==null&&(zs>0||pbs>0||tro>0))rows.push(`Zăpadă pe câmp (modele): ${nf(zs??0,0)} cm · spulberare: ${nf(pbs??0,0)}%`+(tro>=2?` · <b>troiene până la ${nf(tro,0)} cm</b> (la obstacole)`:''));
   const ra=g1(d,'rain',i,j),sw=g1(d,'snow',i,j);
   if(ra||sw)rows.push(`Precipitații: ${ra?nf(ra,1)+' mm/h ploaie':''}${ra&&sw?', ':''}${sw?nf(sw,1)+' mm/h zăpadă':''}${g1(d,'frz',i,j)>0?' — <b>ploaie care îngheață</b>':''}`)}
- rows.push(`<span class="m">${lead().L===0?'analiză':'prognoză'} · ${fmtH.format(new Date(lead().t))} · celula de 2 km la ${nf(ll.lat,3)} N, ${nf(ll.lng,3)} E</span>`);
+ rows.push(`<span class="m">${lead().L===0?'acum':'prognoză'} · ${fmtH.format(new Date(lead().t))} · celula de 2 km la ${nf(ll.lat,3)} N, ${nf(ll.lng,3)} E</span>`);
  hov.innerHTML=rows.join('<br>');hov.style.display='block';const Wr=document.getElementById('wrap').getBoundingClientRect();
  hov.style.left=Math.min(e.point.x+14,Wr.width-290)+'px';hov.style.top=Math.max(e.point.y-10,0)+'px'}
 function hoverG(e,GD){const ll=e.lngLat;const [i2,j2]=gij2(ll.lat,ll.lng);const [gd,i,j,res]=gpick(GD.d,GD.d5,i2,j2);const rows=[];
@@ -281,7 +250,7 @@ function hoverG(e,GD){const ll=e.lngLat;const [i2,j2]=gij2(ll.lat,ll.lng);const 
  if(tro!==null&&(zs>0||pbs>0||tro>0))rows.push(`Zăpadă pe câmp (modele): ${nf(zs??0,0)} cm · spulberare: ${nf(pbs??0,0)}%`+(tro>=2?` · <b>troiene până la ${nf(tro,0)} cm</b> (la obstacole)`:''));
  const ra=g1(gd,'rain',i,j),sw=g1(gd,'snow',i,j);
  if(ra||sw)rows.push(`Precipitații: ${ra?nf(ra,1)+' mm/h ploaie':''}${ra&&sw?', ':''}${sw?nf(sw,1)+' mm/h zăpadă':''}${g1(gd,'frz',i,j)>0?' — <b>ploaie care îngheață</b>':''}`);
- rows.push(`<span class="m">${GD.l.L===0?'analiză':'prognoză'} · ${fmtH.format(new Date(GD.l.t))} · <b>zona Galați, celula de ${res===500?'500 m':'1 km'}</b> la ${nf(ll.lat,3)} N, ${nf(ll.lng,3)} E (<a href="drumuri.html">harta Galațiului</a>)</span>`);
+ rows.push(`<span class="m">${GD.l.L===0?'acum':'prognoză'} · ${fmtH.format(new Date(GD.l.t))} · <b>zona Galați, celula de ${res===500?'500 m':'1 km'}</b> la ${nf(ll.lat,3)} N, ${nf(ll.lng,3)} E (<a href="drumuri.html">harta Galațiului</a>)</span>`);
  hov.innerHTML=rows.join('<br>');hov.style.display='block';const Wr=document.getElementById('wrap').getBoundingClientRect();
  hov.style.left=Math.min(e.point.x+14,Wr.width-290)+'px';hov.style.top=Math.max(e.point.y-10,0)+'px'}
 // ---------- rezumatul pe țară ----------
@@ -366,9 +335,7 @@ async function init(){const pb=document.getElementById('prods');
  document.getElementById('op').oninput=()=>show();
  document.getElementById('wani').onchange=()=>{windOn();legend()};
  splitter();
- const cadru=Date.parse(S.frame), age=Date.now()-cadru;
- const vechi=!Number.isFinite(age)||age < -300000||age>75*60000;
- document.getElementById('upd').textContent=(vechi?'⚠ Date neactualizate · ':'')+'cadru '+(Number.isFinite(cadru)?fmt.format(new Date(cadru)):'necunoscut')+' · calcul '+fmt.format(new Date(S.updated))+' · analiza stațiilor '+fmtH.format(new Date(S.an));
+ document.getElementById('upd').textContent='actualizat '+fmt.format(new Date(S.updated))+' · analiza stațiilor '+fmtH.format(new Date(S.an));
 
  summary();
  map=new maplibregl.Map({container:'map',style:await getStyle(),center:[25.0,45.9],zoom:6.2,minZoom:5,maxBounds:[[S.bounds[0]-3,S.bounds[1]-2],[S.bounds[2]+3,S.bounds[3]+2]],attributionControl:{compact:true,customAttribution:'ANM · OpenStreetMap (Geofabrik) · OpenFreeMap · Open-Meteo'}});

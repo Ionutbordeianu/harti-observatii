@@ -301,9 +301,6 @@ def compute(pr):
     vw = valid[:, :kw]
     Tw = np.full((n, K), np.nan)
     Tw[:, :kw] = np.where(vw, moist_to(np.where(vw, TLk[:, :kw], 273.0), np.where(vw, PLk[:, :kw], P[:, :kw]), P[:, :kw], sub=3), np.nan)
-    # Profil termo-umed păstrat separat pentru clasificarea experimentală.
-    import faza
-    out.update(faza.profile(pr["t2"]-273.15, moist_to(tl,pl,ps)-273.15, H, Tw-273.15))
     # --- DCAPE (ca MetPy downdraft_cape): parcela cu θe minim în stratul 700–500 hPa (deasupra solului) pornește cu
     #     temperatura de termometru umed de acolo și coboară pseudoadiabatic până la sol; temperaturi virtuale
     top = np.minimum(700.0, ps - 1.0)
@@ -344,8 +341,6 @@ def compute(pr):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         out["rh85"] = np.nanmean(np.where(lay, RH, np.nan), 1)
-    for level in (850,700,500):
-        out[f"rh{level}"] = np.where(ps>level, np.clip(interp_p(P,RH,float(level)),0,100),np.nan)
     out["q925"] = interp_p(P, q, 925.0) * 1000.0
     # --- vântul: forfecări, mișcarea furtunii (Bunkers), SRH
     u10, v10 = pr["u10"], pr["v10"]
