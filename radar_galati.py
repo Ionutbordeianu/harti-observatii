@@ -3125,6 +3125,104 @@ SM_THR = (0.1, 0.5, 2.0)
 SM_FSS_N = 5                     # vecinătatea FSS pe grila de verificare de 2 km (10 km)
 SM_DMAX = 60.0                   # km: corecția de poziție maximă
 _SMR = {}                        # (model, rulare) → meta + câmpuri citite
+# modelele IMGW (19.12.2026), în probă: grila comună de 2,3 km publicată de imgw.py din hărțile-imagine IMGW (pentru
+# fiecare oră doar CLASA precipitațiilor). Se citește mijlocul clasei și trece prin aceeași corecție de poziție și
+# potrivire a distribuției pe radarul de acum ca celelalte modele (deci valoarea clasei nu intră direct). Ponderea e 0
+# până când verificarea lor (FSS la 0,1 și 0,5 mm/h — praguri care sunt chiar limite de clasă) arată o eroare cel mult
+# egală cu media modelelor principale la aceleași termene; până atunci sunt doar verificate. Nu intră în riscurile
+# 0–6 h (temperatură, rafală) și nici în „modelele brute”.
+IMGW_SM = (("ALARO IMGW", "alaro4k0"), ("AROME IMGW", "arome2k0"), ("ICON IMGW", "icon2k5"))
+IMGW_URL = "https://ionutbordeianu.github.io/harti-observatii/imgw/grila/"
+IMGW_MID = np.array([0, .15, .35, .75, 1.5, 3.5, 7.5, 12.5, 22.5, 30.0], np.float32)   # mm/h, clasele 0 … 9
+_IMGW = {}
+
+
+def _imgw_grid(code):
+    """grila IMGW a modelului (citită o dată pe rulare a scriptului): antet, planuri de coduri, ora → index"""
+    if code in _IMGW:
+        return _IMGW[code]
+    req = urllib.request.Request(IMGW_URL + code + ".bin?t=%d" % time.time(), headers={"User-Agent": "HartiMeteo/2.0"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        raw = gzip.decompress(r.read())
+    k = raw.index(b"\n")
+    head = json.loads(raw[:k])
+    lat0, lon0, dlat, dlon, ny, nx = head["grid"]
+    planes = np.frombuffer(raw[k + 1:], np.uint8).reshape(len(head["hours"]), ny, nx)
+    G = {"head": head, "planes": planes, "h": {}, "rate": {},
+         "idx": {datetime.strptime(x["valid"], "%Y%m%d%H").replace(tzinfo=timezone.utc): n for n, x in enumerate(head["hours"])},
+         "fj": (GLAT[PSL] - lat0) / dlat, "fi": (GLON[PSL] - lon0) / dlon}
+    _IMGW[code] = G
+    return G
+
+
+def imgw_rate(x, t):
+    """intensitatea IMGW (mm/h, mijlocul clasei) a orei care conține t, pe fereastra paginii; None dacă ora lipsește.
+       Aceeași convenție ca sm_rate: ora etichetată V acoperă [V − 1 h, V)."""
+    G = x["G"]
+    hv = t.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    if hv in G["rate"]:
+        return G["rate"][hv]
+    n = G["idx"].get(hv)
+    if n is None:
+        G["rate"][hv] = None
+        return None
+    c = G["planes"][n].astype(np.int64)
+    mm = np.where(c == 255, np.nan, np.where(c == 0, 0.0, IMGW_MID[c % 10])).astype(np.float32)
+    F = np.maximum(bilinear(mm, G["fj"], G["fi"]), 0.0).astype(np.float32)
+    G["rate"][hv] = F
+    return F
+
+
+def imgw_models(t, R0, Vis):
+    """modelele IMGW care acoperă ora de acum, calibrate pe radar ca celelalte (poziție + distribuție)"""
+    out = []
+    for name, code in IMGW_SM:
+        try:
+            G = _imgw_grid(code)
+            x = {"name": name, "imgw": True, "G": G, "lag": 0, "k": ("imgw", code)}
+            N0 = imgw_rate(x, t)
+            if N0 is None or not np.isfinite(N0).any():
+                continue
+            Vm = Vis & np.isfinite(N0)
+            x["ph"] = sm_phase(N0, R0, Vm)
+            x["Q"] = sm_qmap(sm_shift(N0, x["ph"]), R0, Vm)
+            runs = sorted({h["run"] for h in G["head"]["hours"]})
+            x["lab"] = "%s %s.%s %s UTC" % (name, runs[-1][6:8], runs[-1][4:6], runs[-1][8:10])
+            out.append(x)
+        except Exception as e:
+            log.info("prognoza 0–6 h: %s nu poate fi folosit (%s)", name, e)
+    return out
+
+
+def mg_imgw_weights(V, inames, mains, now, mwsrc):
+    """ponderea modelelor IMGW (în probă): 1/eroare, ca la celelalte, DOAR dacă eroarea lor verificată (media pe
+       termenele verificate) e cel mult media erorilor modelelor principale la aceleași termene; altfel 0"""
+    stat = {}
+    if not inames:
+        return (lambda n, L: 0.0), stat
+    if str(mwsrc).startswith("egale"):
+        return (lambda n, L: 0.0), {n: "pondere 0: modelele principale nu au încă verificare" for n in inames}
+    cm = [mg_curve(V, "m" + n, now) for n in mains]
+    cm = [c for c in cm if c is not None]
+    ok = {}
+    for n in inames:
+        c = mg_curve(V, "m" + n, now)
+        if c is None or not cm:
+            stat[n] = "pondere 0: verificare insuficientă (în probă)"
+            continue
+        ei = float(np.mean(c[1]))
+        em = float(np.mean([np.mean([np.interp(L, m[0], m[1]) for L in c[0]]) for m in cm]))
+        if ei <= em:
+            ok[n] = c
+            stat[n] = "folosit: eroare %.3f ≤ media modelelor %.3f" % (ei, em)
+        else:
+            stat[n] = "pondere 0: eroare %.3f > media modelelor %.3f" % (ei, em)
+
+    def f(n, L):
+        if n not in ok:
+            return 0.0
+        return 1.0 / max(float(np.interp(L, ok[n][0], ok[n][1])), 1e-3)
+    return f, stat
 
 
 # PRECIPITAȚIILE 0–8 h ÎN STILUL MERGE (IMGW-PIB, sistemul SEiNO; Szturc, Jurczyk, Ośródka și al., 2018,
@@ -3482,6 +3580,13 @@ def seamless(m, t, nc):
     sm_cleanup({(SM_MODELS[x["k"][0]][0], x["k"][1]) for x in models})
     names = sorted({x["name"] for x in models})
     mwl, mwsrc, mwcur = mg_model_weights(V, names, t)
+    try:                                             # modelele IMGW (în probă): orice eroare le scoate, nu oprește prognoza
+        imods = imgw_models(t, R0, Vis)
+        inames = [x["name"] for x in imods]
+        iwl, istat = mg_imgw_weights(V, inames, names, t, mwsrc)
+    except Exception as e:
+        log.warning("prognoza 0–6 h: modelele IMGW nu pot fi folosite (%s)", e)
+        imods, inames, iwl, istat = [], [], (lambda n, L: 0.0), {}
     mw = {n: mwl(n, 240) for n in names}            # (pentru jurnal: ponderile la +4 h)
     cal = sm_choose_cal(V)
     # extrapolarea radar (aceeași ca până acum): S-PROG până la +2 h, apoi extrapolarea lagrangiană a imaginii de acum
@@ -3513,17 +3618,17 @@ def seamless(m, t, nc):
     F120 = nc["fc"][120 // NC_DT - 1] if (nc and nc.get("fc") and len(nc["fc"]) >= 120 // NC_DT) else None
     org = (sl_origins(mot, [L - 120 for L in far]) if F120 is not None else sl_origins(mot, far)) if mot else None
     out = {"f": {}, "E": {}, "C": {}, "R": {}, "w": {}, "mods": {}, "models": models, "mw": mw, "mg": mg, "qi": {}, "wl": {},
-           "mwsrc": mwsrc, "mwcur": mwcur}
+           "mwsrc": mwsrc, "mwcur": mwcur, "imgw": istat}
     # calitatea surselor (FSS verificat), pentru indicele de calitate al rezultatului (formula 6 din MERGE)
     qE = {L: mg_fss_at(V, "E", L, t) for L in MG_QL} if mg else {}
-    qM = {n: {L: mg_fss_at(V, "m" + n, L, t) for L in MG_QL} for n in names} if mg else {}
+    qM = {n: {L: mg_fss_at(V, "m" + n, L, t) for L in MG_QL} for n in names + inames} if mg else {}
     for L in leads:
         tl = t + timedelta(minutes=L)
         num = None; den = None; raw = None; nraw = None
         qnum = None; qden = None; qok = mg and L in MG_QL
-        for x in models:
+        for x in models + imods:
             try:
-                F = sm_rate(x["k"], tl)
+                F = imgw_rate(x, tl) if x.get("imgw") else sm_rate(x["k"], tl)
             except Exception as e:
                 if not x.get("err"):
                     log.warning("prognoza 0–6 h: %s nu poate fi citit la +%d min (%s)", x["lab"], L, e); x["err"] = 1
@@ -3535,9 +3640,11 @@ def seamless(m, t, nc):
             Fc = Fk if cal == "K" else Fq
             if L in SM_VALL and x["lag"] == 0:
                 out["mods"].setdefault(x["name"], {})[L] = Fc
-            ww = mwl(x["name"], L) * (1.0 if x["lag"] == 0 else SM_LAGW)
+            ww = (iwl(x["name"], L) if x.get("imgw") else mwl(x["name"], L)) * (1.0 if x["lag"] == 0 else SM_LAGW)
             if mg and L in MG_OUTL:
                 out["wl"].setdefault(L, {})[x["lab"]] = ww
+            if ww <= 0:                               # IMGW în probă: doar verificat (out["mods"]), fără contribuție
+                continue
             ok = np.isfinite(Fc)
             num = (0 if num is None else num) + np.where(ok, Fc, 0) * ww
             den = (0 if den is None else den) + ok * ww
@@ -3550,6 +3657,8 @@ def seamless(m, t, nc):
             if L in SM_VALL:
                 ak = out.setdefault("_ak", {}).setdefault(L, [0, 0, 0])
                 ak[0] = ak[0] + np.where(np.isfinite(Fk), Fk, 0) * ww; ak[1] = ak[1] + np.where(np.isfinite(Fq), Fq, 0) * ww; ak[2] = ak[2] + ok * ww
+            if x.get("imgw"):                         # „modelele brute” rămân cele 4 modele principale
+                continue
             okr = np.isfinite(F)
             raw = (0 if raw is None else raw) + np.where(okr, F, 0); nraw = (0 if nraw is None else nraw) + okr
         if num is None:
@@ -3594,6 +3703,9 @@ def seamless(m, t, nc):
         out.setdefault("K", {})[L] = np.where(d_ > 0, k_ / np.maximum(d_, 1e-9), np.nan).astype(np.float32)
         out.setdefault("Q", {})[L] = np.where(d_ > 0, q_ / np.maximum(d_, 1e-9), np.nan).astype(np.float32)
     out["run"] = ", ".join(x["lab"] for x in models)
+    if imods:
+        log.info("prognoza 0–6 h: modelele IMGW (în probă): %s", "; ".join("%s — %s, poziție %s" % (
+            x["lab"], istat.get(x["name"], "?"), ("%.0f km" % x["ph"]["km"]) if x.get("ph") else "fără corecție") for x in imods))
     log.info("prognoza 0–6 h (îmbinare radar + %s): priceperea modelelor acum FSS %s (brute %s); calibrare %s; ponderea modelului (%s) %s; poziție corectată: %s; distribuție potrivită pe radar: %s; factor mediu %.2f; ponderi modele %s",
              out["run"], "–" if s0 is None else "%.2f" % s0, "–" if s0raw is None else "%.2f" % s0raw, cal, out.get("wsrc"), ", ".join("+%d' %.0f%%" % (L, 100 * out["w"][L]) for L in (30, 60, 90, 120, 180, 240, 360) if L in out["w"]),
              ", ".join("%s %.0f km (corelație %.2f→%.2f)" % (x["lab"], x["ph"]["km"], x["ph"]["c0"], x["ph"]["c1"]) for x in models if x["ph"]) or "—",
@@ -3707,7 +3819,7 @@ def sm_verify(m, R_obs):
         if ok.sum() < 500:
             continue
         o_any = (np.nan_to_num(obs[ok]) >= 0.1).mean() >= 0.002
-        f_any = any((np.nan_to_num(F[v][ok]) >= 0.1).mean() >= 0.002 for v in F)
+        f_any = any((np.nan_to_num(F[v][ok]) >= 0.1).mean() >= 0.002 for v in F if "IMGW" not in v)   # IMGW în probă nu alege cazurile
         if not (o_any or f_any):
             continue
         rn = V["rn"].get(str(L), 0.0) * ZV_DECAY + 1.0; V["rn"][str(L)] = rn
@@ -3835,6 +3947,7 @@ def mg_write(m, t, ext, nc, yw):
     q = ext.get("qsrc") or {}
     meta = {"issue": t.strftime("%Y-%m-%dT%H:%MZ"), "key": m, "file": "mg_ultima.dat", "leads": avail, "acc": acc, "qi": ql,
             "run": ext["run"], "mwsrc": ext.get("mwsrc"), "mwcur": ext.get("mwcur"), "wsrc": ext.get("wsrc"), "w": wl,
+            "imgw": ext.get("imgw") or {},
             "qE": {str(k): (None if v is None else round(v, 3)) for k, v in (q.get("E") or {}).items()},
             "qM": {n: {str(k): (None if v is None else round(v, 3)) for k, v in d.items()} for n, d in (q.get("M") or {}).items()},
             "scores": sc, "n": V.get("n", 0), "since": V.get("since"), "yw": bool(yw), "cal": ext.get("cal"),

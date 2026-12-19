@@ -105,7 +105,8 @@ function weights(){const L=lay==='a'?Math.max(...M.leads.filter(x=>x<=leads()[id
  if(!w){$('wt').textContent='–';return}
  const r=Object.entries(w.r||{}).sort((a,b)=>b[1]-a[1]);const rp=pct(r.map(x=>x[1]));const mp=pct([w.m||0,1-(w.m||0)]);
  $('wt').innerHTML='La '+esc(lead(L))+': modelele <b>'+mp[0]+' %</b>, radarul '+mp[1]+' % (unde radarul are date; în rest, doar modelele)'+
-  (r.length?'<br>Între modele: '+r.map(([k],i)=>esc(k)+' <b>'+rp[i]+' %</b>').join(', '):'')+'<br>Ponderile modelelor: '+esc(M.mwsrc||'–')+(L>maxV()&&maxV()?' (după '+esc(lead(maxV()))+', cele de la '+esc(lead(maxV()))+', până se strâng verificări)':'')}
+  (r.length?'<br>Între modele: '+r.map(([k],i)=>esc(k)+' <b>'+rp[i]+' %</b>').join(', '):'')+'<br>Ponderile modelelor: '+esc(M.mwsrc||'–')+(L>maxV()&&maxV()?' (după '+esc(lead(maxV()))+', cele de la '+esc(lead(maxV()))+', până se strâng verificări)':'')+
+  (M.imgw&&Object.keys(M.imgw).length?'<br>Modelele IMGW, în probă (intră doar dacă verificarea lor e cel puțin la fel de bună ca media celorlalte; din hărțile IMGW, pe clase de intensitate, calibrate pe radar ca celelalte): '+Object.entries(M.imgw).map(([k,v])=>esc(k)+' — '+esc(v)).join('; '):'')}
 function scores(){const L=Object.keys(M.scores||{}).map(Number).sort((a,b)=>a-b);if(!L.length){$('sc').innerHTML='<span class="note">încă nu sunt cazuri verificate</span>';return}
  const cols=[...new Set(L.flatMap(l=>Object.keys(M.scores[String(l)])))].filter(c=>c!=='K'&&c!=='Q');const order=['îmbinare','extrapolare radar','modele calibrate','modele brute'];cols.sort((a,b)=>(order.indexOf(a)+1||9)-(order.indexOf(b)+1||9)||a.localeCompare(b));
  $('sc').innerHTML='<table><thead><tr><th>Sursa</th>'+L.map(l=>'<th>'+esc(lead(l).replace(' 00 min',''))+'</th>').join('')+'</tr></thead><tbody>'+cols.map(c=>'<tr><td>'+esc(c)+'</td>'+L.map(l=>{const v=(M.scores[String(l)]||{})[c];return '<td>'+(v&&v[0]!=null?nf(v[0],2):'–')+'</td>'}).join('')+'</tr>').join('')+'</tbody></table>';
