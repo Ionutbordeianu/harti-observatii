@@ -3477,7 +3477,13 @@ def sm_weight(V, L):
     for Lv in SM_VALL:
         me, mc = sm_mse(V, "E", Lv), sm_mse(V, "C", Lv)
         if me is not None and mc is not None and me + mc > 0:
-            pts.append((Lv, me / (me + mc)))
+            # 19.12.2026: ponderea „optimă” me/(me+mc) presupune erori independente; erorile extrapolării și ale
+            # modelelor sunt corelate, iar verificarea (460 de cazuri, 27.11–19.12) a arătat îmbinarea mai slabă decât
+            # modelele calibrate de la +4 h (FSS 0,45 față de 0,47–0,48). Unde eroarea verificată a îmbinării (B) e
+            # cel puțin cât a modelelor calibrate, radarul nu mai aduce nimic: ponderea modelului = 1 la acel termen.
+            # Cu w = 1 îmbinarea devine identică cu modelele, deci condiția rămâne îndeplinită (fără oscilație).
+            mb = sm_mse(V, "B", Lv)
+            pts.append((Lv, 1.0 if mb is not None and mb >= mc else me / (me + mc)))
     prior = (L / SM_X50) ** 2 / (1 + (L / SM_X50) ** 2)
     if len(pts) >= 2:
         xs = [0.0] + [p[0] for p in pts]; ys = [0.0] + [p[1] for p in pts]

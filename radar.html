@@ -154,6 +154,20 @@ function beyondMsg(){const L=lead();if(L>PL)return (PL>=180?'Prognoza radar merg
  if(prod==='dbz')return 'Reflectivitatea prognozată se afișează până la '+fmtL(ZL)+': mai departe, la verificare, nucleele ≥ 25 dBZ au fost descrise mai bine de persistență decât de extrapolare. Intensitatea și probabilitatea merg până la '+fmtL(PL)+'.';
  return 'Probabilitatea ≥ '+ppth.replace('.',',')+' mm/h se afișează până la '+fmtL(pkOf())+': mai departe nu a fost mai bună decât frecvența obișnuită (climatologia) la verificare.'}
 const MGLINK='<a href="merge.html" style="color:inherit;text-decoration:underline">Precipitații 0–8 h</a>';
+// 19.12.2026: după orizontul prognozei radar, intensitatea vine direct din prognoza „fără cusătură” (pagina Precipitații
+// 0–8 h, MERGE): îmbinarea radar + modele cu ponderile pe termen din verificare (unde verificarea arată modelele calibrate
+// mai bune decât îmbinarea, ponderea modelelor e 1). Termenul MERGE cel mai apropiat de ora afișată (cel mult 15 min).
+let MG=null,MGD=null;
+(async()=>{try{await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='radar/mg_index.js?t='+Date.now();s.onload=()=>{s.remove();ok()};s.onerror=()=>{s.remove();ko()};document.head.appendChild(s)});
+ MG=window.MERGE||null;if(MG&&typeof show==='function'&&typeof map!=='undefined'&&map)show()}catch(e){MG=null}})();
+function mgLead(f){if(!MG||!f||!isFc())return null;const v=new Date(f.t).getTime()+lead()*60e3,d=Math.round((v-new Date(MG.issue).getTime())/60e3);
+ let b=null,bd=1e9;for(const L of MG.leads){const x=Math.abs(L-d);if(x<bd){bd=x;b=L}}return b!=null&&bd<=15?{L:b,d}:null}
+const useMG=()=>PL!=null&&isFc()&&prod==='rate'&&lead()>PL&&lead()<=360&&!!mgLead(curFrame());
+function mgData(){if(!MGD)MGD=(async()=>{const r=await fetch('radar/'+MG.file+'?v='+encodeURIComponent(MG.key));if(!r.ok)throw new Error(r.status);return unpackRgd(await gunzipBuf(r))})();MGD.catch(()=>{MGD=null});return MGD}
+function mgMsg(){const ml=mgLead(curFrame());const ks=Object.keys(MG.scores||{}).map(Number).filter(k=>k<=ml.L).sort((a,b)=>b-a);const S_=ks.length?MG.scores[ks[0]]:null;
+ const nf2=x=>x==null?'–':x.toFixed(2).replace('.',',');
+ const sc=S_?' Verificarea la +'+(ks[0]<120?ks[0]+' min':(ks[0]/60)+' h')+' ('+MG.n+' cazuri, FSS; 1 = perfect): îmbinare '+nf2((S_['îmbinare']||[])[0])+', modele calibrate '+nf2((S_['modele calibrate']||[])[0])+', extrapolare radar '+nf2((S_['extrapolare radar']||[])[0])+'.':'';
+ return 'De la '+fmtL(PL)+': intensitatea din prognoza '+MGLINK+' (radar + modele, cu ponderile din verificare; unde modelele calibrate s-au dovedit mai bune, doar ele), emisă la '+fmtH.format(new Date(MG.issue))+', termenul +'+fmtL(ml.L).slice(1)+'.'+sc}
 const EXTW=L=>(_LF&&_LF.ext&&_LF.ext.w&&_LF.ext.w[L]!=null)?_LF.ext.w[L]:null;
 const fmtL=L=>L<=120?'+'+L+' min':'+'+Math.floor(L/60)+' h'+(L%60?' '+L%60+' min':'');
 const isFc=()=>fi>=frames.length;const lead=()=>LEADS[fi-frames.length];
@@ -297,6 +311,7 @@ async function render(){const f=curFrame();if(!f)return null;const p=PRODS.find(
  let get;
  if(CONVP.has(p[0])){const cg=await convGetter(f,p[0]);if(!cg)return null;get=cg.get}
  else if(isFc()&&lead()>360)return null;
+ else if(useMG()){const ml=mgLead(f);const d=await mgData();const nm='f'+ml.L;if(!d.F[nm])return null;const sc=d.F[nm].sc;get=(i,j)=>{const v=val(d,nm,i,j);return (v===MISS||v===UNDET)?null:v/sc}}
  else if(beyondPL())return null;
  else if(isFc()){const d=await load(f.key+'_N.dat');const L=lead();
   const ip=await fcInterp(f,p[0],L,d);
@@ -330,7 +345,8 @@ async function show(){sync();legend();bulletin();setSat();const f=curFrame();con
   try{map.setPaintProperty('rad','raster-resampling',(prod==='t2'||prod==='gst')?'linear':'nearest')}catch(e){}
   map.getSource('rad').updateImage({url:url||BLANK,coordinates:COORDS});const mg=document.getElementById('msg');
   // fără date pentru produsul ales la această imagine: se spune explicit (altfel harta goală pare „fără fenomen”)
-  if(beyondPL()){mg.innerHTML=beyondMsg();mg.style.display='block'}
+  if(useMG()){mg.innerHTML=mgMsg();mg.style.display='block'}
+  else if(beyondPL()){mg.innerHTML=beyondMsg();mg.style.display='block'}
   else if(!url&&!isFc()&&prod!=='beam'){mg.textContent=prod==='m24'?'Nu a fost grindină detectată de radar (MESH ≥ 0,5 cm) în ultimele 24 de ore.':prod==='a24'?'Cumulul pe 24 h nu există încă: trebuie 24 de ore încheiate la rând'+(f.n24!=null?' (deocamdată '+f.n24+')':'')+'.':
    (f.recovered?'Produsul ales nu există pentru imaginea de la '+fmt.format(new Date(f.t))+' (imagine intermediară, prelucrată la rularea următoare: pentru ea se calculează doar observația de bază). Alege o imagine vecină.':'Produsul ales nu există pentru această imagine (volumul radar complet nu a fost disponibil). Alege o imagine vecină.');mg.style.display='block'}
   else mg.style.display='none'}
@@ -384,7 +400,10 @@ async function hover(e){lastHover=e;const f=curFrame();if(!f){hov.style.display=
   catch(err){rows=['<span class="m">se încarcă…</span>']}
   hov.innerHTML=rows.join('<br>');hov.style.display='block';placeHov(e);return}
  if(isFc()&&lead()>360){hov.innerHTML='După +6 h există doar furtunile și parametrii convectivi';hov.style.display='block';placeHov(e);return}
- if(beyondPL()){hov.innerHTML=beyondMsg();hov.style.display='block';placeHov(e);return}
+ if(beyondPL()&&!useMG()){hov.innerHTML=beyondMsg();hov.style.display='block';placeHov(e);return}
+ if(useMG()){let h;try{const ml=mgLead(f),d=await mgData();if(e!==lastHover)return;const nm='f'+ml.L,v=d.F[nm]?val(d,nm,i,j):MISS;
+  h=(v===MISS||v===UNDET)?'Intensitate: <b>—</b>':'Intensitate: <b>'+nf(v/d.F[nm].sc,2)+' mm/h</b>';h+='<br><span class="m">prognoza Precipitații 0–8 h (radar + modele), emisă la '+fmtH.format(new Date(MG.issue))+'</span>'}catch(err){h='<span class="m">se încarcă…</span>'}
+  hov.innerHTML=h;hov.style.display='block';placeHov(e);return}
  if(isFc()){try{const d=await load(f.key+'_N.dat');if(e!==lastHover)return;const L=lead();const nm=fcName(p,L);
    const ip=await fcInterp(f,p,L,d);if(e!==lastHover)return;
    const when=`<span class="m">prognoză pentru ${fmtH.format(new Date(new Date(f.t).getTime()+L*60e3))} (+${L} min)</span>`;
