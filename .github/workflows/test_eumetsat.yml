@@ -1,0 +1,31 @@
+name: Test acces EUMETSAT (FCI nivel 1c)
+
+# test separat: nu publică nimic și nu atinge starea operativă
+on:
+  push:
+    paths:
+      - test_eumetsat.py
+  workflow_dispatch:
+
+concurrency:
+  group: test-eumetsat
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet eumdac numpy h5py
+      - name: Fâșiile FCI și temperatura de strălucire la Galați
+        env:
+          EUMETSAT_KEY: ${{ secrets.EUMETSAT_KEY }}
+          EUMETSAT_SECRET: ${{ secrets.EUMETSAT_SECRET }}
+        run: python test_eumetsat.py
