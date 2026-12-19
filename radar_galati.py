@@ -35,6 +35,7 @@ import logging
 import math
 import os
 import re
+import shutil
 import ssl
 import struct
 import sys
@@ -5500,13 +5501,14 @@ def nl_lines(nc, info):
 #   - volumele complete ale fiecărui radar ANM pentru imaginea cea mai nouă: toate cele 12 elevații (0,5°–19,5°) ale
 #     produselor dBZ, V, ZDR, KDP, RhoHV, cu valorile brute din fișierele ANM (fără controlul calității al compozitului)
 #     și gain/offset/nodata/undetect ale fiecărui set: radar/vol_COD.dat = gzip('RVL1' + lungime + antet JSON + matrice);
-#   - relieful grosier (4 km) pentru vederea 3D: radar/relief_4km.dat;
+#   - relieful pe grila de 1 km pentru secțiunea verticală: radar/relief_1km.dat;
 #   - celulele convective urmărite: nuclee ≥ CT_DBZ pe ≥ CT_MINPX km² ale compozitului (fără banda strălucitoare),
 #     potrivite cu cele de acum 5–15 minute prin suprapunerea măștii mutate pe câmpul de deplasare (TRT, Hering și
 #     al. 2004), altfel prin cea mai apropiată poziție prognozată (≤ 10 km, ca SCIT, Johnson și al. 1998); viteza
 #     celulei = regresia liniară a pozițiilor din ultimele 30 de minute (cel puțin 3), altfel câmpul de deplasare;
 #     pozițiile la +15 … +60 min pe acea viteză; raza conului = percentila 80 a erorilor verificate (≥ 20 de cazuri),
 #     altfel CT_R0 + CT_RK·termen (alegere de pornire). radar/celule.js.
+VOL_KEEP = 6                                     # volumele păstrate pentru animație (≈ 30–60 min)
 VOL_PRODS = (("dBZ", "dbz"), ("V", "v"), ("ZDR", "zdr"), ("KDP", "kdp"), ("RhoHV", "rho"))
 CT_DBZ = 40.0
 CT_MINPX = 6
@@ -5569,16 +5571,36 @@ def vol_export(code, ts):
     with open(tmp, "wb") as fh:
         fh.write(data)
     os.replace(tmp, os.path.join(OUT, "vol_%s.dat" % code))
+    # animația analizorului (19.12.2026): se păstrează și ultimele VOL_KEEP volume ale radarului, cu momentul în nume
+    # (radar/ e în memoria rulărilor; publicarea trimite doar fișierele noi, după amprenta lor)
+    tag = ts_time(ts).strftime("%Y%m%d%H%M")
+    shutil.copyfile(os.path.join(OUT, "vol_%s.dat" % code), os.path.join(OUT, "vol_%s_%s.dat" % (code, tag)))
+    old = sorted(nm for nm in os.listdir(OUT) if re.match(r"vol_%s_\d{12}\.dat$" % code, nm))
+    for nm in old[:-VOL_KEEP]:
+        os.remove(os.path.join(OUT, nm))
     return True
 
 
+def vol_index():
+    """radar/vol_index.js: momentele volumelor păstrate pentru fiecare radar (animația analizorului)"""
+    idx = {}
+    for nm in sorted(os.listdir(OUT)):
+        mm = re.match(r"vol_([A-Z]{3})_(\d{12})\.dat$", nm)
+        if mm:
+            idx.setdefault(mm.group(1), []).append(mm.group(2))
+    with open(os.path.join(OUT, "vol_index.js.tmp"), "w", encoding="utf-8") as fh:
+        fh.write("window.VOL_INDEX=" + json.dumps(idx) + ";\n")
+    os.replace(os.path.join(OUT, "vol_index.js.tmp"), os.path.join(OUT, "vol_index.js"))
+
+
 def relief_export():
-    """relieful pe grila de 4 km (m, int16), o singură dată: radar/relief_4km.dat"""
-    p = os.path.join(OUT, "relief_4km.dat")
+    """relieful pe grila de 1 km a radarului (m, int16), o singură dată: radar/relief_1km.dat (secțiunea verticală a
+       analizorului; 19.12.2026: înainte 4 km)"""
+    p = os.path.join(OUT, "relief_1km.dat")
     if os.path.exists(p):
         return
-    Z = relief_grid()[::4, ::4]
-    la = GLAT[::4, 0]; lo = GLON[0, ::4]
+    Z = relief_grid()
+    la = GLAT[:, 0]; lo = GLON[0, :]
     hdr = {"h": int(Z.shape[0]), "w": int(Z.shape[1]), "lat0": float(la[0]), "dlat": float(la[1] - la[0]),
            "lon0": float(lo[0]), "dlon": float(lo[1] - lo[0])}
     hj = json.dumps(hdr).encode()
@@ -6152,6 +6174,7 @@ def main():
                 with ThreadPoolExecutor(len(per)) as ex:
                     okv = list(ex.map(lambda c: _safe(vol_export, c, avail[m][c], default=False), list(per)))
                 relief_export()
+                vol_index()
                 log.info("analizor: %d volume complete scrise (%.1f s)", sum(bool(x) for x in okv), time.time() - t_v)
             except Exception as e:
                 log.warning("analizor: volumele complete nu au putut fi scrise (%s)", e)
