@@ -64,6 +64,8 @@ select{width:100%;padding:5px 6px}
     <label class="tg" style="display:block">Hartă de fundal <select id="base"></select></label>
     <label class="tg"><input type="checkbox" id="rings"> Radarele și raza lor (230 km)</label>
     <label class="tg"><input type="checkbox" id="arrows" checked> Săgeți de deplasare (drumul în 30 min)</label>
+    <label class="tg"><input type="checkbox" id="tren" checked> Efect de tren (celule noi în același loc)</label>
+    <div id="treninfo" style="font-size:11.5px;color:var(--muted);line-height:1.45;margin:2px 0 4px"></div>
     <label class="tg">Opacitate <input type="range" id="op" min="20" max="100" value="80"></label>
     <h2>Satelit Meteosat</h2>
     <label class="tg" style="display:block">Produsul <select id="satp"></select></label>
@@ -469,7 +471,7 @@ function addOverlays(){const c=S.center;const first=(map.getStyle().layers.find(
  map.addLayer({id:'sites',type:'circle',source:'sites',paint:{'circle-radius':5,'circle-color':dark?'#ffffff':'#0f1418','circle-stroke-color':dark?'#0f1418':'#ffffff','circle-stroke-width':2}});
  map.addLayer({id:'sites-l',type:'symbol',source:'sites',layout:{'text-field':['get','n'],'text-font':['Noto Sans Bold'],'text-size':12,'text-offset':[0,1.1],'text-anchor':'top'},paint:{'text-color':dark?'#ffffff':'#0f1418','text-halo-color':dark?'#0f1418':'#ffffff','text-halo-width':1.6}});
  const on=document.getElementById('rings').checked;['ring','sites','sites-l'].forEach(id=>map.setLayoutProperty(id,'visibility',on?'visible':'none'));
- addRo();setSat();showVis();show()}
+ addRo();setSat();showVis();show();trenLoad()}
 // contururile județelor și localitățile (după populație, toată țara, doar localitățile de cel puțin 3 000 de locuitori; pe toată România doar cele peste 150 000,
 // apoi pe trepte de populație: pragurile de zoom urmează legea rădăcinii pătrate a lui Töpfer (Töpfer și Pillewizer 1966):
 // la fiecare treaptă de zoom numărul de etichete de pe ecran crește de √2 ori, deci totalul pe țară de 4√2 ≈ 5,7 ori;
@@ -505,6 +507,29 @@ function setArrows(){if(!map||!map.getSource('arr'))return;const f=curFrame();co
   feats.push({type:'Feature',properties:{s:Math.round(sp)},geometry:{type:'MultiLineString',coordinates:[[[lo,la],[ex,ey]],[pts[0],[ex,ey],pts[1]]]}})}
  map.getSource('arr').setData({type:'FeatureCollection',features:feats})}
 document.getElementById('arrows').onchange=setArrows;
+/* efectul de tren (radar/trenuri.js, trenuri.py): celule ≥ 40 dBZ noi formate succesiv în același loc (EUMeTrain, Cb & MCS:
+   „The Train Effect”) și vectorii Corfidi (1996, 2003) din vântul la 850–300 hPa */
+const DIRN=d=>['N','NE','E','SE','S','SV','V','NV'][Math.round(d/45)%8];
+function trenLoad(){const s=document.createElement('script');s.src='radar/trenuri.js?t='+Date.now();s.onload=()=>{s.remove();trenShow()};s.onerror=()=>{s.remove();window.TRENURI=null;trenShow()};document.head.appendChild(s)}
+function trenShow(){if(!map)return;const on=document.getElementById('tren').checked,T=window.TRENURI,inf=document.getElementById('treninfo');
+ if(!map.getSource('tren')){map.addSource('tren',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  map.addLayer({id:'tren-f',type:'fill',source:'tren',paint:{'fill-color':['match',['get','nivel'],'ridicat','#d01c8b','#f1a340'],'fill-opacity':0.18}});
+  map.addLayer({id:'tren-l',type:'line',source:'tren',paint:{'line-color':['match',['get','nivel'],'ridicat','#d01c8b','#e08214'],'line-width':2.6}})}
+ const Z=(on&&T&&T.zone)||[];
+ map.getSource('tren').setData({type:'FeatureCollection',features:Z.map(z=>({type:'Feature',properties:{nivel:z.nivel},geometry:{type:'Polygon',coordinates:[circle(z.lat,z.lon,(T.praguri||{}).r_km||10)]}}))});
+ for(const id of ['tren-f','tren-l'])map.setLayoutProperty(id,'visibility',on?'visible':'none');
+ if(!on){inf.innerHTML='';return}
+ if(!T){inf.textContent='Analiza efectului de tren nu e disponibilă încă.';return}
+ const hm=x=>x?x.slice(11,16):'–',P=T.praguri||{};
+ let h='Analiza din '+hm(T.t)+' UTC: ';
+ if(!Z.length)h+='nicio zonă cu celule noi formate succesiv în același loc ('+P.n+' celule ≥ 40 dBZ la cel mult '+P.r_km+' km, în '+P.win_min+' min).';
+ else h+=Z.length+(Z.length===1?' zonă':' zone')+':<br>'+Z.map(z=>{const k=z.corfidi;return '• <b style="color:'+(z.nivel==='ridicat'?'#d01c8b':'#e08214')+'">'+(z.nivel==='ridicat'?'risc ridicat':'tren observat')+'</b> la '+z.lat.toLocaleString('ro-RO',{minimumFractionDigits:2,maximumFractionDigits:2})+'° N, '+z.lon.toLocaleString('ro-RO',{minimumFractionDigits:2,maximumFractionDigits:2})+'° E: '+z.n+' celule noi între '+hm(z.prima)+' și '+hm(z.ultima)+' UTC'+(z.a3!=null?', cel mai mult '+z.a3.toLocaleString('ro-RO')+' mm în 3 ore':'')+(k?'; sistemul (Corfidi) '+(k.stationar?'stă aproape pe loc':'se deplasează')+': '+k.amonte.ms.toLocaleString('ro-RO')+' m/s spre '+DIRN(k.amonte.spre):'')}).join('<br>');
+ const st=(T.celule||[]).filter(c=>c.stationar).length;
+ if((T.celule||[]).length)h+='<br>Celule de acum în zone unde sistemele stau aproape pe loc (|V amonte| < '+P.vstat_ms+' m/s): '+st+' din '+T.celule.length+'.';
+ inf.innerHTML=h}
+document.getElementById('tren').onchange=trenShow;
+setInterval(trenLoad,300000);
+
 // ---------- satelit: produsele Meteosat de la EUMETSAT (EUMETView); GeoColour trece singur pe scanarea rapidă MTG-I2 (2,5 min) când EUMETSAT o publică
 const SATW='https://view.eumetsat.int/geoserver/wms';
 const SAT_CAND=[['mtg_rss','rgb_geocolour','MTG-I2, scanare rapidă Europa'],['mtg_i2','rgb_geocolour','MTG-I2, scanare rapidă Europa'],['mtg_fd','rgb_geocolour','Meteosat-12, disc complet']];

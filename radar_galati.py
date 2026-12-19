@@ -6133,6 +6133,23 @@ def main():
         log.info("analizor: %d celule ≥ %.0f dBZ urmărite", ncell, CT_DBZ)
     except Exception as e:
         log.warning("analizor: urmărirea celulelor a eșuat (%s)", e)
+    try:                                              # efectul de tren (trenuri.py): celule noi în același loc + vectorii Corfidi
+        import trenuri
+        _a3 = {}
+        def a3_at(la, lo, r):
+            if "a" not in _a3:
+                _a3["a"] = accum_1km(3, t)[0]
+            a = _a3["a"]
+            if a is None:
+                return None
+            i = int(np.argmin(np.abs(GLAT[:, 0] - la))); j = int(np.argmin(np.abs(GLON[0, :] - lo))); k = int(math.ceil(r))
+            w = a[max(0, i - k):i + k + 1, max(0, j - k):j + k + 1]
+            return float(np.nanmax(w)) if np.isfinite(w).any() else None
+        ntr = trenuri.run(t, OUT, CACHE, a3_at)
+        if ntr:
+            log.info("efect de tren: %d zone cu celule noi formate succesiv în același loc", ntr)
+    except Exception as e:
+        log.warning("efect de tren: analiza a eșuat (%s)", e)
     try:
         if ext:
             w0 = wx_nowcast(t, ext, nc, None, Hz, now=C, leads=[0])
