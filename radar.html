@@ -44,12 +44,18 @@ select{width:100%;padding:5px 6px}
 #cmpl{left:8px}#cmpr{right:8px;text-align:right}
 #satexp div p{margin:5px 0}
 @media (max-width:1100px){html,body{height:auto}main{flex:none;grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}main>*{min-width:0}aside,#bul{grid-column:1;grid-row:auto;overflow:visible;height:auto;max-height:none}aside{display:contents}aside>*{order:4;margin-left:12px!important;margin-right:12px!important;min-width:0}aside>:nth-child(-n+4){order:0}#wrap{order:1}#bar{order:2;flex-wrap:wrap}#leg{order:3}#bul{order:5}#slider{min-width:0;flex:1 1 120px}#prods{display:flex;flex-wrap:wrap;gap:5px}#prods .prod{width:auto;margin:0;padding:6px 10px;font-size:13px;border:1px solid var(--line);border-radius:7px}#prods .prod small{display:none}aside label{white-space:normal}aside>select{width:calc(100% - 24px)!important;box-sizing:border-box}aside,#bul{border:0}#wrap{height:60vh}#bar,#leg{grid-column:1}}
+
+/* 20.12.2026: panoul cu parametri e o fereastră separată, cu derulare proprie (ca la Satelit): nu mai întinde rândurile
+   grilei (spațiul gol de sub hartă), iar conținutul rămâne vizibil lângă hartă la derularea paginii */
+aside{contain:size;padding:0!important;overflow:visible}
+.asin{position:sticky;top:0;max-height:min(100vh,100%);overflow-y:auto;padding:12px;box-sizing:border-box}
+@media (max-width:1100px){aside{contain:none;overflow:visible}.asin{position:static;max-height:none}}
 </style>
 </head>
 <body>
 <header><h1>Radar · România (7 radare ANM)</h1><span class="sub">Medgidia · Bârnova · București · Bobohalma · Craiova · Oradea · Timișoara — volume polare ANM la 5 minute; hartă la 5 minute · treci cu mouse-ul peste hartă (pe telefon: atinge harta) pentru valori</span><a href="index.html">← Observații ANM</a></header>
 <main>
-  <aside>
+  <aside><div class="asin">
     <h2>Sursa</h2>
     <select id="src"><option value="C">Compozit 7 radare (fasciculul cel mai jos)</option><option value="MED">Medgidia</option><option value="BAR">Bârnova</option><option value="BUC">București</option><option value="BOB">Bobohalma</option><option value="CRA">Craiova</option><option value="ORA">Oradea</option><option value="TIM">Timișoara</option></select>
     <h2>Avertizare: efect de tren</h2>
@@ -82,7 +88,7 @@ select{width:100%;padding:5px 6px}
       <option value="10">vârfuri la ~10 km (furtuni)</option><option value="12">vârfuri la ~12 km (furtuni puternice)</option></select></label>
     <div id="satinfo" style="font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:4px"></div>
     <details id="satexp" style="font-size:12px;line-height:1.5;margin-top:6px;display:none"><summary style="cursor:pointer">Cum recunoști vârfurile furtunilor pe această imagine</summary><div id="satexpt"></div></details>
-  </aside>
+  </div></aside>
   <div id="wrap"><div id="map"></div><div id="cmpbar" style="display:none" aria-label="Linia de comparare"><div class="h">⇆</div></div><div id="cmpl" class="cmpt" style="display:none"></div><div id="cmpr" class="cmpt" style="display:none"></div><div id="msg"></div><div id="hov"></div><div id="trenbar" role="alert" style="display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:34px;z-index:5;max-width:92%;padding:6px 12px;border-radius:8px;color:#fff;font-size:13px;font-weight:600;box-shadow:0 1px 6px rgba(0,0,0,.45);cursor:pointer"></div></div>
   <section id="bul"></section>
   <div id="bar"><button id="prev" aria-label="Cadrul anterior">‹</button><button id="play" aria-label="Animație">▶</button><button id="next" aria-label="Cadrul următor">›</button><span id="when"></span><input type="range" id="slider" min="0" max="0" value="0" aria-label="Momentul"></div>
