@@ -33,7 +33,7 @@ def _get(url, timeout=40):
 
 def parse_wyoming(html):
     """rândurile (p hPa, z m, T °C) din tabelul TEXT:LIST; [] dacă nu există sondaj"""
-    m = re.search(r"<pre>(.*?)</pre>", html, re.S)
+    m = re.search(r"<pre[^>]*>(.*?)</pre>", html, re.S | re.I)      # pagina folosește <PRE> (majuscule)
     if not m:
         return []
     rows = []
@@ -85,20 +85,24 @@ def analyse(prof):
 
 
 def latest_sounding(now):
-    """ultimul sondaj publicat (încearcă 12/00 UTC de azi și ieri)"""
+    """ultimul sondaj publicat (încearcă 12/00 UTC de azi și ieri); adresa wsgi a Universității Wyoming. Întoarce (moment, rânduri, motivele eșecurilor)"""
     base = now.replace(minute=0, second=0, microsecond=0)
     base -= timedelta(hours=base.hour % 12)
+    why = []
     for k in range(4):
         t = base - timedelta(hours=12 * k)
-        url = ("https://weather.uwyo.edu/wsgi/sounding?datetime=%s&id=%s&type=TEXT:LIST"
-               % (t.strftime("%Y-%m-%d%%20%H:%M:%S"), ST_ID))
-        try:
-            rows = parse_wyoming(_get(url))
-        except Exception:
-            rows = []
-        if len(rows) >= 10:
-            return t, rows
-    return None, []
+        urls = ("https://weather.uwyo.edu/wsgi/sounding?datetime=%s&id=%s&type=TEXT:LIST"
+                % (t.strftime("%Y-%m-%d%%20%H:%M:%S"), ST_ID),)
+        for url in urls:
+            try:
+                html = _get(url)
+                rows = parse_wyoming(html)
+                if len(rows) >= 10:
+                    return t, rows, why
+                why.append("%s %s: %d rânduri (%d octeți)" % (t.strftime("%d.%m %HZ"), url.split("/")[3], len(rows), len(html)))
+            except Exception as e:
+                why.append("%s %s: %s" % (t.strftime("%d.%m %HZ"), url.split("/")[3], str(e)[:80]))
+    return None, [], why
 
 
 def icon_profile(t):
@@ -125,9 +129,9 @@ def icon_profile(t):
 
 def build(now=None):
     now = now or datetime.now(timezone.utc)
-    t, rows = latest_sounding(now)
+    t, rows, why = latest_sounding(now)
     if t is None:
-        return {"ok": False, "motiv": "sondajul de la %s nu este disponibil acum" % ST_NAME}
+        return {"ok": False, "motiv": "sondajul de la %s nu este disponibil acum" % ST_NAME, "detalii": why[:8]}
     obs = analyse([(z, T, p) for p, z, T in rows])
     out = {"ok": True, "statie": ST_NAME, "t": t.strftime("%Y-%m-%dT%H:%MZ"), "obs": obs, "model": None,
            "sursa": "Universitatea Wyoming (sondaj); ICON prin Open-Meteo (model)"}
