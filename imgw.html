@@ -7,9 +7,9 @@
 <style>
 /* Layout: sidebar with variables | slippy map (basemap + ALARO-4 layer) with summary chips above and time strip below. */
 :root{
-  --bg:#0f1418; --panel:#161d23; --line:#26313a; --ink:#e6ecef; --muted:#8c9aa5; --accent:#5cc8d6;
+  --bg:#ffffff; --panel:#f3f6f8; --line:#cdd6dd; --ink:#1b2329; --muted:#5b6873; --accent:#138a9a;
   --display:"Archivo",system-ui,sans-serif; --body:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
-  color-scheme:dark;
+  color-scheme:light;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -25,8 +25,8 @@ aside{border-right:1px solid var(--line);padding:14px 12px;display:flex;flex-dir
 .grp h2{font:500 11px/1 var(--body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0 0 4px 6px}
 .var{all:unset;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;color:var(--ink)}
 .var small{color:var(--muted);font:12px var(--mono)}
-.var:hover{background:#1d262e}
-.var[aria-pressed="true"]{background:#1f3540;box-shadow:inset 3px 0 0 var(--accent)}
+.var:hover{background:#e9eff2}
+.var[aria-pressed="true"]{background:#d6edf0;box-shadow:inset 3px 0 0 var(--accent)}
 .var:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 label.tg{display:flex;gap:8px;align-items:center;padding:3px 8px;cursor:pointer}
 .row{display:flex;gap:8px;align-items:center;padding:3px 8px}
@@ -41,12 +41,12 @@ select{background:var(--panel);color:var(--ink);border:1px solid var(--line);bor
 .chip span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .chip b{font:500 16px var(--mono);font-variant-numeric:tabular-nums}
 .chip i{font-style:normal;color:var(--muted);font-size:12px}
-.chip.hot b{color:#f08a4b}.chip.cold b{color:#7cc4f0}.chip.wet b{color:#6fa8ff}.chip.wind b{color:#f0d23a}
+.chip.hot b{color:#d0611f}.chip.cold b{color:#1f7fc4}.chip.wet b{color:#2f6fd6}.chip.wind b{color:#a88600}
 .mapwrap{flex:1;min-height:300px;position:relative}
 #mlmap{position:absolute;inset:0}
-#htip{position:absolute;pointer-events:none;background:rgba(14,19,23,.92);border:1px solid var(--line);border-radius:6px;padding:3px 8px;font:600 13px/1.25 var(--mono);white-space:nowrap;display:none;z-index:5}
+#htip{position:absolute;pointer-events:none;background:rgba(255,255,255,.95);border:1px solid var(--line);border-radius:6px;padding:3px 8px;font:600 13px/1.25 var(--mono);white-space:nowrap;display:none;z-index:5}
 #htip small{display:block;font:400 10.5px var(--body);color:var(--muted);letter-spacing:.02em}
-#tip{position:absolute;pointer-events:none;background:rgba(14,19,23,.94);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12.5px;min-width:200px;display:none;z-index:5}
+#tip{position:absolute;pointer-events:none;background:rgba(255,255,255,.96);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12.5px;min-width:200px;display:none;z-index:5}
 #tip .hd{font-weight:600;margin-bottom:4px}
 #tip table{border-collapse:collapse;font-variant-numeric:tabular-nums}
 #tip td{padding:1px 0}#tip td:last-child{text-align:right;font-family:var(--mono);padding-left:14px}
@@ -54,9 +54,9 @@ select{background:var(--panel);color:var(--ink);border:1px solid var(--line);bor
 #loading{position:absolute;top:52px;right:12px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 10px;font-size:12px;color:var(--muted);display:none;z-index:4}
 .mode{position:absolute;top:10px;right:12px;display:flex;z-index:4;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .mode button{all:unset;cursor:pointer;padding:6px 14px;background:var(--panel);color:var(--muted);font:500 13px var(--body)}
-.mode button[aria-pressed="true"]{background:#1f3540;color:var(--ink)}
+.mode button[aria-pressed="true"]{background:#d6edf0;color:var(--ink)}
 .mode button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.relief{position:absolute;left:12px;bottom:34px;z-index:4;background:rgba(22,29,35,.92);border:1px solid var(--line);border-radius:6px;padding:8px 12px;display:none;align-items:center;gap:10px;font-size:13px}
+.relief{position:absolute;left:12px;bottom:34px;z-index:4;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:6px;padding:8px 12px;display:none;align-items:center;gap:10px;font-size:13px}
 .relief input{width:150px;accent-color:var(--accent)}
 .relief b{font:500 13px var(--mono);min-width:40px}
 .bottom{border-top:1px solid var(--line);padding:10px 14px;display:flex;flex-direction:column;gap:8px}
@@ -84,11 +84,11 @@ body.embed .chips{padding:6px 10px}body.embed .chip{min-width:96px;padding:3px 8
 .maplibregl-ctrl-group{background:var(--panel)!important;border:1px solid var(--line)}
 .maplibregl-ctrl-group button+button{border-top:1px solid var(--line)!important}
 .maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}
-.maplibregl-ctrl-attrib{background:rgba(15,20,24,.75)!important;color:var(--muted)}
+.maplibregl-ctrl-attrib{background:rgba(255,255,255,.8)!important;color:var(--muted)}
 .maplibregl-ctrl-attrib a{color:var(--muted)!important}
-.maplibregl-ctrl-scale{background:rgba(15,20,24,.75);color:var(--ink);border-color:var(--muted)}
+.maplibregl-ctrl-scale{background:rgba(255,255,255,.8);color:var(--ink);border-color:var(--muted)}
 
-.msg{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);z-index:3;background:rgba(15,20,24,.92);border:1px solid var(--line);border-radius:8px;padding:12px 16px;max-width:380px;text-align:center;display:none}
+.msg{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);z-index:3;background:rgba(255,255,255,.96);border:1px solid var(--line);border-radius:8px;padding:12px 16px;max-width:380px;text-align:center;display:none}
 #mapwrap{background:#1b2329}#fallback{touch-action:none;position:absolute;inset:0;width:100%;height:100%;display:none}
 #fallbackControls{position:absolute;top:10px;left:10px;z-index:4;display:flex;flex-direction:column}#fallbackControls[hidden]{display:none}#fallbackControls button{width:30px;height:30px;background:var(--panel);color:var(--ink);border:0;font:20px var(--body);cursor:pointer}#mapwrap.fallback #fallback{display:block}#mapwrap.fallback #mlmap{display:none}
 
@@ -97,14 +97,14 @@ body.embed .chips{padding:6px 10px}body.embed .chip{min-width:96px;padding:3px 8
 #legpanel[hidden]{display:none}
 #legToggle{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
 #legToggle:hover{border-color:var(--accent)}
-#statusText{color:var(--muted);font-size:12px}#statusText.warn{color:#ffb454}
+#statusText{color:var(--muted);font-size:12px}#statusText.warn{color:#b45f00}
 #modelsel{flex:0 1 auto}.chip{min-width:110px}
 button:disabled,select:disabled{opacity:.55;cursor:default}
 body.embed header,body.embed aside,body.embed .time{display:none}
 body.embed main{grid-template-columns:1fr;grid-template-rows:1fr}
 body.embed .mapwrap{min-height:120px}
 @media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside{border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap;overflow:visible}.grp{flex-direction:row;flex-wrap:wrap}.grp h2,.note{display:none}.mapwrap{min-height:58vh}body.embed .mapwrap{min-height:120px}body:not(.embed):not(.slim){height:auto;min-height:100%}#legpanel{max-height:68%;right:5px}#leg{flex-basis:160px}#modelsel{max-width:100%}.time{gap:6px}#when{min-width:0}#slider{min-width:100px}}
-#mgpanel{position:absolute;left:0;right:0;bottom:0;z-index:6;background:rgba(15,20,24,.97);border-top:1px solid var(--line);display:none;flex-direction:column;max-height:78%;}
+#mgpanel{position:absolute;left:0;right:0;bottom:0;z-index:6;background:rgba(255,255,255,.98);border-top:1px solid var(--line);display:none;flex-direction:column;max-height:78%;}
 #mgpanel header{display:flex;align-items:baseline;gap:12px;padding:8px 14px;border-bottom:1px solid var(--line)}
 #mgpanel header h3{margin:0;font:600 15px var(--body)}
 #mgpanel header span{color:var(--muted);font-size:12px}
@@ -114,7 +114,7 @@ body.embed .mapwrap{min-height:120px}
 #mgc{display:block;width:100%}
 #mgpanel #mgtabs{display:flex;gap:4px;margin-left:10px;align-self:center}
 #mgpanel #mgtabs button{all:unset;cursor:pointer;font:12px var(--body);padding:3px 9px;border:1px solid var(--line);border-radius:4px;color:var(--muted);margin:0}
-#mgpanel #mgtabs button[aria-pressed=true]{color:var(--ink);background:rgba(255,255,255,.10);border-color:var(--muted)}
+#mgpanel #mgtabs button[aria-pressed=true]{color:var(--ink);background:rgba(0,0,0,.06);border-color:var(--muted)}
 
 .row input[type=range]{min-width:0;width:85px}
 #mgpanel header{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -129,7 +129,17 @@ body.embed .mapwrap{min-height:120px}
 #htip{white-space:normal;max-width:210px}
 #fallback{cursor:crosshair}
 .sums{font-size:13px;margin:5px 0 10px}.sums button.var{display:inline-block;border:1px solid var(--line);margin:3px;padding:5px 10px;color:var(--accent)}#amounts{font:13px var(--mono);line-height:1.55}
-</style></head>
+</style><script>
+/* Temă deschisă: culorile graficelor (meteogramă, sondaj, legendă) desenate pe canvas sunt traduse din tema închisă în culori lizibile pe alb. Harta nu e atinsă. */
+(function(){const P=CanvasRenderingContext2D.prototype;
+const M={'#e6ecef':'#1b2329','#8c9aa5':'#55626d','#6f7d88':'#55626d','#e8f4ff':'#aebfcf','#eef3ff':'#aebfcf','#f0d23a':'#a88600','#5cc8d6':'#138a9a','#22303a':'#e3e8ec','#ffe9a8':'#9a7a00'};
+const R=[[/^rgba\(140,154,165,/,'rgba(60,72,84,'],[/^rgba\(230,236,239,/,'rgba(27,35,41,'],[/^rgba\(220,228,236,/,'rgba(80,96,112,'],[/^rgba\(92,200,255,/,'rgba(20,110,190,']];
+const ok=c=>c&&c.closest&&c.closest('#mgpanel,#mgwrap,#sndwrap,.legend,#legpanel');
+const tr=v=>{if(typeof v!=='string')return v;const k=v.trim().toLowerCase();if(M[k])return M[k];for(const [re,to] of R)if(re.test(k))return k.replace(re,to);return v};
+for(const prop of ['fillStyle','strokeStyle']){const d=Object.getOwnPropertyDescriptor(P,prop);Object.defineProperty(P,prop,{configurable:true,enumerable:d.enumerable,get:d.get,set(v){d.set.call(this,ok(this.canvas)?tr(v):v)}})}
+})();
+</script>
+</head>
 <body><script>if(/[?&]embed=1/.test(location.search))document.body.classList.add('embed')</script>
 <header><h1 id="title">Hărți meteo IMGW · România</h1>
 <a class="cmp" href="https://ionutbordeianu.github.io/harti-aladin/comparare.html">Comparare modele</a>
@@ -439,6 +449,8 @@ async function panel(tab){
  resizeChart=null;$('mgwrap').replaceChildren();$('mgsub').textContent='Se încarcă…';
  try{
  if(tab==='snd')return await profile(lon,lat,token);
+ const N=await nativeSeries(lon,lat,()=>epoch===token).catch(()=>null);if(token!==epoch)return;
+ if(N){$('mgsub').textContent=model.name+' · valori numerice exacte din GRIB IMGW · ore locale';drawNative(N,lon,lat);return}
  addTotals(lon,lat,token);const list=times.slice(idx,idx+13),rows=[];
  for(let i=0;i<list.length;i+=3){
  const batch=await Promise.all(list.slice(i,i+3).map(async t=>[t,await sampleAt(tilesByVar.get(layer.id).get(t),layer,lon,lat)]));
@@ -453,6 +465,86 @@ async function panel(tab){
  table([['Termen',layer.lab],...rows.map(([t,v])=>[fmt.format(t),valueText(v,layer)])])
  }catch(e){if(token===epoch)$('mgsub').textContent='Date indisponibile pentru acest punct și termen. '+e.message}
 }
+
+/* meteograma numerică IMGW (19.12.2026): seriile publicate de imgw.py (imgw/<MODEL>/series/<ora>.bin): temperatura la 2 m,
+   vântul la 10 m și cumulurile de precipitații și de ninsoare (apă), valori exacte din GRIB, nu clase de culoare.
+   Există doar unde IMGW publică date numerice (nordul țării, cca 47–48,8° N) și doar pentru ALARO și AROME;
+   în rest rămâne meteograma aproximativă din hărțile-imagine. Ninsoarea în cm: densitatea zăpezii proaspete din schema
+   de zăpadă ECMWF (Dutra et al. 2010): ρ = max(50, 109 + 6·(T − 273,16) + 26·√U), limitată la 450 kg/m³ (ca pe paginile
+   ALADIN, ALARO, ICON și ECMWF). */
+const nsCache=new Map();
+async function nsFile(folder,h,run){
+ const K=folder+h+'@'+run;if(nsCache.has(K))return nsCache.get(K);
+ const p=(async()=>{const res=await get(folder+h+'.bin?run='+run);
+  const bytes=new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const off=bytes.indexOf(10),m=JSON.parse(new TextDecoder().decode(bytes.slice(0,off)));
+  return {m,view:new DataView(bytes.buffer,bytes.byteOffset+off+1)}})();
+ nsCache.set(K,p);p.catch(()=>nsCache.delete(K));while(nsCache.size>120)nsCache.delete(nsCache.keys().next().value);return p}
+function nsAt(f,key,i,j){const [x0,y0,x1,y1,w,h]=f.m.grid,k=f.m.fields.findIndex(x=>x[0]===key);if(k<0)return null;
+ const q=f.view.getUint16(2*(k*w*h+j*w+i),true);if(q===65535)return NaN;const [, , ,lo,hi]=f.m.fields[k];return lo+(hi-lo)*q/65534}
+async function nativeSeries(lon,lat,active){
+ if(code==='icon')return null;
+ const folder='imgw/'+code.toUpperCase()+'/series/',index=await (await get(folder+'index.json')).json();
+ const run=utc(index.run),hours=[...index.hours].sort((a,b)=>a-b);if(!hours.length||!Number.isFinite(run))return null;
+ const f0=await nsFile(folder,hours[0],index.run);const [x0,y0,x1,y1,w,h]=f0.m.grid;
+ if(lon<x0||lon>x1||lat<y0||lat>y1)return null;
+ const i=Math.round((lon-x0)*(w-1)/(x1-x0)),j=Math.round((lat-y0)*(h-1)/(y1-y0));
+ const rows=new Array(hours.length),jobs=hours.map((hh,n)=>async()=>{const f=await nsFile(folder,hh,index.run);
+  if(f.m.run!==index.run||f.m.hour!==hh)throw new Error('rulare amestecată');
+  rows[n]={h:hh,t:nsAt(f,'temperature_2m',i,j),u:nsAt(f,'wind_u_10m',i,j),v:nsAt(f,'wind_v_10m',i,j),pa:nsAt(f,'precipitation_accumulation',i,j),sa:nsAt(f,'snowfall_accumulation',i,j)}});
+ await Promise.all(Array.from({length:6},async()=>{while(active()&&jobs.length)await jobs.shift()()}));
+ if(!active()||rows.some(r=>!r))return null;
+ const S={run,runTag:index.run,lat:y0+(y1-y0)*j/(h-1),lon:x0+(x1-x0)*i/(w-1),times:[],t:[],w:[],pr:[],sn:[],cm:[],hasPr:rows.some(r=>Number.isFinite(r.pa)),hasSn:rows.some(r=>Number.isFinite(r.sa))};
+ rows.forEach((r,n)=>{const tc=Number.isFinite(r.t)?(r.t>150?r.t-273.15:r.t):NaN,U=Math.hypot(r.u,r.v);
+  S.times.push(run+r.h*36e5);S.t.push(tc);S.w.push(U*3.6);
+  const prv=rows[n-1],dp=n?r.pa-prv.pa:NaN,ds=n?r.sa-prv.sa:NaN;
+  const pr=n&&Number.isFinite(dp)?Math.max(0,dp):NaN,sn=n&&Number.isFinite(ds)?Math.min(Math.max(0,ds),Number.isFinite(pr)?pr:Infinity):(S.hasSn?NaN:0);
+  S.pr.push(pr);S.sn.push(S.hasSn?sn:0);
+  const rho=Math.min(450,Math.max(50,109+6*(tc+273.15-273.16)+26*Math.sqrt(Math.max(0,U))));
+  S.cm.push(S.hasSn&&Number.isFinite(sn)&&Number.isFinite(tc)?sn*100/rho:(S.hasSn?NaN:0))});
+ return S}
+function nsStep(x){const p=Math.pow(10,Math.floor(Math.log10(x||1)));const m=x/p;return (m<1.5?1:m<3?2:m<7?5:10)*p}
+function nsCeil(x){const s=nsStep(x/4);return Math.ceil(x/s)*s}
+function drawNative(S,lon,lat){
+ const now=Date.now(),k0=Math.max(1,S.times.findIndex(t=>t>=now-36e5)),K=[];for(let k=k0;k<S.times.length;k++)K.push(k);
+ const box=document.createElement('div');box.className='sums';
+ const sum=(arr,a,b)=>{let s=0;for(let k=a;k<=b;k++){if(!Number.isFinite(arr[k]))return NaN;s+=arr[k]}return s};
+ const kEnd=S.times.length-1,spans=[3,6,12,24].map(hh=>[hh,S.times.findIndex(t=>t>=S.times[k0-1]+hh*36e5)]).filter(([,k])=>k>0);
+ spans.push([Math.round((S.times[kEnd]-S.times[k0-1])/36e5),kEnd]);
+ const line=([hh,k])=>{const p=sum(S.pr,k0,k),s=sum(S.sn,k0,k),c=sum(S.cm,k0,k);
+  return '<tr><td>'+fmt.format(S.times[k0-1])+' → +'+hh+' h</td><td><b>'+fmtNum(p)+'</b></td><td>'+(S.hasSn?fmtNum(Number.isFinite(p)&&Number.isFinite(s)?p-s:NaN):'—')+'</td><td>'+(S.hasSn?fmtNum(s)+' l/m² · '+fmtNum(c)+' cm':'—')+'</td></tr>'};
+ box.innerHTML='<p><b>Date numerice IMGW</b> (GRIB, nu culori din hartă) · rularea '+fmt.format(S.run)+' · punctul de grilă '+S.lat.toFixed(2).replace('.',',')+'° N, '+S.lon.toFixed(2).replace('.',',')+'° E. '+
+  (S.hasPr?'':'<b>Această rulare nu are încă precipitațiile în datele numerice</b> (pentru AROME apar de la rularea următoare). ')+
+  (S.hasSn?'Ninsoarea în cm: densitatea zăpezii proaspete din schema ECMWF (Dutra et al. 2010), din temperatura și vântul fiecărui pas.':'Modelul nu publică separat ninsoarea: totalul include toate tipurile.')+'</p>'+
+  '<table><tr><th>Interval</th><th>Total mm</th><th>Ploaie mm</th><th>Ninsoare</th></tr>'+[...new Map(spans.map(s=>[s[1],s])).values()].map(line).join('')+'</table>';
+ const mgc=document.createElement('canvas'),mgread=document.createElement('div');$('mgwrap').append(box,mgc,mgread);
+ const ROWS=[{k:'t',h:120,lab:'Temperatură 2 m °C'},{k:'pr',h:110,lab:(S.hasSn?'Precipitații pe pas, mm · ploaie / ninsoare · portocaliu: total':'Precipitații pe pas, mm · portocaliu: total')},{k:'w',h:80,lab:'Vânt la 10 m km/h'}];
+ let geom=null;
+ function draw(hov){const dpr=window.devicePixelRatio||1,Wc=mgc.parentElement.clientWidth,L=58,R=46,TOP=40,GAP=20;
+  const Hc=TOP+ROWS.reduce((a,r)=>a+r.h+GAP,0)+18;mgc.style.height=Hc+'px';mgc.width=Wc*dpr;mgc.height=Hc*dpr;const c=mgc.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,Wc,Hc);
+  const ta=S.times[k0-1],tb=S.times[kEnd],X=t=>L+(t-ta)/(tb-ta)*(Wc-L-R);geom={X,L,R,Wc};
+  c.font='11px "IBM Plex Mono",monospace';c.textBaseline='middle';
+  for(let t=Math.ceil(ta/36e5)*36e5;t<=tb;t+=36e5){const lh=+new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',hour:'numeric',hourCycle:'h23'}).format(t);
+   if(lh===0){c.strokeStyle='rgba(140,154,165,.55)';c.beginPath();c.moveTo(X(t),TOP-6);c.lineTo(X(t),Hc-14);c.stroke();c.fillStyle='#e6ecef';c.fillText(new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',weekday:'short',day:'numeric'}).format(t),X(t)+4,8)}
+   else if(lh%6===0){c.strokeStyle='rgba(140,154,165,.15)';c.beginPath();c.moveTo(X(t),TOP);c.lineTo(X(t),Hc-14);c.stroke();c.fillStyle='#8c9aa5';c.fillText(String(lh).padStart(2,'0'),X(t)-7,Hc-7)}}
+  let y=TOP;
+  const axis=(lo,hi,h,right)=>{const yy=v=>y+h-(v-lo)/(hi-lo||1)*h;c.fillStyle=right?'#f5a23a':'#8c9aa5';c.textAlign=right?'left':'right';const st=nsStep((hi-lo)/3);
+   for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st){c.fillText(String(+v.toFixed(2)).replace('.',','),right?Wc-R+6:L-6,yy(v));if(!right){c.strokeStyle='rgba(140,154,165,.12)';c.beginPath();c.moveTo(L,yy(v));c.lineTo(Wc-R,yy(v));c.stroke()}}c.textAlign='left';return yy};
+  const pl=(arr,yy,col,wd,dash)=>{c.strokeStyle=col;c.lineWidth=wd;c.setLineDash(dash||[]);c.beginPath();let on=false;K.forEach(k=>{const v=arr[k];if(!Number.isFinite(v)){on=false;return}const x=X(S.times[k]);on?c.lineTo(x,yy(v)):c.moveTo(x,yy(v));on=true});c.stroke();c.setLineDash([]);c.lineWidth=1};
+  for(const row of ROWS){c.fillStyle='#e6ecef';c.fillText(row.lab,L+4,y-9);const h=row.h;
+   if(row.k==='t'){const v=K.map(k=>S.t[k]).filter(Number.isFinite);if(v.length){const lo=Math.floor(Math.min(...v)-1),hi=Math.ceil(Math.max(...v)+1),yy=axis(lo,hi,h);
+     if(lo<0&&hi>0){c.strokeStyle='rgba(124,196,240,.6)';c.beginPath();c.moveTo(L,yy(0));c.lineTo(Wc-R,yy(0));c.stroke()}pl(S.t,yy,'#ef5a3c',2.2)}}
+   if(row.k==='pr'){const rate=K.map(k=>S.pr[k]).filter(Number.isFinite),hi=Math.max(1,nsCeil(Math.max(0,...rate))),yy=axis(0,hi,h);
+    K.forEach(k=>{const p=S.pr[k];if(!(p>0))return;const s=Math.min(p,S.sn[k]||0),a=X(S.times[k-1]),b=X(S.times[k]);
+     c.fillStyle='#3a8ee6';c.fillRect(a+.5,yy(p),b-a-1,yy(s)-yy(p));if(s>0){c.fillStyle='#eef3ff';c.fillRect(a+.5,yy(s),b-a-1,yy(0)-yy(s))}});
+    let acc=0;const cum=S.pr.map((p,k)=>k<k0?NaN:(acc+=Number.isFinite(p)?p:0));const tot=Math.max(1,nsCeil(acc||1)),yt=axis(0,tot,h,true);pl(cum,yt,'#f5a23a',1.8)}
+   if(row.k==='w'){const v=K.map(k=>S.w[k]).filter(Number.isFinite),hi=nsCeil(Math.max(20,...v)),yy=axis(0,hi,h);pl(S.w,yy,'#5cc8d6',2)}
+   y+=h+GAP}
+  if(hov!=null){const k=hov,x=X(S.times[k]);c.strokeStyle='rgba(230,236,239,.6)';c.beginPath();c.moveTo(x,TOP-4);c.lineTo(x,Hc-14);c.stroke();
+   mgread.textContent=fmt.format(S.times[k])+' · temperatură '+fmtNum(S.t[k])+' °C · vânt '+fmtNum(S.w[k])+' km/h · precipitații în pas '+fmtNum(S.pr[k])+' mm'+(S.hasSn?' (ninsoare '+fmtNum(S.sn[k])+' l/m², '+fmtNum(S.cm[k])+' cm)':'')}
+  else mgread.textContent='Treci cu mouse-ul peste grafic pentru valorile fiecărui pas ('+(code==='alaro'?'3 ore':'1 oră')+').'}
+ const hv=e=>{if(!geom)return;const p=e.touches?e.touches[0]:e;if(!p)return;const x=p.clientX-mgc.getBoundingClientRect().left;let best=K[0];for(const k of K)if(Math.abs(geom.X(S.times[k])-x)<Math.abs(geom.X(S.times[best])-x))best=k;draw(best)};
+ mgc.onpointermove=hv;mgc.onpointerleave=()=>draw();resizeChart=()=>draw();draw()}
 
 async function series(times,x,y,active){
  const ids=['t','rh','pr','w','g','c','p'],D={},jobs=[];
