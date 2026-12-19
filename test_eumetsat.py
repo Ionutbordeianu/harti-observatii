@@ -1,4 +1,4 @@
-"""Test de acces EUMETSAT Data Store (FCI nivel 1c, Meteosat-12, disc complet, colecția EO:EUM:DAT:0662).
+"""Test de acces EUMETSAT Data Store (FCI nivel 1c High Resolution (HRFI, 10,5 µm la 1 km), Meteosat-12, disc complet, colecția EO:EUM:DAT:0665).
 Nu publică nimic. Raportează: tokenul se obține (fără a-l afișa), fâșiile (chunk) ultimului ciclu cu mărimea lor,
 latitudinile acoperite de fiecare fâșie la 20°, 25° și 30° E (din unghiurile de scanare din fișier) și
 temperatura de strălucire 10,5 µm la Galați, calculată cu coeficienții de conversie din fișier."""
@@ -6,13 +6,19 @@ import os, re, sys, time, math, shutil
 from datetime import datetime, timedelta, timezone
 import numpy as np, h5py, eumdac
 
+def grp(f):
+    for k in ("data/ir_105_hr/measured", "data/ir_105/measured"):
+        if k in f:
+            return f[k]
+    raise KeyError("canalul 10,5 µm nu e în fișier; grupuri: %s" % list(f["data"].keys()))
+
 KEY, SEC = os.environ.get("EUMETSAT_KEY", ""), os.environ.get("EUMETSAT_SECRET", "")
 if not KEY or not SEC:
     sys.exit("lipsesc secretele EUMETSAT_KEY / EUMETSAT_SECRET")
 tok = eumdac.AccessToken((KEY, SEC))
 print("token obținut, expiră la", tok.expiration)          # doar ora de expirare, nu tokenul
 ds = eumdac.DataStore(tok)
-col = ds.get_collection("EO:EUM:DAT:0662")
+col = ds.get_collection("EO:EUM:DAT:0665")
 now = datetime.now(timezone.utc)
 prods = list(col.search(dtstart=now - timedelta(hours=1), dtend=now))
 prods.sort(key=lambda p: p.sensing_end)
@@ -48,7 +54,7 @@ for e in ent:
         shutil.copyfileobj(src, dst)
     mb = os.path.getsize(fn) / 1e6; tot += mb
     with h5py.File(fn, "r") as f:
-        g = f["data/ir_105/measured"]
+        g = grp(f)
         y = g["y"]; ys = y[...].astype(float) * y.attrs.get("scale_factor", 1.0) + y.attrs.get("add_offset", 0.0)
         r0, r1 = int(g["start_position_row"][()]), int(g["end_position_row"][()])
     la = {lo: (lat_of_y(ys.min(), lo), lat_of_y(ys.max(), lo)) for lo in (20, 25, 30)}
@@ -59,7 +65,7 @@ print("total descărcat: %.0f MB" % tot)
 # temperatura de strălucire la Galați (45,44 N, 28,04 E), din fâșia care conține latitudinea
 for fn in sorted(os.listdir("fci")):
     with h5py.File(os.path.join("fci", fn), "r") as f:
-        g = f["data/ir_105/measured"]
+        g = grp(f)
         y = g["y"]; ys = y[...].astype(float) * y.attrs.get("scale_factor", 1.0) + y.attrs.get("add_offset", 0.0)
         x = g["x"]; xs = x[...].astype(float) * x.attrs.get("scale_factor", 1.0) + x.attrs.get("add_offset", 0.0)
         phi, lam = math.radians(45.44), math.radians(28.04)

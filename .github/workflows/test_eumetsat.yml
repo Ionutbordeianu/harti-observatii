@@ -1,4 +1,4 @@
-name: Test acces EUMETSAT (FCI nivel 1c)
+name: Test acces EUMETSAT (FCI nivel 1c, High Resolution)
 
 # test separat: nu publică nimic și nu atinge starea operativă
 on:
