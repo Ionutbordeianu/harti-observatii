@@ -109,6 +109,7 @@ const PRODS=[
  ['beam','Înălțimea fasciculului','m','Cât de sus deasupra solului „vede” radarul în fiecare punct (elevația folosită, după blocarea de relief).',0,0,0,'agl','beam'],
  ['risk','Risc grindină / vijelie','','Zone de risc din volumul complet: grindină posibilă (POH ≥ 50%), risc mediu (grindină ≥ 2 cm sau rafale ≥ 60 km/h), risc sever (grindină ≥ 5 cm sau rafale ≥ 90 km/h). În prognoză: zonele mutate cu deplasarea furtunilor.',1,1,0,'risk','risk'],
  ['mesh','Grindină — diametru maxim','cm','MESH (Witt et al. 1998): energia cinetică a grindinei din reflectivitatea ≥ 40 dBZ de deasupra izotermei 0 °C, ponderată până la −20 °C (izoterme din modelul ICON).',0,1,0,'mesh','mesh',0.1],
+ ['m24','Grindină — urmele din ultimele 24 h','cm','Maximul MESH din ultimele 24 de ore în fiecare punct (ca urmele de grindină MRMS ale NOAA): unde a trecut o furtună cu grindină și ce mărime maximă a estimat radarul. Doar MESH ≥ 0,5 cm. Apare când a existat grindină în ultimele 24 h.',0,1,0,'m24','mesh',0.1],
  ['poh','Probabilitate de grindină','%','POH (Waldvogel et al. 1979; NEXRAD): din înălțimea ecoului de 45 dBZ deasupra izotermei 0 °C.',0,1,0,'poh','poh'],
  ['wg','Rafală estimată la sol (furtuni)','km/h','Potențialul de rafală în furtunile de vară din VIL și vârful ecourilor (Stewart 1991, NWS). Doar în nucleele convective.',0,1,0,'wg','wg'],
  ['vil','VIL — apă integrată pe verticală','kg/m²','Greene & Clark (1972), din toate elevațiile.',0,1,0,'vil','vil'],
@@ -327,7 +328,7 @@ async function show(){sync();legend();bulletin();setSat();const f=curFrame();con
   map.getSource('rad').updateImage({url:url||BLANK,coordinates:COORDS});const mg=document.getElementById('msg');
   // fără date pentru produsul ales la această imagine: se spune explicit (altfel harta goală pare „fără fenomen”)
   if(beyondPL()){mg.innerHTML=beyondMsg();mg.style.display='block'}
-  else if(!url&&!isFc()&&prod!=='beam'){mg.textContent=prod==='a24'?'Cumulul pe 24 h nu există încă: trebuie 24 de ore încheiate la rând'+(f.n24!=null?' (deocamdată '+f.n24+')':'')+'.':
+  else if(!url&&!isFc()&&prod!=='beam'){mg.textContent=prod==='m24'?'Nu a fost grindină detectată de radar (MESH ≥ 0,5 cm) în ultimele 24 de ore.':prod==='a24'?'Cumulul pe 24 h nu există încă: trebuie 24 de ore încheiate la rând'+(f.n24!=null?' (deocamdată '+f.n24+')':'')+'.':
    (f.recovered?'Produsul ales nu există pentru imaginea de la '+fmt.format(new Date(f.t))+' (imagine intermediară, prelucrată la rularea următoare: pentru ea se calculează doar observația de bază). Alege o imagine vecină.':'Produsul ales nu există pentru această imagine (volumul radar complet nu a fost disponibil). Alege o imagine vecină.');mg.style.display='block'}
   else mg.style.display='none'}
  catch(e){const m=document.getElementById('msg');m.textContent='Datele pentru acest cadru nu pot fi încărcate ('+e.message+').';m.style.display='block'}
@@ -365,7 +366,7 @@ function brg(d){return ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSV','SV'
 const nf=(x,d)=>x.toLocaleString('ro-RO',{minimumFractionDigits:d,maximumFractionDigits:d});
 // la trecerea cu mouse-ul se arată doar mărimea produsului ales (și intervalul, la cumuluri)
 const HUNIT={dbz:['Reflectivitate','dBZ',1],rate:['Intensitate','mm/h',2],v:['Viteză radială','m/s',1],zdr:['Reflectivitate diferențială','dB',2],kdp:['Fază diferențială specifică','°/km',2],
- rho:['Coeficient de corelație','',3],etop:['Vârful ecourilor','km',1],mesh:['Grindină — diametru maxim','cm',1],poh:['Probabilitate de grindină','%',0],wg:['Rafală estimată la sol','km/h',0],vil:['VIL','kg/m²',0],ett:['Temperatura la vârful ecourilor','°C',1]};
+ rho:['Coeficient de corelație','',3],etop:['Vârful ecourilor','km',1],mesh:['Grindină — diametru maxim','cm',1],poh:['Probabilitate de grindină','%',0],wg:['Rafală estimată la sol','km/h',0],vil:['VIL','kg/m²',0],m24:['Grindină în ultimele 24 h (MESH max)','cm',1],ett:['Temperatura la vârful ecourilor','°C',1]};
 const okv=v=>v!==null&&v!==undefined&&v!==MISS;
 async function hover(e){lastHover=e;const f=curFrame();if(!f){hov.style.display='none';return}
  const ll=e.lngLat;const x=(ll.lng-S.center[1])*S.kx,y=(ll.lat-S.center[0])*S.ky;const i=Math.round(S.gi-y),j=Math.round(S.gj+x);
@@ -418,7 +419,7 @@ async function hover(e){lastHover=e;const f=curFrame();if(!f){hov.style.display=
    else if(p==='wx')rows.push(okv(v)&&v>0?'<b style="color:#e2391f">'+WXN[v]+'</b>':'Fără risc');
    else if(!okv(v))rows.push('În afara zonei');
    else rows.push(p==='t2'?`Temperatura la 2 m: <b>${nf(v/sc(p),1)} °C</b>`:`Rafala: <b>${nf(v/sc(p),0)} km/h</b>`)}
-  else if(!okv(z)&&!['a1','a24','risk','mesh','poh','wg','vil'].includes(p))rows.push('Fără date — punct nevăzut de '+(src==='C'?'niciun radar':NAMES[src]));
+  else if(!okv(z)&&!['a1','a24','risk','mesh','m24','poh','wg','vil'].includes(p))rows.push('Fără date — punct nevăzut de '+(src==='C'?'niciun radar':NAMES[src]));
   else if(p==='dbz'){const c0=g('cls');
    if(z===UNDET||(d.F.cls&&c0===0))rows.push('Reflectivitate: <b>fără ecou</b>');
    else if(c0===1||c0===2)rows.push(`Reflectivitate: ${nf(z/sc('dbz'),1)} dBZ — <b>ecou nemeteorologic, exclus</b>`);
@@ -431,7 +432,7 @@ async function hover(e){lastHover=e;const f=curFrame();if(!f){hov.style.display=
   else if(p==='cls'){const c=g('cls');rows.push(c>=3?'Hidrometeori: <b>'+S.classes[c]+'</b>':'Fără precipitații în fascicul')}
   else if(p==='risk'){const rk=g('risk');rows.push(rk>0?'<b style="color:#e2391f">'+RISKN[rk]+'</b>':'Fără risc')}
   else{const nm=PRODS.find(q=>q[0]===p)[7];const [lab,u,dg]=HUNIT[p];const v=g(nm);
-   rows.push(!okv(v)||v===UNDET||(['mesh','poh','wg','vil'].includes(p)&&v<=0)?`${lab}: <b>—</b>`:`${lab}: <b>${nf(v/sc(nm)*(p==='mesh'?0.1:1),dg)}${u?' '+u:''}</b>`)}
+   rows.push(!okv(v)||v===UNDET||(['mesh','m24','poh','wg','vil'].includes(p)&&v<=0)?`${lab}: <b>—</b>`:`${lab}: <b>${nf(v/sc(nm)*(p==='mesh'||p==='m24'?0.1:1),dg)}${u?' '+u:''}</b>`)}
  }catch(err){rows=['<span class="m">se încarcă…</span>']}
  hov.innerHTML=rows.join('<br>');hov.style.display='block';placeHov(e)}
 function placeHov(e){

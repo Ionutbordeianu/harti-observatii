@@ -1964,7 +1964,48 @@ def bbox(mask):
     return int(rows[0]), int(cols[0]), int(rows[-1] - rows[0] + 1), int(cols[-1] - cols[0] + 1)
 
 
-def write_frame(key, C, per, a1, a24, Hz=None, wx0=None):
+def mesh_swath(Hz, t, hours=24, thr=5.0):
+    """urmele de grindină: maximul MESH (mm) din ultimele `hours` ore, în fiecare punct (ca „hail swath” / MESH tracks,
+       NOAA/NSSL MRMS: maximul MESH pe 24 h). Se păstrează în radar_cache/mesh24.npz câte un maxim pe oră, rar (doar
+       punctele cu MESH ≥ thr mm, pragul de la care MESH indică grindină, Witt et al. 1998); orele mai vechi de `hours`
+       se șterg. Întoarce câmpul pe grila completă (NaN unde n-a fost grindină) sau None dacă nu există urme."""
+    p = os.path.join(CACHE, "mesh24.npz")
+    S = {}
+    try:
+        with np.load(p) as d:
+            for k in d.files:
+                if k.endswith("_i"):
+                    S[k[:-2]] = (d[k], d[k[:-2] + "_v"])
+    except Exception:
+        S = {}
+    hk = "h" + t.strftime("%Y%m%d%H")
+    if Hz is not None and Hz.get("mesh") is not None:
+        m = np.nan_to_num(Hz["mesh"].ravel(), nan=0.0)
+        idx = np.flatnonzero(m >= thr).astype(np.int32)
+        if idx.size:
+            full = np.zeros(GH * GW, np.float32)
+            if hk in S:
+                full[S[hk][0]] = S[hk][1]
+            full[idx] = np.maximum(full[idx], m[idx])
+            keep = np.flatnonzero(full >= thr).astype(np.int32)
+            S[hk] = (keep, full[keep].astype(np.float32))
+    lim = (t - timedelta(hours=hours)).strftime("%Y%m%d%H")
+    S = {k: v for k, v in S.items() if k[1:] > lim}
+    try:
+        np.savez_compressed(p + ".tmp.npz", **{k + "_i": v[0] for k, v in S.items()}, **{k + "_v": v[1] for k, v in S.items()})
+        os.replace(p + ".tmp.npz", p)
+    except Exception as e:
+        log.info("urmele de grindină nu s-au salvat (%s)", e)
+    if not S:
+        return None
+    out = np.zeros(GH * GW, np.float32)
+    for i_, v_ in S.values():
+        out[i_] = np.maximum(out[i_], v_)
+    out = np.where(out >= thr, out, np.nan).reshape(GH, GW)
+    return out if np.isfinite(out).any() else None
+
+
+def write_frame(key, C, per, a1, a24, Hz=None, wx0=None, m24=None):
     files = []
     fn = "%s_C.dat" % key
     sl = PSL
@@ -1987,6 +2028,8 @@ def write_frame(key, C, per, a1, a24, Hz=None, wx0=None):
         fields += [("vil", Hz["vil"][sl], 10), ("mesh", Hz["mesh"][sl], 10), ("poh", Hz["poh"][sl], 1), ("wg", Hz["wg"][sl], 1),
                    ("et18", Hz["et18"][sl] / 1000.0, 10), ("ett", Hz["ett"][sl], 10), ("hail", Hz["hail"][sl].astype(float), 1),
                    ("wind", Hz["wind"][sl].astype(float), 1), ("risk", Hz["risk"][sl].astype(float), 1)]
+    if m24 is not None:                               # urmele de grindină din ultimele 24 h (maximul MESH, mm)
+        fields.append(("m24", m24[sl], 10))
     with open(os.path.join(OUT, fn), "wb") as fh:
         fh.write(pack(fields, 0, 0, PH, PW))
     files.append(fn)
@@ -6085,6 +6128,13 @@ def main():
             Hz.update({"hail": hail, "wind": wind, "risk": risk})
         except Exception as e:
             log.info("filtrul produselor de volum fără precipitații a eșuat (%s)", e)
+    m24 = None
+    try:
+        m24 = mesh_swath(Hz, t)
+        if m24 is not None:
+            log.info("urmele de grindină 24 h: %d km² cu MESH ≥ 5 mm, maxim %.0f mm", int(np.isfinite(m24).sum()), float(np.nanmax(m24)))
+    except Exception as e:
+        log.warning("urmele de grindină 24 h au eșuat (%s)", e)
     # --- deplasare și prognoză 2 h ---
     nc = None
     try:
@@ -6244,7 +6294,7 @@ def main():
                 wx0 = {k: w0[k].get(0) for k in ("T", "G", "W", "S", "K", "J")}
     except Exception as e:
         log.warning("temperatura / rafala / riscurile de acum au eșuat (%s)", e)
-    files = write_frame(key, C, per, a1, a24, Hz, wx0)
+    files = write_frame(key, C, per, a1, a24, Hz, wx0, m24)
     zch = {}
     wx = None
     if has_fc or ext:
