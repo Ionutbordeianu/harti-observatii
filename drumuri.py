@@ -1136,6 +1136,12 @@ def main():
     with open(os.path.join(OUTD, "index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.DRUM=" + json.dumps(meta, ensure_ascii=False) + ";\n")
     put(os.path.join(OUTD, "index.js.tmp"), os.path.join(OUTD, "index.js"))
+    try:                                   # semnalul din sondajul de la București (19.12.2026), doar informare
+        import sondaj
+        sd = sondaj.write(OUTD, put)
+        log.info("sondaj %s: %s", sd.get("t", "-"), {0: "fără strat cald", 1: "strat cald (și în ICON)", 2: "strat cald LIPSĂ în ICON"}.get(sd.get("semnal"), sd.get("motiv")))
+    except Exception as e:
+        log.warning("sondajul nu a putut fi citit (%s)", e)
     try:
         frame_leads = [int(F["L"]) for F in FC]
         model_names = sorted({rg.SM_MODELS[k[0]][0] for k in models_for(tf)})

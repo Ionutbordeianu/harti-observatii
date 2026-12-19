@@ -43,6 +43,20 @@ th{color:var(--muted);font-weight:600}
 </head>
 <body>
 <header><h1>Drumuri Galați · starea carosabilului</h1><span class="sub" id="upd">se încarcă…</span><a class="sub" href="drumuri_ro.html">Toată țara (celule de 2 km) →</a><span class="sub">treci cu mouse-ul peste hartă (pe telefon: atinge harta) pentru valori</span></header>
+<div id="sondaj" style="display:none;margin:6px 12px;padding:7px 12px;border-radius:8px;font-size:13px;line-height:1.45"></div>
+<script>
+// semnalul din sondajul aerologic de la București–Băneasa (drumuri/sondaj.js, scris de sondaj.py la fiecare rulare)
+(function(){const s=document.createElement('script');s.src='drumuri/sondaj.js?t='+Date.now();s.onload=()=>{s.remove();const D=window.SONDAJ,el=document.getElementById('sondaj');if(!D||!D.ok||!el)return;
+ const f=new Intl.DateTimeFormat('ro-RO',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Bucharest'}),t=f.format(new Date(D.t)),o=D.obs||{},m=D.model,c=o.cald;
+ const z0=o.z0!=null?'izoterma de 0 °C la '+o.z0+' m':'tot profilul sub 0 °C';
+ const nf=x=>String(x).replace('.',',');
+ const lay=c?(c.baza===c.varf?'în jur de '+c.baza+' m':'între '+c.baza+' și '+c.varf+' m'):'';
+ let h,bg,bd;
+ if(D.semnal===2){bg='#fdecea';bd='#c62828';h='<b>Sondajul de la '+D.statie+' ('+t+') arată strat cald deasupra aerului rece de la sol</b> ('+nf(c.tmax)+' °C '+lay+', la sol '+nf(o.tsol)+' °C), <b>iar modelul ICON nu îl are</b>: riscul de ploaie care îngheață / polei poate fi subestimat de prognoză. La verificarea din 1–19.12, ICON a ratat exact astfel de situații cu sol puțin sub 0 °C.'}
+ else if(D.semnal===1){bg='#fff4e0';bd='#ef6c00';h='<b>Sondajul de la '+D.statie+' ('+t+') arată strat cald deasupra aerului rece de la sol</b> ('+nf(c.tmax)+' °C '+lay+', la sol '+nf(o.tsol)+' °C); modelul ICON îl are și el. Profil favorabil ploii care îngheață / lapoviței dacă precipită.'}
+ else{bg='#eef4f8';bd='#90a4ae';h='Sondajul de la '+D.statie+' ('+t+'): '+z0+', la sol '+nf(o.tsol)+' °C, fără strat cald deasupra aerului rece'+(m?' · ICON: '+(m.z0!=null?'izoterma de 0 °C la '+m.z0+' m':'tot profilul sub 0 °C'):'')+'.'}
+ el.innerHTML=h+' <span style="color:#607d8b">· doar informare; '+D.sursa+'</span>';el.style.background=bg;el.style.borderLeft='4px solid '+bd;el.style.display='block'};s.onerror=()=>s.remove();document.head.appendChild(s)})();
+</script>
 <main>
 <aside>
  <div class="note" id="zonenote">500 m până la 10 km de centrul geometric al municipiului Galați, 1 km până la 60 km (liniile punctate de pe hartă)</div>
