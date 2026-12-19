@@ -3683,7 +3683,9 @@ def seamless(m, t, nc):
         else:                                         # fără deplasare (prea puține ecouri): radarul spune „nimic” unde vede
             E = np.where(Vis, np.nan_to_num(R0), np.nan)
         w, src = sm_weight(V, L)
-        if s0 is not None:
+        # 19.12.2026: unde verificarea a arătat modelele calibrate mai bune decât îmbinarea (w = 1, vezi sm_weight),
+        # nu se mai reduce ponderea după priceperea de acum a modelelor (s0): la acel termen extrapolarea e mai slabă
+        if s0 is not None and w < 0.999:
             w *= max(s0, 0.0) + (1 - max(s0, 0.0)) * (1 - math.exp(-L / 360.0))
         # spre marginea zonei în care radarul a văzut ceva (dincolo: doar modelul), ponderea modelului crește lin
         # pe ~60 km, ca să nu rămână o „cusătură”
