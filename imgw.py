@@ -351,12 +351,13 @@ def catalog():
 
 
 def run_of(tag):
-    """(rularea, versiunea stratului): IMGW poate redesena un strat fără să schimbe rularea (câmpul last-modified),
-       de aceea se verifică amândouă înainte și după citirea dalelor"""
+    """(rularea, versiunea fișierului stratului): IMGW poate rescrie un strat fără să schimbe rularea; versiunea e
+       gs-file-system-time (ora fișierului). last-modified NU se folosește: IMGW îl schimbă la ~10 minute și fără
+       redesenare (verificat 19.12.2026: 15:34, 15:54, 16:04 pentru același fișier din 11:31)"""
     meta = json.loads(fetch(B + '/' + tag + '/metadata.json', 65536))
     if meta.get('name') != tag:
         raise ValueError('metadate pentru alt strat')
-    return dt.datetime.strptime(meta['metadata-when'], '%Y-%m-%d %H:%M:%S'), str(meta.get('last-modified', ''))
+    return dt.datetime.strptime(meta['metadata-when'], '%Y-%m-%d %H:%M:%S'), str(meta.get('gs-file-system-time', ''))
 
 
 def sample_hour(tag, py, px, pool):

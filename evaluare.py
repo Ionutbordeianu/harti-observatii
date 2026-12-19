@@ -53,6 +53,18 @@ ALL_MODELS = [m for m, _ in MODELS] + [m for m, _, _, _ in OM_MODELS]
 # modelelor (Open-Meteo Single Runs API, celula modelului, fără corecția de altitudine: elevation=nan). Nu intră în
 # clasament și nici în ponderile prognozei combinate (nu sunt în ALL_MODELS); se compară cu ICON / ECMWF de pe pagini
 RAW_MODELS = (("ICON brut", "icon_eu", "harti-icon"), ("ECMWF brut", "ecmwf_ifs", "harti-ecmwf"))
+# modelele IMGW (19.12.2026), în probă: nu intră în clasament și nici în ponderile prognozei combinate (ca RAW_MODELS),
+# până când scorurile arată că aduc ceva. Două surse publicate de imgw.py în harti-observatii/imgw/:
+#  - grila comună de 2,3 km din hărțile-imagine IMGW (toată țara): pentru fiecare oră doar CLASA precipitațiilor
+#    (0,1–0,2 · 0,2–0,5 · 0,5–1 · 1–2 · 2–5 · 5–10 · 10–15 · 15–30 · > 30 mm/h). Tabelul de contingență la 0,1 și 1 mm/h
+#    e exact (pragurile sunt limite de clasă); abaterea, MAE și RMSE folosesc mijlocul clasei (> 30: 30), deci sunt
+#    estimate — pagina o spune;
+#  - seriile numerice GRIB (valori exacte), doar în nordul țării (decupajul IMGW, cca 47–48,8° N): temperatura, vântul
+#    și, la AROME (pas de 1 h), precipitațiile pe oră; la ALARO precipitațiile au pas de 3 h și nu se compară orar.
+IMGW_GRID = (("ALARO IMGW", "alaro4k0"), ("AROME IMGW", "arome2k0"), ("ICON IMGW", "icon2k5"))
+IMGW_GRIB = (("ALARO IMGW GRIB", "ALARO"), ("AROME IMGW GRIB", "AROME"))
+IMGW_MODELS = [m for m, _ in IMGW_GRID] + [m for m, _ in IMGW_GRIB]
+IMGW_MID = np.array([0, .15, .35, .75, 1.5, 3.5, 7.5, 12.5, 22.5, 30.0])    # mijlocul clasei 0…9 (mm/h)
 RAW_DAYS = 8                                          # la prima rulare se refac și rulările din ultimele 8 zile
 POND_MIN_N = 3000                                     # comparații pe model și parametru (≈ o zi și jumătate de rulări)
 POND_MIN_DAYS = 5                                     # zile distincte cu comparații, înainte de ponderile după eroare
@@ -393,6 +405,124 @@ def capture_raw(ids, slon, slat, deadline):
     lim = (now - timedelta(days=RAW_DAYS + 2)).strftime("%Y%m%d%H")
     done = {k: v for k, v in done.items() if k.rsplit("_", 1)[1] >= lim}
     save_json(os.path.join(ED, "capturat_brut.json"), done)
+
+
+# ---------------- 1c. modelele IMGW (în probă) ----------------
+def imgw_grid_values(codes):
+    """coduri ale grilei IMGW -> mm/h (mijlocul clasei); 255 (fără date) -> NaN. Ploaie, lapoviță și ninsoare la fel:
+       pluviometrul măsoară totalul, ninsoarea e în echivalent apă."""
+    c = np.asarray(codes, np.int64)
+    k = np.where(c == 255, 0, c % 10)
+    return np.where(c == 255, np.nan, np.where(c == 0, 0.0, IMGW_MID[k]))
+
+
+def capture_imgw(ids, slon, slat, deadline):
+    done = load_json(os.path.join(ED, "capturat_imgw.json"), {})
+    now = datetime.now(timezone.utc)
+    base = SITE + "harti-observatii/imgw/"
+    # a) grila din hărțile-imagine: fiecare oră se reține o singură dată pe rulare, doar înainte de ora de valabilitate
+    for name, code in IMGW_GRID:
+        if time.time() > deadline:
+            break
+        try:
+            raw = gzip.decompress(http(base + "grila/%s.bin?t=%d" % (code, time.time()), timeout=120))
+        except Exception as e:
+            log.info("%s: grila nu poate fi citită (%s)", name, e)
+            continue
+        k = raw.index(b"\n")
+        head = json.loads(raw[:k])
+        lat0, lon0, dlat, dlon, ny, nx = head["grid"]
+        planes = np.frombuffer(raw[k + 1:], np.uint8).reshape(len(head["hours"]), ny, nx)
+        ii = np.round((slon - lon0) / dlon).astype(int); jj = np.round((slat - lat0) / dlat).astype(int)
+        ok = (ii >= 0) & (ii < nx) & (jj >= 0) & (jj < ny)
+        ii, jj = np.clip(ii, 0, nx - 1), np.clip(jj, 0, ny - 1)
+        by_run = {}
+        for n, hrec in enumerate(head["hours"]):
+            vt = datetime.strptime(hrec["valid"], "%Y%m%d%H").replace(tzinfo=timezone.utc)
+            rt = datetime.strptime(hrec["run"], "%Y%m%d%H").replace(tzinfo=timezone.utc)
+            key = "%s_%s_%s" % (code, hrec["run"], hrec["valid"])
+            lead = int((vt - rt).total_seconds() // 3600)
+            if key in done or vt <= now or not 1 <= lead <= MAX_LEAD_H:
+                continue
+            p = np.where(ok, imgw_grid_values(planes[n][jj, ii]), np.nan)
+            by_run.setdefault(hrec["run"], []).append((ep_h(vt), lead, p))
+            done[key] = 1
+        for run, rows in by_run.items():
+            rows.sort()
+            V = {"P": np.array([r[2] for r in rows])}
+            save_pending("modele", name, "%s_%03d" % (run, rows[0][1]), ids, [r[0] for r in rows], [r[1] for r in rows],
+                         V, [1] * len(rows))
+            log.info("%s rularea %s: %d ore reținute (+%d…+%d h)", name, run, len(rows), rows[0][1], rows[-1][1])
+    # b) seriile GRIB (nordul țării), valori exacte: o rulare se reține o singură dată
+    for name, model in IMGW_GRIB:
+        if time.time() > deadline:
+            break
+        folder = base + model + "/series/"
+        try:
+            index = json.loads(http(folder + "index.json?t=%d" % time.time()).decode("utf-8"))
+        except Exception as e:
+            log.info("%s: seriile nu pot fi citite (%s)", name, e)
+            continue
+        run = index["run"]
+        key = "%s_%s" % (model, run.replace("_", ""))
+        if done.get(key):
+            continue
+        rt = datetime.strptime(run, "%Y%m%d_%H").replace(tzinfo=timezone.utc)
+        rows, ok_all = {}, True
+        for h in sorted(index["hours"]):
+            try:
+                raw = gzip.decompress(http(folder + "%d.bin?run=%s" % (h, run), timeout=90))
+            except Exception as e:
+                log.info("%s %s +%dh: nu poate fi citit (%s)", name, run, h, e)
+                ok_all = False
+                break
+            k = raw.index(b"\n")
+            head = json.loads(raw[:k])
+            if head.get("run") != run or head.get("hour") != h:
+                ok_all = False
+                break
+            x0, y0, x1, y1, w, hh = head["grid"]
+            body = np.frombuffer(raw[k + 1:], "<u2")
+            vals = {}
+            for n, (fk, unit, span, lo, hi) in enumerate(head["fields"]):
+                q = body[n * w * hh:(n + 1) * w * hh].reshape(hh, w).astype(np.float64)
+                vals[fk] = (np.where(q == 65535, np.nan, lo + q * (hi - lo) / 65534), unit)
+            rows[h] = (vals, (x0, y0, x1, y1, w, hh))
+        if not ok_all or not rows:
+            continue
+        x0, y0, x1, y1, w, hh = next(iter(rows.values()))[1]
+        ii = np.round((slon - x0) * (w - 1) / (x1 - x0)).astype(int); jj = np.round((slat - y0) * (hh - 1) / (y1 - y0)).astype(int)
+        inside = (slon >= x0) & (slon <= x1) & (slat >= y0) & (slat <= y1)
+        ii, jj = np.clip(ii, 0, w - 1), np.clip(jj, 0, hh - 1)
+        pick = lambda A: np.where(inside, A[jj, ii], np.nan)
+        hours = sorted(rows)
+        vt, lead, pdur, V = [], [], [], {v: [] for v in VARS}
+        for n, h in enumerate(hours):
+            if h < 1 or h > MAX_LEAD_H:
+                continue
+            vals, _ = rows[h]
+            if "temperature_2m" not in vals:
+                continue
+            t2, unit = vals["temperature_2m"]
+            if unit == "K":
+                t2 = t2 - 273.15
+            ws = np.hypot(vals["wind_u_10m"][0], vals["wind_v_10m"][0]) * 3.6 if "wind_u_10m" in vals and "wind_v_10m" in vals else None
+            step = h - hours[n - 1] if n else None
+            pr = None
+            if step == 1 and "precipitation_accumulation" in vals and "precipitation_accumulation" in rows[hours[n - 1]][0]:
+                pr = np.maximum(vals["precipitation_accumulation"][0] - rows[hours[n - 1]][0]["precipitation_accumulation"][0], 0)
+            vt.append(ep_h(rt) + h); lead.append(h); pdur.append(step or 0)
+            V["T"].append(pick(t2)); V["W"].append(pick(ws) if ws is not None else np.full(len(ids), np.nan))
+            V["G"].append(np.full(len(ids), np.nan))
+            V["P"].append(pick(pr) if pr is not None else np.full(len(ids), np.nan))
+        if vt:
+            save_pending("modele", name, "%s_%03d" % (run.replace("_", ""), min(lead)), ids, vt, lead,
+                         {k2: np.array(v) for k2, v in V.items()}, pdur)
+            log.info("%s rularea %s: %d termene la %d stații din nord", name, run, len(vt), int(inside.sum()))
+        done[key] = True
+    lim = (now - timedelta(days=4)).strftime("%Y%m%d%H")
+    done = {k2: v for k2, v in done.items() if k2.split("_")[1] >= lim}
+    save_json(os.path.join(ED, "capturat_imgw.json"), done)
 
 
 # ---------------- 2. prognoza radar ----------------
@@ -741,7 +871,7 @@ def main():
     deadline = t_start + BUDGET_S
     for fn, args in ((capture_radar, (ids, slon, slat)), (capture_drumuri, (ids, slon, slat)),
                      (capture_openmeteo, (ids, slon, slat, deadline)), (capture_models, (ids, slon, slat, deadline)),
-                     (capture_raw, (ids, slon, slat, deadline))):
+                     (capture_raw, (ids, slon, slat, deadline)), (capture_imgw, (ids, slon, slat, deadline))):
         try:
             fn(*args)
         except Exception:
@@ -752,7 +882,7 @@ def main():
     first = min(days) if days else None
     meta = {"updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "inceput": first,
             "zile_cu_date": len(days), "perioade": [[p, lab] for p, lab, _ in PERIODS],
-            "grupe": {k: [lab for _, _, lab in v] for k, v in BUCKETS.items()}, "modele": ALL_MODELS,
+            "grupe": {k: [lab for _, _, lab in v] for k, v in BUCKETS.items()}, "modele": ALL_MODELS, "modele_imgw": IMGW_MODELS,
             "praguri": THR, "scoruri": summ, "clasament": ranking(days, hours),
             "asteptare": len([x for x in os.listdir(ED) if x.startswith("p_")])}
     with open(os.path.join(OUTE, "index.js.tmp"), "w", encoding="utf-8") as fh:

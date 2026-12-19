@@ -45,6 +45,10 @@ td.best{background:var(--good);box-shadow:inset 3px 0 0 var(--goodb)}
 <div class="scroll"><table id="tm"></table></div>
 <p class="note">În fiecare celulă: <b>RMSE</b> (abaterea pătratică medie — cu cât mai mică, cu atât mai bine), dedesubt abaterea medie (bias: + = modelul dă prea mult, − = prea puțin) și numărul de comparații. Verde = cel mai bun model la acel termen. Se compară valoarea prognozată la stație (ALADIN, ALARO, ICON, ECMWF: celula de 2,3 km de pe pagina modelului, fără alte corecții; GFS, UKMO, ARPEGE: punctul Open-Meteo, la altitudinea stației) cu măsurătoarea ANM de la ora respectivă.</p>
 
+<h2>Modelele IMGW · în probă</h2>
+<p class="note">Nu intră în clasament și nici în ponderile prognozei combinate până când scorurile arată că aduc ceva. <b>ALARO, AROME și ICON IMGW</b> (toată țara): IMGW publică pentru România doar hărți pe clase de culoare, așa că fiecare oră are doar intervalul precipitațiilor (0,1–0,2, 0,2–0,5, 0,5–1, 1–2, 2–5 … &gt; 30 mm/h). Detecția precipitațiilor (CSI, POD, FAR la 0,1 și 1 mm/h) e exactă, pentru că pragurile sunt limite de clasă; RMSE și abaterea folosesc mijlocul clasei, deci sunt <b>estimate</b>. AROME și ICON IMGW nu acoperă sudul și estul țării. <b>ALARO și AROME IMGW GRIB</b>: valori numerice exacte, doar la stațiile din nordul țării (cca 47–48,8° N); la ALARO precipitațiile au pas de 3 h și nu se compară pe oră.</p>
+<div class="scroll"><table id="ti"></table></div>
+
 <h2>Prognoza radar (pagina Radar România)</h2>
 <div class="scroll"><table id="tr"></table></div>
 <p class="note">0–2 h: extrapolarea radar (la 10 minute); 2–6 h: îmbinarea radar + modele (la 30 de minute). Precipitațiile = totalul prognozat pentru fiecare oră fixă, comparat cu pluviometrul (mm în ora respectivă). Temperatura și rafala = valoarea prognozată la ora fixă (interpolată între termenele vecine). Doar stațiile din cercul de 250 km.</p>
@@ -87,6 +91,14 @@ function draw(){
  if(v==='P'){h+='<tr><th colspan="'+(G.length+1)+'" style="text-align:left;padding-top:14px">Precipitații ≥ 0,1 mm/h: CSI (POD / FAR)</th></tr>';
   E.modele.forEach(m=>{h+=`<tr><td>${m}</td>`+G.map(g=>{const s=S('modele',m,v,g);return s&&s['csi0.1']!=null?`<td><b>${nf(s['csi0.1'],2)}</b><small>${nf(s['pod0.1'],2)} / ${nf(s['far0.1'],2)} · ${s['ev0.1']} ${(s['ev0.1'])===1?'oră':'ore'} cu ploaie</small></td>`:'<td class="na">–</td>'}).join('')+'</tr>'})}
  el('tm').innerHTML=h;
+ // modelele IMGW (în probă)
+ const MI=E.modele_imgw||[];let hi='<tr><th>Model IMGW</th>'+G.map(g=>`<th>+${g}</th>`).join('')+'</tr>';
+ const est=m=>v==='P'&&!/GRIB/.test(m);
+ MI.forEach(m=>{hi+=`<tr><td><b style="font-family:var(--body)">${m}</b>${est(m)?'<small>RMSE estimat din mijlocul clasei</small>':''}</td>`+G.map(g=>cell(S('modele',m,v,g),v,false)).join('')+'</tr>'});
+ if(v==='P')[0.1,1].forEach(th=>{hi+='<tr><th colspan="'+(G.length+1)+'" style="text-align:left;padding-top:14px">Precipitații ≥ '+String(th).replace('.',',')+' mm/h: CSI (POD / FAR)</th></tr>';
+  MI.forEach(m=>{hi+=`<tr><td>${m}</td>`+G.map(g=>{const s=S('modele',m,v,g);return s&&s['csi'+th]!=null?`<td><b>${nf(s['csi'+th],2)}</b><small>${nf(s['pod'+th],2)} / ${nf(s['far'+th],2)} · ${s['ev'+th]} ${(s['ev'+th])===1?'oră':'ore'} cu ploaie</small></td>`:'<td class="na">–</td>'}).join('')+'</tr>'})});
+ if(!MI.length)hi='<tr><td class="na">Modelele IMGW apar după prima rulare a evaluării cu ele.</td></tr>';
+ el('ti').innerHTML=hi;
  // clasamentul
  const R=(E.clasament||{})[per]||{};
  el('rk').innerHTML='<b>Cel mai fiabil, pe toți parametrii</b> (media raportului RMSE / media modelelor; sub 1 = mai bun decât media):'+
