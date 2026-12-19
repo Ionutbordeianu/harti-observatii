@@ -60,6 +60,9 @@ select{width:100%;padding:5px 6px}
     <label id="cvbox" class="tg" style="display:none;margin-top:6px">Parametrul <select id="cvsel"></select></label>
     <label id="ppbox" class="tg" style="display:none;margin-top:6px">Pragul <select id="ppsel"><option value="0.1">≥ 0,1 mm/h (orice precipitație)</option><option value="0.5" selected>≥ 0,5 mm/h</option><option value="2">≥ 2 mm/h</option></select></label>
     <p id="cvinfo" style="display:none;font-size:12px;color:var(--muted);margin:4px 0 0"></p>
+    <h2>Comparație cu modelele IMGW</h2>
+    <label class="tg"><input type="checkbox" id="imgwon" autocomplete="off"> Precipitațiile IMGW (contur) <select id="imgwm" autocomplete="off"><option value="alaro4k0">ALARO 4 km</option><option value="arome2k0">AROME 2 km</option><option value="icon2k5">ICON 2,5 km</option></select></label>
+    <p id="imgwinfo" style="font-size:12px;color:var(--muted);margin:4px 0 0"></p>
     <h2>Ce vede radarul (după anotimp)</h2>
     <select id="sez" autocomplete="off"><option value="auto">anotimpul curent</option><option value="0">iarnă (nori joși, ninsoare)</option><option value="1">primăvară / toamnă</option><option value="2">vară (averse, furtuni)</option><option value="off" selected>fără</option></select>
     <p id="sezinfo" style="font-size:12px;color:var(--muted);margin:6px 0 0"></p>
@@ -692,6 +695,49 @@ function showVis(){const sel=document.getElementById('sez').value,info=document.
 document.getElementById('sez').onchange=showVis;
 show();init();showVis();
 setInterval(()=>{if(!S||play)return;const s=document.createElement('script');s.src='radar/frames.js?t='+Date.now();s.onload=()=>{s.remove();const Nw=window.RADAR_STATE;if(Nw&&Nw.updated!==S.updated){if(fi===frames.length-1&&!play)location.reload();else{const m=document.getElementById('msg');m.innerHTML='A apărut o imagine radar mai nouă. <button type="button" onclick="location.reload()" style="margin-left:6px;padding:2px 8px">Actualizează</button>';m.style.display='block'}}};document.head.appendChild(s)},300000);
+</script>
+<script>
+// Comparație IMGW (19.12.2026): conturul precipitațiilor prognozate de IMGW (ALARO, AROME, ICON), din grila comună de 2,3 km
+// publicată de imgw.py (imgw/grila/<model>.bin, clasele de culoare de pe hărțile IMGW). Doar afișare, nu intră în niciun calcul.
+// Ora IMGW etichetată V acoperă intervalul [V−1 h, V); pentru momentul afișat t se ia V = ora întreagă de după t.
+(function(){
+const IG={},IGP={},LV=[[1,'≥ 0,1 mm/h','#c400e0',1.8],[4,'≥ 1 mm/h','#ff6d00',2.4],[6,'≥ 5 mm/h','#d50000',3]];
+async function grid(code){if(IG[code]&&Date.now()-IG[code].at<600e3)return IG[code];if(IGP[code])return IGP[code];
+ IGP[code]=(async()=>{const r=await fetch('imgw/grila/'+code+'.bin?t='+Math.floor(Date.now()/600e3));if(!r.ok)throw new Error('HTTP '+r.status);
+  const b=new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());const k=b.indexOf(10);
+  const H=JSON.parse(new TextDecoder().decode(b.subarray(0,k)));const [la0,lo0,dla,dlo,ny,nx]=H.grid;
+  const g={H,la0,lo0,dla,dlo,ny,nx,P:b.subarray(k+1),at:Date.now()};IG[code]=g;return g})();
+ try{return await IGP[code]}finally{delete IGP[code]}}
+const cls=c=>c===255?-1:c%10;
+function contours(g,n){const {ny,nx,la0,lo0,dla,dlo}=g,o=n*ny*nx,P=g.P;const out=LV.map(()=>[]);
+ const X=i=>+(lo0+i*dlo).toFixed(4),Y=j=>+(la0+j*dla).toFixed(4);
+ for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){const a=cls(P[o+j*nx+i]),b=cls(P[o+j*nx+i+1]),c=cls(P[o+(j+1)*nx+i+1]),d=cls(P[o+(j+1)*nx+i]);
+  if(a<0||b<0||c<0||d<0)continue;
+  LV.forEach(([lv],q)=>{const m=(a>=lv?1:0)|(b>=lv?2:0)|(c>=lv?4:0)|(d>=lv?8:0);if(m===0||m===15)return;
+   const S=[X(i+.5),Y(j)],E=[X(i+1),Y(j+.5)],N=[X(i+.5),Y(j+1)],W=[X(i),Y(j+.5)];
+   const T={1:[[W,S]],2:[[S,E]],3:[[W,E]],4:[[E,N]],5:[[W,N],[S,E]],6:[[S,N]],7:[[W,N]],8:[[N,W]],9:[[N,S]],10:[[N,E],[W,S]],11:[[N,E]],12:[[E,W]],13:[[E,S]],14:[[S,W]]}[m];
+   for(const s of T)out[q].push(s)})}
+ return {type:'FeatureCollection',features:LV.map((l,q)=>({type:'Feature',properties:{q},geometry:{type:'MultiLineString',coordinates:out[q]}}))}}
+const EMPTY={type:'FeatureCollection',features:[]};
+function ensure(){if(!map||!map.getStyle||!map.isStyleLoaded())return false;if(!map.getSource('imgwc')){map.addSource('imgwc',{type:'geojson',data:EMPTY});
+ map.addLayer({id:'imgwc',type:'line',source:'imgwc',paint:{'line-color':['match',['get','q'],0,LV[0][2],1,LV[1][2],LV[2][2]],'line-width':['match',['get','q'],0,LV[0][3],1,LV[1][3],LV[2][3]],'line-opacity':0.9}})}return true}
+const fmtV=new Intl.DateTimeFormat('ro-RO',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Bucharest'});
+let last='',busy=false;
+async function tick(){if(busy)return;const on=document.getElementById('imgwon').checked,code=document.getElementById('imgwm').value,inf=document.getElementById('imgwinfo');
+ if(!ensure())return;if(!on){if(last!=='off'){map.getSource('imgwc').setData(EMPTY);inf.textContent='';last='off'}return}
+ const f=curFrame();if(!f)return;const t=new Date(f.t).getTime()+(isFc()?lead():0)*60e3;const V=Math.floor(t/3600e3)*3600e3+3600e3;
+ const key=code+'|'+V+'|'+(IG[code]?IG[code].at:0);if(key===last&&map.getSource('imgwc'))return;busy=true;
+ try{const g=await grid(code);const d=new Date(V),vk=d.toISOString().slice(0,13).replace(/[-T]/g,'');const n=g.H.hours.findIndex(h=>h.valid===vk);
+  const nm=document.getElementById('imgwm').selectedOptions[0].text;
+  if(n<0){map.getSource('imgwc').setData(EMPTY);inf.innerHTML=`IMGW ${nm} nu are ora ${fmtV.format(new Date(V-3600e3))} – ${fmtV.format(d).split(' ').pop()} (rularea curentă: ${g.H.hours.length?g.H.hours[0].valid.slice(8,10)+'–'+g.H.hours[g.H.hours.length-1].valid.slice(8,10)+' UTC':'—'}).`}
+  else{const h=g.H.hours[n];map.getSource('imgwc').setData(contours(g,n));if(map.getLayer('imgwc'))map.moveLayer('imgwc');
+   inf.innerHTML=`IMGW ${nm}, rularea ${h.run.slice(6,8)}.${h.run.slice(4,6)} ${h.run.slice(8,10)} UTC: precipitația prognozată în ora ${fmtV.format(new Date(V-3600e3))} – ${fmtV.format(d).split(' ').pop()}. `+
+    LV.map(l=>`<span style="white-space:nowrap"><i style="display:inline-block;width:16px;height:0;border-top:${l[3]+.6}px solid ${l[2]};vertical-align:middle"></i> ${l[1]}</span>`).join(' ')+
+    `<br>Din clasele de culoare ale hărților IMGW (grila de 2,3 km); doar pentru comparație cu radarul, nu intră în prognoză.`}
+  last=key}catch(e){inf.textContent='Modelele IMGW nu se pot încărca acum ('+e.message+').';last=key}finally{busy=false}}
+document.getElementById('imgwon').addEventListener('change',tick);document.getElementById('imgwm').addEventListener('change',tick);
+setInterval(tick,700);
+})();
 </script>
 </body>
 </html>
