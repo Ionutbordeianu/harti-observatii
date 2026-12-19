@@ -13,11 +13,37 @@ def grp(f):
     raise KeyError("canalul 10,5 µm nu e în fișier; grupuri: %s" % list(f["data"].keys()))
 
 KEY, SEC = os.environ.get("EUMETSAT_KEY", ""), os.environ.get("EUMETSAT_SECRET", "")
-if not KEY or not SEC:
-    sys.exit("lipsesc secretele EUMETSAT_KEY / EUMETSAT_SECRET")
-tok = eumdac.AccessToken((KEY, SEC))
-print("token obținut, expiră la", tok.expiration)          # doar ora de expirare, nu tokenul
-ds = eumdac.DataStore(tok)
+USR, PW = os.environ.get("EUMDAC_USER", ""), os.environ.get("EUMDAC_PW", "")
+from eumdac.token import v1_urls, OAuth2Token
+from eumdac.auth import Creds
+
+def proba(label, mk):
+    """obține token-ul și încearcă descărcarea unei singure fâșii; întoarce DataStore-ul dacă merge"""
+    try:
+        tok = mk(); d = eumdac.DataStore(tok)
+        c = d.get_collection("EO:EUM:DAT:0665"); n = datetime.now(timezone.utc)
+        pr = sorted(c.search(dtstart=n - timedelta(hours=1), dtend=n), key=lambda p: p.sensing_end)[-1]
+        e = sorted(x for x in pr.entries if "BODY" in x and x.endswith(".nc"))[-1]
+        with pr.open(entry=e) as src:
+            b = src.read(1 << 20)
+        print("%s: descărcarea MERGE (citit %d octeți din %s)" % (label, len(b), e[-12:]))
+        return d
+    except Exception as exc:
+        print("%s: refuzat — %s" % (label, str(exc)[:300].replace(KEY, "***") if KEY else str(exc)[:300]))
+        return None
+
+ds = None
+if KEY and SEC:
+    ds = proba("v1 (consumer key/secret)", lambda: eumdac.AccessToken((KEY, SEC), urls=v1_urls()))
+else:
+    print("v1: lipsesc EUMETSAT_KEY / EUMETSAT_SECRET")
+if USR and PW:
+    d2 = proba("v2 (OAuth2, cont User Portal)", lambda: OAuth2Token().set_credentials(Creds(USR, PW)))
+    ds = ds or d2
+else:
+    print("v2: lipsesc EUMDAC_USER / EUMDAC_PW")
+if ds is None:
+    sys.exit("nicio metodă nu poate descărca: problema e de drepturi pe cont (licență / tip de acces)")
 col = ds.get_collection("EO:EUM:DAT:0665")
 now = datetime.now(timezone.utc)
 prods = list(col.search(dtstart=now - timedelta(hours=1), dtend=now))
