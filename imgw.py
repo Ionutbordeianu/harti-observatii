@@ -329,6 +329,11 @@ def fetch(url, limit=600000):
             if len(data) > limit:
                 raise ValueError('răspuns prea mare')
             return data
+        except HTTPError as exc:
+            if exc.code == 404:       # dală inexistentă = în afara domeniului modelului: fără reîncercări
+                raise
+            last = exc
+            time.sleep(2 * (attempt + 1))
         except Exception as exc:   # rețea sau server; reîncercăm de 3 ori
             last = exc
             time.sleep(2 * (attempt + 1))
@@ -346,10 +351,12 @@ def catalog():
 
 
 def run_of(tag):
+    """(rularea, versiunea stratului): IMGW poate redesena un strat fără să schimbe rularea (câmpul last-modified),
+       de aceea se verifică amândouă înainte și după citirea dalelor"""
     meta = json.loads(fetch(B + '/' + tag + '/metadata.json', 65536))
     if meta.get('name') != tag:
         raise ValueError('metadate pentru alt strat')
-    return dt.datetime.strptime(meta['metadata-when'], '%Y-%m-%d %H:%M:%S')
+    return dt.datetime.strptime(meta['metadata-when'], '%Y-%m-%d %H:%M:%S'), str(meta.get('last-modified', ''))
 
 
 def sample_hour(tag, py, px, pool):
@@ -365,6 +372,10 @@ def sample_hour(tag, py, px, pool):
             if rgba.shape[:2] != (256, 256):
                 raise ValueError('dimensiune')
             return sel, classify(rgba[py[sel] % 256, px[sel] % 256])
+        except HTTPError as exc:
+            if exc.code != 404:
+                print('IMGW grila: dală lipsă', tag, ty, tx, exc, flush=True)
+            return sel, None
         except Exception as exc:
             print('IMGW grila: dală lipsă', tag, ty, tx, exc, flush=True)
             return sel, None
@@ -377,26 +388,38 @@ def sample_hour(tag, py, px, pool):
 def build(model, layers, now, pool):
     lat, lon = grid_points()
     py, px = pixel_index(lat.ravel(), lon.ravel())
-    hours, planes = [], []
-    for valid in sorted(layers):
-        if valid < now - dt.timedelta(hours=3):
-            continue
+
+    def one_hour(valid):
         tag = layers[valid]
-        try:
-            run = run_of(tag)
-        except Exception as exc:
-            print('IMGW grila: fără metadate', tag, exc, flush=True)
-            continue
-        if run > valid:
-            continue
-        codes = sample_hour(tag, py, px, pool)
-        if not (codes != 255).any():
-            continue
-        if run_of(tag) != run:          # stratul s-a schimbat în timpul citirii: nu amestecăm rulări
-            print('IMGW grila: rulare schimbată în timpul citirii', tag, flush=True)
-            continue
-        hours.append(dict(valid=valid.strftime('%Y%m%d%H'), run=run.strftime('%Y%m%d%H')))
-        planes.append(codes.astype(np.uint8).tobytes())
+        for attempt in range(2):
+            try:
+                run, version = run_of(tag)
+            except Exception as exc:
+                print('IMGW grila: fără metadate', tag, exc, flush=True)
+                return None
+            if run > valid:
+                return None
+            with ThreadPoolExecutor(9) as tiles:
+                codes = sample_hour(tag, py, px, tiles)
+            if not (codes != 255).any():
+                return None
+            try:
+                same = run_of(tag) == (run, version)
+            except Exception:
+                same = False
+            if same:
+                return (dict(valid=valid.strftime('%Y%m%d%H'), run=run.strftime('%Y%m%d%H'), version=version),
+                        codes.astype(np.uint8).tobytes())
+            # stratul a fost redesenat în timpul citirii: dalele pot fi din versiuni diferite, se citește din nou
+            print('IMGW grila: strat redesenat în timpul citirii, recitesc', tag, flush=True)
+        return None
+
+    wanted = [v for v in sorted(layers) if v >= now - dt.timedelta(hours=3)]
+    hours, planes = [], []
+    for res in pool.map(one_hour, wanted):
+        if res:
+            hours.append(res[0])
+            planes.append(res[1])
     header = dict(model=model, name=NAMES[model], grid=[LAT0, LON0, DLAT, DLON, NY, NX], classes=CLASSES,
                   codes='0 fără precipitații; 1-9 ploaie, 11-19 lapoviță, 21-29 ninsoare (clasa k = classes[k-1], mm/h); '
                         '255 fără date', created=now.strftime('%Y-%m-%dT%H:%MZ'), hours=hours)
@@ -405,9 +428,10 @@ def build(model, layers, now, pool):
 
 def build_all(now=None):
     now = now or dt.datetime.now(dt.timezone.utc).replace(tzinfo=None, minute=0, second=0, microsecond=0)
+    _pil()                               # instalarea Pillow (dacă lipsește) o singură dată, înainte de fire
     found = catalog()
     out = {}
-    with ThreadPoolExecutor(8) as pool:
+    with ThreadPoolExecutor(6) as pool:
         for model in MODELS:
             if not found[model]:
                 print('IMGW grila:', model, 'nu apare în catalog', flush=True)
