@@ -139,6 +139,31 @@ const tr=v=>{if(typeof v!=='string')return v;const k=v.trim().toLowerCase();if(M
 for(const prop of ['fillStyle','strokeStyle']){const d=Object.getOwnPropertyDescriptor(P,prop);Object.defineProperty(P,prop,{configurable:true,enumerable:d.enumerable,get:d.get,set(v){d.set.call(this,ok(this.canvas)?tr(v):v)}})}
 })();
 </script>
+<style id="layoutA">
+/* Aranjarea A (19.12.2026): harta pe tot ecranul, instrumentele plutesc peste ea (doar pe ecrane de cel puțin 900 px,
+   nu în paginile încorporate). Pe telefon rămâne aranjarea pe coloană. */
+@media (min-width:900px){
+ body:not(.embed) header{padding:6px 16px;gap:4px 14px}
+ body:not(.embed) h1{font-size:17px}
+ body:not(.embed) .run{font-size:12px}
+ body:not(.embed) main{display:block;position:relative;min-height:0}
+ body:not(.embed) .stage{position:absolute;inset:0;display:flex;flex-direction:column}
+ body:not(.embed) .mapwrap{flex:1;min-height:0}
+ body:not(.embed) aside{position:absolute;z-index:7;left:12px;top:12px;bottom:118px;width:268px;box-sizing:border-box;padding:10px;gap:10px;
+   background:rgba(255,255,255,.96);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgba(18,50,74,.14);overflow-y:auto;overflow-x:hidden}
+ body:not(.embed) .chips{position:absolute;z-index:5;top:12px;right:12px;left:auto;padding:0;border:0;gap:6px;justify-content:flex-end;max-width:calc(100% - 320px);pointer-events:none}
+ body:not(.embed) .chip{pointer-events:auto;background:rgba(255,255,255,.94);border-radius:8px;min-width:104px;padding:4px 10px}
+ body:not(.embed) .chip b{font-size:15px}
+ body:not(.embed) .mode{top:auto;bottom:126px;right:12px}
+ body:not(.embed) .maplibregl-ctrl-top-left{left:290px;top:84px}
+ body:not(.embed) .bottom{position:absolute;z-index:5;left:292px;right:12px;bottom:12px;padding:8px 14px;border:1px solid var(--line);border-radius:12px;
+   background:rgba(255,255,255,.96);box-shadow:0 6px 20px rgba(18,50,74,.14)}
+ body:not(.embed) .maplibregl-ctrl-bottom-right,body:not(.embed) .maplibregl-ctrl-bottom-left{margin-bottom:108px}
+ body:not(.embed) #mgpanel{z-index:8}
+ body:not(.embed).slim .bottom{left:12px}
+ body:not(.embed).slim .maplibregl-ctrl-top-left{left:0;top:0}
+}
+</style>
 </head>
 <body><script>if(/[?&]embed=1/.test(location.search))document.body.classList.add('embed')</script>
 <header><h1 id="title">Hărți meteo IMGW · România</h1>
@@ -284,7 +309,7 @@ function drawFallback(){
  ctx.globalAlpha=+$('opac').value/100;ctx.imageSmoothingEnabled=true;ctx.drawImage(canvas,x,y,r-x,b-y);outlines()})
 }
 async function initMap(){try{
- if(!window.maplibregl||(maplibregl.supported&&!maplibregl.supported()))return fallback();const style=await getStyle($('basemap').value);map=new maplibregl.Map({container:'mlmap',style,bounds:[[20.2,43.5],[30,48.4]],fitBoundsOptions:{padding:20},maxBounds:[[12.985,38.4895],[35.995,53.5035]],maxPitch:75,attributionControl:{compact:true,customAttribution:'IMGW-PIB · OpenFreeMap / OpenStreetMap · Mapterhorn'}});map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'top-left');map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-right');
+ if(!window.maplibregl||(maplibregl.supported&&!maplibregl.supported()))return fallback();const style=await getStyle($('basemap').value);map=new maplibregl.Map({container:'mlmap',style,bounds:[[20.2,43.5],[30,48.4]],fitBoundsOptions:{padding:(!/[?&]embed=1/.test(location.search)&&matchMedia('(min-width:900px)').matches)?{top:76,bottom:124,left:296,right:24}:20},maxBounds:[[12.985,38.4895],[35.995,53.5035]],maxPitch:75,attributionControl:{compact:true,customAttribution:'IMGW-PIB · OpenFreeMap / OpenStreetMap · Mapterhorn'}});map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'top-left');map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-right');
  const fit=()=>{const c=map.cameraForBounds([[west,42.4895],[30, north]],{padding:8});if(c)map.setMinZoom(Math.max(0,c.zoom))};
  map.once('load',fit);map.on('resize',fit);
  map.on('mousemove',e=>hover(e.lngLat.lng,e.lngLat.lat,true));map.on('mouseout',()=>{hideTip();post({type:'hovhide'})});

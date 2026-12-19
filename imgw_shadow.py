@@ -309,49 +309,64 @@ def rain_class(pixels):
 
 
 class RoadRain:
-    """Reutilizează exclusiv datele verificate și salvate după radar."""
+    """Corecția de ploaie IMGW pentru Drumuri (+2 … +6 h). 19.12.2026: citește grila comună IMGW de 2,3 km publicată
+       de imgw.py (imgw/grila/<model>.bin, aceeași grilă ca paginile ALADIN, ICON, ECMWF), nu mai eșantionul de 8 km
+       din imgw_test_v1; fiecare punct de drum (500 m / 1 km Galați, 2 km țară) ia celula de 2,3 km în care cade."""
+    GRID_URL = 'https://ionutbordeianu.github.io/harti-observatii/imgw/grila/'
+    CODES = ('alaro4k0', 'arome2k0', 'icon2k5')            # aceeași ordine ca MODELS
+    _files = {}
+
     def __init__(self,cache,issue,lat,lon,national=None,include_dry=False):
         self.include_dry=include_dry
-        from tendinta import STEP
-        from miscare_opera import national_mask
-        self.step=STEP
         self.issue=issue
-        self.folder=Path(cache)/'imgw_test_v1'
-        full_lat,full_lon=national if national is not None else (lat,lon)
-        self.grid=(full_lat[::STEP,::STEP],full_lon[::STEP,::STEP])
         self.audit={}
-        self.y=np.floor(.5+(lat[:,0]-full_lat[0,0])/(full_lat[STEP,0]-full_lat[0,0])).astype(int)
-        self.x=np.floor(.5+(lon[0,:]-full_lon[0,0])/(full_lon[0,STEP]-full_lon[0,0])).astype(int)
-        self.mask=national_mask(str(Path(__file__).parent/'radar/harta_ro.js'),self.grid)
         self.hours={}
-        self.lat,self.lon=lat,lon
+        self.lat,self.lon=np.asarray(lat,float),np.asarray(lon,float)
+        self.grid=None
+
+    def _load(self,i):
+        code=self.CODES[i]
+        if code not in RoadRain._files:
+            import gzip
+            try:
+                raw=gzip.decompress(get(self.GRID_URL+code+'.bin?t=%d'%int(datetime.now(UTC).timestamp()//600),8_000_000))
+                k=raw.index(b'\n');head=json.loads(raw[:k])
+                lat0,lon0,dlat,dlon,ny,nx=head['grid']
+                planes=np.frombuffer(raw[k+1:],np.uint8).reshape(len(head['hours']),ny,nx)
+                RoadRain._files[code]=(head,planes)
+            except (OSError,ValueError,KeyError) as err:
+                print('IMGW drumuri: grila',code,'indisponibilă',err,flush=True)
+                RoadRain._files[code]=None
+        return RoadRain._files[code]
 
     def hour(self,t):
         if t in self.hours:
             return self.hours[t]
         result={}
+        key=t.strftime('%Y%m%d%H')
         for i,name in enumerate(MODELS):
-            prefix=name+'-precip-0-sfc-'+t.strftime('%Y%m%dT%H0000Z_')
-            for path in sorted(self.folder.glob(prefix+'*.npz'),reverse=True):
-                try:
-                    run=datetime.strptime(path.stem.split('_')[-1],FMT).replace(tzinfo=UTC)
-                    if not timedelta(0)<=self.issue-run<=timedelta(hours=18):
-                        continue
-                    with np.load(path,allow_pickle=False) as data:
-                        codes=data['rain_class']
-                        if codes.shape!=(self.mask.sum(),) or codes.dtype!=np.uint8 or codes.max()>=len(RAIN_MM):
-                            continue
-                        field=np.full(self.mask.shape,np.nan,'f4')
-                        mm=RAIN_MM[codes]
-                        if self.include_dry:
-                            mm=np.where(data['signal']==0,0.,mm)
-                        field[self.mask]=mm
-                        south,east=LIMITS[i]
-                        field[(self.grid[0]<=south)|(self.grid[1]>=east)]=np.nan
-                        result[i]=(run,field)
-                    break
-                except (KeyError,ValueError,OSError):
-                    continue
+            f=self._load(i)
+            if f is None:
+                continue
+            head,planes=f
+            n=next((n for n,h in enumerate(head['hours']) if h['valid']==key),None)
+            if n is None:
+                continue
+            run=datetime.strptime(head['hours'][n]['run'],'%Y%m%d%H').replace(tzinfo=UTC)
+            if not timedelta(0)<=self.issue-run<=timedelta(hours=18):
+                continue
+            lat0,lon0,dlat,dlon,ny,nx=head['grid']
+            jj=np.floor(.5+(self.lat-lat0)/dlat).astype(int);ii=np.floor(.5+(self.lon-lon0)/dlon).astype(int)
+            ok=(jj>=0)&(jj<ny)&(ii>=0)&(ii<nx)
+            c=planes[n][np.clip(jj,0,ny-1),np.clip(ii,0,nx-1)].astype(int)
+            # doar ploaia lichidă în clase închise (codurile 1–8 = aceleași 8 clase ca RAIN_MM); uscat = 0 numai la cerere
+            mm=np.where((c>=1)&(c<=8),RAIN_MM[np.clip(c,0,8)],np.nan)
+            if self.include_dry:
+                mm=np.where(c==0,0.,mm)
+            mm=np.where(ok,mm,np.nan).astype('f4')
+            south,east=LIMITS[i]
+            mm[(self.lat<=south)|(self.lon>=east)]=np.nan
+            result[i]=(run,mm)
         self.hours[t]=result
         return result
 
@@ -372,17 +387,11 @@ class RoadRain:
         self.audit={"modele":[MODELS[i] for i in sorted(fields)],"confirmate":0,"ajustate":0}
         if len(fields)<2:
             return rain,0
-        # Cel mai apropiat nod al grilei experimentale, fără extrapolare la margine.
-        y,x=self.y,self.x
-        ny,nx=self.mask.shape
-        valid=((y[:,None]>=0)&(y[:,None]<ny)&(x>=0)&(x<nx))
-        index=np.ix_(np.clip(y,0,ny-1),np.clip(x,0,nx-1))
         total=np.zeros_like(rain,dtype='f4')
         votes=np.zeros(rain.shape,'u1')
-        for i,field in fields.items():
-            value=field[index]
+        for i,value in fields.items():
             south,east=LIMITS[i]
-            ok=valid&(self.lat>south)&(self.lon<east)&(value>=.5*rain)&(value<=2*rain)
+            ok=np.isfinite(value)&(self.lat>south)&(self.lon<east)&(value>=.5*rain)&(value<=2*rain)
             total[ok]+=value[ok]
             votes[ok]+=1
         use=(votes>=2)&(rain>=.1)&(snow==0)&(~np.asarray(frz,bool))&np.isfinite(rain)
