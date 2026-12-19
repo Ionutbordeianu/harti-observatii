@@ -1985,7 +1985,7 @@ def write_frame(key, C, per, a1, a24, Hz=None, wx0=None):
         fields.append(("a24", a24[sl], 10))
     if Hz is not None:
         fields += [("vil", Hz["vil"][sl], 10), ("mesh", Hz["mesh"][sl], 10), ("poh", Hz["poh"][sl], 1), ("wg", Hz["wg"][sl], 1),
-                   ("et18", Hz["et18"][sl] / 1000.0, 10), ("hail", Hz["hail"][sl].astype(float), 1),
+                   ("et18", Hz["et18"][sl] / 1000.0, 10), ("ett", Hz["ett"][sl], 10), ("hail", Hz["hail"][sl].astype(float), 1),
                    ("wind", Hz["wind"][sl].astype(float), 1), ("risk", Hz["risk"][sl].astype(float), 1)]
     with open(os.path.join(OUT, fn), "wb") as fh:
         fh.write(pack(fields, 0, 0, PH, PW))
@@ -4590,15 +4590,17 @@ def isotherms(now):
         h = d["hourly"]; i = h["time"].index(key)
         h0 = h["freezing_level_height"][i]
         T = [h["temperature_%dhPa" % l][i] for l in lev]; Z = [h["geopotential_height_%dhPa" % l][i] for l in lev]
-        h20 = None
-        for k in range(len(lev) - 1):
-            if T[k] is None or T[k + 1] is None:
-                continue
-            if T[k] >= -20 >= T[k + 1]:
-                h20 = Z[k] + (Z[k + 1] - Z[k]) * (T[k] + 20) / (T[k] - T[k + 1] + 1e-9)
-                break
+        def hiso(tc):                                 # înălțimea izotermei tc (°C) pe profilul la niveluri de presiune
+            for k in range(len(lev) - 1):
+                if T[k] is None or T[k + 1] is None or Z[k] is None or Z[k + 1] is None:
+                    continue
+                if T[k] >= tc >= T[k + 1]:
+                    return Z[k] + (Z[k + 1] - Z[k]) * (T[k] - tc) / (T[k] - T[k + 1] + 1e-9)
+            return None
+        h20, h15, h25 = hiso(-20.0), hiso(-15.0), hiso(-25.0)
         if h0 is not None and h20 is not None:
-            out["pts"].append([la, lo, float(h0), float(h20)])
+            out["pts"].append([la, lo, float(h0), float(h20),
+                               float(h15) if h15 is not None else float("nan"), float(h25) if h25 is not None else float("nan")])
     if len(out["pts"]) >= 4:
         json.dump(out, open(p, "w", encoding="utf-8"))
         return out
@@ -4703,6 +4705,38 @@ def fc_surface_types(C, nc, t, Hz, ext=None):
     return out
 
 
+def iso_temp(iso, lat, lon, h):
+    """temperatura (°C) la înălțimea h (m) în punctele (lat, lon): interpolare liniară între izotermele 0, −15, −20 și −25 °C
+       din model (IDW între cele 9 puncte); peste −25 °C și sub 0 °C, extrapolare cu panta segmentului vecin.
+       Pentru cache-ul vechi (fără −15 și −25 °C), izotermele lipsă se iau liniar din 0 și −20 °C."""
+    P = np.array(iso["pts"], float)
+    d = np.hypot((lat[:, None] - P[None, :, 0]) * KY, (lon[:, None] - P[None, :, 1]) * KX)
+    w = 1.0 / np.maximum(d, 5.0) ** 2
+    H0 = (w * P[None, :, 2]).sum(1) / w.sum(1); H20 = (w * P[None, :, 3]).sum(1) / w.sum(1)
+    def col(j, fb):
+        if P.shape[1] <= j:
+            return fb
+        v = P[:, j]; ok = np.isfinite(v)
+        if not ok.any():
+            return fb
+        ww = w * ok[None, :]
+        r = (ww * np.nan_to_num(v)[None, :]).sum(1) / np.maximum(ww.sum(1), 1e-12)
+        return np.where(ww.sum(1) > 0, r, fb)
+    H15 = col(4, H0 + 0.75 * (H20 - H0)); H25 = col(5, H20 + 0.25 * (H20 - H0))
+    K = np.stack([H0, H15, H20, H25], 0); Tk = np.array([0.0, -15.0, -20.0, -25.0])
+    K = np.maximum.accumulate(K, 0)                    # înălțimile cresc cu temperatura care scade
+    out = np.full(h.shape, np.nan, np.float64)
+    for a in range(3):
+        lo, hi = K[a], K[a + 1]
+        m = (h >= lo) & (h <= hi)
+        out = np.where(m & np.isnan(out), Tk[a] + (Tk[a + 1] - Tk[a]) * (h - lo) / np.maximum(hi - lo, 1.0), out)
+    s_top = (Tk[3] - Tk[2]) / np.maximum(K[3] - K[2], 1.0)       # °C/m deasupra izotermei −25 °C
+    s_bot = (Tk[1] - Tk[0]) / np.maximum(K[1] - K[0], 1.0)       # sub izoterma 0 °C
+    out = np.where(np.isnan(out) & (h > K[3]), Tk[3] + s_top * (h - K[3]), out)
+    out = np.where(np.isnan(out) & (h < K[0]), Tk[0] + s_bot * (h - K[0]), out)
+    return np.where(np.isfinite(h), out, np.nan)
+
+
 def iso_at(iso, lat, lon):
     P = np.array(iso["pts"], float)
     d = np.hypot((lat[:, None] - P[None, :, 0]) * KY, (lon[:, None] - P[None, :, 1]) * KX)
@@ -4769,6 +4803,9 @@ def column_products(res, iso):
         hh = np.where(m, H, -np.inf).max(0)
         return np.where(np.isfinite(hh), hh, np.nan)
     et18 = top(18.0); h45 = top(45.0)
+    # temperatura la vârful ecourilor (EUMeTrain, Cb & MCS, „Key Parameters” — radar Tops: la −15 °C încep precipitațiile,
+    # la −25 °C șansa de tunete e considerabilă); izotermele din același profil ICON ca pentru MESH/POH
+    ett = iso_temp(iso, lat, lon, et18)
     # SHI / MESH (Witt et al. 1998)
     Zh = np.nan_to_num(Z, nan=-99.0)
     WZ = np.clip((Zh - 40.0) / 10.0, 0, 1)
@@ -4786,7 +4823,7 @@ def column_products(res, iso):
     conv = (vil >= 10) & (np.nanmax(np.where(np.isnan(Z), -99, Z), 0) >= 40)
     wg = np.where(conv & (wg2 > 0), np.sqrt(np.maximum(wg2, 0)) * 3.6, np.nan)     # km/h
     seen = np.isfinite(Z).any(0)
-    return {"vil": np.where(seen, vil, np.nan).astype(np.float32), "et18": et18.astype(np.float32), "h45": h45.astype(np.float32),
+    return {"vil": np.where(seen, vil, np.nan).astype(np.float32), "et18": et18.astype(np.float32), "ett": ett.astype(np.float32), "h45": h45.astype(np.float32),
             "mesh": np.where(seen, mesh, np.nan).astype(np.float32), "poh": np.where(seen, poh, np.nan).astype(np.float32),
             "wg": wg.astype(np.float32), "ntilt": ne}
 
@@ -4795,7 +4832,7 @@ def hazards(per, iso_ok):
     """compozitul produselor de volum (în fiecare punct radarul cel mai apropiat) și zonele de risc"""
     n = GH * GW
     best = np.full(n, np.inf, np.float32)
-    out = {k: np.full(n, np.nan, np.float32) for k in ("vil", "et18", "mesh", "poh", "wg")}
+    out = {k: np.full(n, np.nan, np.float32) for k in ("vil", "et18", "ett", "mesh", "poh", "wg")}
     for code, r in per.items():
         cp = r.get("col")
         if cp is None:
@@ -4804,7 +4841,8 @@ def hazards(per, iso_ok):
         idx = r["pix"][take]
         best[idx] = r["s"][take]
         for k in out:
-            out[k][idx] = cp[k][take]
+            if k in cp:
+                out[k][idx] = cp[k][take]
     for k in out:
         out[k] = out[k].reshape(GH, GW)
     # nucleu convectiv: VIL ≥ 15 kg/m² (în ploaia stratiformă, banda strălucitoare lărgită de fascicul la distanță mare
@@ -5959,8 +5997,9 @@ def main():
             okc = maximum_filter(prc.astype(np.uint8), size=5) > 0
             for k in ("vil", "mesh", "poh"):
                 Hz[k] = np.where(okc, Hz[k], np.where(np.isfinite(Hz[k]), 0.0, np.nan)).astype(np.float32)
-            for k in ("et18", "wg"):
-                Hz[k] = np.where(okc, Hz[k], np.nan).astype(np.float32)
+            for k in ("et18", "ett", "wg"):
+                if k in Hz:
+                    Hz[k] = np.where(okc, Hz[k], np.nan).astype(np.float32)
             # grindina și rafalele din volum doar în celule convective: ecou ≥ 30 dBZ în cel mult 2 km (pragul minim
             # al celulelor SCIT, Johnson et al. 1998); 12.12.2026: MESH 2–6 mm lângă ninsoare de 20–25 dBZ
             cel = maximum_filter((C["valid"] & (C["cls"] >= 3) &
@@ -5974,15 +6013,19 @@ def main():
                 Hz[k] = np.where(hc, Hz[k], np.where(np.isfinite(Hz[k]), 0.0, np.nan)).astype(np.float32)
             Hz["wg"] = np.where(cel, Hz["wg"], np.nan).astype(np.float32)
             # vârful ecoului: pixelii izolați cu peste 3 km deasupra medianei vecinilor (5×5) sunt artefacte de volum
-            # (12.12.2026: 9,1 km lângă vârfuri de 1,7–3,2 km); fără vecini valizi, pixelul izolat se elimină
+            # (12.12.2026: 9,1 km lângă vârfuri de 1,7–3,2 km); fără vecini valizi, pixelul izolat se elimină.
+            # et18 e în metri: pragurile sunt 3000 m (19.12.2026: erau scrise 3.0, adică 3 m, și eliminau aproape
+            # toate vârfurile peste 3 m care difereau cu peste 3 m de vecini)
             e18 = Hz["et18"]
-            for rr_, cc_ in zip(*np.where(np.nan_to_num(e18, nan=0.0) > 3.0)):
+            for rr_, cc_ in zip(*np.where(np.nan_to_num(e18, nan=0.0) > 3000.0)):
                 w_ = e18[max(rr_ - 2, 0):rr_ + 3, max(cc_ - 2, 0):cc_ + 3].copy()
                 w_[min(rr_, 2), min(cc_, 2)] = np.nan
                 nb = w_[np.isfinite(w_)]
-                if nb.size < 3 or e18[rr_, cc_] - float(np.median(nb)) > 3.0:
+                if nb.size < 3 or e18[rr_, cc_] - float(np.median(nb)) > 3000.0:
                     e18[rr_, cc_] = np.nan
             Hz["et18"] = e18
+            if "ett" in Hz:                               # temperatura la vârf doar unde vârful a rămas valid
+                Hz["ett"] = np.where(np.isfinite(e18), Hz["ett"], np.nan).astype(np.float32)
             core = np.nan_to_num(Hz["vil"]) >= 15
             hail = np.zeros((GH, GW), np.uint8)
             hail[(np.nan_to_num(Hz["poh"]) >= 50) & core] = 1
