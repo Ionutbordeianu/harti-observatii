@@ -18,20 +18,28 @@ USR, PW = os.environ.get("EUMDAC_USER", ""), os.environ.get("EUMDAC_PW", "")
 from eumdac.token import v1_urls, OAuth2Token
 from eumdac.auth import Creds
 
+PROD = {}
 def proba(label, mk):
-    """obține token-ul și încearcă descărcarea unei singure fâșii; întoarce DataStore-ul dacă merge"""
+    """obține token-ul și încearcă descărcarea fâșiei 36 din ultimele 4 cicluri (de la cel mai nou); întoarce DataStore-ul
+       dacă vreunul merge și ține minte ciclul"""
     try:
         tok = mk(); d = eumdac.DataStore(tok)
         c = d.get_collection("EO:EUM:DAT:0665"); n = datetime.now(timezone.utc)
-        pr = sorted(c.search(dtstart=n - timedelta(hours=1), dtend=n), key=lambda p: p.sensing_end)[-1]
-        e = sorted(x for x in pr.entries if "BODY" in x and x.endswith(".nc"))[-1]
-        with pr.open(entry=e) as src:
-            b = src.read(1 << 20)
-        print("%s: descărcarea MERGE (citit %d octeți din %s)" % (label, len(b), e[-12:]))
-        return d
+        prs = sorted(c.search(dtstart=n - timedelta(hours=1), dtend=n), key=lambda p: p.sensing_end, reverse=True)[:4]
     except Exception as exc:
-        print("%s: refuzat — %s" % (label, str(exc)[:300].replace(KEY, "***") if KEY else str(exc)[:300]))
-        return None
+        print("%s: token/căutare eșuate — %s" % (label, str(exc)[:300])); return None
+    for pr in prs:
+        age = (n - pr.sensing_end.replace(tzinfo=timezone.utc)).total_seconds() / 60
+        try:
+            e = [x for x in pr.entries if "BODY" in x and x.endswith("_0036.nc")][0]
+            with pr.open(entry=e) as src:
+                b = src.read(1 << 20)
+            print("%s: ciclul terminat acum %.0f min — descărcarea MERGE (%d octeți)" % (label, age, len(b)))
+            PROD["p"] = pr
+            return d
+        except Exception as exc:
+            print("%s: ciclul terminat acum %.0f min — refuzat (%s)" % (label, age, str(exc)[-60:]))
+    return None
 
 ds = None
 if KEY and SEC:
@@ -47,9 +55,7 @@ if ds is None:
     sys.exit("nicio metodă nu poate descărca: problema e de drepturi pe cont (licență / tip de acces)")
 col = ds.get_collection("EO:EUM:DAT:0665")
 now = datetime.now(timezone.utc)
-prods = list(col.search(dtstart=now - timedelta(hours=1), dtend=now))
-prods.sort(key=lambda p: p.sensing_end)
-p = prods[-1]
+p = PROD["p"]
 print("ciclul:", p, "|", p.sensing_start, "→", p.sensing_end)
 ent = sorted(e for e in p.entries if "BODY" in e and e.endswith(".nc"))
 print("fâșii BODY în ciclu:", len(ent))
