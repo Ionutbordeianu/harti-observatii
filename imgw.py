@@ -24,6 +24,12 @@ ACCUMULATIONS = {
     'precipitation_accumulation': (62, 63),
     'snowfall_accumulation': (78, 79),
 }
+# AROME IMGW nu are componentele 62/63: totalul de precipitații e un singur câmp, codul 150 (tabel local), cumulat de la
+# start. Verificat 19.12.2026 (rularea 18.12 12 UTC): corelația spațială cu precipitațiile ALARO IMGW, pe cele 4 653 de
+# puncte comune, 0,81 la +24 h și 0,73 la +36 h, cu medii apropiate (0,23 / 0,29 mm și 0,68 / 1,33 mm)
+SINGLE_ACCUMULATIONS = {
+    'precipitation_accumulation': 150,
+}
 
 
 def quantize(a, valid):
@@ -50,6 +56,10 @@ def accumulation_span(span):
 def combine_components(product, components):
     codes = ACCUMULATIONS[product]
     pair = components.get(product, {})
+    single = SINGLE_ACCUMULATIONS.get(product)
+    if single is not None and single in pair and not any(code in pair for code in codes):
+        values, valid, unit, span, level_type, level = pair[single]
+        return np.maximum(values, 0), valid, 'kg m**-2', span, level_type, level
     if any(code not in pair for code in codes):
         return None
     left, right = (pair[code] for code in codes)
@@ -125,7 +135,7 @@ def encode(raw, run, hour):
                 if key:
                     sampled[key] = (a.copy(), ok.copy(), unit, span)
                 for product, codes in ACCUMULATIONS.items():
-                    if code in codes and accumulation_span(span):
+                    if (code in codes or code == SINGLE_ACCUMULATIONS.get(product)) and accumulation_span(span):
                         components.setdefault(product, {})[code] = (
                             a.copy(), ok.copy(), unit, span, level_type, level)
             finally:

@@ -33,6 +33,15 @@ class ImgProducts(unittest.TestCase):
         np.testing.assert_array_equal(valid, [True, True, False, False])
         self.assertEqual(metadata, [unit, span, level_type, level])
 
+    def test_arome_total_precipitation_from_code_150(self):
+        values = np.array([[0.0, 1.5], [2.0, -0.1]])
+        valid = np.array([[True, True], [False, True]])
+        components = {'precipitation_accumulation': {150: (values, valid, 'unknown', '0-6', 'surface', 0)}}
+        result = imgw.combine_components('precipitation_accumulation', components)
+        np.testing.assert_allclose(result[0], [[0.0, 1.5], [2.0, 0.0]])
+        np.testing.assert_array_equal(result[1], valid)
+        self.assertEqual(result[2], 'kg m**-2')
+
     def test_missing_component_is_not_summed(self):
         components = {'snowfall_accumulation': {
             78: (np.array([1.]), np.array([True]), 'kg m**-2', '0-6', 'surface', 0),
