@@ -57,5 +57,17 @@ class ImgProducts(unittest.TestCase):
             imgw.combine_components('precipitation_accumulation', components)
 
 
+    def test_grid_legend_codes(self):
+        rgba = np.array([[255, 255, 255, 154], [255, 255, 255, 255], [0x80, 0xe0, 0x6e, 255],
+                         [0xd7, 0x4b, 0xbd, 255], [0xf6, 0x25, 0x00, 255], [0, 0, 0, 0], [1, 2, 3, 255]], np.uint8)
+        self.assertEqual(imgw.classify(rgba).tolist(), [0, 0, 3, 15, 29, 255, 255])
+        self.assertEqual(imgw.interval(15), ('lapoviță', 2, 5))
+        self.assertEqual(imgw.interval(9), ('ploaie', 30, None))
+        self.assertIsNone(imgw.interval(255))
+
+    def test_grid_pixel_matches_web_mercator(self):
+        y, x = imgw.pixel_index(np.array([45.43]), np.array([28.03]))
+        self.assertEqual((int(y[0]), int(x[0])), (5865, 9467))   # Galați, zoom 6: dala 22/36
+
 if __name__ == '__main__':
     unittest.main()

@@ -227,10 +227,247 @@ def commit_pages(entries, message):
             time.sleep(3)
 
 
+
+# ======================================================================================================
+# Grila comună IMGW pentru toată România (19.12.2026).
+#
+# Precipitațiile ALARO, AROME și ICON IMGW citite din hărțile-imagine IMGW (tilesources.imgw.pl, zoom 6), în punctele
+# grilei comune de ~2,3 km. IMGW publică valori numerice (GRIB) doar pentru nordul țării; pentru restul există doar
+# aceste hărți, pe clase de culoare. De aceea fiecare punct primește CLASA din legenda IMGW, nu o valoare:
+#
+#     0        fără precipitații (pixel gri sau alb, inclusiv cer senin)
+#     1 … 9    ploaie       0,1–0,2 · 0,2–0,5 · 0,5–1 · 1–2 · 2–5 · 5–10 · 10–15 · 15–30 · > 30 mm/h
+#     11 … 19  lapoviță     aceleași intervale
+#     21 … 29  ninsoare     aceleași intervale (echivalent în apă)
+#     255      fără date (pixel transparent = în afara domeniului modelului, culoare necunoscută sau hartă lipsă)
+#
+# Intervalele și culorile sunt cele din legenda IMGW folosită și de imgw.html. Valorile numerice exacte pentru nord
+# rămân în imgw/<MODEL>/series/ (publicate de imgw.py).
+#
+# Fișierul publicat: imgw/grila/<model>.bin = gzip( antet JSON + '\n' + câte un plan uint8 ny×nx pe oră ),
+# rândul 0 la sud (lat0), coloana 0 la vest (lon0).
+# ======================================================================================================
+A = 'https://tilesources-a.imgw.pl'
+B = 'https://tilesources-b.imgw.pl'
+MODELS = ('alaro4k0', 'arome2k0', 'icon2k5')
+NAMES = {'alaro4k0': 'ALARO IMGW 4 km', 'arome2k0': 'AROME IMGW 2 km', 'icon2k5': 'ICON IMGW 2,5 km'}
+# grila comună a paginilor ALADIN, ICON și ECMWF (meta.js: lon0 19, lat0 42,5, dlon 0,03, dlat 0,021, 367 × 334),
+# ~2,3 km: IMGW se compară punct cu punct cu celelalte modele. Pixelul hărților IMGW la zoom 6 are ~1,7 km la
+# latitudinea României, deci citirea la 2,3 km păstrează detaliul AROME (2 km) și ICON (2,5 km) IMGW.
+LAT0, LON0, DLAT, DLON, NY, NX = 42.5, 19.0, 0.021, 0.03, 334, 367
+CLASSES = [[0.1, 0.2], [0.2, 0.5], [0.5, 1], [1, 2], [2, 5], [5, 10], [10, 15], [15, 30], [30, None]]
+# culorile legendei precip-0-sfc, de la clasa 1 la 9 (aceleași ca în imgw.html și imgw_shadow.py)
+RAIN = ['e4f8dc', 'b2eca5', '80e06e', '4ed437', '31bf1a', '29a116', '228312', 'a60007', '7c000c']
+SLEET = ['ffefff', 'ffd6f9', 'f9b0ec', 'e87dd4', 'd74bbd', 'b00793', '970984', 'b60005', '990008']
+SNOW = ['dff3ff', 'bedfff', '9dcbff', '7cb7ff', '5c9ded', '3d7dcb', 'fe801b', 'fb4a00', 'f62500']
+GRAY = (120, 133, 147, 161, 174, 189, 200, 214, 227, 242, 255)
+ZOOM = 6
+
+
+def color_codes():
+    codes = {(0xff, 0xff, 0xff, 255): 0}
+    for base, colors in ((1, RAIN), (11, SLEET), (21, SNOW)):
+        for i, c in enumerate(colors):
+            codes[(int(c[:2], 16), int(c[2:4], 16), int(c[4:], 16), 255)] = base + i
+    for g in GRAY:
+        codes[(g, g, g, 180 if g == 120 else 167 if g == 133 else 154)] = 0
+    return codes
+
+
+CODES = color_codes()
+
+
+def _pil():
+    try:
+        from PIL import Image
+    except ImportError:              # GitHub Actions instalează doar numpy și eccodes pentru imgw.py
+        import subprocess, sys
+        subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'pillow==11.3.0'], check=True)
+        from PIL import Image
+    return Image
+
+
+def png_rgba(data):
+    """PNG -> tablou (h, w, 4) uint8 (Pillow; paleta și transparența din tRNS sunt convertite exact)."""
+    from io import BytesIO
+    Image = _pil()
+    with Image.open(BytesIO(data)) as im:
+        if im.format != 'PNG':
+            raise ValueError('nu e PNG')
+        return np.asarray(im.convert('RGBA'))
+
+
+def classify(rgba):
+    """rgba: (n,4) uint8 -> coduri (vezi antetul fișierului); orice culoare din afara legendei -> 255."""
+    rgba = np.asarray(rgba, np.uint32)
+    packed = (rgba[:, 0] << 24) | (rgba[:, 1] << 16) | (rgba[:, 2] << 8) | rgba[:, 3]
+    values, inverse = np.unique(packed, return_inverse=True)
+    lut = np.array([CODES.get((int(v) >> 24, (int(v) >> 16) & 255, (int(v) >> 8) & 255, int(v) & 255), 255)
+                    for v in values], np.uint8)
+    return lut[inverse.ravel()] if len(values) else np.full(0, 255, np.uint8)
+
+
+def grid_points():
+    lat = LAT0 + DLAT * np.arange(NY)
+    lon = LON0 + DLON * np.arange(NX)
+    return np.meshgrid(lat, lon, indexing='ij')
+
+
+def pixel_index(lat, lon, zoom=ZOOM):
+    n = 256 * 2 ** zoom
+    x = np.floor((lon + 180) / 360 * n).astype(np.int64)
+    y = np.floor((1 - np.arcsinh(np.tan(np.radians(lat))) / np.pi) / 2 * n).astype(np.int64)
+    return y, x
+
+
+def fetch(url, limit=600000):
+    last = None
+    for attempt in range(3):
+        try:
+            with urlopen(url, timeout=30) as r:
+                data = r.read(limit + 1)
+            if len(data) > limit:
+                raise ValueError('răspuns prea mare')
+            return data
+        except Exception as exc:   # rețea sau server; reîncercăm de 3 ori
+            last = exc
+            time.sleep(2 * (attempt + 1))
+    raise last
+
+
+def catalog():
+    xml = fetch(A + '/vector/tms.xml', 20_000_000).decode('utf-8', 'replace')
+    found = {m: {} for m in MODELS}
+    for name in re.findall(r'title="([^"]+)"', xml):
+        m = re.match(r'^(\w+)-precip-0-sfc-(\d{8}T\d{2})0000Z$', name)
+        if m and m.group(1) in found:
+            found[m.group(1)][dt.datetime.strptime(m.group(2), '%Y%m%dT%H')] = name
+    return found
+
+
+def run_of(tag):
+    meta = json.loads(fetch(B + '/' + tag + '/metadata.json', 65536))
+    if meta.get('name') != tag:
+        raise ValueError('metadate pentru alt strat')
+    return dt.datetime.strptime(meta['metadata-when'], '%Y-%m-%d %H:%M:%S')
+
+
+def sample_hour(tag, py, px, pool):
+    """Codurile clasei în fiecare punct al grilei pentru un strat (o oră a unui model)."""
+    codes = np.full(py.shape, 255, np.uint8)
+    keys = (py // 256) * 100000 + px // 256
+    def one(key):
+        ty, tx = int(key // 100000), int(key % 100000)
+        sel = keys == key
+        try:
+            png = fetch(f'{A}/tileserver.php?/index.json?/{tag}/{ZOOM}/{ty}/{tx}.png')
+            rgba = png_rgba(png)
+            if rgba.shape[:2] != (256, 256):
+                raise ValueError('dimensiune')
+            return sel, classify(rgba[py[sel] % 256, px[sel] % 256])
+        except Exception as exc:
+            print('IMGW grila: dală lipsă', tag, ty, tx, exc, flush=True)
+            return sel, None
+    for sel, c in pool.map(one, np.unique(keys)):
+        if c is not None:
+            codes[sel] = c
+    return codes
+
+
+def build(model, layers, now, pool):
+    lat, lon = grid_points()
+    py, px = pixel_index(lat.ravel(), lon.ravel())
+    hours, planes = [], []
+    for valid in sorted(layers):
+        if valid < now - dt.timedelta(hours=3):
+            continue
+        tag = layers[valid]
+        try:
+            run = run_of(tag)
+        except Exception as exc:
+            print('IMGW grila: fără metadate', tag, exc, flush=True)
+            continue
+        if run > valid:
+            continue
+        codes = sample_hour(tag, py, px, pool)
+        if not (codes != 255).any():
+            continue
+        if run_of(tag) != run:          # stratul s-a schimbat în timpul citirii: nu amestecăm rulări
+            print('IMGW grila: rulare schimbată în timpul citirii', tag, flush=True)
+            continue
+        hours.append(dict(valid=valid.strftime('%Y%m%d%H'), run=run.strftime('%Y%m%d%H')))
+        planes.append(codes.astype(np.uint8).tobytes())
+    header = dict(model=model, name=NAMES[model], grid=[LAT0, LON0, DLAT, DLON, NY, NX], classes=CLASSES,
+                  codes='0 fără precipitații; 1-9 ploaie, 11-19 lapoviță, 21-29 ninsoare (clasa k = classes[k-1], mm/h); '
+                        '255 fără date', created=now.strftime('%Y-%m-%dT%H:%MZ'), hours=hours)
+    return gzip.compress(json.dumps(header).encode() + b'\n' + b''.join(planes), 6, mtime=0), header
+
+
+def build_all(now=None):
+    now = now or dt.datetime.now(dt.timezone.utc).replace(tzinfo=None, minute=0, second=0, microsecond=0)
+    found = catalog()
+    out = {}
+    with ThreadPoolExecutor(8) as pool:
+        for model in MODELS:
+            if not found[model]:
+                print('IMGW grila:', model, 'nu apare în catalog', flush=True)
+                continue
+            data, header = build(model, found[model], now, pool)
+            print('IMGW grila:', model, len(header['hours']), 'ore,', len(data), 'octeți', flush=True)
+            if header['hours']:
+                out[model] = (data, header)
+    return out
+
+
+def read(data):
+    """Pentru teste și pentru alte scripturi: (antet, coduri[ore, ny, nx])."""
+    raw = gzip.decompress(data)
+    k = raw.index(b'\n')
+    header = json.loads(raw[:k])
+    ny, nx = header['grid'][4], header['grid'][5]
+    planes = np.frombuffer(raw[k+1:], np.uint8).reshape(len(header['hours']), ny, nx)
+    return header, planes
+
+
+def interval(code):
+    """(fază, minim, maxim) în mm/h pentru un cod; maxim None = deschis (> 30); None pentru 255."""
+    code = int(code)
+    if code == 255:
+        return None
+    if code == 0:
+        return ('uscat', 0.0, 0.0)
+    phase = 'ploaie' if code < 10 else 'lapoviță' if code < 20 else 'ninsoare'
+    lo, hi = CLASSES[code % 10 - 1]
+    return (phase, lo, hi)
+
+
+def publish_grid():
+    """Publică imgw/grila/<model>.bin și imgw/grila/index.json (fiecare rulare, independent de GRIB)."""
+    built = build_all()
+    if not built:
+        print('IMGW grila: nimic de publicat', flush=True)
+        return
+    items = []
+    for model, (data, header) in built.items():
+        sha = github('/git/blobs', dict(encoding='base64', content=base64.b64encode(data).decode()))['sha']
+        items.append(dict(path=model + '.bin', mode='100644', type='blob', sha=sha))
+    index = {m: dict(name=h['name'], created=h['created'], first=h['hours'][0]['valid'], last=h['hours'][-1]['valid'],
+                     runs=sorted({x['run'] for x in h['hours']}), hours=len(h['hours'])) for m, (_, h) in built.items()}
+    items.append(dict(path='index.json', mode='100644', type='blob',
+                      sha=github('/git/blobs', dict(encoding='utf-8', content=json.dumps(index)))['sha']))
+    tree = github('/git/trees', dict(tree=items))['sha']
+    commit_pages([dict(path='imgw/grila', mode='040000', type='tree', sha=tree)], 'IMGW grila comună')
+
 if __name__ == '__main__':
     if os.environ.get('MODEL') == 'page':
         from pathlib import Path
         html = Path('imgw.html').read_text(encoding='utf-8')
         commit_pages([dict(path='imgw.html',mode='100644',type='blob',content=html)], 'Pagina IMGW')
+    elif os.environ['MODEL'] == 'ALARO':
+        # grila comună (toată țara, din hărțile-imagine) se publică la fiecare rulare, chiar dacă GRIB-ul nu e nou
+        try:
+            publish('ALARO')
+        finally:
+            publish_grid()
     else:
         publish(os.environ['MODEL'])
