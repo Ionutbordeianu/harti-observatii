@@ -11,7 +11,7 @@ Metoda (EUMeTrain, Cumulonimbus & MCS, „Special Investigation: The Train Effec
         V_amonte (back-building) = V_mediu − V_jos      V_aval (downwind) = V_mediu + V_amonte
     Sistem cvasi-staționar (efect de tren posibil) când |V_amonte| < TR_VSTAT m/s.
   - cumulul de precipitații pe 3 ore din radar (cel mai mare din zonă), ca măsură a efectului.
-Vântul vine din Open-Meteo (ICON / modelul cel mai bun pe zonă), pe o grilă de 0,5° peste România, păstrat o oră.
+Vântul vine din Open-Meteo (ICON / modelul cel mai bun pe zonă), pe o grilă de 1° peste România, păstrat o oră.
 Ieșire: radar/trenuri.js (window.TRENURI). Stare: radar_cache/trenuri_stare.json (nașterile din ultimele 2 ore)."""
 import os, json, math, logging, urllib.request
 from datetime import datetime, timedelta, timezone
@@ -24,8 +24,9 @@ TR_N = 3               # câte celule noi fac un „tren”
 TR_SPAN = 20           # min: între prima și ultima naștere (succesiune, nu apariție simultană)
 TR_VSTAT = 5.0         # m/s: |V_amonte| sub acest prag = sistem cvasi-staționar (~10 kt, pragul folosit operativ)
 LEV = (850, 700, 500, 300)
-GRID_LAT = [43.5 + 0.5 * i for i in range(11)]      # 43,5 … 48,5
-GRID_LON = [20.0 + 0.5 * j for j in range(22)]      # 20,0 … 30,5
+GRID_D = 1.0                                         # grilă de 1° (66 de puncte): sub limitele API-ului gratuit Open-Meteo
+GRID_LAT = [43.5 + GRID_D * i for i in range(6)]     # 43,5 … 48,5
+GRID_LON = [20.0 + GRID_D * j for j in range(11)]    # 20 … 30
 
 
 def _km(la1, lo1, la2, lo2):
@@ -42,7 +43,7 @@ def _dir_to(u, v):
 
 
 def winds(t, cache, fetch=None):
-    """vântul la 850/700/500/300 hPa pe grila de 0,5°, ora lui t: {"hour", "u": [[[nivel]...]], "v": ...}; cache 1 oră"""
+    """vântul la 850/700/500/300 hPa pe grila de 1°, ora lui t: {"hour", "u": [[[nivel]...]], "v": ...}; cache 1 oră"""
     hour = t.strftime("%Y-%m-%dT%H:00")
     p = os.path.join(cache, "trenuri_vant.json")
     try:
@@ -57,7 +58,7 @@ def winds(t, cache, fetch=None):
     for k in range(0, len(pts), 60):
         ch = pts[k:k + 60]
         url = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&hourly=%s&wind_speed_unit=ms"
-               "&past_days=1&forecast_days=1&timezone=GMT" % (",".join("%.2f" % a for a, _ in ch), ",".join("%.2f" % b for _, b in ch), hv))
+               "&forecast_days=1&timezone=GMT" % (",".join("%.2f" % a for a, _ in ch), ",".join("%.2f" % b for _, b in ch), hv))
         if fetch is not None:
             data = fetch(url)
         else:
@@ -92,8 +93,8 @@ def winds(t, cache, fetch=None):
 
 
 def corfidi_at(W, la, lo):
-    """vectorii Corfidi în punctul (la, lo), interpolare biliniară pe grila de 0,5°; None în afara grilei sau fără date"""
-    fi = (la - GRID_LAT[0]) / 0.5; fj = (lo - GRID_LON[0]) / 0.5
+    """vectorii Corfidi în punctul (la, lo), interpolare biliniară pe grila de 1°; None în afara grilei sau fără date"""
+    fi = (la - GRID_LAT[0]) / GRID_D; fj = (lo - GRID_LON[0]) / GRID_D
     i0, j0 = int(math.floor(fi)), int(math.floor(fj))
     if i0 < 0 or j0 < 0 or i0 + 1 >= len(GRID_LAT) or j0 + 1 >= len(GRID_LON):
         return None

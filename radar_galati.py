@@ -4565,44 +4565,64 @@ def yw_factor_1(now):
 #   rafale ≥ 60 km/h (risc mediu, prag de avertizare ANM), ≥ 90 km/h (risc sever, „severe wind gust” ESSL ≥ 25 m/s).
 # =====================================================================================================
 def isotherms(now):
-    """înălțimea izotermelor 0 °C și −20 °C (m, deasupra mării) în 9 puncte ale domeniului, ora curentă; cache 1 oră"""
+    """înălțimea izotermelor 0, −15, −20 și −25 °C (m, deasupra mării) pe o grilă regulată de 1° peste tot domeniul radar,
+       ora curentă (ICON prin Open-Meteo); cache 1 oră. Grila de 1° (~135 de puncte) ține cererile sub limitele API-ului
+       gratuit Open-Meteo (pe minut și pe zi); cea de 0,5° (448 de puncte) depășea limita pe minut.
+       19.12.2026: înainte erau doar 9 puncte între 25,6° și 30° E, iar vestul țării era extrapolat (temperatura la vârful
+       ecourilor ieșea cu 3,5–4,8 °C prea caldă la vest de 23° E față de profilul ICON din punct)."""
     p = os.path.join(CACHE, "izoterme.json")
     try:
         j = json.load(open(p, encoding="utf-8"))
-        if j.get("hour") == now.strftime("%Y%m%d%H"):
+        if j.get("hour") == now.strftime("%Y%m%d%H") and "grid" in j:
             return j
     except Exception:
         pass
-    lats = [43.6, 45.4, 47.2]; lons = [25.6, 27.8, 30.0]
-    pts = [(a, b) for a in lats for b in lons]
+    D = 1.0
+    la0 = math.floor(float(GLAT.min()) / D) * D; lo0 = math.floor(float(GLON.min()) / D) * D
+    ny = int(math.ceil((float(GLAT.max()) - la0) / D)) + 1; nx = int(math.ceil((float(GLON.max()) - lo0) / D)) + 1
+    pts = [(la0 + i * D, lo0 + j * D) for i in range(ny) for j in range(nx)]
     lev = [925, 850, 700, 600, 500, 400, 300]
     hv = ["freezing_level_height"] + ["temperature_%dhPa" % l for l in lev] + ["geopotential_height_%dhPa" % l for l in lev]
-    url = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&hourly=%s&forecast_days=2&timezone=GMT"
-           % (",".join(str(a) for a, _ in pts), ",".join(str(b) for _, b in pts), ",".join(hv)))
-    req = urllib.request.Request(url, headers={"User-Agent": "HartiMeteo/2.0"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        data = json.loads(r.read().decode())
-    if isinstance(data, dict):
-        data = [data]
     key = now.strftime("%Y-%m-%dT%H:00")
+    G = {k: [[None] * nx for _ in range(ny)] for k in ("h0", "h15", "h20", "h25")}
     out = {"hour": now.strftime("%Y%m%d%H"), "pts": []}
-    for (la, lo), d in zip(pts, data):
-        h = d["hourly"]; i = h["time"].index(key)
-        h0 = h["freezing_level_height"][i]
-        T = [h["temperature_%dhPa" % l][i] for l in lev]; Z = [h["geopotential_height_%dhPa" % l][i] for l in lev]
-        def hiso(tc):                                 # înălțimea izotermei tc (°C) pe profilul la niveluri de presiune
-            for k in range(len(lev) - 1):
-                if T[k] is None or T[k + 1] is None or Z[k] is None or Z[k + 1] is None:
-                    continue
-                if T[k] >= tc >= T[k + 1]:
-                    return Z[k] + (Z[k + 1] - Z[k]) * (T[k] - tc) / (T[k] - T[k + 1] + 1e-9)
-            return None
-        h20, h15, h25 = hiso(-20.0), hiso(-15.0), hiso(-25.0)
-        if h0 is not None and h20 is not None:
+    for k0 in range(0, len(pts), 60):
+        ch = pts[k0:k0 + 60]
+        url = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&hourly=%s&forecast_days=1&timezone=GMT"
+               % (",".join("%.2f" % a for a, _ in ch), ",".join("%.2f" % b for _, b in ch), ",".join(hv)))
+        req = urllib.request.Request(url, headers={"User-Agent": "HartiMeteo/2.0"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            data = json.loads(r.read().decode())
+        if isinstance(data, dict):
+            data = [data]
+        for (la, lo), d in zip(ch, data):
+            h = d["hourly"]
+            if key not in h["time"]:
+                continue
+            i = h["time"].index(key)
+            h0 = h["freezing_level_height"][i]
+            T = [h["temperature_%dhPa" % l][i] for l in lev]; Z = [h["geopotential_height_%dhPa" % l][i] for l in lev]
+            def hiso(tc):                             # înălțimea izotermei tc (°C) pe profilul la niveluri de presiune
+                for k in range(len(lev) - 1):
+                    if T[k] is None or T[k + 1] is None or Z[k] is None or Z[k + 1] is None:
+                        continue
+                    if T[k] >= tc >= T[k + 1]:
+                        return Z[k] + (Z[k + 1] - Z[k]) * (T[k] - tc) / (T[k] - T[k + 1] + 1e-9)
+                return None
+            h20, h15, h25 = hiso(-20.0), hiso(-15.0), hiso(-25.0)
+            if h0 is None or h20 is None:
+                continue
+            gi, gj = int(round((la - la0) / D)), int(round((lo - lo0) / D))
+            G["h0"][gi][gj], G["h20"][gi][gj] = float(h0), float(h20)
+            G["h15"][gi][gj] = float(h15) if h15 is not None else None
+            G["h25"][gi][gj] = float(h25) if h25 is not None else None
             out["pts"].append([la, lo, float(h0), float(h20),
                                float(h15) if h15 is not None else float("nan"), float(h25) if h25 is not None else float("nan")])
-    if len(out["pts"]) >= 4:
-        json.dump(out, open(p, "w", encoding="utf-8"))
+    out["grid"] = {"lat0": la0, "lon0": lo0, "d": D, "ny": ny, "nx": nx, **G}
+    if len(out["pts"]) >= 0.8 * len(pts):
+        with open(p + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(out, fh)
+        os.replace(p + ".tmp", p)
         return out
     raise RuntimeError("izotermele nu pot fi calculate din model")
 
@@ -4705,10 +4725,30 @@ def fc_surface_types(C, nc, t, Hz, ext=None):
     return out
 
 
-def iso_temp(iso, lat, lon, h):
-    """temperatura (°C) la înălțimea h (m) în punctele (lat, lon): interpolare liniară între izotermele 0, −15, −20 și −25 °C
-       din model (IDW între cele 9 puncte); peste −25 °C și sub 0 °C, extrapolare cu panta segmentului vecin.
-       Pentru cache-ul vechi (fără −15 și −25 °C), izotermele lipsă se iau liniar din 0 și −20 °C."""
+def _iso_fields(iso, lat, lon):
+    """H0, H15, H20, H25 (m) în punctele (lat, lon). Grila de 0,5°: interpolare biliniară, golurile grilei umplute cu
+       valoarea validă cea mai apropiată. Cache vechi (9 puncte): IDW ca înainte; −15 și −25 °C lipsă se iau liniar din
+       0 și −20 °C."""
+    g = iso.get("grid")
+    if g:
+        from scipy.ndimage import distance_transform_edt
+        def fill(name, fb=None):
+            A = np.array([[np.nan if v is None else v for v in row] for row in g[name]], float)
+            if fb is not None:
+                A = np.where(np.isfinite(A), A, fb)
+            bad = ~np.isfinite(A)
+            if bad.all():
+                return None
+            if bad.any():
+                idx = distance_transform_edt(bad, return_distances=False, return_indices=True)
+                A = A[tuple(idx)]
+            return A
+        A0, A20 = fill("h0"), fill("h20")
+        A15 = fill("h15", A0 + 0.75 * (A20 - A0)); A25 = fill("h25", A20 + 0.25 * (A20 - A0))
+        fi = np.clip((lat - g["lat0"]) / g["d"], 0, g["ny"] - 1.000001); fj = np.clip((lon - g["lon0"]) / g["d"], 0, g["nx"] - 1.000001)
+        i0 = np.floor(fi).astype(int); j0 = np.floor(fj).astype(int); a = fi - i0; b = fj - j0
+        bil = lambda A: (A[i0, j0] * (1 - a) * (1 - b) + A[i0, j0 + 1] * (1 - a) * b + A[i0 + 1, j0] * a * (1 - b) + A[i0 + 1, j0 + 1] * a * b)
+        return bil(A0), bil(A15), bil(A20), bil(A25)
     P = np.array(iso["pts"], float)
     d = np.hypot((lat[:, None] - P[None, :, 0]) * KY, (lon[:, None] - P[None, :, 1]) * KX)
     w = 1.0 / np.maximum(d, 5.0) ** 2
@@ -4722,7 +4762,13 @@ def iso_temp(iso, lat, lon, h):
         ww = w * ok[None, :]
         r = (ww * np.nan_to_num(v)[None, :]).sum(1) / np.maximum(ww.sum(1), 1e-12)
         return np.where(ww.sum(1) > 0, r, fb)
-    H15 = col(4, H0 + 0.75 * (H20 - H0)); H25 = col(5, H20 + 0.25 * (H20 - H0))
+    return H0, col(4, H0 + 0.75 * (H20 - H0)), H20, col(5, H20 + 0.25 * (H20 - H0))
+
+
+def iso_temp(iso, lat, lon, h):
+    """temperatura (°C) la înălțimea h (m) în punctele (lat, lon): interpolare liniară între izotermele 0, −15, −20 și
+       −25 °C din model; peste −25 °C și sub 0 °C, extrapolare cu panta segmentului vecin"""
+    H0, H15, H20, H25 = _iso_fields(iso, lat, lon)
     K = np.stack([H0, H15, H20, H25], 0); Tk = np.array([0.0, -15.0, -20.0, -25.0])
     K = np.maximum.accumulate(K, 0)                    # înălțimile cresc cu temperatura care scade
     out = np.full(h.shape, np.nan, np.float64)
@@ -4738,10 +4784,8 @@ def iso_temp(iso, lat, lon, h):
 
 
 def iso_at(iso, lat, lon):
-    P = np.array(iso["pts"], float)
-    d = np.hypot((lat[:, None] - P[None, :, 0]) * KY, (lon[:, None] - P[None, :, 1]) * KX)
-    w = 1.0 / np.maximum(d, 5.0) ** 2
-    return (w * P[None, :, 2]).sum(1) / w.sum(1), (w * P[None, :, 3]).sum(1) / w.sum(1)
+    H0, _, H20, _ = _iso_fields(iso, lat, lon)
+    return H0, H20
 
 
 def vol_geometry(code, root, tilts, pix):
