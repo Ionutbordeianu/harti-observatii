@@ -5,6 +5,7 @@ temperatura de strălucire 10,5 µm la Galați, calculată cu coeficienții de c
 import os, re, sys, time, math, shutil
 from datetime import datetime, timedelta, timezone
 import numpy as np, h5py, eumdac
+S = lambda v: float(np.asarray(v).ravel()[0])
 
 def grp(f):
     for k in ("data/ir_105_hr/measured", "data/ir_105/measured"):
@@ -73,7 +74,7 @@ def lat_of_y(y, lon_deg, x_unused=None):
 tot = 0
 for e in ent:
     k = num(e)
-    if k < 26:                       # emisfera sudică și tropicele: nu ne interesează
+    if k not in (35, 36):            # România: fâșiile 35 și 36 (testul din 19.12)
         continue
     t0 = time.time(); fn = os.path.join("fci", "c%04d.nc" % k)
     with p.open(entry=e) as src, open(fn, "wb") as dst:
@@ -102,16 +103,16 @@ for fn in sorted(os.listdir("fci")):
             continue
         i = int(np.argmin(np.abs(ys - yg))); j = int(np.argmin(np.abs(xs - xg))); jm = int(np.argmin(np.abs(xs + xg)))
         print("x în fișier: %.6f … %.6f rad; x Galați %.6f; coloana cu x=+%.6f: %d, cu x=-%.6f: %d" % (xs[0], xs[-1], xg, xg, j, xg, jm))
-        ds_ = g["effective_radiance"]; raw = ds_[i, j]
+        ds_ = g["effective_radiance"]; print("effective_radiance: formă", ds_.shape, "tip", ds_.dtype); raw = ds_[i, j]
         fill = ds_.attrs.get("_FillValue")
-        L = float(raw) * float(ds_.attrs.get("scale_factor", 1.0)) + float(ds_.attrs.get("add_offset", 0.0))
-        nm = lambda s: float(g["radiance_to_bt_conversion_" + s][()])
+        L = S(raw) * S(ds_.attrs.get("scale_factor", 1.0)) + S(ds_.attrs.get("add_offset", 0.0))
+        nm = lambda s: S(g["radiance_to_bt_conversion_" + s][()])
         wn, a, b = nm("coefficient_wavenumber"), nm("coefficient_a"), nm("coefficient_b")
         c1, c2 = nm("constant_c1"), nm("constant_c2")
         bt = (c2 * wn / math.log(1 + c1 * wn ** 3 / L) - b) / a
         print("Galați: fâșia %s, rând %d, coloana %d, radianță %.3f (brut %s, fill %s) → temperatura de strălucire 10,5 µm %.1f K (%.1f °C)"
               % (fn, i, j, L, raw, fill, bt, bt - 273.15))
-        Lm = float(ds_[i, jm]) * float(ds_.attrs.get("scale_factor", 1.0)) + float(ds_.attrs.get("add_offset", 0.0))
+        Lm = S(ds_[i, jm]) * S(ds_.attrs.get("scale_factor", 1.0)) + S(ds_.attrs.get("add_offset", 0.0))
         print("verificare semn x: la coloana simetrică temperatura ar fi %.1f K" % ((c2 * wn / math.log(1 + c1 * wn ** 3 / Lm) - b) / a))
         print("variabilele grupului ir_105/measured:", sorted(g.keys()))
         break
