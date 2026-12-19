@@ -1805,11 +1805,16 @@ def publish(force=False):
                 com = gh(conf, "GET", "/git/commits/" + ref["object"]["sha"])
                 t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
                 existing = {e["sha"]: True for e in t.get("tree", []) if e.get("type") == "blob"}
-                radar_keep = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob" and e["path"].startswith(("radar", "drumuri", "inundatii", "evaluare", "meteograme", "aplicatie/"))}
+                # se păstrează TOT ce au publicat celelalte scripturi (radar_galati.py, imgw.py, …); se înlocuiesc doar
+                # fișierele publicate aici. 19.12.2026: lista veche de prefixe (radar, drumuri, inundatii, evaluare,
+                # meteograme, aplicatie/) ștergea la fiecare publicare paginile IMGW (imgw.html, publicate de imgw.py la
+                # 3 ore), meteograma.html, sezonier, satelit, merge, portal etc., care reapăreau doar la publicarea următoare
+                own = {path for path, _ in files} | {".nojekyll"}
+                radar_keep = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob" and e["path"] not in own
+                              and not e["path"].startswith("data/")}     # data/ e doar al acestui script: ce nu mai e local dispare
         except Exception as e:
             log.warning("nu pot citi ce e publicat (%s)", e)
-        # fișierele publicate de radar_galati.py (radar, drumuri, inundații, evaluare, meteograme, aplicația) rămân;
-        # fără meteograme și aplicatie/ aici, paginile dispăreau de pe site la fiecare publicare a observațiilor
+        # fișierele publicate de celelalte scripturi rămân (vezi mai sus)
         tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s_} for p, s_ in radar_keep.items()]
         tree += [{"path": ".nojekyll", "mode": "100644", "type": "blob", "sha": nojk}]
         for path, local in files:
