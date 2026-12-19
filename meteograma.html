@@ -88,6 +88,12 @@ const ENS=[
  {id:"icon_seamless_eps",s:"ICON-EPS",days:8,ev:"ICON"}];
 const PRE=[["Galați",45.4353,28.008],["Brăila",45.2692,27.9575],["Tecuci",45.8481,27.4339],["Tulcea",45.1787,28.8053],["Focșani",45.6967,27.1867],["Iași",47.1585,27.6014],["București",44.4268,26.1025],["Constanța",44.1733,28.6383],["Cluj-Napoca",46.7712,23.6236],["Timișoara",45.7489,21.2087]];
 const HMAX=240,HIST=24,PTHR=0.2;
+// modelele IMGW (Polonia), în probă: NU intră în prognoza combinată și nici în ponderi (pagina Evaluare le verifică).
+// GRIB = valori numerice exacte, doar în nordul țării (decupajul IMGW, cca 47–48,8° N); grila = hărțile IMGW pe clase
+// de culoare (toată țara, doar intervalul precipitațiilor pe oră)
+const IMGW_GRIB=[{id:"imgw_alaro",n:"ALARO IMGW",model:"ALARO",c:"#e07a5f"},{id:"imgw_arome",n:"AROME IMGW",model:"AROME",c:"#c9a227"}];
+const IMGW_GRID=[["alaro4k0","ALARO IMGW"],["arome2k0","AROME IMGW"],["icon2k5","ICON IMGW"]];
+const IMGW_CL=[[0.1,0.2],[0.2,0.5],[0.5,1],[1,2],[2,5],[5,10],[10,15],[15,30],[30,null]];
 const COL={obs:"#0f7b6c",obsBg:"rgba(16,185,129,.07)",comb:"#111417",band:"rgba(148,158,172,.28)",night:"rgba(100,116,139,.07)",rain:"#2563eb",snow:"#38bdf8",sleet:"#a855f7",frz:"#e11d48",wind:"#374151",gust:"#cfd4da",grid:"#e9edf1",axis:"#667085"};
 let LOC={n:"Galați",lat:45.4353,lon:28.008},OFF=new Set(),POND=null,D=null,VIEW=null,HOV=null,RANGE=2;
 try{const s=JSON.parse(localStorage.getItem("mgrLoc")||"null");if(s&&isFinite(s.lat))LOC=s;OFF=new Set(JSON.parse(localStorage.getItem("mgrOff")||"[]"));const r=+localStorage.getItem("mgrRange");if(r)RANGE=r}catch(e){}
@@ -149,6 +155,35 @@ async function siteDet(repo){const base=location.origin+"/"+repo+"/data/";
   H.precipitation.push(k>=0&&S.prectot?Math.max(0,S.prectot[k])/len:null);
   H.snowfall.push(k>=0&&S.lssnow?Math.max(0,S.lssnow[k])*0.7/len:null)}
  return {h:H,run:r0}}
+async function gzBin(u){const r=await fetch(u);if(!r.ok)throw new Error("HTTP "+r.status);return new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())}
+// seria GRIB IMGW la punct (temperatura, vântul, precipitațiile), orară: temperatura și vântul interpolate liniar între
+// pașii modelului (ALARO 3 h, AROME 1 h), precipitațiile = cumulul pasului împărțit egal pe ore
+async function imgwGrib(m){const base=location.origin+"/harti-observatii/imgw/"+m.model+"/series/";
+ const ix=JSON.parse(await txt(base+"index.json?t="+Math.floor(Date.now()/600000)));const hrs=[...ix.hours].sort((a,b)=>a-b);
+ const rd=async h=>{const b=await gzBin(base+h+".bin?run="+ix.run);const k=b.indexOf(10),hd=JSON.parse(new TextDecoder().decode(b.slice(0,k)));
+  if(hd.run!==ix.run||hd.hour!==h)throw new Error("rulare amestecată");const [x0,y0,x1,y1,w,hh]=hd.grid;
+  if(LOC.lon<x0||LOC.lon>x1||LOC.lat<y0||LOC.lat>y1)return null;
+  const i=Math.round((LOC.lon-x0)*(w-1)/(x1-x0)),j=Math.round((LOC.lat-y0)*(hh-1)/(y1-y0)),dv=new DataView(b.buffer,b.byteOffset+k+1),o={};
+  hd.fields.forEach(([key,unit,span,lo,hi],n)=>{const q=dv.getUint16(2*(n*w*hh+j*w+i),true);o[key]=q===65535?null:lo+(hi-lo)*q/65534;if(key==="temperature_2m"&&o[key]!=null&&o[key]>150)o[key]-=273.15});return o};
+ const first=await rd(hrs[0]);if(!first)return null;           // punctul e în afara decupajului IMGW
+ const rows=[first];for(let n=1;n<hrs.length;n+=6){const part=await Promise.all(hrs.slice(n,n+6).map(rd));rows.push(...part)}
+ const r0=Date.UTC(+ix.run.slice(0,4),+ix.run.slice(4,6)-1,+ix.run.slice(6,8),+ix.run.slice(9,11))/1000;
+ const H={time:[],temperature_2m:[],wind_speed_10m:[],precipitation:[]};
+ for(let hh=hrs[0]+1;hh<=hrs[hrs.length-1];hh++){const n=hrs.findIndex(x=>x>=hh),hb=hrs[n],ha=hrs[n-1],f=(hh-ha)/(hb-ha),A=rows[n-1],B=rows[n];
+  const lin=k=>A[k]!=null&&B[k]!=null?A[k]+(B[k]-A[k])*f:null;
+  const ws=A.wind_u_10m!=null&&B.wind_u_10m!=null?Math.hypot(A.wind_u_10m,A.wind_v_10m)*3.6*(1-f)+Math.hypot(B.wind_u_10m,B.wind_v_10m)*3.6*f:null;
+  const pa=B.precipitation_accumulation,pb=A.precipitation_accumulation;
+  H.time.push(r0+hh*3600);H.temperature_2m.push(lin("temperature_2m"));H.wind_speed_10m.push(ws);H.precipitation.push(pa!=null&&pb!=null?Math.max(0,pa-pb)/(hb-ha):null)}
+ return {h:index(H),run:r0,step:hrs[1]-hrs[0]}}
+// clasa precipitațiilor IMGW la punct, pe ore (grila comună de 2,3 km din hărțile IMGW): Map(ora UTC → cod)
+async function imgwGrid(code){const b=await gzBin(location.origin+"/harti-observatii/imgw/grila/"+code+".bin?t="+Math.floor(Date.now()/600000));
+ const k=b.indexOf(10),hd=JSON.parse(new TextDecoder().decode(b.slice(0,k))),[la0,lo0,dla,dlo,ny,nx]=hd.grid;
+ const i=Math.round((LOC.lon-lo0)/dlo),j=Math.round((LOC.lat-la0)/dla);if(i<0||j<0||i>=nx||j>=ny)return null;
+ const M=new Map();hd.hours.forEach((x,n)=>{const v=x.valid;M.set(Date.UTC(+v.slice(0,4),+v.slice(4,6)-1,+v.slice(6,8),+v.slice(8,10))/1000,b[k+1+n*ny*nx+j*nx+i])});return M}
+function imgwTxt(c){if(c==null||c===255)return "fără date";if(c===0)return "uscat";const ph=c<10?"ploaie":c<20?"lapoviță":"ninsoare",[lo,hi]=IMGW_CL[c%10-1];return ph+" "+(hi==null?"> "+fmtN(lo,0):fmtN(lo,lo<1?1:0)+"–"+fmtN(hi,hi<1?1:0))+" mm/h"}
+async function loadImgw(){const g=await Promise.all(IMGW_GRIB.map(async m=>{try{const d=await imgwGrib(m);return d?{m,...d}:null}catch(e){return null}}));
+ const c=await Promise.all(IMGW_GRID.map(async([code,n])=>{try{const M=await imgwGrid(code);return M?{n,M}:null}catch(e){return null}}));
+ return {grib:g.filter(Boolean),grid:c.filter(Boolean)}}
 let OM_ACTIVE=0;const OM_Q=[];
 function omSlot(){return new Promise(res=>{const go=()=>{if(OM_ACTIVE<3){OM_ACTIVE++;res()}else OM_Q.push(go)};go()})}
 function omFree(){OM_ACTIVE--;const n=OM_Q.shift();if(n)n()}
@@ -222,13 +257,17 @@ async function load(){const my=++LOADN;$("#chips").innerHTML='<span class="lab">
  const el=det.find(r=>r.h&&r.h.elevation!=null);
  $("#info").innerHTML=esc(LOC.n)+" ("+fmtN(LOC.lat,3)+"°N, "+fmtN(LOC.lon,3)+"°E) · "+(obs?"măsurat: stația ANM <b>"+esc(obs.name)+"</b> ("+fmtN(obs.km,0)+" km)":"nicio stație ANM la cel mult 40 km: fără măsurători")+
   " · "+det.map(r=>"<b style='color:"+r.m.c+"'>"+r.m.n+"</b> "+(r.h?(r.run?"rularea "+utcF(r.run)+(r.stale?" <span class=err>(veche, exclusă)</span>":""):"rularea necunoscută"):"<span class=err>indisponibil</span>")).join(" · ")+
-  " · ansambluri: "+ens.map(e=>e.h?e.m.s:"<s>"+e.m.s+"</s>").join(", ")+" ("+D.mem+" scenarii) · combinat: "+(D.CT.src==="evaluare"?"ponderi după evaluarea la stațiile ANM":"ponderi egale");}
+  " · ansambluri: "+ens.map(e=>e.h?e.m.s:"<s>"+e.m.s+"</s>").join(", ")+" ("+D.mem+" scenarii) · combinat: "+(D.CT.src==="evaluare"?"ponderi după evaluarea la stațiile ANM":"ponderi egale");
+ loadImgw().then(I=>{if(my!==LOADN||!RAW)return;RAW.imgw=I;legend();draw();
+  $("#info").innerHTML+=" · <b>IMGW, în probă</b> (nu intră în combinat): "+(I.grib.length?I.grib.map(r=>"<b style='color:"+r.m.c+"'>"+r.m.n+"</b> GRIB rularea "+utcF(r.run)+" (valori exacte"+(r.step>1?", pas "+r.step+" h":"")+")").join(", "):"punctul e în afara decupajului GRIB IMGW (nordul țării)")+
+   (I.grid.length?"; precipitațiile pe clase de culoare: "+I.grid.map(x=>x.n).join(", ")+" (la cursor)":"")}).catch(()=>{});}
 function recompute(){D=build(RAW.det,RAW.ens,RAW.obs);legend()}
 function legend(){const L=$("#leg");L.innerHTML="";const add=(h,fn,cls)=>{const b=document.createElement("button");b.innerHTML=h;if(cls)b.className=cls;if(fn)b.onclick=fn;else b.style.cursor="default";L.appendChild(b)};
  if(RAW.obs)add('<span class="sw" style="border-color:'+COL.obs+'"></span><b>Măsurat ANM</b>');
  add('<span class="sw" style="border-color:'+COL.comb+';border-top-width:4px"></span><b>Combinat ('+D.on.length+')</b>');
  add('<span class="bx"></span>10–90% ('+D.mem+')');const s=document.createElement("span");s.className="sep";L.appendChild(s);
- RAW.det.forEach(r=>{if(!r.h)return;if(r.stale){add('<span class="sw'+(r.m.d?" d":"")+'" style="border-color:'+r.m.c+'"></span>'+r.m.n+' (rulare veche)',null,"off");return}add('<span class="sw'+(r.m.d?" d":"")+'" style="border-color:'+r.m.c+'"></span>'+r.m.n,()=>{if(OFF.has(r.m.id))OFF.delete(r.m.id);else{if(RAW.det.filter(x=>x.h&&!OFF.has(x.m.id)).length<=1)return;OFF.add(r.m.id)}try{localStorage.setItem("mgrOff",JSON.stringify([...OFF]))}catch(e){}recompute();draw()},OFF.has(r.m.id)?"off":"")})}
+ RAW.det.forEach(r=>{if(!r.h)return;if(r.stale){add('<span class="sw'+(r.m.d?" d":"")+'" style="border-color:'+r.m.c+'"></span>'+r.m.n+' (rulare veche)',null,"off");return}add('<span class="sw'+(r.m.d?" d":"")+'" style="border-color:'+r.m.c+'"></span>'+r.m.n,()=>{if(OFF.has(r.m.id))OFF.delete(r.m.id);else{if(RAW.det.filter(x=>x.h&&!OFF.has(x.m.id)).length<=1)return;OFF.add(r.m.id)}try{localStorage.setItem("mgrOff",JSON.stringify([...OFF]))}catch(e){}recompute();draw()},OFF.has(r.m.id)?"off":"")});
+ ((RAW.imgw&&RAW.imgw.grib)||[]).forEach(r=>add('<span class="sw d" style="border-color:'+r.m.c+'"></span>'+r.m.n+' (în probă)',()=>{if(OFF.has(r.m.id))OFF.delete(r.m.id);else OFF.add(r.m.id);try{localStorage.setItem("mgrOff",JSON.stringify([...OFF]))}catch(e){}draw()},OFF.has(r.m.id)?"off":""))}
 function setRange(d,keep){RANGE=d;try{localStorage.setItem("mgrRange",d)}catch(e){}document.querySelectorAll("#rng button").forEach(b=>b.classList.toggle("on",+b.dataset.d===d));
  if(!D)return;VIEW=[D.now-HIST*3600,Math.min(D.t1,D.now+d*86400)];HOV=null;draw()}
 document.querySelectorAll("#rng button").forEach(b=>b.onclick=()=>setRange(+b.dataset.d));
@@ -236,6 +275,7 @@ document.querySelectorAll("#rng button").forEach(b=>b.onclick=()=>setRange(+b.da
 // ---------- desen ----------
 const cv=$("#cv");let G=null;
 function niceStep(span,n){const r=span/n,p=Math.pow(10,Math.floor(Math.log10(r))),f=r/p;return (f<1.5?1:f<3?2:f<7?5:10)*p}
+const imgwOn=()=>((RAW&&RAW.imgw&&RAW.imgw.grib)||[]).filter(r=>!OFF.has(r.m.id));
 function draw(){if(!D||!VIEW)return;const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr}
  const g=cv.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
  const L=44,R=12,top=20,pw=W-L-R,hT=Math.round((H-top-70)*0.58),hP=Math.round((H-top-70)*0.2),hA=20,hW=H-top-70-hT-hP-hA;
@@ -250,7 +290,7 @@ function draw(){if(!D||!VIEW)return;const dpr=window.devicePixelRatio||1,W=cv.cl
  g.restore();
  // scara temperaturii
  let lo=Infinity,hi=-Infinity;const acc=v=>{if(v!=null&&isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v)}};
- T.forEach((t,i)=>{if(!vis[i])return;acc(D.CT.a[i]);acc(D.BL[i]);acc(D.BH[i]);acc(D.O.t[i]);D.on.forEach(r=>acc(at(r.h,"temperature_2m",t)))});
+ T.forEach((t,i)=>{if(!vis[i])return;acc(D.CT.a[i]);acc(D.BL[i]);acc(D.BH[i]);acc(D.O.t[i]);D.on.forEach(r=>acc(at(r.h,"temperature_2m",t)));imgwOn().forEach(r=>{if(t>=D.now)acc(at(r.h,"temperature_2m",t))})});
  if(!isFinite(lo)){lo=-5;hi=5}const st=niceStep(Math.max(hi-lo,4),5);lo=Math.floor((lo-0.5)/st)*st;hi=Math.ceil((hi+0.5)/st)*st;
  const YT=v=>yT0+hT-(v-lo)/(hi-lo)*hT;
  g.font="11px system-ui,sans-serif";g.textAlign="right";g.textBaseline="middle";
@@ -262,6 +302,7 @@ function draw(){if(!D||!VIEW)return;const dpr=window.devicePixelRatio||1,W=cv.cl
  T.forEach((t,i)=>{if(D.BL[i]!=null&&D.BH[i]!=null)seg.push([X(t),D.BL[i],D.BH[i]]);else flush()});flush();
  const line=(arr,col,wd,dash)=>{g.strokeStyle=col;g.lineWidth=wd;g.setLineDash(dash?[6,4]:[]);g.lineJoin="round";g.beginPath();let pen=false;arr.forEach(([t,v])=>{if(v==null||!isFinite(v)){pen=false;return}const x=X(t),y=YT(v);if(pen)g.lineTo(x,y);else{g.moveTo(x,y);pen=true}});g.stroke();g.setLineDash([])};
  D.on.slice().reverse().forEach(r=>line(T.filter(t=>t>=D.now).map(t=>[t,at(r.h,"temperature_2m",t)]),r.m.c,1.6,r.m.d));
+ imgwOn().forEach(r=>line(T.filter(t=>t>=D.now).map(t=>[t,at(r.h,"temperature_2m",t)]),r.m.c,1.4,true));
  line(T.map((t,i)=>[t,D.CT.a[i]]),COL.comb,3.2);
  line(T.map((t,i)=>[t,D.O.t[i]]),COL.obs,2.6);
  g.fillStyle=COL.obs;T.forEach((t,i)=>{if(D.O.t[i]!=null&&new Date(t*1000).getUTCHours()%3===0&&vis[i]){g.beginPath();g.arc(X(t),YT(D.O.t[i]),2.6,0,7);g.fill()}});
@@ -327,6 +368,8 @@ function chips(t){const i=D.T.indexOf(t),c=$("#chips");if(i<0){c.innerHTML="";re
  if(D.CT.a[i]!=null)h+='<span class="c" style="border-color:#111"><i style="background:#111"></i>Combinat '+fmtN(D.CT.a[i],1)+'°</span>';
  L.forEach(x=>h+='<span class="c" style="border-color:'+x.m.c+'"><i style="background:'+x.m.c+'"></i>'+x.m.n+' '+fmtN(x.v,1)+'°</span>');
  if(D.BL[i]!=null)h+='<span class="c" style="border-color:#c9ced6">10–90%: '+fmtN(D.BL[i],1)+'…'+fmtN(D.BH[i],1)+'°</span>';
+ imgwOn().forEach(r=>{const v=at(r.h,"temperature_2m",t);if(v==null)return;const p=at(r.h,"precipitation",t);h+='<span class="c" style="border-color:'+r.m.c+';border-style:dashed"><i style="background:'+r.m.c+'"></i>'+r.m.n+' '+fmtN(v,1)+'°'+(p!=null?' · '+fmtN(p,1)+' mm/h':'')+'</span>'});
+ ((RAW.imgw&&RAW.imgw.grid)||[]).forEach(x=>{if(!x.M.has(t))return;h+='<span class="c" style="border-color:#c9a227;border-style:dashed">'+x.n+' (clase): '+imgwTxt(x.M.get(t))+'</span>'});
  const b=D.blocks.find(b=>t>b.a&&t<=b.b);if(b&&b.P!=null)h+='<span class="c" style="border-color:#2563eb">'+fmtN(b.P,1)+' mm / '+((b.b-b.a)/3600)+' h'+(b.prob!=null?' · '+Math.round(b.prob*100)+'%':'')+'</span>';
  if(D.CW.a[i]!=null)h+='<span class="c" style="border-color:#4b5563">vânt '+fmtN(D.CW.a[i],0)+(D.CG.a[i]!=null?', rafale '+fmtN(D.CG.a[i],0):'')+' km/h</span>';
  c.innerHTML=h}
