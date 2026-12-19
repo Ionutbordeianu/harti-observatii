@@ -52,6 +52,9 @@ select{width:100%;padding:5px 6px}
   <aside>
     <h2>Sursa</h2>
     <select id="src"><option value="C">Compozit 7 radare (fasciculul cel mai jos)</option><option value="MED">Medgidia</option><option value="BAR">Bârnova</option><option value="BUC">București</option><option value="BOB">Bobohalma</option><option value="CRA">Craiova</option><option value="ORA">Oradea</option><option value="TIM">Timișoara</option></select>
+    <h2>Avertizare: efect de tren</h2>
+    <label class="tg"><input type="checkbox" id="tren" checked> Efect de tren (celule noi în același loc)</label>
+    <div id="treninfo" style="font-size:11.5px;color:var(--muted);line-height:1.45;margin:2px 0 4px"></div>
     <h2>Produs</h2>
     <div id="prods"></div>
     <label id="cvbox" class="tg" style="display:none;margin-top:6px">Parametrul <select id="cvsel"></select></label>
@@ -64,8 +67,6 @@ select{width:100%;padding:5px 6px}
     <label class="tg" style="display:block">Hartă de fundal <select id="base"></select></label>
     <label class="tg"><input type="checkbox" id="rings"> Radarele și raza lor (230 km)</label>
     <label class="tg"><input type="checkbox" id="arrows" checked> Săgeți de deplasare (drumul în 30 min)</label>
-    <label class="tg"><input type="checkbox" id="tren" checked> Efect de tren (celule noi în același loc)</label>
-    <div id="treninfo" style="font-size:11.5px;color:var(--muted);line-height:1.45;margin:2px 0 4px"></div>
     <label class="tg">Opacitate <input type="range" id="op" min="20" max="100" value="80"></label>
     <h2>Satelit Meteosat</h2>
     <label class="tg" style="display:block">Produsul <select id="satp"></select></label>
@@ -79,7 +80,7 @@ select{width:100%;padding:5px 6px}
     <div id="satinfo" style="font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:4px"></div>
     <details id="satexp" style="font-size:12px;line-height:1.5;margin-top:6px;display:none"><summary style="cursor:pointer">Cum recunoști vârfurile furtunilor pe această imagine</summary><div id="satexpt"></div></details>
   </aside>
-  <div id="wrap"><div id="map"></div><div id="cmpbar" style="display:none" aria-label="Linia de comparare"><div class="h">⇆</div></div><div id="cmpl" class="cmpt" style="display:none"></div><div id="cmpr" class="cmpt" style="display:none"></div><div id="msg"></div><div id="hov"></div></div>
+  <div id="wrap"><div id="map"></div><div id="cmpbar" style="display:none" aria-label="Linia de comparare"><div class="h">⇆</div></div><div id="cmpl" class="cmpt" style="display:none"></div><div id="cmpr" class="cmpt" style="display:none"></div><div id="msg"></div><div id="hov"></div><div id="trenbar" role="alert" style="display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:34px;z-index:5;max-width:92%;padding:6px 12px;border-radius:8px;color:#fff;font-size:13px;font-weight:600;box-shadow:0 1px 6px rgba(0,0,0,.45);cursor:pointer"></div></div>
   <section id="bul"></section>
   <div id="bar"><button id="prev" aria-label="Cadrul anterior">‹</button><button id="play" aria-label="Animație">▶</button><button id="next" aria-label="Cadrul următor">›</button><span id="when"></span><input type="range" id="slider" min="0" max="0" value="0" aria-label="Momentul"></div>
   <div id="leg"></div>
@@ -518,6 +519,11 @@ function trenShow(){if(!map)return;const on=document.getElementById('tren').chec
  const Z=(on&&T&&T.zone)||[];
  map.getSource('tren').setData({type:'FeatureCollection',features:Z.map(z=>({type:'Feature',properties:{nivel:z.nivel},geometry:{type:'Polygon',coordinates:[circle(z.lat,z.lon,(T.praguri||{}).r_km||10)]}}))});
  for(const id of ['tren-f','tren-l'])map.setLayoutProperty(id,'visibility',on?'visible':'none');
+ const bar=document.getElementById('trenbar');
+ if(on&&Z.length){const hi=Z.some(z=>z.nivel==='ridicat');bar.style.background=hi?'#b3166f':'#c8640c';
+  bar.textContent=(hi?'Risc ridicat de efect de tren: ':'Efect de tren observat: ')+Z.length+(Z.length===1?' zonă':' zone')+' cu celule noi formate succesiv în același loc — detalii în stânga, sus';
+  bar.style.display='block';bar.onclick=()=>{const z=Z.find(q=>q.nivel==='ridicat')||Z[0];map.flyTo({center:[z.lon,z.lat],zoom:Math.max(map.getZoom(),8)})}}
+ else bar.style.display='none';
  if(!on){inf.innerHTML='';return}
  if(!T){inf.textContent='Analiza efectului de tren nu e disponibilă încă.';return}
  const hm=x=>x?x.slice(11,16):'–',P=T.praguri||{};
@@ -554,19 +560,26 @@ const SATP=[
  ['conv','Convection RGB',{cand:[['msg_fes','rgb_convection',MSG0]],day:1}],
  ['micro','Day Microphysics RGB',{cand:[['msg_fes','rgb_microphysics',MSG0]],day:1}],
  ['hrv','HRV RGB Europa (1 km)',{cand:[['msg_fes','rgb_eview',MSG0]],day:1}],
- ['phase','Cloud Phase RGB',{cand:[['mtg_fd','rgb_cloudphase',M12]],day:1}]];
+ ['phase','Cloud Phase RGB',{cand:[['mtg_fd','rgb_cloudphase',M12]],day:1}],
+ ['wv','Vapori de apă 6,2 µm (aer uscat, anomalii în altitudine)',{cand:[['msg_fes','wv062',MSG0]]}],
+ ['airm','Airmass RGB (mase de aer, jeturi, intruziuni uscate)',{cand:[['msg_fes','rgb_airmass',MSG0]]}]];
 const SPD=Object.fromEntries(SATP.map(p=>[p[0],p]));
 const OVL={li:{cand:[['mtg_fd','li_afa',M12]],nm:'fulgere (Lightning Imager)'},rdt:{cand:[['msg_fes','rdt',MSG0]],style:'rdt_black',nm:'RDT (NWC SAF)'}};
 // explicațiile: rezumate în cuvintele noastre din manualul EUMeTrain (și din ghidurile EUMeTrain ale fiecărui RGB)
 const OTX='<p><b>Vârful care depășește nicovala</b> (overshooting top): o cupolă deasupra nicovalei, unde curentul ascendent foarte puternic trece de nivelul de echilibru. Durează adesea sub 15 min, uneori sub 5 min, și are cel mult ~15 km diametru, deci se vede doar pe imagini detaliate și dese.</p>';
+const GWX='<p><b>Undele de gravitație</b>: benzi paralele de nori, ca niște valuri, care pornesc din jurul vârfului furtunii și se pot vedea și dincolo de marginea nicovalei. Apar când un curent ascendent puternic lovește tropopauza. Se văd pe vizibil, pe sandwich și uneori pe vaporii de apă.</p>'+
+ '<p><b>Pana de deasupra nicovalei</b> (AACP): o pană de nori care pornește din vârf și se întinde în aval, deasupra nicovalei; pe infraroșu e adesea mai caldă decât nicovala de sub ea (de aici forma de U/V rece). Apare în medie cu ~18 minute înainte de grindină mare, vânt puternic sau tornade la sol (Bedka et al., 2018) și se schimbă repede, deci e nevoie de imagini dese.</p>'+
+ '<p><b>Undele „de navă”</b>: valuri în formă de V în aval de vârful care depășește nicovala, ca valurile din urma unei nave. Se văd mai ales pe sandwich, când soarele e jos.</p>';
 const SEXP={
  geo:'<p>Imagine de ansamblu. Ziua, culorile reale: norii groși de furtună sunt albi strălucitori; dimineața și seara, soarele jos pune umbre care scot în relief vârfurile. Noaptea se vede doar norul din infraroșu peste luminile orașelor: pentru vârfuri, alege IR 10,5 µm colorat.</p>'+OTX,
- vis:OTX+'<p>Pe vizibil, vârfurile apar ca zone „cocoloșite”, cu textură și umbre, în norul convectiv matur. Se văd cel mai bine dimineața și seara, când soarele jos lungește umbrele. Doar ziua.</p>',
- ir:OTX+'<p>Pe IR 10,5 µm colorat, un grup mic de pixeli foarte reci arată un vârf, ziua și noaptea. Atenție: vârful nu e întotdeauna cel mai rece loc al norului.</p><p><b>Inelul rece și U/V rece</b>: o zonă rece în formă de inel în jurul unui punct mai cald, respectiv o zonă rece în formă de U sau V, cu o zonă caldă apropiată în interior și una mai depărtată, în aval. Inelul apare la forfecare slabă a vântului în altitudine, U/V la forfecare puternică. Când persistă 30–40 min, sunt asociate cu vreme severă: în studiul Bedka et al. (2011), 74% din cazuri au avut grindină peste 2 cm, vânt peste 25 m/s sau tornadă.</p><p><b>Pana de cirrus deasupra nicovalei</b> pornește din vârf, în aval; e mai caldă decât nicovala și o maschează.</p><p>Culorile EUMETSAT, de la cel mai rece la mai cald: roșu închis, roșu, galben, cian, albastru închis, apoi gri (alb → negru) pentru norii mai calzi.</p>',
- sand:OTX+'<p>Sandwich: vizibilul dă forma 3D a norului (umbre, textură), iar IR 10,5 µm colorat, pus semitransparent peste, dă temperatura vârfului. Combinația e cea recomandată în manual pentru a găsi și a urmări vârfurile; aici, doar părțile reci colorate ale IR se suprapun. Doar ziua.</p>',
+ vis:OTX+GWX+'<p>Pe vizibil, vârfurile apar ca zone „cocoloșite”, cu textură și umbre, în norul convectiv matur. Se văd cel mai bine dimineața și seara, când soarele jos lungește umbrele. Doar ziua.</p>',
+ ir:OTX+'<p>Pe IR 10,5 µm colorat, un grup mic de pixeli foarte reci arată un vârf, ziua și noaptea. Atenție: vârful nu e întotdeauna cel mai rece loc al norului.</p><p><b>Inelul rece și U/V rece</b>: o zonă rece în formă de inel în jurul unui punct mai cald, respectiv o zonă rece în formă de U sau V, cu o zonă caldă apropiată în interior și una mai depărtată, în aval. Inelul apare la forfecare slabă a vântului în altitudine, U/V la forfecare puternică. Când persistă 30–40 min, sunt asociate cu vreme severă: în studiul Bedka et al. (2011), 74% din cazuri au avut grindină peste 2 cm, vânt peste 25 m/s sau tornadă.</p><p><b>Pana de cirrus deasupra nicovalei</b> pornește din vârf, în aval; e mai caldă decât nicovala și o maschează.</p><p>Culorile EUMETSAT, de la cel mai rece la mai cald: roșu închis, roșu, galben, cian, albastru închis, apoi gri (alb → negru) pentru norii mai calzi.</p>', wv:'<p>Vapori de apă 6,2 µm: umezeala din troposfera medie și superioară, ziua și noaptea. Alb = aer umed sau nori înalți; gri închis–negru = aer uscat care coboară din altitudine. Benzile uscate întunecate arată adesea anomalii de vorticitate potențială, care pot întări convecția când ajung deasupra unei zone instabile.</p><p>Pentru <b>efectul de tren</b>, manualul folosește animații de câteva ore pe vaporii de apă: se vede dacă sistemul ca întreg stă pe loc și dacă norii noi se formează mereu în același loc (la noi, bifa „Efect de tren” din stânga, sus).</p>'+GWX+'<p>Meteosat de la 0°, la 15 min.</p>',
+ airm:'<p>Airmass RGB: masele de aer și zonele dinamice, ziua și noaptea. Roșu-maroniu = aer uscat coborât din stratosferă (jet, anomalie de vorticitate potențială), verde = aer cald cu tropopauza înaltă, albastru–violet = aer rece. Norii groși, înalți (inclusiv cei de furtună) sunt albi.</p><p>Manualul îl folosește pentru a vedea zonele de difluență din altitudine în care convecția se organizează și se poate repeta în același loc (efectul de tren).</p><p>Meteosat de la 0°, la 15 min.</p>',
+
+ sand:OTX+GWX+'<p>Sandwich: vizibilul dă forma 3D a norului (umbre, textură), iar IR 10,5 µm colorat, pus semitransparent peste, dă temperatura vârfului. Combinația e cea recomandată în manual pentru a găsi și a urmări vârfurile; aici, doar părțile reci colorate ale IR se suprapun. Doar ziua.</p>',
  conv:OTX+'<p>Convection RGB: norul convectiv matur e roșiatic, iar vârfurile cu curenți ascendenți puternici apar ca pixeli galbeni (particule mici de gheață). Atenție: unii pixeli galbeni vin doar din vârfuri foarte reci (în jur de −70 °C) cu particule obișnuite, fără curent ascendent puternic. Doar ziua; Meteosat de la 0°, la 15 min.</p>',
  micro:OTX+'<p>Day Microphysics RGB: norul convectiv matur, gros, cu cristale mari, e roșiatic; vârfurile apar mai ales ca pixeli portocalii (cristale mici de gheață). Doar ziua; Meteosat de la 0°, la 15 min.</p>',
- hrv:OTX+'<p>HRV RGB: canalul vizibil de înaltă rezoluție al Meteosat de la 0° (1 km), pentru forma 3D a norilor: vârfurile se văd ca la vizibil, cu umbre. Doar ziua; la 15 min.</p>',
+ hrv:OTX+GWX+'<p>HRV RGB: canalul vizibil de înaltă rezoluție al Meteosat de la 0° (1 km), pentru forma 3D a norilor: vârfurile se văd ca la vizibil, cu umbre. Doar ziua; la 15 min.</p>',
  phase:OTX+'<p>Cloud Phase RGB (Meteosat-12): faza și mărimea particulelor de la vârful norului. Norii de gheață groși acoperiți de cristale mari sunt albastru mediu; furtunile cu curent ascendent puternic au adesea cristale mici la vârf și apar albastru deschis. Doar ziua.</p>'};
 let SATCAP={},satFetchT=0;          // ultima imagine și pasul fiecărui strat EUMETSAT
 async function capOf(ws,ly){const k=ws+':'+ly;const c=SATCAP[k];if(c&&Date.now()-c.at<240e3)return c.ok?c:null;
