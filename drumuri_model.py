@@ -250,6 +250,6 @@ def road_state(Ts, W, I, S, frost, frz_now):
     return st
 
 
-RECOM = ["fără intervenție", "monitorizare (carosabil ≤ +2 °C)", "sare preventiv", "sare / material antiderapant",
+RECOM = ["fără intervenție", "monitorizare (carosabil umed sub +4 °C)", "sare preventiv", "sare / material antiderapant",
          "plug + sare"]
 RECOM_COL = ["#00000000", "#9fd0ff", "#ffd24d", "#ff7a1a", "#d0302a"]

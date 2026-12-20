@@ -299,6 +299,26 @@ def ens(ms, tv, name):
     return np.where(n > 0, acc / np.where(n > 0, n, 1), np.nan).astype(np.float32)
 
 
+def ens_sd(ms, tv, name):
+    """abaterea standard ponderată între modele (împrăștierea ansamblului), pentru incertitudinea prognozei"""
+    vals = []; ws = []
+    wv = _W.get(VARMAP.get(name), {})
+    for k in ms:
+        try:
+            a = m_at(k, tv, name)
+        except Exception:
+            a = None
+        if a is not None:
+            vals.append(a); ws.append(float(wv.get(rg.SM_MODELS[k[0]][0], 1.0)))
+    if len(vals) < 2:
+        return None
+    A = np.stack(vals).astype(np.float64); w = np.asarray(ws)[:, None]
+    ok = np.isfinite(A); wn = np.where(ok, w, 0.0); n = wn.sum(0)
+    m = np.where(ok, A, 0).__mul__(wn).sum(0) / np.where(n > 0, n, 1)
+    v = (wn * np.where(ok, (A - m) ** 2, 0)).sum(0) / np.where(n > 0, n, 1)
+    return np.where(n > 0, np.sqrt(v), np.nan).astype(np.float32)
+
+
 VERIF = os.path.join(DD, "verif_modele.json")
 VER_RADIUS_KM = 100.0          # stațiile ANM până la 100 km de Galați
 VER_DAYS = 7                   # fereastra pentru ponderi
@@ -631,6 +651,7 @@ def forecast_series(t0, an):
         a = max(0.0, 1.0 - (tv - an["t"]).total_seconds() / 3600.0 / rg.WX_KEEP_H) if an is not None else 0.0
         T = ens(ms, tv, "t2m"); Td = ens(ms, tv, "td2m"); U = ens(ms, tv, "wind"); CL = ens(ms, tv, "cloud")
         PR = ens(ms, tv, "prectot"); SN = ens(ms, tv, "lssnow"); GG = ens(ms, tv, "gust")
+        TSD = ens_sd(ms, tv, "t2m")
         if T is None:
             continue
         if GG is not None and dG is not None:
@@ -700,7 +721,7 @@ def forecast_series(t0, an):
         if L == 0 and an is not None and an.get("wu") is not None and an.get("wv") is not None:
             WU = an["wu"].copy(); WV = an["wv"].copy()
         out.append({"t": tv, "L": L, "T": T, "Td": Td, "U": U, "G": GG, "CL": CL, "rain": rain, "snow": snow, "frz": frz, "src": psrc,"imgw":audit,
-                    "wu": WU, "wv": WV})
+                    "wu": WU, "wv": WV, "Tsd": TSD if TSD is not None else np.zeros(T.shape, np.float32)})
     return tf, out
 
 
@@ -752,20 +773,69 @@ class Pts:
         return v
 
 
-def recommend(snaps, Ls):
-    """recomandarea la fiecare termen, după stările din următoarele 3 ore (inclusiv termenul)"""
+# Recomandarea urmează matricea de decizie a serviciilor de iarnă din Marea Britanie (NWSRG / Well-managed Highway
+# Infrastructure; ex. matricea „Winter Service call-out” a consiliilor locale): pragul de decizie e temperatura
+# carosabilului de 0 °C, nu cea a aerului; carosabil umed peste 0 °C și sub +4 °C = monitorizare; carosabil umed (sau
+# brumă / ceață) care ajunge la ≤ 0 °C = sare preventiv, terminată înainte de îngheț; carosabil uscat = de regulă nimic.
+# Incertitudinea (Met Office, prognoza probabilistă a temperaturii carosabilului): P(Ts ≤ 0 °C) dintr-o eroare de bază a
+# prognozei carosabilului + împrăștierea modelelor; decizia se ia pe tronson (cum se planifică traseele de împrăștiere),
+# nu pe celulă: probabilitatea se mediază pe celulele de drum din raza RUTA_KM, iar punctele reci izolate (poduri,
+# văi, zone înalte) se păstrează doar dacă sunt clar sub prag la ele (P ≥ P_PUNCT).
+SIGMA0 = 1.0        # °C, eroarea de bază a temperaturii carosabilului prognozate (alegere; de calibrat cu stații RWIS)
+P_SARE = 0.5        # tronson: sare preventiv de la 50 % probabilitate de carosabil ≤ 0 °C
+P_PUNCT = 0.8       # punct izolat: sare preventiv doar dacă e foarte probabil
+P_MON = 0.2
+T_MON = 4.0         # carosabil umed sub +4 °C: monitorizare
+RUTA_KM = 5.0
+
+
+def route_matrix(lat, lon, radius_km=RUTA_KM):
+    """matricea (rară) de mediere pe tronson: fiecare celulă de drum = media celulelor de drum din raza dată"""
+    from scipy.spatial import cKDTree
+    from scipy.sparse import coo_matrix
+    xy = np.column_stack([np.asarray(lon, np.float64) * rg.KX, np.asarray(lat, np.float64) * rg.KY])
+    pairs = cKDTree(xy).query_pairs(radius_km, output_type="ndarray")
+    n = len(xy)
+    r = np.concatenate([pairs[:, 0], pairs[:, 1], np.arange(n)]); c = np.concatenate([pairs[:, 1], pairs[:, 0], np.arange(n)])
+    M = coo_matrix((np.ones(r.size), (r, c)), shape=(n, n)).tocsr()
+    deg = np.asarray(M.sum(1)).ravel()
+    return M.multiply(1.0 / deg[:, None]).tocsr()
+
+
+def _phi(x):
+    from scipy.special import ndtr
+    return ndtr(x)
+
+
+def recommend(snaps, Ls, route=None):
+    """recomandarea la fiecare termen, după stările din următoarele 3 ore (inclusiv termenul; tratamentul preventiv
+       trebuie terminat înainte de îngheț). route: matricea de mediere pe tronson (None = fără, ex. poduri)"""
     rec = {}
     for i, L in enumerate(Ls):
         win = [snaps[j] for j, L2 in enumerate(Ls) if L <= L2 <= L + 180]
         st = np.stack([w["st"] for w in win]); Ts = np.stack([w["Ts"] for w in win]); S = np.stack([w["S"] for w in win])
-        W = np.stack([w["W"] for w in win])
-        r = np.zeros(st.shape[1], np.uint8)
-        r[(Ts <= 2.0).any(0)] = 1
-        r[((Ts <= 1.0) & ((W > 0.02) | (st == 2))).any(0) | (st == 2).any(0)] = 2
-        FG = np.stack([w.get("fog", np.zeros(st.shape[1], bool)) for w in win])
-        r[((FG & (Ts <= 0.0)).any(0)) & (r < 2)] = 2           # ceață pe carosabil înghețat: sare preventiv
-        r[np.isin(st, (3, 4, 5)).any(0)] = 3
-        r[(S >= 2.0).any(0) & (Ts <= 0.5).any(0)] = 4            # ≥ 2 mm apă ≈ 2 cm de zăpadă
+        W = np.stack([w["W"] for w in win]); I = np.stack([w["I"] for w in win]); FR = np.stack([w["frost"] for w in win])
+        n = st.shape[1]
+        FG = np.stack([w.get("fog", np.zeros(n, bool)) for w in win])
+        SD = np.stack([w.get("sd", np.zeros(n, np.float32)) for w in win])
+        sig = np.sqrt(SIGMA0 ** 2 + np.nan_to_num(SD) ** 2)
+        moist = (W > 0.02) | (I > 0.02) | (FR > 0.005) | FG          # umed, gheață, brumă sau ceață
+        p = (_phi((0.0 - Ts) / sig) * moist).max(0)                   # P(carosabil umed ≤ 0 °C) în fereastră
+        pd = _phi((0.0 - Ts) / sig).max(0)
+        if route is not None and n:
+            pr = route @ p
+        else:
+            pr = p
+        r = np.zeros(n, np.uint8)
+        r[((Ts <= T_MON) & (W > 0.02)).any(0) | (pd >= P_MON)] = 1
+        r[(pr >= P_SARE) | (p >= P_PUNCT)] = 2
+        # gheață sau brumă: sare / antiderapant, cu aceeași regulă de tronson (o celulă izolată la −0,1 °C între vecini
+        # la +0,5 °C e zgomot de interpolare, nu gheață); poleiul vine din precipitație și rămâne pe celulă
+        sure = (pr >= P_SARE) | (p >= P_PUNCT)
+        ice = np.isin(st, (3, 4)).any(0)
+        qi = (route @ ice.astype(np.float64)) if (route is not None and n) else ice.astype(np.float64)
+        r[(sure & (qi >= 0.5)) | (ice & (p >= P_PUNCT)) | (st == 5).any(0)] = 3
+        r[(S >= 2.0).any(0) & (Ts <= 0.5).any(0)] = 4                # ≥ 2 mm apă ≈ 2 cm de zăpadă: plug + sare
         rec[L] = r
     return rec
 
@@ -1024,10 +1094,18 @@ def main():
     except Exception as e:
         log.warning("inundații locale: calculul a eșuat (%s)", e)
         flood = None
-    rec_t = recommend([s[1]["teren"] for s in snaps], Ls)
+    try:
+        rt1 = route_matrix(GL.ravel()[idx], GO.ravel()[idx])
+    except Exception as e:
+        log.warning("tronsoane 1 km: %s", e); rt1 = None
+    rec_t = recommend([s[1]["teren"] for s in snaps], Ls, rt1)
     rec_p = recommend([s[1]["pod"] for s in snaps], Ls)
     if roads5 is not None:
-        rec5_t = recommend([s["teren"] for s in snaps5], Ls)
+        try:
+            rt5 = route_matrix(lat5a, lon5a)
+        except Exception as e:
+            log.warning("tronsoane 500 m: %s", e); rt5 = None
+        rec5_t = recommend([s["teren"] for s in snaps5], Ls, rt5)
         rec5_p = recommend([s["pod"] for s in snaps5], Ls)
     # 3. ieșiri pe fereastră
     files = []; files5 = []
@@ -1378,7 +1456,11 @@ def main_tara():
         sn = snapshot_pair(roads, F, idx, pos_b)
         sn["tro"] = {"D": drift.D.copy(), "P": drift.P.copy(), "zs": snowc.at(F["t"])}
         snaps.append((F, sn)); Ls.append(F["L"])
-    rec_t = recommend([s_[1]["teren"] for s_ in snaps], Ls)
+    try:
+        rtt = route_matrix(GL.ravel()[idx], GO.ravel()[idx])
+    except Exception as e:
+        log.warning("tronsoane țară: %s", e); rtt = None
+    rec_t = recommend([s_[1]["teren"] for s_ in snaps], Ls, rtt)
     # 3. ieșirile pe grila de 2 km: starea drumului doar în celulele cu drumuri; aerul, vântul și precipitațiile pe toată
     # țara (media celor 4 celule de 1 km; peste drumuri, valoarea din celula drumului)
     bi, bj = C["bi"], C["bj"]
@@ -1697,12 +1779,17 @@ def snapshot_pair(roads, F, idx, pos_b):
         fog = np.where(np.isfinite(Tp), fog, False)
     except Exception:
         fog = np.zeros(P.n, bool)
+    try:
+        sd = np.nan_to_num(P.get("Tsd", F["Tsd"]), nan=0.0)
+    except Exception:
+        sd = np.zeros(P.n, np.float32)
     out = {}
     for kind, r in roads.items():
         fz = frz if kind == "teren" else frz[pos_b]
         fg = fog if kind == "teren" else fog[pos_b]
+        sdk = sd if kind == "teren" else sd[pos_b]
         out[kind] = {"Ts": r.Ts.copy(), "W": r.W.copy(), "I": r.I.copy(), "S": r.S.copy(), "frost": r.frost.copy(),
-                     "st": dm.road_state(r.Ts, r.W, r.I, r.S, r.frost, fz), "fog": fg}
+                     "st": dm.road_state(r.Ts, r.W, r.I, r.S, r.frost, fz), "fog": fg, "sd": sdk}
     return out
 
 
