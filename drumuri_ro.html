@@ -134,7 +134,8 @@ function gVal(gd,p,i,j){const P=g1(gd,'stp',i,j)!==null;
  if(p==='rst'){const a=g1(gd,'rst',i,j),b=g1(gd,'rsp',i,j);return a===null?b:(b===null?a:Math.min(a,b))}
  if(p==='sn'){const s=g1(gd,'sn',i,j);return s===null?null:snowCm(s,g1(gd,'ta',i,j)??0)}
  if(p==='tro'){const t=g1(gd,'tro',i,j);if(t===null)return null;return t>=2?t:((g1(gd,'pbs',i,j)??0)>=20?-1:null)}
- if(g1(gd,'st',i,j)===null)return null;               // aerul și vântul: doar pe celulele cu drumuri, ca pe țară
+ // aerul și vântul: pe toate celulele zonei, ca pe harta țării (20.12.2026: înainte doar pe celulele cu drumuri, iar
+ // în zona Galați harta rămânea goală între drumuri)
  if(p==='u'){const u=g1(gd,'u',i,j);return u===null?null:u*3.6}
  return g1(gd,p,i,j)}
 const BLANK='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4XmNgYGBgAAAABQABGWkDzwAAAABJRU5ErkJggg==';
