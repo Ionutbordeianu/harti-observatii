@@ -640,6 +640,75 @@ def glofas_alerta(gf, now):
     json.dump(st, open(GA_ST, "w", encoding="utf-8"))
 
 
+# ---------------- verificarea GloFAS cu debitul măsurat la Baziaș (20.12.2026) ----------------
+# Singurul debit măsurat publicat zilnic de INHGA (buletinul de la ora 07, „secțiunea Baziaș … valoarea de N m³/s”),
+# la intrarea Dunării în țară. Comparat cu debitul GloFAS al celulei Dunării de la Baziaș (Open-Meteo, Flood API,
+# GloFAS v4; celula găsită pe 20.12.2026 ca cea mai apropiată cu debit ≥ 60 % din maximul vecinătății): buletinul din
+# ziua D descrie intervalul D−1 07:00 → D 07:00, deci se compară cu media GloFAS a zilei D−1. Scoruri pe ultimele
+# VB_ZILE zile: abaterea medie, eroarea medie absolută, corelația și eficiența Nash–Sutcliffe (Nash & Sutcliffe 1970).
+VB_CELL, VB_ZILE = (44.825, 21.325), 90
+VB_F = os.path.join(OUTD, "baz_masurat.json")
+VB_RE = re.compile(r"Bazia[șş]\)[\s\S]{0,220}?valoarea de\s*(\d[\d\s.]*)\s*m", re.I)
+
+
+def _vb_val(txt):
+    m = VB_RE.search(txt or "")
+    return int(re.sub(r"[\s.]", "", m.group(1))) if m else None
+
+
+def verif_baz(now, bul, budget_s=60):        # rularea are 7 min (cloud_obs.py), GloFAS folosește până la 5; restul zilelor lipsă se completează la rulările următoare
+    t0 = time.time()
+    try:
+        obs = json.load(open(VB_F, encoding="utf-8"))
+    except Exception:
+        obs = {}
+    if bul and bul.get("titlu"):
+        md = re.search(r"(\d{2})\.(\d{2})\.(\d{4})", bul["titlu"])
+        v = _vb_val("\n".join(bul.get("text") or []))
+        if md and v:
+            obs["%s-%s-%s" % (md.group(3), md.group(2), md.group(1))] = v
+    # completarea zilelor lipsă din ultimele VB_ZILE (prima dată: toate; apoi doar ce lipsește), cu limită de timp
+    for k in range(1, VB_ZILE + 1):
+        d = (now - timedelta(days=k)).date()
+        key = d.isoformat()
+        if key in obs or time.time() - t0 > budget_s:
+            continue
+        url = "https://www.hidro.ro/bulletin/situatia-hidrologica-pe-rauri-si-dunare-in-data-de-%s-ora-07-00/" % d.strftime("%d-%m-%Y")
+        try:
+            obs[key] = _vb_val(_article(url)[1])
+        except Exception:
+            obs[key] = None
+    lim = (now - timedelta(days=VB_ZILE + 5)).date().isoformat()
+    obs = {k: v for k, v in obs.items() if k >= lim}
+    json.dump(obs, open(VB_F, "w", encoding="utf-8"))
+    days = sorted(k for k, v in obs.items() if v)
+    if len(days) < 10:
+        return {"n": len(days), "motiv": "prea puține buletine cu debitul de la Baziaș"}
+    start = (datetime.fromisoformat(days[0]) - timedelta(days=1)).date().isoformat()
+    url = ("https://flood-api.open-meteo.com/v1/flood?latitude=%.3f&longitude=%.3f&daily=river_discharge&start_date=%s&end_date=%s"
+           % (VB_CELL[0], VB_CELL[1], start, now.date().isoformat()))
+    j = json.loads(get(url, timeout=60))
+    G = {t: q for t, q in zip(j["daily"]["time"], j["daily"]["river_discharge"]) if q is not None}
+    rows = []
+    for k in days:
+        kp = (datetime.fromisoformat(k) - timedelta(days=1)).date().isoformat()
+        if kp in G:
+            rows.append([k, obs[k], round(G[kp])])
+    n = len(rows)
+    if n < 10:
+        return {"n": n, "motiv": "prea puține zile comune"}
+    o = [r[1] for r in rows]; g = [r[2] for r in rows]
+    mo, mg = sum(o) / n, sum(g) / n
+    sxy = sum((a - mo) * (b - mg) for a, b in zip(o, g)); sxx = sum((a - mo) ** 2 for a in o); syy = sum((b - mg) ** 2 for b in g)
+    bias = mg - mo; mae = sum(abs(b - a) for a, b in zip(o, g)) / n
+    return {"n": n, "de_la": rows[0][0], "pana_la": rows[-1][0], "obs_med": round(mo), "glofas_med": round(mg),
+            "abatere": round(bias), "abatere_pct": round(100 * bias / mo, 1), "eroare": round(mae), "eroare_pct": round(100 * mae / mo, 1),
+            "r": round(sxy / math.sqrt(sxx * syy), 3) if sxx > 0 and syy > 0 else None,
+            "nse": round(1 - sum((b - a) ** 2 for a, b in zip(o, g)) / sxx, 3) if sxx > 0 else None,
+            "ultimele": rows[-10:], "celula": VB_CELL,
+            "sursa": "INHGA (buletinul zilnic, debitul la Baziaș) · GloFAS v4 prin Open-Meteo Flood API"}
+
+
 def main():
     now = datetime.now(timezone.utc)
     try:
@@ -656,6 +725,12 @@ def main():
             meta["erori"][key] = str(e)[:200]
             if key in old:                                   # păstrez ultimele date bune, cu ora lor
                 meta[key] = old[key]; meta[key + "_t"] = old.get(key + "_t")
+    try:
+        meta["verif_baz"] = verif_baz(now, meta.get("buletin"))
+    except Exception as e:
+        log.warning("verificarea GloFAS la Baziaș: %s", e)
+        if "verif_baz" in old:
+            meta["verif_baz"] = old["verif_baz"]
     write(meta)
     try:
         glofas_alerta(meta.get("glofas") or {}, now)
