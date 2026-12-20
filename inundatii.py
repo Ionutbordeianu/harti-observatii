@@ -579,6 +579,67 @@ def write(meta):
     os.replace(tmp, os.path.join(OUTD, "index.js"))
 
 
+# ---------------- alerta pe telefon (ntfy) pentru râurile din jurul Galațiului (20.12.2026) ----------------
+# Pragul: probabilitatea GloFAS (oficială, din ansamblul ECMWF) ca debitul să depășească pe cel care revine o dată la
+# 5 ani să fie ≥ GA_P_ON % într-un punct de raportare aflat la cel mult GA_KM km de Galați (Dunărea la Galați, Brăila,
+# Reni, Isaccea; Siretul și Prutul inferior). Fără mesaje repetate: se trimite la intrarea unui punct în alertă sau la
+# creșterea nivelului (5 → 20 de ani), și „încheiat” când toate punctele au coborât sub GA_P_OFF % (histerezis).
+GA_CENTER, GA_KM, GA_P_ON, GA_P_OFF = (45.435, 28.008), 80.0, 50, 30
+GA_ST = os.path.join(OUTD, "alerta_glofas.json")
+GA_PAGE = "https://ionutbordeianu.github.io/harti-observatii/inundatii.html"
+
+
+def _km(a, b):
+    import math
+    p = math.pi / 180
+    return 6371.0 * 2 * math.asin(math.sqrt(math.sin((b[0] - a[0]) * p / 2) ** 2 + math.cos(a[0] * p) * math.cos(b[0] * p) * math.sin((b[1] - a[1]) * p / 2) ** 2))
+
+
+def glofas_alerta(gf, now):
+    topic = (os.environ.get("NTFY_TOPIC") or "").strip()
+    pts = [p for p in (gf.get("puncte") or []) if p.get("prob") and p.get("lat") is not None
+           and _km(GA_CENTER, (p["lat"], p["lon"])) <= GA_KM]
+    if not pts:
+        return
+    try:
+        last = json.load(open(GA_ST, encoding="utf-8"))
+    except Exception:
+        last = {"activ": {}}
+    act = {}
+    for p in pts:
+        p5, p20 = p["prob"][1], p["prob"][2]
+        lvl = 2 if p20 >= GA_P_ON else (1 if p5 >= GA_P_ON else 0)
+        prev = last["activ"].get(p["point_id"], 0)
+        if lvl == 0 and prev and p5 >= GA_P_OFF:            # histerezis: rămâne în alertă până coboară sub GA_P_OFF
+            lvl = prev
+        if lvl:
+            act[p["point_id"]] = lvl
+    noi = [p for p in pts if act.get(p["point_id"], 0) > last["activ"].get(p["point_id"], 0)]
+    gata = bool(last["activ"]) and not act
+    st = {"activ": act, "t": now.isoformat(), "zi": gf.get("zi")}
+    if (noi or gata) and topic:
+        if noi:
+            title = "Râuri, zona Galați: risc de viitură (GloFAS)"
+            lines = ["%s la %s: probabilitate %d %% pentru debitul de 5 ani, %d %% pentru 20 de ani%s." % (
+                p.get("rau", "?"), p.get("statie", "?"), p["prob"][1], p["prob"][2],
+                (", vârf %s" % p["varf"]) if p.get("varf") else "") for p in noi]
+            lines.append("Prognoza oficială GloFAS (Copernicus) din %s; verifică buletinul INHGA." % gf.get("zi", "?"))
+            pr, tags = 4, ["ocean"]
+        else:
+            title = "Râuri, zona Galați: riscul de viitură a trecut (GloFAS)"
+            lines = ["Niciun punct GloFAS din jurul Galațiului nu mai depășește %d %% pentru debitul de 5 ani." % GA_P_OFF]
+            pr, tags = 3, ["white_check_mark"]
+        import urllib.request
+        body = json.dumps({"topic": topic, "title": title, "message": "\n".join(lines), "priority": pr, "tags": tags,
+                           "click": GA_PAGE}).encode("utf-8")
+        req = urllib.request.Request("https://ntfy.sh/", data=body, headers={"Content-Type": "application/json",
+                                                                            "User-Agent": "HartiMeteo-Inundatii/1.0"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            r.read()
+        log.info("alertă GloFAS trimisă: %s", title)
+    json.dump(st, open(GA_ST, "w", encoding="utf-8"))
+
+
 def main():
     now = datetime.now(timezone.utc)
     try:
@@ -596,6 +657,10 @@ def main():
             if key in old:                                   # păstrez ultimele date bune, cu ora lor
                 meta[key] = old[key]; meta[key + "_t"] = old.get(key + "_t")
     write(meta)
+    try:
+        glofas_alerta(meta.get("glofas") or {}, now)
+    except Exception as e:
+        log.warning("alerta GloFAS: %s", e)
     log.info("inundații: GloFAS %d puncte, avertizări %d, erori %s",
              len((meta.get("glofas") or {}).get("puncte") or []), len(meta.get("avertizari") or []), list(meta["erori"]) or "—")
 
