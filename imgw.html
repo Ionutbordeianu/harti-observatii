@@ -264,7 +264,8 @@ function addBase(){
  map.addSource('dem',{type:'raster-dem',bounds:[18.985,42.4895,29.995,49.5035],url:'https://tiles.mapterhorn.com/tilejson.json'});
  map.addSource('dem3d',{type:'raster-dem',bounds:[18.985,42.4895,29.995,49.5035],url:'https://tiles.mapterhorn.com/tilejson.json'});
  map.addLayer({id:'hs',type:'hillshade',source:'dem',layout:{visibility:$('optHill').checked?'visible':'none'},paint:{'hillshade-method':'igor','hillshade-shadow-color':'rgba(0,0,0,0.4)','hillshade-highlight-color':'rgba(255,255,255,0.35)'}},a);
- map.addSource('ro',{type:'geojson',data:border});map.addLayer({id:'ro-border',type:'line',source:'ro',paint:{'line-color':$('bcol').value,'line-width':['interpolate',['linear'],['zoom'],4,.8,8,1.8],'line-opacity':.95}},vec);
+ // 20.12.2026: fără stratul propriu de județe (linie plină, mai groasă): județele și granița vin din harta de bază,
+ // la fel ca pe paginile ALADIN, ICON, ECMWF (județele punctate, cu aceeași grosime)
  const features=seats.map(([n,x,y])=>({type:'Feature',properties:{n},geometry:{type:'Point',coordinates:[x,y]}}));
  map.addSource('seats',{type:'geojson',data:{type:'FeatureCollection',features}});
  map.addLayer({id:'seats-pt',type:'circle',source:'seats',paint:{'circle-radius':3.5,'circle-color':'#fff','circle-stroke-color':'#0f1418','circle-stroke-width':1.4}});
