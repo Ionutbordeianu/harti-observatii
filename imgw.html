@@ -174,8 +174,8 @@ for(const prop of ['fillStyle','strokeStyle']){const d=Object.getOwnPropertyDesc
 <div class="grp"><h2>Straturi</h2>
 <label class="tg"><input type="checkbox" id="optSeats" checked> Reședințele de județ</label>
 <label class="tg"><input type="checkbox" id="optHill" checked> Relief umbrit</label>
-<div class="row"><label for="opac">Opacitate</label><input type="range" id="opac" min="20" max="100" step="5" value="75"><b id="opacv">75%</b></div>
-<div class="row"><label for="bcol">Contur</label><select id="bcol"><option value="#111417">negru</option><option value="#ffffff" selected>alb</option><option value="#d6e02a">galben</option><option value="#3fe05a">verde</option></select></div>
+<div class="row"><label for="opac">Opacitate</label><input type="range" id="opac" min="20" max="100" step="5" value="100"><b id="opacv">100%</b></div>
+<div class="row"><label for="bcol">Contur</label><select id="bcol"><option value="#111417" selected>negru</option><option value="#ffffff">alb</option><option value="#d6e02a">galben</option><option value="#3fe05a">verde</option></select></div>
 <div class="row"><label for="basemap">Hartă</label><select id="basemap"><option value="dark">întunecată</option><option value="positron">luminoasă</option><option value="liberty" selected>detaliată</option></select></div></div>
 <p class="note">Zoom cu rotița sau cu + / −. Cursorul indică valoarea aproximativă din legenda IMGW. Click sau atingere pentru meteogramă și sondaj. Verifică sursa profilului. Zonele fără acoperire rămân necolorate.</p>
 <p class="note">Date: <a href="https://meteo.imgw.pl/dyn/index.html" target="_blank" rel="noopener">IMGW-PIB</a> · Hartă: OpenFreeMap / OpenStreetMap · Relief: Mapterhorn. <span id="upd"></span></p>
@@ -240,10 +240,11 @@ async function loadCatalog(){
  }catch(e){if(!loaded){message('Catalog IMGW indisponibil. '+e.message);status('Fără date',true)}else status('Catalogul IMGW nu a putut fi reîmprospătat.',true)}
 }
 function applySet(m){if(!loaded){pending=m;return}requestVar=m.var||requestVar;pint=m.pint||'pas';observed=!!m.observed;if(Number.isFinite(m.valid))valid=m.valid;chooseTimes(false);render()}
-async function render(){
- const n=++seq;clearLayer();message('');$('loading').style.display='block';$('legpanel').hidden=true;$('legToggle').setAttribute('aria-expanded','false');$('legToggle').disabled=true;
+async function render(keep){
+ // keep = doar schimbarea orei: stratul și punctul ales (meteograma) rămân până vine imaginea nouă (20.12.2026)
+ const n=++seq;if(keep){hideTip();frame=null;fallToken++}else clearLayer();message('');$('loading').style.display='block';$('legpanel').hidden=true;$('legToggle').setAttribute('aria-expanded','false');$('legToggle').disabled=true;
  $('chipVar').textContent=cur?cur.lab:'—';$('legttl').textContent=cur?cur.lab+' · '+cur.u:'—';legend();$('when').textContent=fmt.format(valid);$('chipTime').textContent=fmt.format(valid);$('runlbl').textContent='—';status('');
- const missing=why=>{if(n!==seq)return;$('loading').style.display='none';message(why);status('Fără date comparabile',true);state(true,why)};
+ const missing=why=>{if(n!==seq)return;if(mapReady&&map.getLayer('wx'))map.removeLayer('wx');if(mapReady&&map.getSource('wx'))map.removeSource('wx');drawFallback();$('loading').style.display='none';message(why);status('Fără date comparabile',true);state(true,why)};
  if(!cur||!tilesByVar.has(requestVar))return missing('Parametrul ales nu este disponibil în '+model.name+'.');
  if(requestVar==='pr'&&pint!=='pas')return missing('IMGW oferă intensitatea la termen, nu cumulul de '+pint+' ore.');
  const tag=tilesByVar.get(requestVar).get(valid);if(!tag)return missing('Termenul exact nu este disponibil în '+model.name+'.');
@@ -270,12 +271,19 @@ function addBase(){
  map.addLayer({id:'seats',type:'symbol',source:'seats',layout:{'text-field':['get','n'],'text-font':['Noto Sans Bold'],'text-size':11.5,'text-offset':[0,.55],'text-anchor':'top'},paint:{'text-color':'#fff','text-halo-color':'rgba(10,14,18,.95)','text-halo-width':1.5}});
  applyOptions();showFrame();if(is3D)map.setTerrain({source:'dem3d',exaggeration:+$('exag').value});
 }
-function showFrame(){if(!frame)return;if(!mapReady){drawFallback();return}if(map.getLayer('wx'))map.removeLayer('wx');if(map.getSource('wx'))map.removeSource('wx');
+// 20.12.2026: imaginea veche rămâne pe hartă până e gata cea nouă (înainte stratul era scos imediat și harta rămânea
+// goală ~0,2–0,5 s la fiecare oră, ca o pâlpâire la derularea din oră în oră); noua imagine se copiază în aceeași pânză
+let WXC=null;
+function showFrame(){if(!frame)return;if(!mapReady){drawFallback();return}
  const f=frame;
  mosaic(f).then(canvas=>{
- if(!mapReady||frame!==f||map.getSource('wx'))return;
- if(!canvas){message('Stratul IMGW este indisponibil.');return}
- map.addSource('wx',{type:'canvas',canvas,animate:false,coordinates:[[west,north],[east,north],[east,south],[west,south]]});
+ if(!mapReady||frame!==f)return;
+ if(!canvas){if(map.getLayer('wx'))map.removeLayer('wx');if(map.getSource('wx'))map.removeSource('wx');WXC=null;message('Stratul IMGW este indisponibil.');return}
+ const src=map.getSource('wx');
+ if(src&&WXC&&WXC.width===canvas.width&&WXC.height===canvas.height){const c=WXC.getContext('2d');c.clearRect(0,0,WXC.width,WXC.height);c.drawImage(canvas,0,0);src.play();requestAnimationFrame(()=>{try{src.pause()}catch(e){}});return}
+ if(map.getLayer('wx'))map.removeLayer('wx');if(map.getSource('wx'))map.removeSource('wx');
+ WXC=document.createElement('canvas');WXC.width=canvas.width;WXC.height=canvas.height;WXC.getContext('2d').drawImage(canvas,0,0);
+ map.addSource('wx',{type:'canvas',canvas:WXC,animate:false,coordinates:[[west,north],[east,north],[east,south],[west,south]]});
  map.addLayer({id:'wx',source:'wx',type:'raster',paint:{'raster-opacity':+$('opac').value/100,'raster-resampling':'linear','raster-fade-duration':0}},'hs')
  })}
 function applyOptions(){ $('opacv').textContent=$('opac').value+'%';$('exagv').textContent=(+$('exag').value).toLocaleString('ro-RO')+'×';
@@ -325,7 +333,7 @@ $('legimg').onerror=()=>{if(!$('legToggle').disabled){$('legpanel').hidden=true;
 for(const id of ['optSeats','optHill','opac','bcol','exag'])$(id).addEventListener('input',applyOptions);
 let styleEpoch=0;$('basemap').onchange=async()=>{if(!mapReady)return;const n=++styleEpoch,s=await getStyle($('basemap').value);if(n!==styleEpoch)return;mapReady=false;map.setStyle(s,{diff:false})};
 $('b2d').onclick=()=>mode(false);$('b3d').onclick=()=>mode(true);
-function step(i){if(!times.length)return;idx=Math.min(times.length-1,Math.max(0,i));valid=times[idx];setButtons();render()}
+function step(i){if(!times.length)return;idx=Math.min(times.length-1,Math.max(0,i));valid=times[idx];setButtons();render(true)}
 $('slider').oninput=()=>step(+$('slider').value);$('prev').onclick=()=>step(idx-1);$('next').onclick=()=>step(idx+1);
 $('play').onclick=()=>{if(player){clearInterval(player);player=null;$('play').textContent='▶'}else{player=setInterval(()=>step((idx+1)%times.length),1500);$('play').textContent='❚❚'}};
 $('togPanel').onclick=()=>{document.body.classList.toggle('slim');$('togPanel').textContent=document.body.classList.contains('slim')?'⯈':'⯇';map?.resize()};
