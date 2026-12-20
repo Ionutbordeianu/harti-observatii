@@ -171,6 +171,10 @@ for(const prop of ['fillStyle','strokeStyle']){const d=Object.getOwnPropertyDesc
 <div class="run">Model <b id="modelName"></b> · rularea <b id="runlbl">—</b> · <span id="horizon"></span></div></header>
 <main><aside>
 <div class="grp" id="vars"><h2>La sol</h2></div>
+<div class="grp" id="cumgrp" hidden><h2>Cumul · din clasele IMGW</h2>
+<div id="cumbtn" style="display:flex;flex-wrap:wrap;gap:4px"></div>
+<label class="tg"><input type="checkbox" id="cumsn"> doar ninsoarea (mm apă)</label>
+<div style="font-size:11.5px;color:var(--muted);line-height:1.35">IMGW dă pentru fiecare oră doar clasa cantității căzute: cumulul e un interval (suma limitelor claselor); harta arată mijlocul lui, trecând cu mouse-ul vezi minimul și maximul.</div></div>
 <div class="grp"><h2>Straturi</h2>
 <label class="tg"><input type="checkbox" id="optSeats" checked> Reședințele de județ</label>
 <label class="tg"><input type="checkbox" id="optHill" checked> Relief umbrit</label>
@@ -242,11 +246,11 @@ async function loadCatalog(){
 function applySet(m){if(!loaded){pending=m;return}requestVar=m.var||requestVar;pint=m.pint||'pas';observed=!!m.observed;if(Number.isFinite(m.valid))valid=m.valid;chooseTimes(false);render()}
 async function render(keep){
  // keep = doar schimbarea orei: stratul și punctul ales (meteograma) rămân până vine imaginea nouă (20.12.2026)
- const n=++seq;if(keep){hideTip();frame=null;fallToken++}else clearLayer();message('');$('loading').style.display='block';$('legpanel').hidden=true;$('legToggle').setAttribute('aria-expanded','false');$('legToggle').disabled=true;
+ const n=++seq;CUMF=null;cur=VARS.find(v=>v.id===requestVar)||cur;cumFill();if(keep){hideTip();frame=null;fallToken++}else clearLayer();message('');$('loading').style.display='block';$('legpanel').hidden=true;$('legToggle').setAttribute('aria-expanded','false');$('legToggle').disabled=true;
  $('chipVar').textContent=cur?cur.lab:'—';$('legttl').textContent=cur?cur.lab+' · '+cur.u:'—';legend();$('when').textContent=fmt.format(valid);$('chipTime').textContent=fmt.format(valid);$('runlbl').textContent='—';status('');
  const missing=why=>{if(n!==seq)return;if(mapReady&&map.getLayer('wx'))map.removeLayer('wx');if(mapReady&&map.getSource('wx'))map.removeSource('wx');drawFallback();$('loading').style.display='none';message(why);status('Fără date comparabile',true);state(true,why)};
  if(!cur||!tilesByVar.has(requestVar))return missing('Parametrul ales nu este disponibil în '+model.name+'.');
- if(requestVar==='pr'&&pint!=='pas')return missing('IMGW oferă intensitatea la termen, nu cumulul de '+pint+' ore.');
+ if(requestVar==='pr'&&(pint!=='pas'||cumSnow))return renderCum(n,missing);
  const tag=tilesByVar.get(requestVar).get(valid);if(!tag)return missing('Termenul exact nu este disponibil în '+model.name+'.');
  let meta=null;try{meta=await (await get(B+'/'+tag+'/metadata.json')).json()}catch(e){}
  if(n!==seq)return;
@@ -382,7 +386,52 @@ function midpoint(label){
  return label.includes('<')?a[0]/2:a.length===2?(a[0]+a[1])/2:a[0]
 }
 
-const scales={t:OM.tm,c:OM.cw,w:OM.w,g:OM.w,p:OM.p,rh:OM.rh,pr:OM.pr,imgw_rain_rate:OM.pr,imgw_snow_rate:OM.pr};
+// ---------- cumulul precipitațiilor din clasele IMGW (20.12.2026) ----------
+// Stratul „Precipitații” (precip-0-sfc) = cantitatea căzută în ora care se încheie la termen, pe clase. Grila comună de
+// 2,3 km (imgw/grila/<model>.bin, scrisă de imgw.py: codurile 1–9 ploaie, 11–19 lapoviță, 21–29 ninsoare, 0 uscat,
+// 255 în afara domeniului) dă clasa fiecărei ore; cumulul pe N ore = suma limitelor de jos și de sus ale claselor.
+// „Uscat” (gri pe harta IMGW) = sub 0,1 mm: 0 … 0,1 mm. Clasa > 30 mm nu are limită de sus (maximul devine „peste”).
+const CUMW=[['pas','ora'],['3','3 h'],['6','6 h'],['12','12 h'],['24','24 h'],['tot','total']];
+const CL_LO=[0,0.1,0.2,0.5,1,2,5,10,15,30],CL_HI=[0.1,0.2,0.5,1,2,5,10,15,30,Infinity];
+const PS_SC={bp:[0.1,0.5,1,2.5,5,7.5,10,15,20,25,30,40,50,75,100],c:[[225,243,254,0],[133,204,250,0.4],[113,184,250,0.604],[0,0,255,0.637],[10,148,10,0.678],[66,182,8,0.718],[197,236,3,0.78],[255,238,0,0.826],[255,204,0,0.872],[255,170,0,0.911],[255,136,0,0.943],[255,68,0,0.986],[255,0,0,1],[255,0,0,1],[255,0,0,1]]};
+let cumSnow=false,GRIDP=null,CUMF=null;
+async function imgwGrid(){if(GRIDP&&GRIDP.at>Date.now()-600e3)return GRIDP.p;
+ const p=(async()=>{const r=await fetch('imgw/grila/'+model.prefix+'.bin?t='+Math.floor(Date.now()/600e3));if(!r.ok)throw Error('grila IMGW nu e publicată ('+r.status+')');
+  const b=new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());const k=b.indexOf(10);const H=JSON.parse(new TextDecoder().decode(b.subarray(0,k)));
+  const [la0,lo0,dla,dlo,ny,nx]=H.grid;return {H,la0,lo0,dla,dlo,ny,nx,P:b.subarray(k+1)}})();GRIDP={p,at:Date.now()};p.catch(()=>{GRIDP=null});return p}
+const hkey=t=>new Date(t).toISOString().slice(0,13).replace(/[-T]/g,'');
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='cumsn'){cumSnow=e.target.checked;render()}});
+function cumFill(){const el=$('cumbtn');if(!el)return;el.innerHTML=CUMW.map(([k,l])=>`<button class="var" style="display:inline-block;padding:4px 9px" data-k="${k}" aria-pressed="${pint===k}">${l}</button>`).join('');
+ el.querySelectorAll('button').forEach(b=>b.onclick=()=>{pint=b.dataset.k;cumFill();render()});$('cumgrp').hidden=requestVar!=='pr';$('cumsn').checked=cumSnow}
+async function renderCum(n,missing){
+ let G;try{G=await imgwGrid()}catch(e){return missing('Cumulul nu se poate calcula: '+e.message)}
+ if(n!==seq)return;
+ const idxOf=new Map(G.H.hours.map((h,i)=>[h.valid,i]));const vk=hkey(valid);if(!idxOf.has(vk))return missing('Termenul ales nu e încă în grila IMGW (se actualizează la ~3 ore).');
+ let keys=[];if(pint==='tot'){for(const h of G.H.hours){if(h.valid<=vk)keys.push(h.valid)}}else{const N=pint==='pas'?1:+pint;for(let k=0;k<N;k++)keys.push(hkey(valid-k*36e5))}
+ const lipsa=keys.filter(k=>!idxOf.has(k));if(lipsa.length)return missing('Pentru cumulul de '+(pint==='tot'?'total':pint+' ore')+' lipsesc din grila IMGW '+lipsa.length+' ore (de ex. '+lipsa[0].slice(6,8)+'.'+lipsa[0].slice(4,6)+' '+lipsa[0].slice(8,10)+' UTC).');
+ const {ny,nx}=G,N2=ny*nx,lo=new Float32Array(N2),hi=new Float32Array(N2);const runs=new Set();
+ for(const k of keys){const i=idxOf.get(k);runs.add(G.H.hours[i].run);const o=i*N2;
+  for(let q=0;q<N2;q++){const c=G.P[o+q];if(c===255){lo[q]=NaN;continue}const cl=c%10,ty=(c/10)|0;
+   if(c===0)continue;if(cumSnow&&ty!==2)continue;lo[q]+=CL_LO[cl];hi[q]+=CL_HI[cl]}}
+ CUMF={G,lo,hi,keys};
+ // imaginea pe proiecția hărții (Mercator): rândurile grilei regulate lat/lon se aleg pe latitudinea fiecărui rând de ecran
+ const west=G.lo0-G.dlo/2,east=G.lo0+(nx-0.5)*G.dlo,south=G.la0-G.dla/2,north=G.la0+(ny-0.5)*G.dla;
+ const mg=l=>Math.log(Math.tan(Math.PI/4+l*Math.PI/360)),yT=mg(north),yB=mg(south),R=ny*2;
+ const cv=document.createElement('canvas');cv.width=nx;cv.height=R;const cx=cv.getContext('2d'),im=cx.createImageData(nx,R),d=im.data;
+ for(let r=0;r<R;r++){const y=yT+(yB-yT)*(r+0.5)/R,lat=360/Math.PI*Math.atan(Math.exp(y))-90;const j=Math.round((lat-G.la0)/G.dla);if(j<0||j>=ny)continue;
+  for(let i=0;i<nx;i++){const q=j*nx+i,a=lo[q];if(!(a===a))continue;const v=Number.isFinite(hi[q])?(a+hi[q])/2:a;if(v<PS_SC.bp[0])continue;const col=PS_SC.c[colorIdx(PS_SC,v)];const o=4*(r*nx+i);d[o]=col[0];d[o+1]=col[1];d[o+2]=col[2];d[o+3]=Math.round(255*Math.max(col[3],0.45))}}
+ cx.putImageData(im,0,0);
+ if(!mapReady){$('loading').style.display='none';return}
+ if(map.getLayer('wx'))map.removeLayer('wx');if(map.getSource('wx'))map.removeSource('wx');WXC=null;
+ map.addSource('wx',{type:'image',url:cv.toDataURL(),coordinates:[[west,north],[east,north],[east,south],[west,south]]});
+ map.addLayer({id:'wx',source:'wx',type:'raster',paint:{'raster-opacity':+$('opac').value/100,'raster-resampling':'nearest','raster-fade-duration':0}},'hs');
+ cur={id:'prc',lab:cumSnow?'Ninsoare căzută, apă (aproximativ)':'Precipitații cumulate (aproximativ)',u:'mm'};legend();
+ const ttl=(pint==='tot'?'total':pint==='pas'?'1 oră':pint+' ore');$('chipVar').textContent=cur.lab+' · '+ttl;
+ $('loading').style.display='none';$('runlbl').textContent=[...runs].map(r=>r.slice(6,8)+'.'+r.slice(4,6)+' '+r.slice(8,10)+' UTC').join(', ');
+ status('Cumul '+ttl+' până la '+fmt.format(valid)+' din clasele orare IMGW ('+keys.length+' ore): interval, harta arată mijlocul'+(runs.size>1?' · ore din '+runs.size+' rulări':''));state(false,'',null)}
+function cumText(x,y){const G=CUMF.G;const j=Math.round((y-G.la0)/G.dla),i=Math.round((x-G.lo0)/G.dlo);if(j<0||i<0||j>=G.ny||i>=G.nx)return 'În afara domeniului';const q=j*G.nx+i,a=CUMF.lo[q],b=CUMF.hi[q];
+ if(!(a===a))return 'În afara domeniului IMGW';const f=v=>v.toFixed(v<10?1:0).replace('.',',');return Number.isFinite(b)?f(a)+' – '+f(b)+' mm':'peste '+f(a)+' mm'}
+const scales={prc:PS_SC,t:OM.tm,c:OM.cw,w:OM.w,g:OM.w,p:OM.p,rh:OM.rh,pr:OM.pr,imgw_rain_rate:OM.pr,imgw_snow_rate:OM.pr};
 const effLeg=v=>({t:[-25,40],p:[972,1048]})[v.id],effUnit=v=>v.u,legTitle=()=>cur.lab;
 function paint(c,canvas,v){
  const img=c.getImageData(0,0,canvas.width,canvas.height),d=img.data,sc=scales[v.id],memo=new Map();
@@ -451,6 +500,7 @@ let hoverId=0,point=null,epoch=0;
 function hideTip(){hoverId++;$('htip').style.display='none'}
 function valueText(value,v){return value==null?'Fără valoare confirmată':value==='fără precipitații'?value:'≈ '+value+' '+v.u}
 async function hover(x,y,local){
+ if(CUMF&&Number.isFinite(x)&&Number.isFinite(y)){const tip=$('htip'),p=screenPoint(x,y);if(local)post({type:'hov',lon:x,lat:y});tip.textContent=cumText(x,y);tip.style.display='block';const box=$('mapwrap');tip.style.left=Math.max(0,Math.min(p.x+12,box.clientWidth-tip.offsetWidth-4))+'px';tip.style.top=Math.max(0,p.y-tip.offsetHeight-8)+'px';return}
  if(!frame||!Number.isFinite(x)||!Number.isFinite(y))return hideTip();
  const id=++hoverId,tip=$('htip'),p=screenPoint(x,y),box=$('mapwrap');
  if(local)post({type:'hov',lon:x,lat:y});

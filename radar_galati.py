@@ -2128,7 +2128,7 @@ def write_nowcast(key, nc, Hz, ftyp=None, ext=None, wx=None, a24ctx=None, horizo
             if lead // NC_DT > len(nc["fc"]):
                 break
             fields.append(("f%d" % lead, nc["fc"][lead // NC_DT - 1][PSL], 100))
-            if nc.get("fz") and (lead <= NL_ZH or not nc.get("lag")):
+            if nc.get("fz") and (lead <= ZH_CUR or not nc.get("lag")):
                 fields.append(("z%d" % lead, nc["fz"][lead // NC_DT - 1][PSL], 2))
             if lead in ftyp:
                 fields.append(("t%d" % lead, ftyp[lead], 1))
@@ -5275,7 +5275,16 @@ NL_PTH = ((0.1, "pa"), (0.5, "pb"), (2.0, "pc"))
 NL_SIGMA = {}
 NL_RADIUS = {10: 4, 20: 8, 30: 16, 40: 24, 50: 32, **{L: 48 for L in range(60, 181, 10)}}
 NL_BANK_OK = tuple(range(10, 181, 10))
-NL_ZH = 70                                      # orizontul reflectivității prognozate (min)
+NL_ZH = 70                                      # orizontul reflectivității prognozate (min), din banca de test
+# 20.12.2026: orizontul reflectivității se decide acum ca la intensitate, prin verificare continuă: termenul cel mai lung
+# până la care reflectivitatea prognozată bate (sau egalează) persistența la FSS pe 31 km, la ZH_THR dBZ. Pragul de
+# 18 dBZ este echivalentul a 0,5 mm/h (Marshall–Palmer, Z = 200·R^1,6), pragul garzii intensității: înainte banca de test
+# folosea 25 dBZ (~1,3 mm/h), un prag mai sever, de aici orizontul mai scurt (70 min față de 160 min la „Tip la sol”).
+# Până se strâng NL_GUARD_MIN cazuri la un termen, rămâne valoarea din banca de test (NL_ZH).
+ZH_LEADS = tuple(range(30, 181, 30))
+ZH_THR = 18.0
+ZH_VPATH = os.path.join(CACHE, "verif_zh.json")
+ZH_CUR = NL_ZH
 NL_PSKILL = {"pa": 180, "pb": 180, "pc": 130}   # orizontul fiecărei probabilități (min)
 # calibrarea probabilității (diagrama de fiabilitate a băncii de test, a doua rulare: 152 de emisii, 10.12 22:30 –
 # 14.12 04:00 UTC, cu razele de mai sus): probabilitatea medie prognozată pe clasă (%) → frecvența observată (%).
@@ -5334,6 +5343,93 @@ def nl_smooth(F, s):
     a = gaussian_filter(np.where(M, F, 0.0).astype(np.float64), s, mode="constant")
     b = gaussian_filter(M.astype(np.float64), s, mode="constant")
     return np.where(M, a / np.maximum(b, 1e-6), np.nan).astype(np.float32)
+
+
+def zh_save(m, nl):
+    """reflectivitatea prognozată la :00 și :30 pentru termenele ZH_LEADS (verificarea orizontului reflectivității)"""
+    if int(m[10:12]) % 30 or not nl.get("fz"):
+        return
+    for L in ZH_LEADS:
+        k = L // NC_DT - 1
+        if k < len(nl["fz"]):
+            F = np.where(np.isneginf(nl["fz"][k]), NC_ZZERO, nl["fz"][k])
+            np.save(os.path.join(CACHE, "zh_%s_%03d.npy" % (m, L)), np.asarray(F[PSL], np.float16))
+    lim = (ts_time(m + "0000") - timedelta(minutes=max(ZH_LEADS) + 20)).strftime("%Y%m%d%H%M")
+    for nm in os.listdir(CACHE):
+        mm = re.match(r"zh_(\d{12})_\d{3}\.npy$", nm)
+        if mm and mm.group(1) < lim:
+            os.remove(os.path.join(CACHE, nm))
+
+
+def zh_verify(m):
+    """reflectivitatea prognozată acum L minute față de imaginea de acum: FSS la ZH_THR dBZ pe 31 km, prognoza și
+       persistența (imaginea de la emitere); [emitere, termen, are_ecouri, num_f, den_f, num_p, den_p]"""
+    try:
+        V = json.load(open(ZH_VPATH, encoding="utf-8"))
+    except Exception:
+        V = {"v": []}
+    zo = load_comp(m, "z")
+    if zo is None:
+        return V
+    O = np.asarray(zo[PSL], np.float32)
+    t = ts_time(m + "0000")
+    done = {(e[0], e[1]) for e in V["v"]}
+    added = 0
+    for L in ZH_LEADS:
+        k = (t - timedelta(minutes=L)).strftime("%Y%m%d%H%M")
+        p = os.path.join(CACHE, "zh_%s_%03d.npy" % (k, L))
+        zp = load_comp(k, "z")
+        if (k, L) in done or not os.path.exists(p) or zp is None:
+            continue
+        F = np.load(p).astype(np.float32); Pp = np.asarray(zp[PSL], np.float32)
+        if F.shape != O.shape or Pp.shape != O.shape:
+            continue
+        M = np.isfinite(F) & np.isfinite(O) & np.isfinite(Pp)
+        bo = (np.nan_to_num(O, nan=-99) >= ZH_THR) & M
+        if bo.sum() < 50 and ((np.nan_to_num(Pp, nan=-99) >= ZH_THR) & M).sum() < 50:
+            V["v"].append([k, L, 0]); added += 1
+            continue
+        row = [k, L, 1]
+        po = nl_frac(bo, M, 31)
+        for X in (F, Pp):
+            pf = nl_frac((np.nan_to_num(X, nan=-99) >= ZH_THR) & M, M, 31)
+            row += [round(float(((pf - po) ** 2)[M].sum()), 3), round(float((pf ** 2 + po ** 2)[M].sum()), 3)]
+        V["v"].append(row); added += 1
+    if added:
+        lim = (t - timedelta(days=NL_VKEEP_D)).strftime("%Y%m%d%H%M")
+        V["v"] = [e for e in V["v"] if e[0] >= lim]
+        json.dump(V, open(ZH_VPATH + ".tmp", "w", encoding="utf-8")); os.replace(ZH_VPATH + ".tmp", ZH_VPATH)
+    return V
+
+
+def zh_guard(V=None):
+    """orizontul reflectivității: cel mai lung termen H din ZH_LEADS astfel încât la fiecare termen ≤ H prognoza bate
+       sau egalează persistența (FSS la ZH_THR dBZ, 31 km), cu ≥ NL_GUARD_MIN cazuri cu ecouri; fără destule cazuri la
+       primul termen: NL_ZH (banca de test). Întoarce (orizont, {termen: [FSS prognoză, FSS persistență, cazuri]})"""
+    V = V if V is not None else (json.load(open(ZH_VPATH, encoding="utf-8")) if os.path.exists(ZH_VPATH) else {"v": []})
+    agg = {}
+    for e in V.get("v", []):
+        if len(e) < 7 or not e[2]:
+            continue
+        a = agg.setdefault(e[1], [0.0, 0.0, 0.0, 0.0, 0])
+        a[0] += e[3]; a[1] += e[4]; a[2] += e[5]; a[3] += e[6]; a[4] += 1
+    info = {}; H = 0
+    for L in ZH_LEADS:
+        a = agg.get(L)
+        if not (a and a[4] >= NL_GUARD_MIN and a[1] > 0 and a[3] > 0):
+            # prea puține cazuri la acest termen: decide banca de test (ca la garda intensității)
+            info[L] = [None, None, a[4] if a else 0]
+            if L > NL_ZH:
+                break
+            H = L
+            continue
+        ff, fp = 1 - a[0] / a[1], 1 - a[2] / a[3]
+        info[L] = [round(ff, 3), round(fp, 3), a[4]]
+        if ff < fp:
+            break
+        H = L
+    # între termenele verificate din 30 în 30 min, banca de test rămâne valabilă până la NL_ZH
+    return max(H, NL_ZH) if all(v[0] is None for v in info.values()) else H, info
 
 
 def nl_frac(B, M, n):
@@ -6373,12 +6469,24 @@ def main():
         nl_h, nl_info = nl_guard()
     except Exception as e:
         log.warning("garda de calitate a prognozei 0–3 h a eșuat (%s)", e)
+    global ZH_CUR
+    try:
+        zh_verify(m)
+        ZH_CUR, zh_info = zh_guard()
+        log.info("reflectivitatea prognozată: până la +%d min (%s)", ZH_CUR,
+                 "; ".join("+%d: %s/%s, %d cazuri" % (L, v[0], v[1], v[2]) if v[0] is not None else "+%d: banca de test" % L for L, v in sorted(zh_info.items())) or "banca de test")
+    except Exception as e:
+        log.warning("verificarea orizontului reflectivității a eșuat (%s)", e); ZH_CUR = NL_ZH
     if nc and nc.get("mot"):
         try:
             nl = nowcast_lag(nc, C)
             nc["fc"] = nl["fc"]; nc["fz"] = nl["fz"]; nc["prob"] = nl["p"]; nc["zlag_all"] = None
             nc["from_nwp"] = False; nc["lag"] = True; nc["hz"] = nl_h; nc["r0"] = C["rate"]
             nl_save(m, nl, C["rate"])
+            try:
+                zh_save(m, nl)
+            except Exception as e:
+                log.warning("salvarea reflectivității pentru verificare a eșuat (%s)", e)
             if nl_h < 10:
                 nc = {"mot": nc["mot"], "fc": None, "why": "verificarea arată că extrapolarea nu bate persistența nici la +10 min"}
             log.info("prognoza 0–3 h: extrapolare lagrangiană; termene afișate până la +%d min (%s)", nl_h,
@@ -6490,7 +6598,7 @@ def main():
                       + ([L for L in EXT_LEADS if L > (nc.get("hz", 120) if has_fc else 0)] if ext else []),
              "pl": nc.get("hz", 0) if has_fc and nc.get("lag") else 0,
              "pg": {str(L): v for L, v in nl_info.items()} if nl_info else None,
-             "zl": NL_ZH if has_fc and nc.get("lag") else None, "pk": NL_PSKILL if has_fc and nc.get("lag") else None,
+             "zl": ZH_CUR if has_fc and nc.get("lag") else None, "pk": NL_PSKILL if has_fc and nc.get("lag") else None,
              "pr": {str(L): r for L, r in NL_RADIUS.items()} if has_fc and nc.get("lag") else None,
              "ext": {"run": ext["run"], "w": {str(k): ext["w"][k] for k in list(range(10, 121, 10)) + list(EXT_LEADS) if k in ext["w"]},
                      "src": ext.get("wsrc")} if ext else None,
