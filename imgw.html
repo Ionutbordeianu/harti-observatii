@@ -179,7 +179,7 @@ for(const prop of ['fillStyle','strokeStyle']){const d=Object.getOwnPropertyDesc
 <label class="tg"><input type="checkbox" id="optSeats" checked> Reședințele de județ</label>
 <label class="tg"><input type="checkbox" id="optHill" checked> Relief umbrit</label>
 <div class="row"><label for="opac">Opacitate</label><input type="range" id="opac" min="20" max="100" step="5" value="100"><b id="opacv">100%</b></div>
-<div class="row"><label for="bcol">Contur</label><select id="bcol"><option value="#111417" selected>negru</option><option value="#ffffff">alb</option><option value="#d6e02a">galben</option><option value="#3fe05a">verde</option></select></div>
+<div class="row"><label for="bcol">Contur</label><select id="bcol"><option value="#111417" selected>negru</option><option value="#ffffff">alb</option><option value="#d6e02a">galben</option><option value="#3fe05a">verde</option><option value="#22d3ee">cyan</option></select></div>
 <div class="row"><label for="basemap">Hartă</label><select id="basemap"><option value="dark">întunecată</option><option value="positron">luminoasă</option><option value="liberty" selected>detaliată</option></select></div></div>
 <p class="note">Zoom cu rotița sau cu + / −. Cursorul indică valoarea aproximativă din legenda IMGW. Click sau atingere pentru meteogramă și sondaj. Verifică sursa profilului. Zonele fără acoperire rămân necolorate.</p>
 <p class="note">Date: <a href="https://meteo.imgw.pl/dyn/index.html" target="_blank" rel="noopener">IMGW-PIB</a> · Hartă: OpenFreeMap / OpenStreetMap · Relief: Mapterhorn. <span id="upd"></span></p>
@@ -246,7 +246,7 @@ async function loadCatalog(){
 function applySet(m){if(!loaded){pending=m;return}requestVar=m.var||requestVar;pint=m.pint||'pas';observed=!!m.observed;if(Number.isFinite(m.valid))valid=m.valid;chooseTimes(false);render()}
 async function render(keep){
  // keep = doar schimbarea orei: stratul și punctul ales (meteograma) rămân până vine imaginea nouă (20.12.2026)
- const n=++seq;CUMF=null;cur=VARS.find(v=>v.id===requestVar)||cur;cumFill();if(keep){hideTip();frame=null;fallToken++}else clearLayer();message('');$('loading').style.display='block';$('legpanel').hidden=true;$('legToggle').setAttribute('aria-expanded','false');$('legToggle').disabled=true;
+ const n=++seq;CUMF=null;cur=VARS.find(v=>v.id===requestVar)||cur;cumFill();cloudBase();if(keep){hideTip();frame=null;fallToken++}else clearLayer();message('');$('loading').style.display='block';$('legpanel').hidden=true;$('legToggle').setAttribute('aria-expanded','false');$('legToggle').disabled=true;
  $('chipVar').textContent=cur?cur.lab:'—';$('legttl').textContent=cur?cur.lab+' · '+cur.u:'—';legend();$('when').textContent=fmt.format(valid);$('chipTime').textContent=fmt.format(valid);$('runlbl').textContent='—';status('');
  const missing=why=>{if(n!==seq)return;if(mapReady&&map.getLayer('wx'))map.removeLayer('wx');if(mapReady&&map.getSource('wx'))map.removeSource('wx');drawFallback();$('loading').style.display='none';message(why);status('Fără date comparabile',true);state(true,why)};
  if(!cur||!tilesByVar.has(requestVar))return missing('Parametrul ales nu este disponibil în '+model.name+'.');
@@ -401,6 +401,8 @@ async function imgwGrid(){if(GRIDP&&GRIDP.at>Date.now()-600e3)return GRIDP.p;
   const [la0,lo0,dla,dlo,ny,nx]=H.grid;return {H,la0,lo0,dla,dlo,ny,nx,P:b.subarray(k+1)}})();GRIDP={p,at:Date.now()};p.catch(()=>{GRIDP=null});return p}
 const hkey=t=>new Date(t).toISOString().slice(0,13).replace(/[-T]/g,'');
 document.addEventListener('change',e=>{if(e.target&&e.target.id==='cumsn'){cumSnow=e.target.checked;render()}});
+// nebulozitatea pe harta întunecată (ca la celelalte modele): se revine la harta aleasă când se schimbă parametrul
+let autoDark=false;function cloudBase(){const bm=$('basemap');if(!bm||bm.disabled)return;const cl=cur&&cur.id==='c';if(cl&&bm.value!=='dark'){autoDark=bm.value;bm.value='dark';bm.onchange()}else if(!cl&&autoDark&&bm.value==='dark'){bm.value=autoDark;autoDark=false;bm.onchange()}}
 function cumFill(){const el=$('cumbtn');if(!el)return;el.innerHTML=CUMW.map(([k,l])=>`<button class="var" style="display:inline-block;padding:4px 9px" data-k="${k}" aria-pressed="${pint===k}">${l}</button>`).join('');
  el.querySelectorAll('button').forEach(b=>b.onclick=()=>{pint=b.dataset.k;cumFill();render()});$('cumgrp').hidden=requestVar!=='pr';$('cumsn').checked=cumSnow}
 async function renderCum(n,missing){
