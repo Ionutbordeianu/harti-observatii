@@ -367,7 +367,7 @@ def ens_sd(ms, tv, name):
             vals.append(a); ws.append(float(wv.get(rg.SM_MODELS[k[0]][0], 1.0)))
     if len(vals) < 2:
         return None
-    A = np.stack(vals).astype(np.float64); w = np.asarray(ws)[:, None]
+    A = np.stack(vals).astype(np.float64); w = np.asarray(ws, np.float64).reshape((-1,) + (1,) * (A.ndim - 1))
     ok = np.isfinite(A); wn = np.where(ok, w, 0.0); n = wn.sum(0)
     m = np.where(ok, A, 0).__mul__(wn).sum(0) / np.where(n > 0, n, 1)
     v = (wn * np.where(ok, (A - m) ** 2, 0)).sum(0) / np.where(n > 0, n, 1)
