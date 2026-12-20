@@ -192,8 +192,6 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
   <div class="it"><button class="m" data-g="risc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" fill="#ff5b4f"/><path d="M12 9v6M12 17.5v.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>Riscuri</button>
    <div class="dd">
     <button data-v="alerte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><div><b>Avertizări ANM</b><span>codurile în vigoare, pe județe</span></div></button>
-    <button data-v="pro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><div><b>NOWCAST PRO</b><span>Umiditate, instabilitate și vânt pe niveluri</span></div></button>
-    <button data-v="nowcastgl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg><div><b>Nowcast Galați</b><span>Radar local, precipitații și starea estimată a podurilor</span></div></button>
     <button data-v="drum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3"/></svg><div><b>Drumuri Galați</b><span>1 km, poduri, inundații locale, 0–12 h</span></div></button>
     <button data-v="drumro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3"/></svg><div><b>Drumuri România</b><span>drumuri naționale și județene, 2 km</span></div></button>
     <button data-v="inund"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 16c2 0 2-1.5 4.5-1.5S10 16 12 16s2.5-1.5 4.5-1.5S19 16 21 16M3 20c2 0 2-1.5 4.5-1.5S10 20 12 20s2.5-1.5 4.5-1.5S19 20 21 20M12 3l-4 7h8z"/></svg><div><b>Inundații</b><span>GloFAS, INHGA, viituri rapide, ploaia în orașe</span></div></button>
@@ -307,8 +305,6 @@ const URLS={
  radar:LOCAL?'radar.html':W+'harti-observatii/radar.html',
  sat:LOCAL?'satelit.html':W+'harti-observatii/satelit.html',
  obs:LOCAL?'index.html':W+'harti-observatii/',
- pro:LOCAL?'nowcast_pro.html':W+'harti-observatii/nowcast_pro.html',
- nowcastgl:LOCAL?'nowcast_galati.html':W+'harti-observatii/nowcast_galati.html',
  drum:LOCAL?'drumuri.html':W+'harti-observatii/drumuri.html',
  drumro:LOCAL?'drumuri_ro.html':W+'harti-observatii/drumuri_ro.html',
  inund:LOCAL?'inundatii.html':W+'harti-observatii/inundatii.html',
@@ -319,9 +315,9 @@ const URLS={
  alerte:LOCAL?'aplicatie/index.html?tab=alerte':W+'harti-observatii/aplicatie/?tab=alerte',
  merge:LOCAL?'merge.html':W+'harti-observatii/merge.html',
  analiz:LOCAL?'radar_analizor.html':W+'harti-observatii/radar_analizor.html'};
-const GRUP={prog:['prog-aladin','prog-alaro','prog-icon','prog-ecmwf','prog-imgw-alaro','prog-imgw-arome','prog-imgw-icon','merge','cmp','mgr','mg','sez','eval'],obs:['radar','analiz','sat','obs'],risc:['alerte','pro','nowcastgl','drum','drumro','inund']};
+const GRUP={prog:['prog-aladin','prog-alaro','prog-icon','prog-ecmwf','prog-imgw-alaro','prog-imgw-arome','prog-imgw-icon','merge','cmp','mgr','mg','sez','eval'],obs:['radar','analiz','sat','obs'],risc:['alerte','drum','drumro','inund']};
 // meniul lateral: ce buton e „aici” pentru fiecare pagină
-const SIDE={home:'home',merge:'merge',radar:'radar',analiz:'analiz',sat:'sat',obs:'obs',alerte:'alerte',pro:'radar',nowcastgl:'drum',drum:'drum',drumro:'drum',inund:'drum'};
+const SIDE={home:'home',merge:'merge',radar:'radar',analiz:'analiz',sat:'sat',obs:'obs',alerte:'alerte',drum:'drum',drumro:'drum',inund:'drum'};
 const home=document.getElementById('home');let frame=document.getElementById('frame');const nt=document.getElementById('newtab'),top_=document.getElementById('top');
 // legături vechi: #prog (modelul ales ultima dată), #prog-<model>
 function norm(v){if(v==='prog-imgw')v='prog-imgw-alaro';if(v==='prog'){let m='aladin';try{m=localStorage.getItem('portalModel')||m}catch(e){}v='prog-'+m;if(v==='prog-imgw')v='prog-imgw-alaro'}return URLS[v]||v==='home'?v:'home'}
