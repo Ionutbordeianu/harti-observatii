@@ -141,7 +141,7 @@ function bil(d,nm,y,x){const F=d.F[nm];const i0=Math.floor(y),j0=Math.floor(x),f
 const lead=()=>S.leads[li];
 // valorile într-un punct de 1 km (teren / pod)
 function cell(d,i,j,bridge){const P=bridge&&g1(d,'stp',i,j)!==null?'p':'';const k=(a,b)=>g1(d,P?b:a,i,j);
- return {Ts:k('rst','rsp'),W:k('w','wp'),I:k('ice','icep'),S:k('sn','snp'),fr:k('fr','frp'),rec:k('rec','recp'),frz:g1(d,'frz',i,j),bridge:!!P}}
+ return {Ts:k('rst','rsp'),W:k('w','wp'),I:k('ice','icep'),S:k('sn','snp'),fr:k('fr','frp'),rec:k('rec','recp'),st:k('st','stp'),frz:g1(d,'frz',i,j),bridge:!!P}}
 // ---------- desen ----------
 const B=S.bounds;
 const merc=la=>Math.log(Math.tan(Math.PI/4+la*Math.PI/360));
@@ -160,7 +160,7 @@ function colorOf(p,v){if(v===null)return null;
 // valoarea produsului într-o celulă (1 km sau 500 m: aceleași câmpuri)
 function valCell(d,i,j,p){let v=null;
  if(ROADP.has(p)){const c=cell(d,i,j,false);if(c.Ts===null)return null;
-  if(p==='st')v=stateOf(c.Ts,c.W,c.I,c.S,c.fr,c.frz>0);else if(p==='rec'){const cb=cell(d,i,j,true);v=Math.max(c.rec,cb.bridge?cb.rec:0)}
+  if(p==='st')v=(c.st??stateOf(c.Ts,c.W,c.I,c.S,c.fr,c.frz>0));else if(p==='rec'){const cb=cell(d,i,j,true);v=Math.max(c.rec,cb.bridge?cb.rec:0)}
   else if(p==='rst')v=c.Ts;else v=snowCm(c.S,g1(d,'ta',i,j)??0);return v}
  if(p==='ff'){let a=g1(d,'ff',i,j),b=g1(d,'pl',i,j);
   // fără pericol se arată doar văile principale (bazin ≥ 20 km²), iar orașul doar când e peste prag: harta rămâne lizibilă
@@ -169,7 +169,7 @@ function valCell(d,i,j,p){let v=null;
  if(p==='ta')return g1(d,'ta',i,j);if(p==='u'){const u=g1(d,'u',i,j);return u===null?null:u*3.6}if(p==='g')return g1(d,'g',i,j);return null}
 // valoarea pe un drum: pe pod, modelul de pod al celulei (dacă celula are pod), altfel carosabilul pe teren
 function valRoad(d,i,j,p,br){if(p==='tro')return valCell(d,i,j,'tro');const c=cell(d,i,j,br);if(c.Ts===null)return null;
- if(p==='st')return stateOf(c.Ts,c.W,c.I,c.S,c.fr,c.frz>0);if(p==='rec')return c.rec;if(p==='rst')return c.Ts;if(p==='sn')return snowCm(c.S,g1(d,'ta',i,j)??0);return null}
+ if(p==='st')return (c.st??stateOf(c.Ts,c.W,c.I,c.S,c.fr,c.frz>0));if(p==='rec')return c.rec;if(p==='rst')return c.Ts;if(p==='sn')return snowCm(c.S,g1(d,'ta',i,j)??0);return null}
 const ROWMAP2=(()=>{const m=new Int32Array(N2);for(let r=0;r<N2;r++){const y=yT+(yB-yT)*(r+0.5)/N2;const lat=360/Math.PI*Math.atan(Math.exp(y))-90;m[r]=Math.max(0,Math.min(N2-1,Math.floor((NW-lat)*S.ky*2)))}return m})();
 async function render(){const d=await load(lead().f);const d5=prod==='ff'?null:await load5();const op=+document.getElementById('op').value/100*255;
  const cv=document.createElement('canvas');cv.width=N2;cv.height=N2;const ctx=cv.getContext('2d');const im=ctx.createImageData(N2,N2);const px=im.data;
@@ -234,7 +234,7 @@ async function hover(e){lastE=e;const ll=e.lngLat;const d0=await load(lead().f);
  {const [i2,j2]=ij2(ll.lat,ll.lng);
   if(i2<0||j2<0||i2>=N2||j2>=N2){hov.style.display='none';return}
   const [d,i,j,res]=pick(d0,d5,i2,j2);hovRes=res;const i1=i2>>1,j1=j2>>1;     // inundațiile și direcția vântului: grila de 1 km
-  for(const br of [false,true]){const c=cell(d,i,j,br);if(c.Ts===null||(br&&!c.bridge))continue;const s=stateOf(c.Ts,c.W,c.I,c.S,c.fr,c.frz>0);
+  for(const br of [false,true]){const c=cell(d,i,j,br);if(c.Ts===null||(br&&!c.bridge))continue;const s=(c.st??stateOf(c.Ts,c.W,c.I,c.S,c.fr,c.frz>0));
    rows.push(`${br?'<b>Pod</b>: ':''}<b>${S.stari[s]}</b>, carosabil <b>${nf(c.Ts,1)} °C</b>`+(c.S>=0.05?`, zăpadă ${nf(snowCm(c.S,g1(d,'ta',i,j)??0),1)} cm`:'')+(c.rec>0?`<br><span class="rec${c.rec}">${S.recom[c.rec]}</span> (în 3 h)`:''))}
   if(!rows.length)rows.push('<span class="m">fără drumuri în această celulă</span>');
   const ta=g1(d,'ta',i,j),td=g1(d,'td',i,j),u=g1(d,'u',i,j),gu=g1(d,'g',i,j),ra=g1(d,'rain',i,j),sn=g1(d,'snow',i,j);

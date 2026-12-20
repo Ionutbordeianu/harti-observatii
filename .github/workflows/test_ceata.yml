@@ -1,0 +1,29 @@
+name: Test ceață din satelit (nu publică nimic)
+
+on:
+  push:
+    paths:
+      - 'test_ceata.py'
+      - '.github/workflows/test_ceata.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet numpy h5py pillow eumdac
+      - name: Ceață și nori joși din Meteosat-12
+        env:
+          EUMETSAT_KEY: ${{ secrets.EUMETSAT_KEY }}
+          EUMETSAT_SECRET: ${{ secrets.EUMETSAT_SECRET }}
+          EUMDAC_USER: ${{ secrets.EUMDAC_USER }}
+          EUMDAC_PW: ${{ secrets.EUMDAC_PW }}
+        run: python test_ceata.py

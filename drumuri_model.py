@@ -100,7 +100,7 @@ class Road:
     def Ts(self):
         return self.T[:, 0]
 
-    def step(self, dt, ta, td, u, cloud, sw_cs, rain, snow, frz, p=1013.0, sw_in=None, lw_in=None, day=True):
+    def step(self, dt, ta, td, u, cloud, sw_cs, rain, snow, frz, p=1013.0, sw_in=None, lw_in=None, day=True, fogdep=None):
         """un pas de dt secunde. ta, td (°C), u vânt la 10 m (m/s), cloud 0–1, sw_cs radiația solară la cer senin
            (W/m2), rain/snow (mm/h ploaie/zăpadă), frz (bool: ploaia cade suprapusă, adică ploaie care îngheață)"""
         n = ta.size
@@ -199,6 +199,8 @@ class Road:
         self.frost = np.minimum(self.frost, self.I)
         h = dt / 3600.0
         self.W += rain * h
+        if fogdep is not None:                                   # apa depusă din ceață (îngheață mai jos, sub 0 °C)
+            self.W += np.maximum(np.nan_to_num(fogdep), 0.0) * h
         self.S += snow * h
         # schimbările de fază, cu căldura latentă (stratul de suprafață: C0 = cap·dz)
         C0 = cap[0] * dz[0]
@@ -233,15 +235,22 @@ class Road:
 
 
 # ---------------- starea carosabilului ----------------
-STARI = ["uscat", "umed", "umed, risc de îngheț (carosabil 0…+1 °C)", "carosabil înghețat / gheață",
+STARI = ["uscat", "umed", "umed, alunecos, risc de îngheț (0…+1 °C; cu ceață / burniță 0…+2 °C)", "carosabil înghețat / gheață",
          "brumă (gheață depusă)", "polei (ploaie care îngheață)", "zăpadă topită / lapoviță pe carosabil", "zăpadă depusă"]
 STARI_COL = ["#b9b9b9", "#4f8fe8", "#f2c200", "#ff6a00", "#9b3fc4", "#e0007a", "#22b5a6", "#0b2f8a"]
 
 
-def road_state(Ts, W, I, S, frost, frz_now):
+def road_state(Ts, W, I, S, frost, frz_now, wsrc=None, rain_now=None):
+    """wsrc: ceață sau burniță în acel moment (carosabil umed și alunecos până la +2 °C, AND 525-2013 §4.1.1–4.1.2);
+       rain_now: plouă / burnițează acum (carosabilul e umed cât cade apă, chiar dacă traficul o îndepărtează repede)"""
     st = np.zeros(Ts.shape, np.uint8)
-    st[W > 0.02] = 1
-    st[(W > 0.02) & (Ts <= 1.0) & (Ts > 0.0)] = 2
+    wet = W > 0.02
+    if rain_now is not None:
+        wet = wet | np.asarray(rain_now, bool)
+    st[wet] = 1
+    st[wet & (Ts <= 1.0) & (Ts > 0.0)] = 2
+    if wsrc is not None:
+        st[wet & (Ts <= 2.0) & (Ts > 0.0) & np.asarray(wsrc, bool)] = 2
     st[((I > 0.02) | ((W > 0.02) & (Ts <= 0.0)))] = 3
     st[(I > 0.02) & (frost >= 0.5 * I) & (st == 3)] = 4
     st[(S > 0.05) & (Ts > 0.0)] = 6
@@ -250,6 +259,6 @@ def road_state(Ts, W, I, S, frost, frz_now):
     return st
 
 
-RECOM = ["fără intervenție", "monitorizare (carosabil umed sub +4 °C)", "sare preventiv", "sare / material antiderapant",
+RECOM = ["fără intervenție", "monitorizare (carosabil umed sub +4 °C)", "sare preventiv", "sare / material antiderapant (sub −7 °C: clorură de calciu)",
          "plug + sare"]
 RECOM_COL = ["#00000000", "#9fd0ff", "#ffd24d", "#ff7a1a", "#d0302a"]

@@ -226,6 +226,12 @@ def mfield(k, h, name):
                         ug, _ = dec("ug"); vg, _ = dec("vg"); a = np.hypot(ug, vg)
                 elif name == "cloud":
                     a, _ = dec("tcc"); a = np.clip(a / 100.0, 0, 1)
+                elif name == "lcc":
+                    a, _ = dec("lcc"); a = np.clip(a / 100.0, 0, 1)
+                elif name == "rh":
+                    a, _ = dec("rh2m"); a = np.clip(a, 0, 100)
+                elif name == "vis":
+                    a, _ = dec("vis"); a = np.clip(a, 0, None)
                 elif name in ("prectot", "lssnow"):
                     a, f = dec(name)
                     p1 = float(f.get("p1", h - 1)); p2 = float(f.get("p2", h))
@@ -297,6 +303,55 @@ def ens(ms, tv, name):
     if acc is None:
         return None
     return np.where(n > 0, acc / np.where(n > 0, n, 1), np.nan).astype(np.float32)
+
+
+def ens_stat(ms, tv, name, how):
+    """minimul / maximul între modelele care au câmpul (None dacă niciunul nu-l are)"""
+    vals = []
+    for k in ms:
+        try:
+            a = m_at(k, tv, name)
+        except Exception:
+            a = None
+        if a is not None:
+            vals.append(a)
+    if not vals:
+        return None
+    A = np.stack(vals)
+    with np.errstate(all="ignore"):
+        return (np.nanmin(A, 0) if how == "min" else np.nanmax(A, 0)).astype(np.float32)
+
+
+# Ceața și burnița (20.12.2026, la cererea utilizatorului; AND 525-2013 §4.1.1–4.1.2: ceața dă chiciură și condensare
+# la temperaturi scăzute, burnița dă polei sub 0 °C). Radarul nu vede burnița din stratus (nori prea joși, picături
+# prea mici), de aceea ea se diagnostichează din modele:
+#  - ceață = vizibilitate < 1 km (definiția din AND 525) din ECMWF / ALADIN, iar unde lipsește, aer saturat
+#    (umezeală ≥ 97 %) cu vânt slab (≤ 3 m/s); conținutul de apă lichidă din vizibilitate după Kunkel (1984):
+#    β = 144,7·LWC^0,88 (km⁻¹), V = 3,912/β; picăturile se depun pe carosabil prin sedimentare (Stokes, ~1 cm/s);
+#  - burniță = nori joși ≥ 80 %, aer aproape saturat (≥ 95 %), precipitație slabă în cel puțin un model
+#    (0,02…0,5 mm/h) și fără zăpadă: se adaugă la ploaie (media modelelor o diluează); sub 0 °C la sol = burniță
+#    care îngheață (polei).
+FOG_VIS_M = 1000.0
+FOG_RH, FOG_U = 97.0, 3.0
+FOG_VS = 0.01            # m/s, viteza de sedimentare a picăturilor de ceață (Stokes, diametru ~18 µm)
+DZ_LCC, DZ_RH = 0.8, 95.0
+DZ_MIN, DZ_MAX = 0.02, 0.5
+
+
+def fog_lwc(vis_m, rh, u):
+    """conținutul de apă lichidă al ceții (g/m3): din vizibilitate (Kunkel 1984), altfel 0,05 g/m3 în aer saturat
+       cu vânt slab (ceață slabă, ~400 m vizibilitate)"""
+    n = rh.shape if rh is not None else vis_m.shape
+    lwc = np.zeros(n, np.float32)
+    if vis_m is not None:
+        v = np.where(np.isfinite(vis_m), vis_m, np.inf) / 1000.0
+        f = v < FOG_VIS_M / 1000.0
+        lwc = np.where(f, (3.912 / (144.7 * np.maximum(v, 0.02))) ** (1 / 0.88), lwc)
+    if rh is not None and u is not None:
+        sat = np.isfinite(rh) & (rh >= FOG_RH) & (u <= FOG_U) & (lwc == 0) & \
+              (~np.isfinite(vis_m) if vis_m is not None else True)
+        lwc = np.where(sat, 0.05, lwc)
+    return np.clip(lwc, 0, 0.5).astype(np.float32)
 
 
 def ens_sd(ms, tv, name):
@@ -652,6 +707,8 @@ def forecast_series(t0, an):
         T = ens(ms, tv, "t2m"); Td = ens(ms, tv, "td2m"); U = ens(ms, tv, "wind"); CL = ens(ms, tv, "cloud")
         PR = ens(ms, tv, "prectot"); SN = ens(ms, tv, "lssnow"); GG = ens(ms, tv, "gust")
         TSD = ens_sd(ms, tv, "t2m")
+        RH = ens(ms, tv, "rh"); LCC = ens(ms, tv, "lcc"); VIS = ens_stat(ms, tv, "vis", "min")
+        PRX = ens_stat(ms, tv, "prectot", "max")
         if T is None:
             continue
         if GG is not None and dG is not None:
@@ -702,6 +759,17 @@ def forecast_series(t0, an):
             sf = (np.nan_to_num(SN) / np.maximum(rate, 1e-6)) if SN is not None else None
             rain, snow, frz = phase(T, Td, rate, tv, sf)
             psrc = "modele"
+        # burnița din stratus (nu se vede pe radar) și ceața
+        DZF = np.zeros(T.shape, bool)
+        if RH is not None and LCC is not None and PRX is not None:
+            DZF = (np.nan_to_num(LCC) >= DZ_LCC) & (np.nan_to_num(RH) >= DZ_RH) & (np.nan_to_num(PRX) >= DZ_MIN) & \
+                  (np.nan_to_num(snow) < 0.05)
+            dzr = np.where(DZF, np.clip(np.nan_to_num(PRX), DZ_MIN, DZ_MAX), 0.0)
+            add = np.maximum(dzr - np.nan_to_num(rain), 0.0)
+            rain = np.nan_to_num(rain) + add
+            frz = np.asarray(frz, bool) | (DZF & (T <= 0.0))
+        FOG = fog_lwc(VIS, RH, U if U is not None else np.full(T.shape, 3.0)) if (VIS is not None or RH is not None) \
+            else np.zeros(T.shape, np.float32)
         audit=None
         if imgw is not None and 120<=L<=360:
             try:
@@ -721,7 +789,8 @@ def forecast_series(t0, an):
         if L == 0 and an is not None and an.get("wu") is not None and an.get("wv") is not None:
             WU = an["wu"].copy(); WV = an["wv"].copy()
         out.append({"t": tv, "L": L, "T": T, "Td": Td, "U": U, "G": GG, "CL": CL, "rain": rain, "snow": snow, "frz": frz, "src": psrc,"imgw":audit,
-                    "wu": WU, "wv": WV, "Tsd": TSD if TSD is not None else np.zeros(T.shape, np.float32)})
+                    "wu": WU, "wv": WV, "Tsd": TSD if TSD is not None else np.zeros(T.shape, np.float32),
+                    "fog": FOG, "dz": DZF})
     return tf, out
 
 
@@ -819,7 +888,8 @@ def recommend(snaps, Ls, route=None):
         FG = np.stack([w.get("fog", np.zeros(n, bool)) for w in win])
         SD = np.stack([w.get("sd", np.zeros(n, np.float32)) for w in win])
         sig = np.sqrt(SIGMA0 ** 2 + np.nan_to_num(SD) ** 2)
-        moist = (W > 0.02) | (I > 0.02) | (FR > 0.005) | FG          # umed, gheață, brumă sau ceață
+        RN = np.stack([w.get("rn", np.zeros(n, bool)) for w in win])
+        moist = (W > 0.02) | RN | (I > 0.02) | (FR > 0.005) | FG     # umed, ploaie/burniță, gheață, brumă sau ceață
         p = (_phi((0.0 - Ts) / sig) * moist).max(0)                   # P(carosabil umed ≤ 0 °C) în fereastră
         pd = _phi((0.0 - Ts) / sig).max(0)
         if route is not None and n:
@@ -827,7 +897,7 @@ def recommend(snaps, Ls, route=None):
         else:
             pr = p
         r = np.zeros(n, np.uint8)
-        r[((Ts <= T_MON) & (W > 0.02)).any(0) | (pd >= P_MON)] = 1
+        r[((Ts <= T_MON) & ((W > 0.02) | RN)).any(0) | (pd >= P_MON)] = 1
         r[(pr >= P_SARE) | (p >= P_PUNCT)] = 2
         # gheață sau brumă: sare / antiderapant, cu aceeași regulă de tronson (o celulă izolată la −0,1 °C între vecini
         # la +0,5 °C e zgomot de interpolare, nu gheață); poleiul vine din precipitație și rămâne pe celulă
@@ -1755,6 +1825,10 @@ def integrate_pair(roads, idx, pos_b, F0, F1, lat_a, lon_a):
         f = (i + 0.5) / nst
         tm = t0 + timedelta(seconds=dt * (i + 0.5))
         g = {k: P.get(k, interp(F0, F1, f, k)) for k in ("T", "Td", "U", "CL", "rain", "snow", "frz")}
+        try:
+            fg = np.nan_to_num(P.get("fog", interp(F0, F1, f, "fog")), nan=0.0)
+        except Exception:
+            fg = np.zeros(P.n, np.float32)
         g = {k: (np.nan_to_num(v, nan=(0.0 if k in ("rain", "snow") else np.nanmean(v) if np.isfinite(v).any() else 0.0)) if k != "frz" else v.astype(bool))
              for k, v in g.items()}
         cs = dm.solar_cos(lat_a, lon_a, tm)
@@ -1762,9 +1836,10 @@ def integrate_pair(roads, idx, pos_b, F0, F1, lat_a, lon_a):
         args = (g["T"], np.minimum(g["Td"], g["T"]), g["U"], np.clip(g["CL"], 0, 1), sw, np.maximum(g["rain"], 0), np.maximum(g["snow"], 0), g["frz"])
         hl = (tm.hour + (3 if 4 <= tm.month <= 10 else 2)) % 24          # ora României (trafic de zi 6–22)
         day = 6 <= hl < 22
-        roads["teren"].step(dt, *args, day=day)
+        fogdep = fg * 1e-3 * FOG_VS * 3600.0                      # g/m3 · m/s → mm/h
+        roads["teren"].step(dt, *args, day=day, fogdep=fogdep)
         if "pod" in roads:
-            roads["pod"].step(dt, *[a[pos_b] for a in args], day=day)
+            roads["pod"].step(dt, *[a[pos_b] for a in args], day=day, fogdep=fogdep[pos_b])
 
 
 def snapshot_pair(roads, F, idx, pos_b):
@@ -1777,8 +1852,18 @@ def snapshot_pair(roads, F, idx, pos_b):
         Tp, Tdp, Up = P.get("T", F["T"]), P.get("Td", F["Td"]), P.get("U", F["U"])
         fog = (Tp - Tdp <= 0.5) & (Up <= 4.0)
         fog = np.where(np.isfinite(Tp), fog, False)
+        if "fog" in F:
+            fog = fog | (np.nan_to_num(P.get("fog", F["fog"])) > 0)
     except Exception:
         fog = np.zeros(P.n, bool)
+    try:
+        dzf = np.nan_to_num(P.get("dz", F["dz"].astype(np.float32))) > 0.5
+    except Exception:
+        dzf = np.zeros(P.n, bool)
+    try:
+        rnow = np.nan_to_num(P.get("rain", F["rain"])) > 0.02
+    except Exception:
+        rnow = np.zeros(P.n, bool)
     try:
         sd = np.nan_to_num(P.get("Tsd", F["Tsd"]), nan=0.0)
     except Exception:
@@ -1788,8 +1873,11 @@ def snapshot_pair(roads, F, idx, pos_b):
         fz = frz if kind == "teren" else frz[pos_b]
         fg = fog if kind == "teren" else fog[pos_b]
         sdk = sd if kind == "teren" else sd[pos_b]
+        wsrc = (fog | dzf) if kind == "teren" else (fog | dzf)[pos_b]
+        rnk = rnow if kind == "teren" else rnow[pos_b]
         out[kind] = {"Ts": r.Ts.copy(), "W": r.W.copy(), "I": r.I.copy(), "S": r.S.copy(), "frost": r.frost.copy(),
-                     "st": dm.road_state(r.Ts, r.W, r.I, r.S, r.frost, fz), "fog": fg, "sd": sdk}
+                     "st": dm.road_state(r.Ts, r.W, r.I, r.S, r.frost, fz, wsrc, rnk), "fog": fg, "sd": sdk,
+                     "rn": rnk}
     return out
 
 
@@ -1920,13 +2008,17 @@ if __name__ == "__main__":
                         handlers=[logging.FileHandler(os.path.join(HERE, "drumuri_tara.log" if TARA else "drumuri.log"), encoding="utf-8")])
     # blocarea rulărilor suprapuse: „ocupat” = conținutul nu e 0 și fișierul are sub 30 de minute
     lock = os.path.join(DD, "ruleaza_tara.txt" if TARA else "ruleaza.txt")
+    # ora pornirii se scrie în fișier: după restaurarea din cache-ul GitHub, data fișierului e ora restaurării, nu a
+    # rulării, iar o rulare anulată lăsa blocarea „ocupată” la nesfârșit (20.12.2026: drumurile n-au mai rulat)
     try:
-        busy = open(lock).read().strip() not in ("", "0") and time.time() - os.path.getmtime(lock) < 30 * 60
-    except OSError:
+        parts = open(lock).read().split()
+        busy = len(parts) == 2 and parts[0] != "0" and time.time() - float(parts[1]) < 30 * 60
+    except (OSError, ValueError):
         busy = False
     if busy:
+        print("drumuri: altă rulare e în curs (blocare %s)" % lock)
         sys.exit(0)
-    open(lock, "w").write(str(os.getpid()))
+    open(lock, "w").write("%d %.0f" % (os.getpid(), time.time()))
     try:
         if TARA:
             os.makedirs(DT, exist_ok=True)
@@ -1939,6 +2031,8 @@ if __name__ == "__main__":
             main()
     except Exception:
         log.exception("drumuri: rularea a eșuat")
+        import traceback
+        traceback.print_exc()                       # și în jurnalul rulării din cloud (fișierul .log nu se păstrează)
     finally:
         try:
             open(lock, "w").write("0")
