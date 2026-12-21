@@ -5196,6 +5196,8 @@ def publish():
     # portalul (îl publică și obs_harti.py, o dată pe oră; aici o schimbare ajunge pe site în câteva minute)
     if os.path.exists(os.path.join(HERE, "portal.html")):
         mine.append(("portal.html", os.path.join(HERE, "portal.html")))
+    if os.path.exists(os.path.join(HERE, "roza_portal.js")):          # roza vânturilor de pe portal (21.12.2026)
+        mine.append(("roza_portal.js", os.path.join(HERE, "roza_portal.js")))
     # aplicația de telefon (statică, în dosarul ei, ca lucrătorul de fundal să nu atingă restul site-ului)
     da = os.path.join(HERE, "aplicatie")
     if os.path.isdir(da):
