@@ -63,6 +63,19 @@ main{padding:10px;max-width:1500px;margin:0 auto}
   <div id="ty"><div><span class="k"><i style="background:#2563eb"></i>Ploaie</span><span class="k"><i style="background:#38bdf8"></i>Ninsoare</span><span class="k"><i style="background:#a855f7"></i>Lapoviță</span><span class="k"><i style="background:#e11d48"></i>Ploaie la ≤ 0 °C (risc de polei)</span></div><div id="sum"></div></div>
   <div id="info"></div>
  </div>
+ <div class="card" id="rozaCard">
+  <div class="row" style="justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px">
+   <b>Roza vânturilor · prognoză</b>
+   <span class="row rng" id="rzp"><span class="hint">Perioada:</span><button data-h="24">24 h</button><button data-h="72">3 zile</button><button data-h="240">10 zile</button>
+    <select id="rzm" style="margin-left:6px"></select></span>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center">
+   <figure style="margin:0;text-align:center"><canvas id="rzW" style="width:300px;height:300px"></canvas><figcaption class="hint">Vântul mediu la 10 m</figcaption></figure>
+   <figure style="margin:0;text-align:center"><canvas id="rzG" style="width:300px;height:300px"></canvas><figcaption class="hint">Rafalele (pe direcția vântului mediu)</figcaption></figure>
+  </div>
+  <div id="rzL" class="hint" style="text-align:center;margin-top:4px"></div>
+  <div id="rzT" class="hint" style="text-align:center;min-height:1.3em"></div>
+ </div>
  <div class="card hint">
   <b>Cum se citește.</b> Stânga (fundal verde): temperatura, vântul, rafalele și precipitațiile <b>măsurate</b> în ultimele 24 de ore la cea mai apropiată stație ANM (cel mult 40 km). Dreapta: prognoza. Linia neagră = <b>prognoza combinată</b>, media ponderată a modelelor disponibile la fiecare oră (ponderi după erorile fiecărui model la stațiile ANM în ultimele 30 de zile, pagina Evaluare; egale până se adună destule date). Banda gri = intervalul <b>10–90 %</b> al temperaturii din toate ansamblurile (ECMWF ENS și AIFS, MOGREPS-G, GEFS, ICON-EPS; fiecare centru cu aceeași greutate). Barele albastre = precipitațiile prognozate combinate pe 3 ore (până la +72 h) și pe 6 ore (după), iar cifra de deasupra = <b>probabilitatea</b> din ansambluri de cel puțin 0,2 mm în interval. Tipul: ninsoare când peste 80 % din precipitații cad ca zăpadă în modele, lapoviță între 20 și 80 %, iar ploaia cu temperatura la 2 m ≤ 0 °C e marcată ca risc de polei. Jos: săgețile arată încotro bate vântul; barele închise = vântul mediu, cele deschise = rafalele (km/h). Zonele gri = noaptea (între apusul și răsăritul Soarelui).
  </div>
@@ -276,7 +289,49 @@ document.querySelectorAll("#rng button").forEach(b=>b.onclick=()=>setRange(+b.da
 const cv=$("#cv");let G=null;
 function niceStep(span,n){const r=span/n,p=Math.pow(10,Math.floor(Math.log10(r))),f=r/p;return (f<1.5?1:f<3?2:f<7?5:10)*p}
 const imgwOn=()=>((RAW&&RAW.imgw&&RAW.imgw.grib)||[]).filter(r=>!OFF.has(r.m.id));
-function draw(){if(!D||!VIEW)return;const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr}
+
+// ---------- roza vânturilor (prognoza modelelor; 16 direcții, clase de viteză pe scara Beaufort, km/h) ----------
+const RZ_CL=[[1,6,"#d6eaf8"],[6,12,"#9ecae1"],[12,20,"#4292c6"],[20,29,"#41ab5d"],[29,39,"#fdd835"],[39,50,"#fb8c00"],[50,62,"#e53935"],[62,1e9,"#7b1fa2"]];
+const RZ_D=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSV","SV","VSV","V","VNV","NV","NNV"];
+let RZH=72,RZM="toate",RZS={};
+try{RZH=+localStorage.getItem("rzH")||72}catch(e){}
+function rozaData(key){
+ const res={n:0,calm:0,s:RZ_D.map(()=>({c:RZ_CL.map(()=>0),n:0,sum:0,max:0}))};if(!D)return res;
+ const t0=D.now,t1=D.now+RZH*3600;
+ const mods=D.on.filter(r=>RZM==="toate"||r.m.id===RZM);
+ for(const r of mods){for(let t=Math.ceil(t0/3600)*3600;t<=t1;t+=3600){
+  const v=at(r.h,key,t),u=at(r.h,"wind_u",t),w=at(r.h,"wind_v",t);if(v==null||u==null||w==null)continue;
+  res.n++;if(Math.hypot(u,w)*3.6<1){res.calm++;continue}
+  const dir=(Math.atan2(-u,-w)*180/Math.PI+360)%360,k=Math.round(dir/22.5)%16;
+  const c=RZ_CL.findIndex(x=>v>=x[0]&&v<x[1]);const S=res.s[k];S.n++;S.sum+=v;S.max=Math.max(S.max,v);S.c[c<0?0:c]++}}
+ return res}
+function rozaDraw(id,key){const cv=$("#"+id);if(!cv)return;const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+ if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr}const g=cv.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+ const R=rozaData(key);RZS[id]=R;const cx=W/2,cy=H/2,rmax=Math.min(W,H)/2-22;
+ if(!R.n){g.fillStyle="#667085";g.font="12px system-ui";g.textAlign="center";g.fillText("fără date pentru perioada aleasă",cx,cy);return}
+ const pct=R.s.map(S=>100*S.n/R.n),pm=Math.max(5,...pct),step=pm>40?10:pm>20?5:pm>10?4:2,top=Math.ceil(pm/step)*step,Rr=p=>rmax*p/top;
+ g.strokeStyle="#e3e7ec";g.fillStyle="#667085";g.font="10px system-ui";g.textAlign="left";g.textBaseline="middle";
+ for(let p=step;p<=top+1e-9;p+=step){g.beginPath();g.arc(cx,cy,Rr(p),0,2*Math.PI);g.stroke();g.fillText(p+"%",cx+3,cy-Rr(p)+7)}
+ for(let k=0;k<16;k++){const a=(k*22.5-90)*Math.PI/180;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+rmax*Math.cos(a),cy+rmax*Math.sin(a));g.stroke()}
+ g.font="bold 11px system-ui";g.textAlign="center";g.fillStyle="#1d2430";
+ [0,4,8,12].forEach(k=>{const a=(k*22.5-90)*Math.PI/180;g.fillText(RZ_D[k],cx+(rmax+12)*Math.cos(a),cy+(rmax+12)*Math.sin(a))});
+ R.s.forEach((S,k)=>{let acc=0;const a0=((k*22.5-90)-9)*Math.PI/180,a1=((k*22.5-90)+9)*Math.PI/180;
+  S.c.forEach((n,c)=>{if(!n)return;const p0=acc,p1=acc+100*n/R.n;acc=p1;g.beginPath();g.arc(cx,cy,Rr(p1),a0,a1);g.arc(cx,cy,Rr(p0),a1,a0,true);g.closePath();g.fillStyle=RZ_CL[c][2];g.fill();g.strokeStyle="rgba(0,0,0,.25)";g.lineWidth=.5;g.stroke()})});
+ if(R.calm){g.fillStyle="#fff";g.beginPath();g.arc(cx,cy,9,0,2*Math.PI);g.fill();g.strokeStyle="#999";g.stroke()}
+ cv.onmousemove=cv.ontouchstart=e=>{const b=cv.getBoundingClientRect(),p=e.touches?e.touches[0]:e,x=p.clientX-b.left-cx,y=p.clientY-b.top-cy;
+  if(Math.hypot(x,y)>rmax+6){$("#rzT").textContent="";return}
+  const k=Math.round(((Math.atan2(y,x)*180/Math.PI+90+360)%360)/22.5)%16,S=RZS[id].s[k];
+  $("#rzT").textContent=(id==="rzW"?"Vânt":"Rafale")+" din "+RZ_D[k]+": "+fmtN(100*S.n/RZS[id].n,0)+"% din ore"+(S.n?", medie "+fmtN(S.sum/S.n,0)+" km/h, maxim "+fmtN(S.max,0)+" km/h":"")};
+ cv.onmouseleave=()=>{$("#rzT").textContent=""}}
+function roza(){if(!D)return;const sel=$("#rzm");const opts=["toate"].concat(D.on.map(r=>r.m.id));
+ if(sel.dataset.k!==opts.join()){sel.innerHTML='<option value="toate">toate modelele ('+D.on.length+')</option>'+D.on.map(r=>'<option value="'+r.m.id+'">'+esc(r.m.n)+'</option>').join("");sel.dataset.k=opts.join();if(!opts.includes(RZM))RZM="toate";sel.value=RZM}
+ document.querySelectorAll("#rzp button").forEach(b=>b.classList.toggle("on",+b.dataset.h===RZH));
+ rozaDraw("rzW","wind_speed_10m");rozaDraw("rzG","wind_gusts_10m");
+ const n=RZS.rzW?RZS.rzW.n:0;
+ $("#rzL").innerHTML=RZ_CL.map(c=>'<span style="display:inline-block;width:12px;height:12px;background:'+c[2]+';vertical-align:-2px;border:1px solid #0002"></span> '+(c[1]>1e8?"≥ "+c[0]:c[0]+"–"+c[1])).join(" &nbsp;")+" km/h · "+n+" ore-model"+(RZS.rzW&&RZS.rzW.calm?" · calm (< 1 km/h): "+fmtN(100*RZS.rzW.calm/n,0)+"%":"")}
+document.querySelectorAll("#rzp button").forEach(b=>b.onclick=()=>{RZH=+b.dataset.h;try{localStorage.setItem("rzH",RZH)}catch(e){}roza()});
+$("#rzm").onchange=e=>{RZM=e.target.value;roza()};
+function draw(){if(!D||!VIEW)return;roza();const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr}
  const g=cv.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
  const L=44,R=12,top=20,pw=W-L-R,hT=Math.round((H-top-70)*0.58),hP=Math.round((H-top-70)*0.2),hA=20,hW=H-top-70-hT-hP-hA;
  const yT0=top,yP0=yT0+hT+6,yA0=yP0+hP,yW0=yA0+hA,yW1=yW0+hW,yX=yW1+4;

@@ -478,9 +478,58 @@ def glofas(budget_s=300):
     for p in pts:
         info = F["p"].get(p["id"])
         out.append({**{k: p.get(k) for k in ("id", "statie", "rau", "tara", "bazin", "lat", "lon", "arie_km2")},
+                    "tara": tara_punct(p),
                     "dist_km": round(km_from_galati(p["lat"], p["lon"])), **(info or {"eroare": True})})
     return {"zi": day, "puncte": out, "versiune": P.get("versiune") or ver, "cautare": P.get("t"),
             "n_citite": sum(1 for p in out if not p.get("eroare"))}
+
+
+# țara punctului GloFAS din poziție, nu din fișa GloFAS (21.12.2026: fișele dădeau „Namibia” pentru punctele din
+# R. Moldova, „Ucraina” la Isaccea, „Serbia” la Orșova, „Bulgaria” la Bechet și Turnu Măgurele). Pe Dunărea de graniță
+# punctul stă pe firul apei, deci contează malul stației: localitățile de pe malul românesc sunt date mai jos.
+MAL_RO = {"BAZIAS", "MOLDOVA VECHE", "ORSOVA", "DROBETA", "TURNU SEVERIN", "GRUIA", "CALAFAT", "BECHET", "CORABIA",
+          "TURNU MAGURELE", "ZIMNICEA", "GIURGIU", "OLTENITA", "CALARASI", "CERNAVODA", "HARSOVA", "BRAILA", "GALATI",
+          "ISACCEA", "TULCEA", "SULINA", "CEATAL", "DRAGESTI"}
+MAL_ALT = {"LOM": "Bulgaria", "SVISTOV": "Bulgaria", "RUSE": "Bulgaria", "SILISTRA": "Bulgaria", "VIDIN": "Bulgaria",
+           "RENI": "Ucraina", "IZMAYIL": "Ucraina", "IZMAIL": "Ucraina", "KILIYA": "Ucraina", "KILIA": "Ucraina",
+           "BANATSKA PALANKA": "Serbia", "GRADISTE": "Serbia", "PRAHOVO": "Serbia"}
+_RO_INELE = None
+
+
+def _in_ro(lat, lon):
+    global _RO_INELE
+    if _RO_INELE is None:
+        _RO_INELE = json.load(open(os.path.join(HERE, "romania_contur.json"), encoding="utf-8"))["inele"]
+    inside = False
+    for ring in _RO_INELE:
+        n = len(ring)
+        for i in range(n):
+            x1, y1 = ring[i]; x2, y2 = ring[(i + 1) % n]
+            if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
+                inside = not inside
+    return inside
+
+
+def tara_punct(p):
+    import unicodedata
+    nm = unicodedata.normalize("NFKD", str(p.get("statie") or "")).encode("ascii", "ignore").decode().upper()
+    import re
+    words = " %s " % re.sub(r"[^A-Z]+", " ", nm)                # cuvinte întregi: „Reni” nu e în „Coșereni”
+    if any(" %s " % k in words for k in MAL_RO):
+        return "România"
+    for k, v in MAL_ALT.items():
+        if " %s " % k in words:
+            return v
+    lat, lon = p.get("lat"), p.get("lon")
+    if lat is None or lon is None:
+        return p.get("tara")
+    if _in_ro(lat, lon):
+        return "România"
+    if 45.4 <= lat <= 48.5 and 26.6 <= lon <= 30.2:          # la est de Prut: Republica Moldova
+        return "R. Moldova"
+    if lat >= 48.0 or (lon >= 28.2 and lat < 45.6):          # nordul Bucovinei / sudul Basarabiei: Ucraina
+        return "Ucraina"
+    return p.get("tara")
 
 
 # ---------------- 3. INHGA ----------------
@@ -599,12 +648,12 @@ def glofas_alerta(gf, now):
     topic = (os.environ.get("NTFY_TOPIC") or "").strip()
     pts = [p for p in (gf.get("puncte") or []) if p.get("prob") and p.get("lat") is not None
            and _km(GA_CENTER, (p["lat"], p["lon"])) <= GA_KM]
-    if not pts:
-        return
     try:
         last = json.load(open(GA_ST, encoding="utf-8"))
     except Exception:
         last = {"activ": {}}
+    if not pts:
+        return
     act = {}
     for p in pts:
         p5, p20 = p["prob"][1], p["prob"][2]
@@ -614,6 +663,14 @@ def glofas_alerta(gf, now):
             lvl = prev
         if lvl:
             act[p["point_id"]] = lvl
+    # un punct aflat în alertă dar fără date acum (probabilitate lipsă / punct negăsit) rămâne în alertă: lipsa datelor
+    # nu înseamnă că riscul a trecut (auditul din 21.12.2026)
+    have = {p["point_id"] for p in pts}
+    lipsa = [pid for pid in last["activ"] if pid not in have]
+    for pid in lipsa:
+        act[pid] = last["activ"][pid]
+    if lipsa:
+        log.warning("alertă GloFAS: %d puncte aflate în alertă nu au date acum; alerta rămâne activă", len(lipsa))
     noi = [p for p in pts if act.get(p["point_id"], 0) > last["activ"].get(p["point_id"], 0)]
     gata = bool(last["activ"]) and not act
     st = {"activ": act, "t": now.isoformat(), "zi": gf.get("zi")}
