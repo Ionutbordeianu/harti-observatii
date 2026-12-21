@@ -818,5 +818,9 @@ if(EMBED)setTimeout(()=>post({type:'ready',name:MODEL_NAME,run:RUN,runs:(window.
  vars:VARS.map(v=>({id:v.id,lab:v.lab,ua:!!(v.ua&&v.ua!=='thick'),grp:v.daily?'zi':(v.ua?'ua':'sfc'),acc:!!v.acc})),levels:LEVELS,times:HOURS.map(h=>validAt(h).getTime())}),0);
 sync();initMap();update();
 </script>
+<!-- statistici vizite (GoatCounter, fără cookie-uri) -->
+<script>window.goatcounter={path:function(p){return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches?'[aplicatie] ':'')+p}};
+window.addEventListener('appinstalled',function(){var f=function(){if(window.goatcounter.count)goatcounter.count({path:'instalare-aplicatie',title:'Aplicație instalată',event:true});else setTimeout(f,500)};f()});</script>
+<script data-goatcounter="https://meteogalati.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>

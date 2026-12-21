@@ -281,7 +281,7 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
   <svg class="mount" viewBox="0 0 1500 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 90V60l120-34 90 22 140-44 130 40 80-18 150 30 110-36 140 42 120-26 160 30 110-22 150 32V90z" fill="#123a7a" opacity=".55"/><path d="M0 90V72l160-22 110 18 170-30 140 30 120-14 160 22 140-26 150 24 130-10 220 20V90z" fill="#0c2a5e"/></svg>
  </div>
  <footer id="despre"><div class="in">
-  <div><h3>Despre portal</h3>Site de informare meteo pentru România, cu accent pe Galați, construit din date publice ale serviciilor meteorologice. <b>Nu înlocuiește avertizările oficiale</b>: pentru cod galben, portocaliu sau roșu, sursa este ANM (meteoromania.ro), iar pentru râuri INHGA (hidro.ro).</div>
+  <div><h3>Despre portal</h3>Site de informare meteo pentru România, cu accent pe Galați, construit din date publice ale serviciilor meteorologice. <b>Nu înlocuiește avertizările oficiale</b>: pentru cod galben, portocaliu sau roșu, sursa este ANM (meteoromania.ro), iar pentru râuri INHGA (hidro.ro).<p style="margin:12px 0 0">Site gratuit, fără reclame, întreținut din timpul meu liber. Dacă îți este util, îl poți susține: <a href="https://revolut.me/ionut12ir" target="_blank" rel="noopener" onclick="window.goatcounter&&goatcounter.count&&goatcounter.count({path:'donatie-click',title:'Donație (click)',event:true})" style="display:inline-block;margin-top:6px;padding:6px 14px;border-radius:999px;background:#f6b12f;color:#1a1300;font-weight:700;text-decoration:none">☕ Susține site-ul</a></p></div>
   <div><h3>Pagini</h3><ul><li><button data-v="radar">Radar</button></li><li><button data-v="sat">Satelit</button></li><li><button data-v="prog-aladin">Prognoze</button></li><li><button data-v="sez">Lunar și sezonier</button></li><li><button data-v="drum">Drumuri</button></li><li><button data-v="inund">Inundații</button></li><li><button data-v="eval">Evaluare</button></li></ul></div>
   <div><h3>Date</h3>ANM (radare, stații, ALARO, avertizări), ČHMÚ (ALADIN), INHGA, DWD (ICON), ECMWF, NOAA (GFS), UK Met Office, Météo-France, EUMETSAT (Meteosat), Copernicus (GloFAS, DEM), OpenStreetMap — licențe deschise, inclusiv prin Open-Meteo. Datele se actualizează automat; ora fiecărei actualizări e scrisă pe pagina ei.</div>
  </div></footer>
@@ -620,5 +620,9 @@ $('refresh').onclick=()=>{rezumate();RAD=null;IRT=null;updTime();avStat();if(MAP
  if(MAP&&MAP.getSource('sat')){MAP.removeLayer('sat');MAP.removeSource('sat')}setLayer(LAY);pmShow(PMK);poShow(POK);v6();cityLoad()};
 if(!LOCAL){initMap();dashLoad()}
 </script>
+<!-- statistici vizite (GoatCounter, fără cookie-uri) -->
+<script>window.goatcounter={path:function(p){return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches?'[aplicatie] ':'')+p}};
+window.addEventListener('appinstalled',function(){var f=function(){if(window.goatcounter.count)goatcounter.count({path:'instalare-aplicatie',title:'Aplicație instalată',event:true});else setTimeout(f,500)};f()});</script>
+<script data-goatcounter="https://meteogalati.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>

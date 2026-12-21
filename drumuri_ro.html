@@ -355,5 +355,9 @@ async function init(){const pb=document.getElementById('prods');
  map.on('mousemove',hover);map.on('click',hover);map.on('mouseout',()=>{lastE=null;hov.style.display='none'})}
 if(S)init();else document.getElementById('msg').textContent='datele nu sunt încă disponibile (prima rulare descarcă rețeaua de drumuri)';
 </script>
+<!-- statistici vizite (GoatCounter, fără cookie-uri) -->
+<script>window.goatcounter={path:function(p){return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches?'[aplicatie] ':'')+p}};
+window.addEventListener('appinstalled',function(){var f=function(){if(window.goatcounter.count)goatcounter.count({path:'instalare-aplicatie',title:'Aplicație instalată',event:true});else setTimeout(f,500)};f()});</script>
+<script data-goatcounter="https://meteogalati.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>

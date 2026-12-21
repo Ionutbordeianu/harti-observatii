@@ -240,5 +240,9 @@ function showRuns(){const F=s=>s?dmy(s)+'.'+s.slice(0,4):'–';$('#runs').textCo
 $('#about').innerHTML='Sursa: ECMWF, prin Open-Meteo (API-ul sezonier, datele brute ale modelelor, fără corecții). <b>EC46</b> (extended range, ensemble de 46 de zile al ECMWF, rulat zilnic; din 100 de scenarii, Open-Meteo dă 51) și <b>SEAS5</b> (sistemul sezonier 5 al ECMWF, rulat o dată pe lună, la 1, publicat pe 5; 51 de scenarii, 7 luni). Abaterile, probabilitățile săptămânale și EFI vin direct din API, față de climatologia modelului din reprognoze; cutiile lunare sunt calculate aici din cele 51 de scenarii zilnice (verificat: media lor reproduce media lunară a API-ului). Rezoluția modelelor e de ordinul a 30–40 km, deci în munți și pe litoral valoarea punctului poate diferi de cea locală; de aceea pagina pune accentul pe abateri, ca centrele de prognoză (ECMWF, DWD, Météo-France publică anomalii și probabilități, nu valori zilnice, peste ~2 săptămâni).';
 (async()=>{$('#lname').textContent=LOC.n;await loadAll();try{await loadMap()}catch(e){$('#map').innerHTML='<span class="err">harta nu poate fi încărcată ('+e.message+')</span>'}})();
 </script>
+<!-- statistici vizite (GoatCounter, fără cookie-uri) -->
+<script>window.goatcounter={path:function(p){return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches?'[aplicatie] ':'')+p}};
+window.addEventListener('appinstalled',function(){var f=function(){if(window.goatcounter.count)goatcounter.count({path:'instalare-aplicatie',title:'Aplicație instalată',event:true});else setTimeout(f,500)};f()});</script>
+<script data-goatcounter="https://meteogalati.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>

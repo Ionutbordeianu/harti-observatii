@@ -684,5 +684,10 @@ if("serviceWorker" in navigator&&!PORTAL)navigator.serviceWorker.register("sw.js
 {const t=new URLSearchParams(location.search).get("tab");if(t&&document.getElementById("t-"+t))tab(t)}
 load();
 </script>
+<div style="text-align:center;margin:22px 0 30px;font:14px system-ui,sans-serif;color:#9fb3d1">Aplicație gratuită, fără reclame. <a href="https://revolut.me/ionut12ir" target="_blank" rel="noopener" onclick="window.goatcounter&&goatcounter.count&&goatcounter.count({path:'donatie-click',title:'Donație (click)',event:true})" style="display:inline-block;margin-left:6px;padding:6px 14px;border-radius:999px;background:#f6b12f;color:#1a1300;font-weight:700;text-decoration:none">☕ Susține site-ul</a></div>
+<!-- statistici vizite (GoatCounter, fără cookie-uri) -->
+<script>window.goatcounter={path:function(p){return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches?'[aplicatie] ':'')+p}};
+window.addEventListener('appinstalled',function(){var f=function(){if(window.goatcounter.count)goatcounter.count({path:'instalare-aplicatie',title:'Aplicație instalată',event:true});else setTimeout(f,500)};f()});</script>
+<script data-goatcounter="https://meteogalati.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>

@@ -13,13 +13,15 @@ ceață/nori joși pe zone și masca pe o grilă de 0,1° (text, pentru compara�
 import os, re, sys, math, shutil, io, json, urllib.request, base64, zlib
 from datetime import datetime, timedelta, timezone
 import numpy as np, h5py, eumdac
+print("eumdac", getattr(eumdac, "__version__", "?"))
 
 H = 35786400.0; RE, RP = 6378137.0, 6356752.31414
 LAT0, LAT1, LON0, LON1 = 43.5, 48.4, 20.0, 30.0
 S = lambda v: float(np.asarray(v).ravel()[0])
 
 KEY, SEC = os.environ.get("EUMETSAT_KEY", ""), os.environ.get("EUMETSAT_SECRET", "")
-USR, PW = os.environ.get("EUMDAC_USER", ""), os.environ.get("EUMDAC_PW", "")
+USR = os.environ.get("EUMETSAT_USER") or os.environ.get("EUMDAC_USER", "")
+PW = os.environ.get("EUMETSAT_PASSWORD") or os.environ.get("EUMDAC_PW", "")
 from eumdac.token import v1_urls, OAuth2Token
 from eumdac.auth import Creds
 
@@ -27,8 +29,8 @@ COL = "EO:EUM:DAT:0662"
 
 
 def store():
-    for label, mk, ok in (("v1", lambda: eumdac.AccessToken((KEY, SEC), urls=v1_urls()), KEY and SEC),
-                          ("v2", lambda: OAuth2Token().set_credentials(Creds(USR, PW)), USR and PW)):
+    for label, mk, ok in (("v2", lambda: OAuth2Token().set_credentials(Creds(USR, PW)), USR and PW),
+                          ("v1", lambda: eumdac.AccessToken((KEY, SEC), urls=v1_urls()), KEY and SEC)):
         if not ok:
             print(label + ": lipsesc cheile"); continue
         try:

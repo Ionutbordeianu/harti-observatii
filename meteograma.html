@@ -62,7 +62,6 @@ main{padding:10px;max-width:1500px;margin:0 auto}
   <div id="leg"></div>
   <div id="ty"><div><span class="k"><i style="background:#2563eb"></i>Ploaie</span><span class="k"><i style="background:#38bdf8"></i>Ninsoare</span><span class="k"><i style="background:#a855f7"></i>Lapoviță</span><span class="k"><i style="background:#e11d48"></i>Ploaie la ≤ 0 °C (risc de polei)</span></div><div id="sum"></div></div>
   <div id="info"></div>
-  <div id="contrib" class="hint" style="margin-top:6px" hidden></div>
  </div>
  <div class="card" id="rozaCard">
   <div class="row" style="justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px">
@@ -229,27 +228,13 @@ function sunTimes(dayUTC,lat,lon){const rad=Math.PI/180,J=dayUTC/86400+2440587.5
  dec=Math.asin(Math.sin(L*rad)*Math.sin(23.44*rad)),cw=(Math.sin(-0.833*rad)-Math.sin(lat*rad)*Math.sin(dec))/(Math.cos(lat*rad)*Math.cos(dec));
  if(cw<-1||cw>1)return null;const w0=Math.acos(cw)/rad/360;return [(Jt-w0-2440587.5)*86400,(Jt+w0-2440587.5)*86400]}
 
-// Coeficienții sunt doar pentru afișare; calculele folosesc aceiași termeni și în aceeași ordine.
-function effective(used,total){return Number.isFinite(total)&&total!==0
- ?used.filter(x=>x.w!==0).map(x=>({...x,w:x.w/total})):[]}
 function build(det,ens,obs){const now=Math.floor(Date.now()/3600000)*3600,t0=now-HIST*3600,t1=now+HMAX*3600,T=[];for(let t=t0;t<=t1;t+=3600)T.push(t);
  const on=det.filter(r=>r.h&&!r.stale&&!OFF.has(r.m.id));
- const comb=(k,ev,list)=>{const W=weightsFor(list.map(r=>r.m),ev),byHour={};
-  const a=T.map(t=>{if(t<now)return null;let s=0,sw=0,n=0;const used=[];
-   list.forEach((r,i)=>{const v=at(r.h,k,t);if(v!=null&&isFinite(v)){s+=v*W.w[i];sw+=W.w[i];n++;used.push({m:r.m,w:W.w[i]})}});
-   const value=n>=2?s/sw:(n===1&&list.length===1?s/sw:null);
-   if(value!=null&&Number.isFinite(value))byHour[t]=effective(used,sw);
-   return value});
-  return {src:W.src,a,byHour}};
+ const comb=(k,ev,list)=>{const W=weightsFor(list.map(r=>r.m),ev);return {src:W.src,a:T.map(t=>{if(t<now)return null;let s=0,sw=0,n=0;list.forEach((r,i)=>{const v=at(r.h,k,t);if(v!=null&&isFinite(v)){s+=v*W.w[i];sw+=W.w[i];n++}});return n>=2?s/sw:(n===1&&list.length===1?s/sw:null)})}};
  const CT=comb("temperature_2m","T",on),CW=comb("wind_speed_10m","W",on),CG=comb("wind_gusts_10m","G",on);
  // vântul combinat: direcția din media ponderată a vectorilor (u, v), viteza din media vitezelor
  const Wd=weightsFor(on.map(r=>r.m),"W");
- const dirHours={};
- const CD=T.map(t=>{if(t<now)return null;let u=0,v=0,n=0,sw=0;const used=[];
-  on.forEach((r,i)=>{const a=at(r.h,"wind_u",t),b=at(r.h,"wind_v",t);if(a!=null&&b!=null){u+=a*Wd.w[i];v+=b*Wd.w[i];n++;sw+=Wd.w[i];used.push({m:r.m,w:Wd.w[i]})}});
-  const value=n?Math.atan2(-u,-v)*180/Math.PI:null;
-  if(value!=null&&Number.isFinite(value))dirHours[t]=effective(used,sw);
-  return value});
+ const CD=T.map(t=>{if(t<now)return null;let u=0,v=0,n=0;on.forEach((r,i)=>{const a=at(r.h,"wind_u",t),b=at(r.h,"wind_v",t);if(a!=null&&b!=null){u+=a*Wd.w[i];v+=b*Wd.w[i];n++}});return n?Math.atan2(-u,-v)*180/Math.PI:null});
  // banda 10–90 %: toți membrii ansamblurilor; fiecare centru cântărește cât ponderea lui, împărțită la numărul membrilor
  const We=weightsFor(ens.map(e=>e.m),"T"),mem=[];
  ens.forEach((e,i)=>{const ks=Object.keys(e.h).filter(k=>k==="temperature_2m"||k.startsWith("temperature_2m_member"));ks.forEach(k=>{mem.push({h:e.h,k,kp:k.replace("temperature_2m","precipitation"),w:We.w[i]/ks.length,m:e.m.id})})});
@@ -259,19 +244,18 @@ function build(det,ens,obs){const now=Math.floor(Date.now()/3600000)*3600,t0=now
  // precipitații pe intervale: 3 h până la +72 h, apoi 6 h (aliniate la ore UTC fixe)
  const Wp=weightsFor(on.map(r=>r.m),"P"),blocks=[];let a=now;
  while(a<t1){const st=a-now<72*3600?3:6;let b=Math.ceil((a+1)/(st*3600))*st*3600;if(b>t1)break;
-  let s=0,sw=0,sn=0,n=0,tmin=Infinity;const used=[];
-  on.forEach((r,i)=>{let p=0,q=0,got=0;const hours=[];for(let t=a+3600;t<=b;t+=3600){const v=at(r.h,"precipitation",t);if(v!=null){p+=v;got++;hours.push(t);const z=at(r.h,"snowfall",t);if(z!=null)q+=z/0.7}}if(got){s+=p*Wp.w[i];sn+=Math.min(q,p)*Wp.w[i];sw+=Wp.w[i];n++;used.push({m:r.m,w:Wp.w[i],hours})}});
+  let s=0,sw=0,sn=0,n=0,tmin=Infinity;on.forEach((r,i)=>{let p=0,q=0,got=0;for(let t=a+3600;t<=b;t+=3600){const v=at(r.h,"precipitation",t);if(v!=null){p+=v;got++;const z=at(r.h,"snowfall",t);if(z!=null)q+=z/0.7}}if(got){s+=p*Wp.w[i];sn+=Math.min(q,p)*Wp.w[i];sw+=Wp.w[i];n++}});
   for(let t=a+3600;t<=b;t+=3600){const i=T.indexOf(t);if(i>=0&&CT.a[i]!=null)tmin=Math.min(tmin,CT.a[i])}
   let pw=0,pt=0;const msx=new Set();mem.forEach(e=>{let p=0,got=0;for(let t=a+3600;t<=b;t+=3600){const v=at(e.h,e.kp,t);if(v!=null){p+=v;got++}}if(got){pt+=e.w;msx.add(e.m);if(p>=PTHR)pw+=e.w}});
   const P=n>=2?s/sw:null,sf=P&&P>0?(sn/sw)/P:0;
   let ty="rain";if(sf>=0.8)ty="snow";else if(sf>=0.2)ty="sleet";else if(tmin<=0)ty="frz";
-  blocks.push({a,b,P,ty,prob:msx.size>=2?pw/pt:null,n,weights:Number.isFinite(P)?effective(used,sw):[]});a=b}
+  blocks.push({a,b,P,ty,prob:msx.size>=2?pw/pt:null,n});a=b}
  const O={t:[],w:[],g:[],pr:[]};T.forEach(t=>{const o=obs&&obs.S[t];O.t.push(t<=now&&o?o.t:null);O.w.push(t<=now&&o?o.w:null);O.g.push(t<=now&&o?o.g:null);O.pr.push(t<=now&&o?o.pr:null)});
- return {now,t0,t1,T,CT,CW,CG,CD,dirHours,BL,BH,blocks,O,on,mem:mem.length}}
+ return {now,t0,t1,T,CT,CW,CG,CD,BL,BH,blocks,O,on,mem:mem.length}}
 
 // ---------- încărcare ----------
 let LOADN=0,RAW=null;
-async function load(){const my=++LOADN;$("#chips").innerHTML='<span class="lab">Se încarcă '+esc(LOC.n)+'…</span>';$("#info").textContent="";$("#contrib").hidden=true;
+async function load(){const my=++LOADN;$("#chips").innerHTML='<span class="lab">Se încarcă '+esc(LOC.n)+'…</span>';$("#info").textContent="";
  await loadPond();
  const [det,ens,obs]=await Promise.all([
   Promise.all(DET.map(async m=>{try{const d=m.site?await siteDet(m.site):await omDet(m);index(d.h);return {m,h:d.h,run:d.run}}catch(e){return {m,err:e.message}}})),
@@ -431,7 +415,7 @@ function draw(){if(!D||!VIEW)return;roza();const dpr=window.devicePixelRatio||1,
   const v=th<D.now?D.O.t[ih]:D.CT.a[ih];if(v!=null){const y=YT(v);g.fillStyle=th<D.now?COL.obs:"#111";g.beginPath();g.arc(xh,y,5.5,0,7);g.fill();g.strokeStyle="#fff";g.lineWidth=2;g.stroke();
    const s=fmtN(v,1)+"°";g.font="bold 12px ui-monospace,monospace";const tw=g.measureText(s).width+12,bx=Math.min(Math.max(xh-tw/2,L),L+pw-tw),by=Math.max(yT0,y-30);
    g.fillStyle="#111";g.beginPath();g.roundRect?g.roundRect(bx,by,tw,20,5):g.rect(bx,by,tw,20);g.fill();g.fillStyle="#fff";g.textAlign="center";g.textBaseline="middle";g.fillText(s,bx+tw/2,by+10)}}
- chips(th);contributions(th);summary()}
+ chips(th);summary()}
 function chips(t){const i=D.T.indexOf(t),c=$("#chips");if(i<0){c.innerHTML="";return}const d=new Date(t*1000);
  const lab=(ymdF.format(d)===ymdF.format(new Date())?"":cap(dayF.format(d))+", ")+hmF.format(d);let h='<span class="lab">La '+lab+':</span>';
  if(t<D.now){const o=RAW.obs&&RAW.obs.S[t];h+='<span class="c" style="border-color:'+COL.obs+'"><i style="background:'+COL.obs+'"></i>Măsurat '+fmtN(o&&o.t,1)+'°'+(o&&o.w!=null?' · vânt '+fmtN(o.w,0)+' km/h':'')+(o&&o.g!=null?', rafale '+fmtN(o.g,0):'')+(o&&o.pr!=null?' · '+fmtN(o.pr,1)+' mm':'')+'</span>';c.innerHTML=h;return}
@@ -444,24 +428,6 @@ function chips(t){const i=D.T.indexOf(t),c=$("#chips");if(i<0){c.innerHTML="";re
  const b=D.blocks.find(b=>t>b.a&&t<=b.b);if(b&&b.P!=null)h+='<span class="c" style="border-color:#2563eb">'+fmtN(b.P,1)+' mm / '+((b.b-b.a)/3600)+' h'+(b.prob!=null?' · '+Math.round(b.prob*100)+'%':'')+'</span>';
  if(D.CW.a[i]!=null)h+='<span class="c" style="border-color:#4b5563">vânt '+fmtN(D.CW.a[i],0)+(D.CG.a[i]!=null?', rafale '+fmtN(D.CG.a[i],0):'')+' km/h</span>';
  c.innerHTML=h}
-function contributions(t){
- const c=$("#contrib"),i=D.T.indexOf(t);
- c.hidden=t<D.now||i<0;
- if(c.hidden){c.textContent="";return}
- const row=(label,list,empty)=>
-  '<div><strong>'+label+':</strong> '+(list.length?list.map(({m,w})=>
-   '<span style="color:'+m.c+'"><b>'+esc(m.n)+'</b></span> '+fmtN(w*100,1)+' %').join(' · '):empty)+'</div>';
- const b=D.blocks.find(b=>t>b.a&&t<=b.b),hour="fără valoare combinată la această oră";
- let h='<b style="color:var(--ink)">Modele contributoare · '+esc(hmF.format(new Date(t*1000)))+'</b>';
- h+=row("Temperatură",D.CT.byHour[t]||[],hour);
- h+=row("Precipitații · cumul "+(b?((b.b-b.a)/3600)+" h":"pe interval"),b?.weights||[],b?"fără cumul combinat":"în afara unui interval de acumulare");
- if(b?.weights.length)h+=row("Precipitații · coeficienți la ora aleasă",b.weights.filter(x=>x.hours.includes(t)),"niciun model nu are valoare la această oră");
- h+=row("Vânt mediu",D.CW.byHour[t]||[],hour);
- h+=row("Rafale",D.CG.byHour[t]||[],hour);
- h+=row("Direcția vântului",D.dirHours[t]||[],hour);
- if(b?.weights.length)h+='<div>Coeficienții orari folosesc ponderile cumulului. Dacă lipsesc valori la ora aleasă, procentele de la acea oră nu însumează 100 %.</div>';
- c.innerHTML=h;
-}
 function summary(){const [v0,v1]=VIEW;let s=0,n=0;D.T.forEach((t,i)=>{if(t>=Math.max(v0,D.now)&&t<=v1&&D.BL[i]!=null){s+=D.BH[i]-D.BL[i];n++}});
  const bl=D.blocks.filter(b=>b.a>=Math.max(v0,D.now)-1&&b.b<=v1+1&&b.prob!=null);const cl=bl.length?bl.filter(b=>b.prob<0.2||b.prob>0.8).length/bl.length:null;
  $("#sum").textContent=(n?"Bandă medie 10–90% de "+fmtN(s/n,1)+" °C":"")+(cl!=null?(n?" și ":"")+"semnal "+(cl>=0.7?"clar":cl>=0.4?"moderat":"incert")+" de precipitații ("+Math.round(cl*100)+"% din intervale sub 20 % sau peste 80 %)":"")+(n||cl!=null?" în intervalul afișat.":"")}
@@ -478,18 +444,16 @@ cv.addEventListener("pointermove",e=>{if(!D||!G)return;const r=cv.getBoundingCli
  if(drag&&pts.size===1){const dx=e.clientX-drag.x;if(Math.abs(dx)>3)drag.moved=true;if(drag.moved){const dt=dx/G.pw*(drag.v[1]-drag.v[0]);VIEW=clampView(drag.v[0]-dt,drag.v[1]-dt);markRange()}}
  const x=e.clientX-r.left;if(x<G.L||x>G.L+G.pw){if(!drag)return}HOV=Math.max(D.t0,Math.min(D.t1,Math.round(tAt(x)/3600)*3600));draw()});
 const endP=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch=null;if(!pts.size)drag=null};
-cv.addEventListener("pointerup",e=>{
- if(e.pointerType==="touch"&&D&&G&&drag&&!drag.moved&&!pinch&&pts.size===1){
-  const x=e.clientX-cv.getBoundingClientRect().left;
-  if(x>=G.L&&x<=G.L+G.pw){HOV=Math.max(D.t0,Math.min(D.t1,Math.round(tAt(x)/3600)*3600));draw()}
- }
- endP(e)
-});cv.addEventListener("pointercancel",endP);
+cv.addEventListener("pointerup",endP);cv.addEventListener("pointercancel",endP);
 cv.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse"&&!drag){HOV=null;draw()}});
 function markRange(){document.querySelectorAll("#rng button").forEach(b=>b.classList.remove("on"))}
 window.addEventListener("resize",()=>draw());
 setInterval(()=>{if(RAW&&D&&Math.floor(Date.now()/3600000)*3600!==D.now)load()},5*60000);
 preset();load();
 </script>
+<!-- statistici vizite (GoatCounter, fără cookie-uri) -->
+<script>window.goatcounter={path:function(p){return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches?'[aplicatie] ':'')+p}};
+window.addEventListener('appinstalled',function(){var f=function(){if(window.goatcounter.count)goatcounter.count({path:'instalare-aplicatie',title:'Aplicație instalată',event:true});else setTimeout(f,500)};f()});</script>
+<script data-goatcounter="https://meteogalati.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>
