@@ -499,7 +499,13 @@ _RO_INELE = None
 def _in_ro(lat, lon):
     global _RO_INELE
     if _RO_INELE is None:
-        _RO_INELE = json.load(open(os.path.join(HERE, "romania_contur.json"), encoding="utf-8"))["inele"]
+        # conturul României (din romania_contur.json; .npy pentru că programul de urcare nu urcă fișiere .json)
+        try:
+            import numpy as _np
+            _RO_INELE = [_np.load(os.path.join(HERE, "romania_contur_inel.npy")).tolist()]
+        except Exception as e:
+            log.warning("conturul României lipsește (%s): țara se ia doar după numele stației", e)
+            _RO_INELE = []
     inside = False
     for ring in _RO_INELE:
         n = len(ring)
