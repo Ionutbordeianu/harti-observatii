@@ -7,16 +7,17 @@ function setupFixture(offset=0,variant=0){
  wind_gusts_10m:time.map((t,i)=>t<now||short&&t>now+12*3600||j===1||variant===1&&(i+j)%4===0?null:20+j+i/30),
  wind_u:time.map((t,i)=>short||t<now?null:j+2),
  wind_v:time.map((t,i)=>short||t<now?null:j-1),
- precipitation:time.map((t,i)=>t<=now||short&&t>now+12*3600||variant===1&&(i+j)%8===0?null:(i+j)%4===0?0:0.1*(j+1)),
+ precipitation:time.map((t,i)=>t<=now||j===2&&t===now+5*3600||short&&t>now+12*3600||variant===1&&(i+j)%8===0?null:(i+j)%4===0?0:0.1*(j+1)),
  snowfall:time.map(t=>t<=now?null:0)
  })});
- const core=DET.slice(0,offset===2?1:7).map((m,j)=>create(m,j));
- const im=IMGW.slice(0,offset===1?3:2).map((m,j)=>create(m,j+7,true));
- const det=[...core,...im];if(offset!==1)det.push({m:IMGW[2],err:"în afara domeniului"});
+ const det=DET.map((m,j)=>offset===2&&j>0?{m,err:"indisponibil"}:create(m,j,offset===1&&j===4));
+ if(offset!==2){det[5].stale=true;det[6]={m:DET[6],err:"indisponibil"};}
+ // IMGW uses its own dataset, never the deterministic blend.
+ const imgw={grib:IMGW_GRIB.map((m,j)=>({...create(m,j+20,true),run:now})),grid:[]};
  const ens=ENS.slice(0,2).map((m,j)=>({m:{...m,id:m.id+j},h:index({time,temperature_2m:time.map((t,i)=>i/20+j),temperature_2m_member01:time.map((t,i)=>i/20+j+2),precipitation:time.map((t,i)=>i%3/10),precipitation_member01:time.map((t,i)=>i%2/10)})}));
  const obs={name:"Galați",km:2,S:Object.fromEntries(time.filter(t=>t<=now).map(t=>[t,{t:2,w:4,g:8,wd:90,pr:0}]))};
- return {det,ens,obs,now}
+ return {det,ens,obs,now,imgw}
 }
 function setPond(weighted=true){
- POND=weighted?{updated:new Date(Date.now()-1000).toISOString(),var:Object.fromEntries(["T","P","W","G"].map((k,i)=>[k,Object.fromEntries(DET.map((m,j)=>[m.ev,1+(i+j)%4]))])),imgw_ploaie:{ponderi:{alaro:1,arome:2,icon:3}}}:{};
+ POND=weighted?{updated:new Date(Date.now()-1000).toISOString(),var:Object.fromEntries(["T","P","W","G"].map((k,i)=>[k,Object.fromEntries(DET.map((m,j)=>[m.ev,1+(i+j)%4]))]))}:{};
 }
