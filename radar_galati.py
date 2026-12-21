@@ -5307,9 +5307,98 @@ NL_PCAL = {
            120: ([0, 14, 24, 34, 44, 54, 63, 73], [1, 12, 17, 23, 28, 34, 40, 50])}}
 
 
+# Calibrarea continuă (21.12.2026, din auditul Nowcast): tabelul fix de mai sus vine din 4 zile de test; acum diagrama
+# de fiabilitate se strânge din verificarea continuă (emisiile de la :00 și :30, ultimele NL_CAL_DAYS zile) și se
+# calibrează izoton (regresia izotonă prin algoritmul PAV, Zadrozny & Elkan 2002; diagrama de fiabilitate, Wilks 2011,
+# cap. 8): probabilitatea brută (fracția din vecinătate) pe clase de 5 % → frecvența observată, făcută monotonă.
+# Un tabel calculat înlocuiește tabelul băncii de test doar la termenele cu ≥ NL_CAL_MINW emisii cu precipitații și
+# ≥ NL_CAL_MINN pixeli cu probabilitate > 0; clasele cu < NL_CAL_BINN pixeli nu intră. 0 % rămâne 0 % (ca mai sus).
+NL_CAL_LEADS = (10, 30, 60, 120, 180)
+NL_CAL_DAYS = 14
+NL_CAL_MINW = 30
+NL_CAL_MINN = 20000
+NL_CAL_BINN = 500
+NL_RPATH = os.path.join(CACHE, "nl_fiab.json")
+NL_PCAL_CUR = {k: dict(v) for k, v in NL_PCAL.items()}
+NL_PCAL_SRC = {}                                # (prefix, termen) → [emisii cu precipitații, pixeli] când e calibrat din verificare
+
+
+def pav(y, w):
+    """regresia izotonă (crescătoare) ponderată, algoritmul „pool adjacent violators”"""
+    blk = []                                    # [medie, pondere, câte clase]
+    for yi, wi in zip(y, w):
+        blk.append([float(yi), float(wi), 1])
+        while len(blk) > 1 and blk[-2][0] > blk[-1][0]:
+            b = blk.pop(); a = blk[-1]
+            a[0] = (a[0] * a[1] + b[0] * b[1]) / (a[1] + b[1]); a[1] += b[1]; a[2] += b[2]
+    out = []
+    for v, _, k in blk:
+        out += [v] * k
+    return out
+
+
+def nl_cal_refresh(now):
+    """tabelele de calibrare din verificarea continuă (unde sunt destule cazuri), restul din banca de test"""
+    global NL_PCAL_CUR
+    try:
+        R = json.load(open(NL_RPATH, encoding="utf-8"))
+    except Exception:
+        R = {}
+    lim = (now - timedelta(days=NL_CAL_DAYS)).strftime("%Y%m%d")
+    acc = {}
+    for day, d in (R.get("d") or {}).items():
+        if day < lim:
+            continue
+        for kk, (n, h, s, nw) in d.items():
+            a = acc.setdefault(kk, [np.zeros(21), np.zeros(21), np.zeros(21), 0])
+            a[0] += np.asarray(n, float); a[1] += np.asarray(h, float); a[2] += np.asarray(s, float); a[3] += nw
+    cur = {k: dict(v) for k, v in NL_PCAL.items()}
+    src = {}
+    for kk, (n, h, s, nw) in acc.items():
+        pre, L = kk.split("|"); L = int(L)
+        if nw < NL_CAL_MINW or n[1:].sum() < NL_CAL_MINN:
+            continue
+        ok = [i for i in range(1, 21) if n[i] >= NL_CAL_BINN]
+        if len(ok) < 3:
+            continue
+        xs = [float(s[i] / n[i]) for i in ok]
+        ys = pav([100.0 * h[i] / n[i] for i in ok], [n[i] for i in ok])
+        cur.setdefault(pre, {})[L] = ([round(x, 1) for x in xs], [round(y, 1) for y in ys])
+        src[(pre, L)] = [int(nw), int(n[1:].sum())]
+    NL_PCAL_CUR = cur
+    NL_PCAL_SRC.clear(); NL_PCAL_SRC.update(src)
+    return src
+
+
+def nl_rel_add(R, k, L, d, O):
+    """adaugă la diagrama de fiabilitate emisia k la termenul L (probabilitățile brute salvate în nl_k.npz)"""
+    day = k[:8]
+    for th, pre in NL_PTH:
+        nm = "q_%s_%d" % (pre, L)
+        if nm not in d.files:
+            continue
+        q = d[nm]
+        v = (q != 255) & np.isfinite(O)
+        if not v.any():
+            continue
+        qi = q[v].astype(np.int64)
+        idx = np.where(qi == 0, 0, (qi + 4) // 5)
+        hit = (O[v] >= th).astype(np.float64)
+        n = np.bincount(idx, minlength=21)[:21]
+        h = np.bincount(idx, weights=hit, minlength=21)[:21]
+        s = np.bincount(idx, weights=qi.astype(np.float64), minlength=21)[:21]
+        wet = int(hit.sum() >= 50 or (qi >= 50).sum() >= 50)
+        e = R.setdefault("d", {}).setdefault(day, {}).setdefault("%s|%d" % (pre, L), [[0] * 21, [0] * 21, [0] * 21, 0])
+        e[0] = [int(a + b) for a, b in zip(e[0], n)]
+        e[1] = [round(a + b, 1) for a, b in zip(e[1], h)]
+        e[2] = [round(a + b, 1) for a, b in zip(e[2], s)]
+        e[3] += wet
+
+
 def nl_calib(pre, L, P):
-    """probabilitatea (0…100 %) calibrată pe banca de test; tabelul e făcut monoton (crescător)"""
-    tab = NL_PCAL.get(pre)
+    """probabilitatea (0…100 %) calibrată: din verificarea continuă unde sunt destule cazuri, altfel din banca de
+       test; tabelul e făcut monoton (crescător)"""
+    tab = NL_PCAL_CUR.get(pre)
     if not tab:
         return P
     leads = sorted(tab)
@@ -5455,7 +5544,7 @@ def nowcast_lag(nc, C):
         B = (R0f >= th) & Mv
         for r in sorted(set(NL_RADIUS.values())):
             nb[(pre, r)] = nl_frac(B, Mv, 2 * r + 1) if r else B.astype(np.float32)
-    fc, fz, P = [], [], {}
+    fc, fz, P, praw = [], [], {}, {}
     for n in range(NL_STEPS):
         L = (n + 1) * NC_DT
         oy, ox = steps[n]
@@ -5477,9 +5566,11 @@ def nowcast_lag(nc, C):
                     continue
                 r = NL_RADIUS.get(L, 0)
                 p = bilinear(nb[(pre, r)].astype(np.float64), oy, ox)
+                if L in NL_CAL_LEADS:                  # probabilitatea brută, pentru diagrama de fiabilitate
+                    praw[(pre, L)] = np.where(vis, np.clip(np.round(100 * np.nan_to_num(p)), 0, 100), np.nan).astype(np.float32)
                 pc_ = nl_calib(pre, L, np.clip(100 * np.nan_to_num(p), 0, 100))
                 P[(pre, L)] = np.where(vis, np.clip(np.round(pc_), 0, 100), np.nan).astype(np.float32)
-    return {"fc": fc, "fz": fz, "p": P, "steps": steps}
+    return {"fc": fc, "fz": fz, "p": P, "praw": praw, "steps": steps}
 
 
 def _nl_load_verif():
@@ -5495,6 +5586,9 @@ def nl_save(m, nl, R0):
         return
     arr = {"f%d" % L: nl["fc"][L // NC_DT - 1][PSL].astype(np.float16) for L in NL_LEADS}
     arr["p"] = np.asarray(R0[PSL], np.float16)
+    for (pre, L), A in (nl.get("praw") or {}).items():
+        a = A[PSL]
+        arr["q_%s_%d" % (pre, L)] = np.where(np.isfinite(a), a, 255).astype(np.uint8)
     np.savez_compressed(os.path.join(CACHE, "nl_%s.npz" % m), **arr)
     lim = (ts_time(m + "0000") - timedelta(minutes=200)).strftime("%Y%m%d%H%M")
     for nm in os.listdir(CACHE):
@@ -5511,6 +5605,11 @@ def nl_verify(m, R_obs):
     O = np.asarray(R_obs[PSL], np.float32)
     done = {(e[0], e[1]) for e in V["v"]}
     added = 0
+    try:
+        RL = json.load(open(NL_RPATH, encoding="utf-8"))
+    except Exception:
+        RL = {}
+    rel_added = 0
     for L in NL_LEADS:
         k = (t - timedelta(minutes=L)).strftime("%Y%m%d%H%M")
         p = os.path.join(CACHE, "nl_%s.npz" % k)
@@ -5518,6 +5617,11 @@ def nl_verify(m, R_obs):
             continue
         with np.load(p) as d:
             F = d["f%d" % L].astype(np.float32); Pp = d["p"].astype(np.float32)
+            if L in NL_CAL_LEADS:
+                try:
+                    nl_rel_add(RL, k, L, d, O); rel_added += 1
+                except Exception as e:
+                    log.info("diagrama de fiabilitate: %s +%d nu a putut fi adăugată (%s)", k, L, e)
         M = np.isfinite(F) & np.isfinite(O) & np.isfinite(Pp)
         bo = (np.nan_to_num(O) >= 0.5) & M
         if bo.sum() < 50 and ((np.nan_to_num(Pp) >= 0.5) & M).sum() < 50:
@@ -5536,6 +5640,12 @@ def nl_verify(m, R_obs):
         tmp = NL_VPATH + ".tmp"
         json.dump(V, open(tmp, "w", encoding="utf-8"))
         os.replace(tmp, NL_VPATH)
+    if rel_added:
+        limd = (t - timedelta(days=NL_CAL_DAYS + 1)).strftime("%Y%m%d")
+        RL["d"] = {dk: dv for dk, dv in (RL.get("d") or {}).items() if dk >= limd}
+        tmp = NL_RPATH + ".tmp"
+        json.dump(RL, open(tmp, "w", encoding="utf-8"))
+        os.replace(tmp, NL_RPATH)
     return V
 
 
@@ -5589,7 +5699,48 @@ def nl_lines(nc, info):
                  "; ".join("+%s: prognoza %.2f, persistența %.2f (%d cazuri)" % (_hz_txt(k), v[0], v[1], v[2]) for k, v in ver) + ".")
     if H < max(NL_LEADS):
         L.append("Termenele de după +%s nu se afișează: acolo prognoza nu a bătut persistența la verificare." % _hz_txt(H))
+    cal = sorted(L_ for (pre, L_) in NL_PCAL_SRC if pre == "pb" and L_ <= H)
+    if cal:
+        L.append("Probabilitățile sunt calibrate pe verificarea din ultimele %d zile (regresie izotonă) la +%s; "
+                 "la celelalte termene, pe banca de test." % (NL_CAL_DAYS, ", +".join(_hz_txt(x) for x in cal)))
+    else:
+        L.append("Probabilitățile sunt calibrate pe banca de test; calibrarea pe verificarea continuă intră după "
+                 "%d emisii cu precipitații la un termen." % NL_CAL_MINW)
     return L
+
+
+# Întârzierea imaginilor (21.12.2026, din auditul Nowcast): pentru fiecare imagine nouă se notează ora observației,
+# ora la care rularea a găsit-o și ora la care a terminat de scris-o; pe pagină: mediana și percentila 90 pe ultimele
+# LAT_KEEP_D zile. Nu include publicarea pe GitHub Pages (după terminarea rulării, de obicei 1–2 minute).
+LAT_PATH = os.path.join(CACHE, "latenta.json")
+LAT_KEEP_D = 7
+
+
+def lat_record(key, t, t_seen):
+    """notează întârzierea imaginii key; întoarce {med, p90, n, acum} în minute (de la ora imaginii la scrierea ei)"""
+    fin = datetime.now(timezone.utc)
+    try:
+        D = json.load(open(LAT_PATH, encoding="utf-8"))
+    except Exception:
+        D = {"v": []}
+    if key not in {e[0] for e in D["v"]}:
+        D["v"].append([key, round((t_seen - t).total_seconds() / 60.0, 1), round((fin - t).total_seconds() / 60.0, 1)])
+    lim = (fin - timedelta(days=LAT_KEEP_D)).strftime("%Y%m%d%H%M")
+    D["v"] = [e for e in D["v"] if e[0] >= lim]
+    tmp = LAT_PATH + ".tmp"
+    json.dump(D, open(tmp, "w", encoding="utf-8"))
+    os.replace(tmp, LAT_PATH)
+    x = np.array([e[2] for e in D["v"]], float)
+    return {"med": round(float(np.median(x)), 1), "p90": round(float(np.percentile(x, 90)), 1), "n": int(x.size),
+            "acum": round((fin - t).total_seconds() / 60.0, 1)}
+
+
+def lat_line(s):
+    if not s:
+        return []
+    return ["Întârzierea imaginii (de la ora observației la terminarea procesării, fără publicarea pe site): acum "
+            "%.0f min; pe ultimele %d zile mediana %.0f min, iar 9 imagini din 10 sub %.0f min (%d %s)."
+            % (s["acum"], LAT_KEEP_D, s["med"], s["p90"], s["n"], "imagine" if s["n"] == 1 else "imagini")]
 
 
 # =====================================================================================================
@@ -6466,6 +6617,11 @@ def main():
     except Exception as e:
         log.warning("verificarea continuă a prognozei 0–3 h a eșuat (%s)", e)
     try:
+        src = nl_cal_refresh(t)
+        log.info("calibrarea probabilităților: %s", "; ".join("%s +%d: %d emisii cu precipitații" % (k[0], k[1], v[0]) for k, v in sorted(src.items())) or "banca de test (încă prea puține cazuri)")
+    except Exception as e:
+        log.warning("calibrarea din verificarea continuă a eșuat (%s): banca de test", e)
+    try:
         nl_h, nl_info = nl_guard()
     except Exception as e:
         log.warning("garda de calitate a prognozei 0–3 h a eșuat (%s)", e)
@@ -6587,6 +6743,13 @@ def main():
         except Exception as e:
             log.info("cumulul de 24 h în prognoză: contextul nu a putut fi pregătit (%s)", e); a24ctx = None
         write_nowcast(key, nc, Hz, ftyp, ext, wx, a24ctx, nc.get("hz", 120) if nc else 120)
+    lat = None
+    try:
+        lat = lat_record(key, t, now)
+        src_i = next((i for i, l in enumerate(lines) if l.startswith("Surse:")), len(lines))
+        lines = lines[:src_i] + lat_line(lat) + lines[src_i:]
+    except Exception as e:
+        log.info("întârzierea imaginii nu a putut fi notată (%s)", e)
     lines = [ro_num(l) for l in lines]; head = ro_num(head)
     frame = {"key": key, "t": t.strftime("%Y-%m-%dT%H:%MZ"), "head": head, "lines": lines,
              "radars": {k: {"t": ts_time(v["ts"]).strftime("%H:%M"), "lat": v["lat"], "lon": v["lon"], "el": v["elev"],
@@ -6605,7 +6768,8 @@ def main():
              "zm": {"s": zch.get(30, "A"), "l": zch.get(60, "A")} if has_fc else None,
              "hazard": Hz is not None, "wx": bool(wx) or bool(wx0), "yw": {"h": yw[1], "n": yw[2]} if yw else None, "iso": iso and {"h0": round(float(np.mean([p[2] for p in iso["pts"]]))), "h20": round(float(np.mean([p[3] for p in iso["pts"]])))},
              "a1": a1h.strftime("%Y-%m-%dT%H:%MZ") if a1 is not None else None,
-             "a24": a24h.strftime("%Y-%m-%dT%H:%MZ") if a24 is not None else None, "n24": n24, "q": dict(ACC_ADJ)}
+             "a24": a24h.strftime("%Y-%m-%dT%H:%MZ") if a24 is not None else None, "n24": n24, "q": dict(ACC_ADJ),
+             "lat": lat, "cal": sorted("%s+%d" % k for k in NL_PCAL_SRC)}
     newkeys = {key} | {f["key"] for f in recovered}
     state["frames"] = [f for f in state["frames"] if f["key"] not in newkeys] + recovered + [frame]
     state["frames"].sort(key=lambda f: f["key"])
