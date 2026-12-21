@@ -6,6 +6,8 @@ on:
       - 'test_ceata.py'
       - '.github/workflows/test_ceata.yml'
   workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * *'      # în fiecare noapte la 02:17 UTC (04:17 ora României), când ceața e cea mai frecventă
 
 permissions:
   contents: read

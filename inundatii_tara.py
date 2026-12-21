@@ -62,6 +62,7 @@ NY, NX = GL.shape
 N = NY * NX
 A_MIN, A_MAX = 10.0, 1000.0
 DURS = dfl.DURS
+LIPSA_PART, LIPSA_TOT = 0.1, 0.5     # fracția din bazin fără ploaie cunoscută: date incomplete / indisponibile
 TS = dfl.TS
 MAX_AGE_H = 2.0                    # ploaia prognozată mai veche de atât nu se mai folosește
 COP_URL = dfl.COP_URL
@@ -547,9 +548,14 @@ def read_flux():
     F = np.load(FLUX)
     if tuple(F["shape"]) != (NY, NX):
         raise RuntimeError("ploaia drumurilor pe țară e pe altă grilă")
-    obs = [(_t(t), np.nan_to_num(F["obs"][k].astype(np.float64)).ravel()) for k, t in enumerate(F["obs_t"])]
-    fc = [(_t(t), np.nan_to_num(F["fc"][k].astype(np.float64)).ravel()) for k, t in enumerate(F["fc_t"])]
-    return _t(F["tf"]), obs, fc, str(F["src"])
+    # ploaia lipsă (radar / model indisponibil) se ține minte separat: în cumul intră ca 0, dar celulele afectate
+    # se marchează „date incomplete / indisponibile”, nu „sub prag” (auditul din 21.12.2026)
+    obs, fc, miss = [], [], []
+    for key, out in (("obs", obs), ("fc", fc)):
+        for k, t in enumerate(F[key + "_t"]):
+            a = F[key][k].astype(np.float64).ravel()
+            out.append((_t(t), np.nan_to_num(a))); miss.append((_t(t), ~np.isfinite(a)))
+    return _t(F["tf"]), obs, fc, str(F["src"]), miss
 
 
 def hazard_at(H, pts, pts_b, t):
@@ -585,7 +591,7 @@ def main():
     t_start = time.time()
     os.makedirs(OUT, exist_ok=True)
     now = datetime.now(timezone.utc)
-    tf, obs, fc, src = read_flux()
+    tf, obs, fc, src, miss = read_flux()
     if not fc or (now - tf).total_seconds() > MAX_AGE_H * 3600:
         log.warning("ploaia prognozată lipsește sau e veche (%s); nu calculez", tf.strftime("%d.%m %H:%M"))
         return
@@ -606,8 +612,18 @@ def main():
         if L % 60 == 0 and 0 <= L <= 720:
             leads.append((L, t))
     rez = []
+    dmax = max(DURS)
     for L, t in leads:
         cls, ratio, dep, ucls, a1, a3 = hazard_at(H, pts, pts_b, t)
+        # ploaia lipsă în fereastra celei mai lungi durate: fracția din bazin (văi) și celula (orașe)
+        mc = np.zeros(N, bool)
+        for tm, m in miss:
+            if t - timedelta(hours=dmax) < tm <= t:
+                mc |= m
+        if mc.any():
+            fb = H.basin_mean(mc[:, None].astype(np.float64))[:, 0]
+            cls = np.where((cls == 0) & (fb >= LIPSA_TOT), 7, np.where((cls == 0) & (fb >= LIPSA_PART), 6, cls)).astype(np.int8)
+            ucls = np.where(H.urb & (ucls == 0) & mc, 7, ucls).astype(np.int8)
         sv, cells = per_cell(H, ratio)
 
         def fv(v):
@@ -623,10 +639,10 @@ def main():
         os.replace(os.path.join(OUT, nm + ".tmp"), os.path.join(OUT, nm))
         files.append({"L": L, "t": t.strftime("%Y-%m-%dT%H:%MZ"), "f": nm})
         cs = cls[sv]
-        top = sv[cs >= 1]
+        top = sv[(cs >= 1) & (cs <= 5)]
         top = top[np.argsort(-ratio[top])][:20]
-        rez.append({"L": L, "vai": np.bincount(cs, minlength=6).tolist(),
-                    "orase": np.bincount(ucls[H.urb], minlength=6).tolist(),
+        rez.append({"L": L, "vai": np.bincount(cs, minlength=8).tolist(),
+                    "orase": np.bincount(ucls[H.urb], minlength=8).tolist(),
                     "r_max": int(np.max(np.r_[ratio, 0]) * 100),
                     "top": [[round(float(vlat[k]), 3), round(float(vlon[k]), 3), int(cls[k]), int(round(ratio[k] * 100)),
                              int(round(varea[k])), int(H.dur[k]), round(float(dep[k]), 1), int(H.zone_v[k])] for k in top]})
