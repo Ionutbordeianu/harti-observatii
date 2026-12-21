@@ -278,10 +278,44 @@ footer ul{list-style:none;margin:0;padding:0}footer li{margin:2px 0}
     <button class="stc" data-v="eval"><span class="h"><i class="g" id="d-eval"></i>Evaluarea prognozelor</span><span class="v" id="st-eval">Se citește evaluarea…</span></button>
    </div>
   </section>
+
+  <section class="card" id="rozaP" aria-label="Roza vânturilor" style="padding:14px 16px">
+   <style>
+    #rozaP h2{margin:0 0 8px;font-size:18px}
+    #rozaP .rw{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+    #rozaP select,#rozaP button{background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:10px;color:#fff;font:600 13.5px var(--body);padding:6px 10px;cursor:pointer}
+    #rozaP select option,#rozaP select optgroup{background:#0d2457;color:#fff}
+    #rozaP button.on{background:#f6b12f;color:#1a1300;border-color:#f6b12f}
+    #rozaP input[type=range]{flex:1;min-width:160px;accent-color:#f6b12f}
+    #rozaP .lab{color:var(--mut);font-size:13px}
+    #rozaP figure{margin:0;text-align:center}#rozaP figcaption{color:var(--mut);font-size:13px}
+    #rozaP canvas{width:290px;height:290px;max-width:80vw;max-height:80vw}
+   </style>
+   <h2>Roza vânturilor · prognoză</h2>
+   <div class="rw">
+    <select id="rzp-loc" aria-label="Localitatea"></select>
+    <select id="rzp-src" aria-label="Modelul sau ansamblul"></select>
+    <span class="lab">Interval:</span><span id="rzp-step" style="display:flex;gap:4px"><button data-h="1">1 h</button><button data-h="3">3 h</button><button data-h="6">6 h</button></span>
+   </div>
+   <div class="rw">
+    <button id="rzp-prev" aria-label="Intervalul anterior">◀</button><button id="rzp-play" aria-label="Animație">▶</button><button id="rzp-next" aria-label="Intervalul următor">▶▶</button>
+    <input type="range" id="rzp-k" min="0" max="0" value="0" aria-label="Intervalul de timp">
+    <b id="rzp-t" style="font-size:14px"></b>
+   </div>
+   <div style="display:flex;flex-wrap:wrap;gap:16px;justify-content:center">
+    <figure><canvas id="rzp-w"></canvas><figcaption>Vântul mediu la 10 m</figcaption></figure>
+    <figure><canvas id="rzp-g"></canvas><figcaption>Rafalele (pe direcția vântului mediu)</figcaption></figure>
+   </div>
+   <div class="lab" id="rzp-tip" style="min-height:18px;text-align:center"></div>
+   <div class="lab" id="rzp-leg" style="text-align:center"></div>
+   <div class="lab" id="rzp-n" style="text-align:center;margin-top:4px"></div>
+   <div class="lab" style="margin-top:6px;font-size:12px">Fiecare petală arată din ce direcție bate vântul și cât de des, în intervalul ales: la un singur model și 1 h e o singură valoare; la ansambluri, fiecare membru e o valoare. Surse: ALADIN și ALARO-4 de pe paginile de hărți ale site-ului; ICON, ECMWF, ARPEGE, UKMO, GFS și ansamblurile prin Open-Meteo (valori orare; unde modelul are pas de 3 sau 6 ore, valorile dintre ele sunt interpolate).</div>
+  </section>
+  <script src="roza_portal.js?v=1" defer></script>
   <svg class="mount" viewBox="0 0 1500 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 90V60l120-34 90 22 140-44 130 40 80-18 150 30 110-36 140 42 120-26 160 30 110-22 150 32V90z" fill="#123a7a" opacity=".55"/><path d="M0 90V72l160-22 110 18 170-30 140 30 120-14 160 22 140-26 150 24 130-10 220 20V90z" fill="#0c2a5e"/></svg>
  </div>
  <footer id="despre"><div class="in">
-  <div><h3>Despre portal</h3>Site de informare meteo pentru România, cu accent pe Galați, construit din date publice ale serviciilor meteorologice. <b>Nu înlocuiește avertizările oficiale</b>: pentru cod galben, portocaliu sau roșu, sursa este ANM (meteoromania.ro), iar pentru râuri INHGA (hidro.ro).<p style="margin:12px 0 0">Site gratuit, fără reclame, întreținut din timpul meu liber. Dacă îți este util, îl poți susține: <a href="https://revolut.me/ionut12ir" target="_blank" rel="noopener" onclick="window.goatcounter&&goatcounter.count&&goatcounter.count({path:'donatie-click',title:'Donație (click)',event:true})" style="display:inline-block;margin-top:6px;padding:6px 14px;border-radius:999px;background:#f6b12f;color:#1a1300;font-weight:700;text-decoration:none">☕ Susține site-ul</a></p></div>
+  <div><h3>Despre portal</h3>Site de informare meteo pentru România, cu accent pe Galați, construit din date publice ale serviciilor meteorologice. <b>Nu înlocuiește avertizările oficiale</b>: pentru cod galben, portocaliu sau roșu, sursa este ANM (meteoromania.ro), iar pentru râuri INHGA (hidro.ro).<!-- DONATII (ascuns până se activează revolut.me/ionut12ir): <p style="margin:12px 0 0">Site gratuit, fără reclame, întreținut din timpul meu liber. Dacă îți este util, îl poți susține: <a href="https://revolut.me/ionut12ir" target="_blank" rel="noopener" onclick="window.goatcounter&&goatcounter.count&&goatcounter.count({path:'donatie-click',title:'Donație (click)',event:true})" style="display:inline-block;margin-top:6px;padding:6px 14px;border-radius:999px;background:#f6b12f;color:#1a1300;font-weight:700;text-decoration:none">☕ Susține site-ul</a></p> --></div>
   <div><h3>Pagini</h3><ul><li><button data-v="radar">Radar</button></li><li><button data-v="sat">Satelit</button></li><li><button data-v="prog-aladin">Prognoze</button></li><li><button data-v="sez">Lunar și sezonier</button></li><li><button data-v="drum">Drumuri</button></li><li><button data-v="inund">Inundații</button></li><li><button data-v="eval">Evaluare</button></li></ul></div>
   <div><h3>Date</h3>ANM (radare, stații, ALARO, avertizări), ČHMÚ (ALADIN), INHGA, DWD (ICON), ECMWF, NOAA (GFS), UK Met Office, Météo-France, EUMETSAT (Meteosat), Copernicus (GloFAS, DEM), OpenStreetMap — licențe deschise, inclusiv prin Open-Meteo. Datele se actualizează automat; ora fiecărei actualizări e scrisă pe pagina ei.</div>
  </div></footer>
