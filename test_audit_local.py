@@ -112,6 +112,20 @@ class TestCopie(unittest.TestCase):
         self.assertNotIn("dublat", vechi)
 
 
+class TestSpatiu(unittest.TestCase):
+    def test_raman_ultimele(self):
+        import radar_galati as R
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(R, "OUT", d):
+            for k in range(20):
+                for s in ("N", "C", "MED"):
+                    open(os.path.join(d, "2026122212%02d_%s.dat" % (k, s)), "w").close()
+            open(os.path.join(d, "mg_ultima.dat"), "w").close()
+            R.curata_prognoze(); R.curata_prognoze()
+            nume = sorted(os.listdir(d))
+        self.assertEqual([n for n in nume if n.endswith("_N.dat")], ["2026122212%02d_N.dat" % k for k in range(14, 20)])
+        self.assertEqual(len(nume), 6 + 20 + 20 + 1)
+
+
 class TestLegatura(unittest.TestCase):
     """sm_verify real, cu fișiere sm_*.npz sintetice"""
     def test_sm_verify(self):

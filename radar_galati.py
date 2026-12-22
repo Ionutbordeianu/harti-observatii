@@ -2117,6 +2117,17 @@ def doppler_line(per, Hz):
 HZ_FC = (("mesh", 10), ("poh", 1), ("wg", 1), ("vil", 10), ("et18", 10), ("risk", 1))
 
 
+N_PASTRATE = 6                                      # fișiere de prognoză păstrate (cele mai noi)
+
+
+def curata_prognoze():
+    """22.12.2026: paginile, drumuri.py și evaluare.py citesc prognoza (…_N.dat, ~17 MB) numai de la cel mai nou cadru;
+       cele 37 păstrate ocupau peste jumătate din site (533 din 947 MB, limita GitHub Pages: 1 GB). Rămân ultimele 6,
+       pentru paginile deja deschise și pentru un cadru nou fără prognoză. Cadrele observate (…_C.dat) nu se ating."""
+    for nm in sorted(nm for nm in os.listdir(OUT) if re.fullmatch(r"\d{12}_N\.dat", nm))[:-N_PASTRATE]:
+        os.remove(os.path.join(OUT, nm))
+
+
 def write_nowcast(key, nc, Hz, ftyp=None, ext=None, wx=None, a24ctx=None, horizon=120):
     """prognoza: intensitatea (f), reflectivitatea (z) și tipul la sol (t) la +10 … +120 min (radar) și, cu ext,
        la +150 … +360 min (îmbinarea INCA radar + ALADIN; reflectivitatea echivalentă Marshall–Palmer);
@@ -6801,6 +6812,7 @@ def main():
     for nm in os.listdir(OUT):
         if re.match(r"\d{12}_", nm) and nm[:12] not in keep:
             os.remove(os.path.join(OUT, nm))
+    curata_prognoze()
     state.pop("sat_mot", None)            # extrapolarea imaginii de satelit a fost scoasă (la cererea utilizatorului)
     vis = visibility(C) if len(per) == len(RCODES) or not state.get("vis") else state["vis"]
     state.update({"format": 2, "vis": vis, "bounds": BOUNDS, "center": CENTER, "ph": PH, "pw": PW, "gi": GI, "gj": GJ,
