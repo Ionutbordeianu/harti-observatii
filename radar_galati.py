@@ -3813,6 +3813,7 @@ def sm_verify(m, R_obs):
     t = ts_time(m + "0000")
     obs = _d2(R_obs[PSL])
     done = False
+    cazuri = {}                                      # pentru jurnalul auditului la Galați (audit_local.py)
     tk = t.strftime("%Y%m%d%H%M"); lim24 = (t - timedelta(hours=24)).strftime("%Y%m%d%H%M")
     for L in SM_VALL:
         issue = (t - timedelta(minutes=L)).strftime("%Y%m%d%H%M")
@@ -3824,6 +3825,7 @@ def sm_verify(m, R_obs):
         if any(a.shape != obs.shape for a in F.values()) or "C" not in F:
             continue
         F["E"] = np.where(np.isfinite(F["E"]), F["E"], 0.0)          # extrapolarea nu are nimic unde radarul n-a văzut
+        cazuri[L] = F
         ok = _SM_IN2 & np.isfinite(obs) & np.isfinite(F["C"]) & np.isfinite(F["R"])
         if ok.sum() < 500:
             continue
@@ -3852,6 +3854,11 @@ def sm_verify(m, R_obs):
             V["bias"] = [V.get("bias", [0.0, 0.0])[0] * ZV_DECAY + float(np.nan_to_num(obs[ok]).sum()),
                          V.get("bias", [0.0, 0.0])[1] * ZV_DECAY + float(np.nan_to_num(F["R"][ok]).sum())]
         done = True
+    try:                                              # numai măsurare: o eroare aici nu atinge prognoza
+        import audit_local
+        audit_local.verify(t, cazuri, obs, _SM_IN2 & (_d2(PDIST.astype(np.float32)) <= audit_local.RADIUS_KM))
+    except Exception as e:
+        log.warning("jurnalul Galați nu a putut fi actualizat (%s)", e)
     if done:
         V["n"] = V.get("n", 0) + 1
         V["since"] = V.get("since") or m
@@ -5173,6 +5180,9 @@ def publish():
         for nm in ("index.js", "zile.json", "ponderi.js"):
             if os.path.exists(os.path.join(de, nm)):
                 mine.append(("evaluare/" + nm, os.path.join(de, nm)))
+    ja = os.path.join(CACHE, "audit", "galati.json")  # jurnalul auditului (audit_local.py)
+    if have_eval and os.path.exists(ja):
+        mine.append(("evaluare/galati.json", ja))
     # instabilitatea și furtunile 0–12 h (instabilitate.py scrie în radar_cache/inst_pagina; se publică aici)
     dn = os.path.join(CACHE, "inst_pagina")
     if os.path.exists(os.path.join(dn, "index.js")):
@@ -6772,6 +6782,12 @@ def main():
              "a1": a1h.strftime("%Y-%m-%dT%H:%MZ") if a1 is not None else None,
              "a24": a24h.strftime("%Y-%m-%dT%H:%MZ") if a24 is not None else None, "n24": n24, "q": dict(ACC_ADJ),
              "lat": lat, "cal": sorted("%s+%d" % k for k in NL_PCAL_SRC)}
+    try:                                              # punctualitatea cadrelor, pentru audit
+        if lat:
+            import audit_local
+            audit_local.frames(t, lat["acum"], [ts_time(f["key"] + "0000") for f in recovered])
+    except Exception as e:
+        log.warning("punctualitatea cadrelor nu a putut fi notată (%s)", e)
     newkeys = {key} | {f["key"] for f in recovered}
     state["frames"] = [f for f in state["frames"] if f["key"] not in newkeys] + recovered + [frame]
     state["frames"].sort(key=lambda f: f["key"])

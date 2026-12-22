@@ -661,6 +661,19 @@ def bucket(src, lead):
     return None
 
 
+def audit_keys(src, lead):
+    """grupe suplimentare pentru audit, lângă „2–6 h”; pagina și ponderile nu le folosesc"""
+    return ["2–4 h" if lead <= 240 else "4–6 h"] if src == "radar" and 120 < lead <= 360 else []
+
+
+def near_galati(ids, km=100.0):
+    """stațiile la cel mult km de Galați (14 la 100 km; la 60 km ar fi doar Galați și Brăila)"""
+    sid, slon, slat, _ = stations()
+    d = np.hypot((slon - CENTER[1]) * KX, (slat - CENTER[0]) * KY)
+    near = {str(i) for i, x in zip(sid, d) if x <= km}
+    return np.array([i in near for i in ids])
+
+
 def verify(store, days, hours):
     now = datetime.now(timezone.utc)
     n_new = 0
@@ -677,6 +690,7 @@ def verify(store, days, hours):
             os.remove(p); continue
         ids = [str(x) for x in d["ids"]]
         rows = [store.get(i) for i in ids]
+        near = near_galati(ids) if src == "radar" else None
         changed = False
         for k in range(len(d["vt"])):
             if d["done"][k]:
@@ -698,6 +712,14 @@ def verify(store, days, hours):
                 kk = "%s|%s|%s|%s" % (src, name, var, lab)
                 add(days.setdefault(t.strftime("%Y-%m-%d"), {}).setdefault(kk, blank(var)), var, e, f[m], o[m])
                 add(hours.setdefault(hkey(t), {}).setdefault(kk, blank(var)), var, e, f[m], o[m])
+                if src == "radar" and var == "P":     # audit: 2–4 h și 4–6 h separat; stațiile din jurul Galațiului
+                    dz = days[t.strftime("%Y-%m-%d")]
+                    loc = m & near
+                    for lb in audit_keys(src, int(d["lead"][k])):
+                        add(dz.setdefault("radar|radar|P|" + lb, blank(var)), var, e, f[m], o[m])
+                    for lb in [lab] + audit_keys(src, int(d["lead"][k])):
+                        if loc.any():
+                            add(dz.setdefault("radar|galati|P|" + lb, blank(var)), var, f[loc] - o[loc], f[loc], o[loc])
                 n_new += int(m.sum())
             if have_obs or now > t + timedelta(hours=GIVE_UP_H):
                 d["done"][k] = True; changed = True
