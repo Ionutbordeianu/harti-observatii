@@ -49,10 +49,18 @@ class Flux(unittest.TestCase):
             incarca(observatii_complete(self.root),set(),fail)
 
     @patch.dict(os.environ,{'RADAR_SEPARAT':'1'})
-    def test_publicare_comuna(self):
+    def test_doi_editori(self):
+        """Radarul nu readuce observații vechi peste cele publicate de obs_harti.py, nici invers."""
         case=test_publicare.Publicare('test_succesiune')
         case.setUp()
         self.addCleanup(case.doCleanups)
         case.publish('radar_galati')
-        self.assertTrue({'data/meta.js','data/stations.js','radar/frames.js','instabilitate/index.js'}<=case.live.keys())
+        self.assertEqual(case.live['data/vechi.js'],'old')
+        case.live['data/meta.js']='publicat de observații'
+        case.publish('radar_galati')
+        self.assertEqual(case.live['data/meta.js'],'publicat de observații')
+        case.live['radar/frames.js']='publicat de radar'
+        case.publish('obs_harti')
+        self.assertEqual(case.live['radar/frames.js'],'publicat de radar')
         self.assertNotIn('data/vechi.js',case.live)
+        self.assertEqual(case.live['alte/fisiere'],'static')

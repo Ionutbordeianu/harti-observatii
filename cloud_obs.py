@@ -1,13 +1,9 @@
-"""Rularea în cloud (GitHub Actions), la fiecare 5 minute, unul după altul:
-   1. drumurile (Galați la cel mult 14 minute, toată țara la 30 de minute; ies pe pagină la publicarea radarului),
-   1a'. inundațiile din ploaie pe toată țara (după fiecare hartă nouă a drumurilor pe țară),
-   1b. inundațiile (o dată pe oră),
-   1c. avertizările meteo oficiale ANM pentru aplicație (la fiecare rulare),
-   2. radarul (care publică pagina radar, pagina de drumuri și pagina de inundații),
-   3. observațiile ANM, când radarul a găsit la stații o oră nouă (sau cel puțin o dată pe oră),
-   4. instabilitatea și furtunile 0–12 h (instabilitate.py, la cel mult 10 minute).
-   Starea (compozite, cumule orare, arhiva stațiilor, cadrele paginii, starea drumurilor) vine din memoria
-   rulărilor anterioare; la prima rulare, din ramura „stare-initiala” (copia de pe calculator)."""
+"""Rularea în cloud (GitHub Actions), în două fluxuri independente:
+   radar:   preia ultimul set complet de produse, calculează radarul și publică toate paginile, în afară de observații;
+   produse: stațiile, drumurile, inundațiile, evaluarea, observațiile ANM și instabilitatea. Observațiile se publică
+            imediat (doar data/, index.html și portal.html); restul se predă ca set complet (schimb.py), publicat de
+            următoarea rulare a radarului.
+   Astfel o etapă lentă nu mai ține radarul pe loc."""
 import io, os, subprocess, sys, tarfile, time
 from datetime import datetime, timezone
 
@@ -27,7 +23,7 @@ if not os.path.exists("_stare_ok.txt"):
     url = "https://x-access-token:%s@github.com/%s.git" % (token, repo)
     if subprocess.call(["git", "clone", "-q", "--depth", "1", "-b", "stare-initiala", url, "_stare"]) != 0:
         log("ramura stare-initiala lipsește: nu rulez și nu public nimic până nu e urcată")
-        sys.exit(0)
+        sys.exit(1)
     parts = sorted(f for f in os.listdir("_stare") if f.startswith("stare.tar.gz"))
     buf = b"".join(open(os.path.join("_stare", f), "rb").read() for f in parts)
     with tarfile.open(fileobj=io.BytesIO(buf), mode="r:gz") as tf:
@@ -51,17 +47,20 @@ for _n in os.listdir("radar_cache") if os.path.isdir("radar_cache") else []:
         except OSError:
             pass
 
-RUN = "import sys, runpy, cloud_patch; sys.argv = [%r]; runpy.run_path(sys.argv[0], run_name='__main__')"
+RUN = "import sys, runpy, cloud_patch; sys.argv = %r; runpy.run_path(sys.argv[0], run_name='__main__')"
 
 
-def run(name, limit_s):
+erori = []
+def run(name, limit_s, *args):
     t0 = time.time()
     try:
-        r = subprocess.call([sys.executable, "-c", RUN % name], timeout=limit_s)
+        r = subprocess.call([sys.executable, "-c", RUN % [name, *args]], timeout=limit_s)
     except subprocess.TimeoutExpired:
         r = -9
         log("%s: oprit după %d s" % (name, limit_s))
     log("%s: gata în %.0f s (cod %d)" % (name, time.time() - t0, r))
+    if r != 0:
+        erori.append(name)
     return r
 
 
@@ -72,7 +71,35 @@ def due(mark, minutes):
         return True
 
 
-rc = 0
+from schimb import apply_products, stage
+
+mode = sys.argv[1]
+if mode not in ("radar", "produse"):
+    raise SystemExit("Mod necunoscut")
+if apply_products(HERE):
+    log("Am preluat ultimul set complet de produse.")
+if mode == "radar":
+    os.environ["RADAR_SEPARAT"] = "1"
+    if os.path.exists("_obs_cerere.txt"):
+        os.remove("_obs_cerere.txt")  # cererile noi se gestionează în procesul de produse
+    vechi = os.path.join("radar", "galati.js")         # rămas din 18.12.2026; nicio pagină nu îl mai citește
+    if os.path.exists(vechi):
+        os.remove(vechi)
+    # avertizările (CAP) se citesc în paralel, ca radarul să nu le aștepte
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(1) as pool:
+        alert = pool.submit(run, "avertizari.py", 90) if os.path.exists("avertizari.py") else None
+        radar_rc = run("radar_galati.py", 9 * 60, "--publica")
+        if alert:
+            alert.result()
+    if erori:
+        log("Etape nereușite: " + ", ".join(erori))
+    raise SystemExit(int(bool(radar_rc)))
+
+# Copie privată a ultimelor observații radar finalizate.
+import cloud_patch
+from radar_galati import refresh_stations
+refresh_stations(datetime.now(timezone.utc))
 # 1. drumurile
 if os.path.exists("drumuri.py") and due("_ultima_drum.txt", 14):
     if run("drumuri.py", 8 * 60) == 0:
@@ -91,14 +118,14 @@ if os.path.exists("drumuri.py") and due(_mt, 30):
         open(_mt, "w").write(str(time.time()))
 # 1a'. inundațiile din ploaie pe toată țara (văi și orașe, 1 km): după fiecare ploaie nouă salvată de harta drumurilor pe
 #      țară (aceeași ploaie măsurată și prognozată); prima dată se descarcă relieful și gradul de urbanizare (o singură
-#      dată, păstrate în inundatii/). O rulare eșuată se reia doar la ploaia următoare (30 de minute), nu la 5 minute.
+#      dată, păstrate în inundatii/). Reîncercăm dacă nu s-a putut salva rezultatul.
 _fl = os.path.join("drumuri_date", "tara", "ploaie_flux_tara.npz")
 _mi = os.path.join("inundatii", "_ultima_tara.txt")
 if os.path.exists("inundatii_tara.py") and os.path.exists(_fl) and \
         (not os.path.exists(_mi) or os.path.getmtime(_fl) > os.path.getmtime(_mi)):
-    run("inundatii_tara.py", 9 * 60)       # prima dată și o dată pe lună: și extrasul OpenStreetMap (~330 MB)
-    os.makedirs("inundatii", exist_ok=True)
-    open(_mi, "w").write(str(time.time()))
+    if run("inundatii_tara.py", 9 * 60) == 0:
+        os.makedirs("inundatii", exist_ok=True)
+        open(_mi, "w").write(str(time.time()))
 # 1b. inundațiile (o dată pe oră; publicarea o face radarul)
 if os.path.exists("inundatii.py") and due("_ultima_inund.txt", 60):
     if run("inundatii.py", 7 * 60) == 0:
@@ -109,14 +136,6 @@ if os.path.exists("inundatii.py") and due("_ultima_inund.txt", 60):
 if os.path.exists("evaluare.py") and (due("drumuri_date/_ultima_eval.txt", 60) or not os.path.exists("drumuri_date/evaluare_pagina/index.js")):
     if run("evaluare.py", 6 * 60) == 0:
         open("drumuri_date/_ultima_eval.txt", "w").write(str(time.time()))
-# 1c. avertizările meteo oficiale ANM (CAP, prin MeteoAlarm) pentru aplicația de telefon; se publică odată cu radarul
-if os.path.exists("avertizari.py") and due("_ultima_avert.txt", 4):
-    if run("avertizari.py", 90) == 0:
-        open("_ultima_avert.txt", "w").write(str(time.time()))
-# 2. radarul (publică)
-r = run("radar_galati.py", 9 * 60)
-if r != 0:
-    rc = r
 # 3. observațiile ANM: imediat ce stațiile au o oră nouă; altfel o dată pe oră
 minute = datetime.now(timezone.utc).minute
 if os.path.exists("_obs_cerere.txt") or (minute >= 50 and due("_ultima_obs.txt", 45)) or due("_ultima_obs.txt", 70):
@@ -127,11 +146,13 @@ if os.path.exists("_obs_cerere.txt") or (minute >= 50 and due("_ultima_obs.txt",
     r = run("obs_harti.py", 12 * 60)
     if r == 0:
         open("_ultima_obs.txt", "w").write(str(time.time()))
-    else:
-        rc = rc or r
 # 4. instabilitatea și furtunile 0–12 h din profilele modelelor (la cel mult 10 minute; parametrii fiecărei rulări de
-#    model se calculează o singură dată și se păstrează în radar_cache; publicarea o face radarul la rularea următoare)
+#    model se calculează o singură dată și se păstrează în radar_cache; publicarea o face următoarea rulare radar)
 if os.path.exists("instabilitate.py") and due(os.path.join("radar_cache", "_ultima_inst.txt"), 10):
     if run("instabilitate.py", 5 * 60) == 0:
         open(os.path.join("radar_cache", "_ultima_inst.txt"), "w").write(str(time.time()))
-sys.exit(rc)
+# O etapă nereușită nu blochează celelalte produse (drumurile, alertele): setul se predă, iar rularea apare cu eroare.
+stage(HERE)
+if erori:
+    log("Etape nereușite: " + ", ".join(erori))
+    sys.exit(1)

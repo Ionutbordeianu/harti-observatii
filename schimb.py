@@ -1,9 +1,9 @@
-"""Instantaneu separat pentru produsele lente. Radarul rămâne singurul editor Pages."""
+"""Instantaneu separat pentru produsele lente. Observațiile ANM se publică separat."""
 from pathlib import Path
 import shutil
 
 # Nu suprascrie cadrele, arhiva QPE sau obs_conv_* primite de la radar.
-PRODUCTS = ("data", "arhiva_orara.json", "rezultate_precipitatii", "drumuri",
+PRODUCTS = ("data", "arhiva_orara.json", "rezultate_precipitatii", "radar_ore2", "drumuri",
             "drumuri_date", "inundatii", "_ultima_obs.txt", "_ultima_drum.txt",
             "_ultima_inund.txt", "radar_cache/_ultima_inst.txt",
             "radar_cache/inst_pagina", "radar_cache/inst_v*.npz",

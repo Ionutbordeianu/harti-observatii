@@ -5134,6 +5134,7 @@ def gh(conf, method, path, data=None, ok404=False):
 
 # ---------------- publicare ----------------
 def publish():
+    from publicare import incarca, inventar, pastreaza
     conf = gh_conf()
     if not conf:
         return
@@ -5214,28 +5215,24 @@ def publish():
         for nm in sorted(os.listdir(da)):
             if nm.endswith((".html", ".js", ".webmanifest", ".png")):
                 mine.append(("aplicatie/" + nm, os.path.join(da, nm)))
-    # gh-pages e scris și de obs_harti.py: fiecare publicare pornește de la ce e publicat și înlocuiește doar fișierele ei.
+    # gh-pages e scris și de obs_harti.py și imgw.py: fiecare publicare pornește de la ce e publicat și înlocuiește doar fișierele ei.
     # Ca două publicări simultane să nu se suprascrie (cea mai lentă ar readuce fișierele vechi ale celeilalte),
     # ramura se mută doar dacă e încă la versiunea citită la început; altfel se reface cu versiunea nouă.
     sent = 0
     for attempt in range(5):
         ref = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
         if ref.get("_status") or "object" not in ref:
-            log.warning("depozitul nu are încă pagina principală publicată; rulează întâi obs_harti.py")
-            return
+            raise RuntimeError("Nu pot citi ramura gh-pages pentru publicarea radarului")
         com = gh(conf, "GET", "/git/commits/" + ref["object"]["sha"])
         t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
-        existing = {e["path"]: e["sha"] for e in t.get("tree", []) if e.get("type") == "blob"}
-        have = set(existing.values())
-        # "portal.html" e publicat aici (o singură intrare în arbore); "portal_nou": pagina de probă, scoasă de pe site
-        tree = [{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in existing.items() if not p.startswith(("radar", "drumuri", "inundatii", "meteograme", "sezonier", "satelit", "aplicatie/", "instabilitate/", "portal_nou", "portal.html", "merge.html") + (("evaluare",) if have_eval else ()))]
-        for path, local in mine:
-            data = open(local, "rb").read()
-            sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
-            if sha not in have:
-                sha = gh(conf, "POST", "/git/blobs", {"content": base64.b64encode(data).decode(), "encoding": "base64"})["sha"]
-                sent += 1; have.add(sha)
-            tree.append({"path": path, "mode": "100644", "type": "blob", "sha": sha})
+        existing = inventar(t)                        # un arbore citit incomplet oprește publicarea
+        tree = pastreaza(existing, mine, observatii=False)
+        entries, uploaded = incarca(mine, set(existing.values()), lambda body: gh(conf, "POST", "/git/blobs", body)["sha"])
+        tree.extend(entries)
+        sent += uploaded
+        if existing == {e["path"]: e["sha"] for e in tree}:
+            log.info("nicio schimbare de publicat")
+            return
         tsha = gh(conf, "POST", "/git/trees", {"tree": tree})["sha"]
         csha = gh(conf, "POST", "/git/commits", {"message": "radar Galați", "tree": tsha, "parents": []})["sha"]
         cur = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
@@ -5245,6 +5242,8 @@ def publish():
             continue
         gh(conf, "PATCH", "/git/refs/heads/gh-pages", {"sha": csha, "force": True})
         break
+    else:
+        raise RuntimeError("Conflict repetat la publicarea radarului")
     log.info("publicat radar (%d fișiere trimise)", sent)
 
 
@@ -6283,7 +6282,8 @@ def main():
         os.makedirs(d, exist_ok=True)
     migreaza_grila()
     now = datetime.now(timezone.utc)
-    refresh_stations(now)
+    if not os.environ.get("RADAR_SEPARAT"):          # în cloud, stațiile se citesc în fluxul produselor
+        refresh_stations(now)
     if os.path.exists(os.path.join(HERE, "drumuri_descarca.py")) and not os.path.exists(os.path.join(HERE, "drumuri_date", "brut", "gata.txt")):
         spawn_script("drumuri_descarca.py", "drumuri_descarca_pornit.txt", 60)
     try:                                   # verificarea modelului de drum: descărcarea datelor la cerere (verif/cerere.txt ≠ 0)
