@@ -5,7 +5,7 @@
             imediat (doar data/, index.html și portal.html); restul se predă ca set complet (schimb.py), publicat de
             următoarea rulare a radarului.
    Astfel o etapă lentă nu mai ține radarul pe loc."""
-import io, os, subprocess, sys, tarfile, time
+import io, os, re, subprocess, sys, tarfile, time
 from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -109,7 +109,16 @@ if mode == "drumuri":
     # 1a. drumurile pe toată țara (celule de 2 km, la 30 de minute; prima dată se descarcă și se citește rețeaua de drumuri
     #     a României din OpenStreetMap, iar harta apare la rularea următoare; starea stă în drumuri_date/tara)
     _mt = os.path.join("drumuri_date", "tara", "_ultima.txt")
-    if os.path.exists("drumuri.py") and due(_mt, 30):
+    # 22.12.2026: și imediat ce harta Galațiului are o oră nouă de la stații; altfel cele două hărți arătau analize diferite
+    # și zona Galați se vedea ca un cerc pe harta țării
+    def _ora_analizei(p):
+        try:
+            return re.search(r'"an": *"([^"]+)"', open(p, encoding="utf-8").read()).group(1)
+        except (OSError, AttributeError):
+            return ""
+    _ag = _ora_analizei(os.path.join("drumuri", "index.js"))
+    _at = _ora_analizei(os.path.join("drumuri_date", "tara", "pagina", "index.js"))
+    if os.path.exists("drumuri.py") and (due(_mt, 30) or _ag > _at):
         os.environ["DRUM_ZONA"] = "tara"
         try:
             r_t = run("drumuri.py", 9 * 60)

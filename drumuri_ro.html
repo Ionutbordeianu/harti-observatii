@@ -112,7 +112,8 @@ const ROWMAP=(()=>{const m=new Int32Array(NR);for(let r=0;r<NR;r++){const y=yT+(
 const C1=[[B[0],B[3]],[B[2],B[3]],[B[2],B[1]],[B[0],B[1]]];
 // ---------- Galați: 500 m până la 10 km, 1 km până la 60 km ----------
 // termenul Galațiului cel mai apropiat de ora hărții pe țară (cele două hărți rulează separat; cel mult 20 de minute diferență)
-function gLead(){if(!G||!G.leads)return null;const t=Date.parse(lead().t);let b=null,bd=1e18;for(const l of G.leads){const d=Math.abs(Date.parse(l.t)-t);if(d<bd){bd=d;b=l}}return bd<=20*60000?b:null}
+// 22.12.2026: și doar dacă ambele hărți folosesc aceeași oră de la stații; altfel zona apărea ca un cerc cu alte valori
+function gLead(){if(!G||!G.leads||G.an!==S.an)return null;const t=Date.parse(lead().t);let b=null,bd=1e18;for(const l of G.leads){const d=Math.abs(Date.parse(l.t)-t);if(d<bd){bd=d;b=l}}return bd<=20*60000?b:null}
 async function gData(){const l=gLead();if(!l)return null;try{return {d:await load(l.f,'drumuri'),d5:await g5(l),l}}catch(e){return null}}
 // stratul de 500 m (cercul de 10 km): același termen ca stratul de 1 km
 const G5=G&&G.r500?G.r500:null;
@@ -126,6 +127,8 @@ function gpick(gd,gd5,i2,j2){if(gd5){const i=i2-G5R,j=j2-G5C;if(i>=0&&j>=0&&i<gd
  return [gd,i2>>1,j2>>1,1000]}
 const GN=G?2*G.half+1:0;
 const gIJ=(lat,lng)=>[Math.round(G.half-(lat-G.center[0])*G.ky),Math.round(G.half+(lng-G.center[1])*G.kx)];
+// în România ca restul hărții (unde celula de 2 km a țării are temperatură), nu și peste Prut și Dunăre
+const inTara=(d,lat,lng)=>g1(d,'ta',Math.floor((S.north-lat)*S.ky/S.res),Math.floor((lng-S.west)*S.kx/S.res))!==null;
 const inZon=(gd,lat,lng)=>{if(!gd)return false;const [i,j]=gIJ(lat,lng);return (g1(gd,'zon',i,j)??0)>=1};
 // valorile unei celule (500 m sau 1 km) din harta Galațiului (drum sau pod), în aceleași unități ca harta pe țară
 function gVal(gd,p,i,j){const P=g1(gd,'stp',i,j)!==null;
@@ -160,8 +163,12 @@ async function render(){const d=await load(lead().f);const op=+document.getEleme
  ctx.putImageData(im,0,0);
  let gimg=null;
  if(gd){const GN2=2*GN;const cg=document.createElement('canvas');cg.width=GN2;cg.height=GN2;const cx=cg.getContext('2d');const ig=cx.createImageData(GN2,GN2);const pg=ig.data;
-  for(let r=0;r<GN2;r++){const i2=GROW2[r];for(let j2=0;j2<GN2;j2++){if((g1(gd,'zon',i2>>1,j2>>1)??0)<1)continue;const [dd,i,j]=gpick(gd,gd5,i2,j2);
-    const c=colorOf(prod,gVal(dd,prod,i,j));if(!c)continue;
+  for(let r=0;r<GN2;r++){const i2=GROW2[r];const la2=GNW-(i2+0.5)/(G.ky*2);for(let j2=0;j2<GN2;j2++){const lo2=GWW+(j2+0.5)/(G.kx*2);if(!inTara(d,la2,lo2))continue;let c;
+    if((g1(gd,'zon',i2>>1,j2>>1)??0)<1){       // marginea cercului: celula de 2 km a fost scoasă, deci se umple cu valoarea ei (altfel rămâneau goluri albe)
+     const ti=Math.floor((S.north-la2)*S.ky/S.res),tj=Math.floor((lo2-S.west)*S.kx/S.res);
+     if(!inZon(gd,S.north-(ti+0.5)*S.res/S.ky,S.west+(tj+0.5)*S.res/S.kx))continue;c=colorOf(prod,valOf(d,prod,ti,tj))}
+    else{const [dd,i,j]=gpick(gd,gd5,i2,j2);c=colorOf(prod,gVal(dd,prod,i,j))}
+    if(!c)continue;
     const o=4*(r*GN2+j2);pg[o]=c[0];pg[o+1]=c[1];pg[o+2]=c[2];pg[o+3]=c.length>3?Math.round(op*c[3]):op}}
   cx.putImageData(ig,0,0);gimg=cg.toDataURL()}
  return [cv.toDataURL(),C1,gimg]}
@@ -217,11 +224,11 @@ function legend(){const el=document.getElementById('leg');let h='';
  else if(prod==='tro')h='Troiene posibile la obstacole (cm; drum perpendicular pe vânt): <span><span class="sw" style="background:#d6e2ec"></span>doar spulberare</span> '+TB.map((b,k)=>`<span><span class="sw" style="background:${TC[k]}"></span>${k===TB.length-1?'≥ '+b:b+'–'+TB[k+1]}</span>`).join(' ')+(S.troiene&&!S.troiene.zapada_ok?' <b>· stratul de zăpadă din modele e indisponibil acum: se calculează doar zăpada care cade</b>':'');
  else h='Zăpadă pe carosabil (cm, aprox.): <span><span class="sw" style="background:#c8cdd2"></span>fără</span> '+SB.map((b,k)=>`<span><span class="sw" style="background:${SC[k]}"></span>${k===SB.length-1?'≥ '+b:b+'–'+SB[k+1]}</span>`).join(' ');
  if(document.getElementById('wani').checked)h+=' <span style="margin-left:10px">· Vânt animat, rafala (km/h): </span>'+WB.map((b,k)=>`<span><span class="sw" style="background:${WC[k]}"></span>${k===WB.length-1?'≥ '+b:b+'–'+WB[k+1]}</span>`).join(' ');
- el.innerHTML=h+' <span class="note" style="margin-left:8px">· '+(['ta','u','g'].includes(prod)?'toată țara, celule de 2 km (media celor 4 celule de 1 km; peste drumuri, valoarea din celula drumului), iar în zona Galați 500 m până la 10 km și 1 km până la 60 km':'starea din celula de 2 km în care e drumul (zona Galați: 500 m până la 10 km, 1 km până la 60 km)')+(G&&!gLead()?' <b>(harta Galațiului nu are acum un termen apropiat de această oră: în zona ei se arată celulele de 2 km)</b>':'')+'</span>'}
+ el.innerHTML=h+' <span class="note" style="margin-left:8px">· '+(['ta','u','g'].includes(prod)?'toată țara, celule de 2 km (media celor 4 celule de 1 km; peste drumuri, valoarea din celula drumului), iar în zona Galați 500 m până la 10 km și 1 km până la 60 km':'starea din celula de 2 km în care e drumul (zona Galați: 500 m până la 10 km, 1 km până la 60 km)')+(G&&!gLead()?' <b>(harta detaliată a Galațiului nu are acum aceeași oră de analiză sau un termen apropiat: în zona ei se arată celulele de 2 km)</b>':'')+'</span>'}
 // ---------- valori la mouse / atingere ----------
 const hov=document.getElementById('hov');let lastE=null;
 async function hover(e){lastE=e;const ll=e.lngLat;const d=await load(lead().f);const GD=await gData();if(e!==lastE)return;let rows=[];
- if(GD&&inZon(GD.d,ll.lat,ll.lng)){hoverG(e,GD);return}
+ if(GD&&inZon(GD.d,ll.lat,ll.lng)&&inTara(d,ll.lat,ll.lng)){hoverG(e,GD);return}
  const i=Math.floor((S.north-ll.lat)*S.ky/S.res),j=Math.floor((ll.lng-S.west)*S.kx/S.res);
  if(i<0||j<0||i>=S.h||j>=S.w){hov.style.display='none';return}
  const st=g1(d,'st',i,j),ta=g1(d,'ta',i,j),td=g1(d,'td',i,j);
@@ -256,7 +263,7 @@ function hoverG(e,GD){const ll=e.lngLat;const [i2,j2]=gij2(ll.lat,ll.lng);const 
  hov.style.left=Math.min(e.point.x+14,Wr.width-290)+'px';hov.style.top=Math.max(e.point.y-10,0)+'px'}
 // ---------- rezumatul pe țară ----------
 function summary(){const el=document.getElementById('sum');const R=S.rezumat||[];if(!R.length){el.textContent='indisponibil';return}
- const n=(R[0].n)||S.celule;const pc=v=>v?nf(100*v/n,v*100/n<1?1:0)+'%':'–';
+ const n=(R[0].n)||S.celule;const pc=v=>!v?'–':(100*v/n<0.05?'<0,1%':nf(100*v/n,v*100/n<1?1:0)+'%');
  el.innerHTML='<div class="note" style="margin-bottom:4px">din '+n.toLocaleString('ro-RO')+' celule de 2 km cu drumuri; ora curentă a hărții e îngroșată</div><table><tr><th>Ora</th><th>Carosabil min</th>'+S.recom.slice(1).map((r,k)=>`<th title="${r}"><span class="sw" style="background:${S.recom_col[k+1]}"></span></th>`).join('')+'</tr>'+
   R.filter(r=>r.L%60===0||r.L===lead().L).map(r=>`<tr style="${r.L===lead().L?'font-weight:700':''}"><td>${fmtH.format(new Date(S.leads.find(x=>x.L===r.L).t))}</td><td>${r.ts_min===null?'–':nf(r.ts_min,1)+' °C'}</td>${r.rec.slice(1).map(v=>'<td>'+pc(v)+'</td>').join('')}</tr>`).join('')+'</table><div class="note">procentul celulelor cu fiecare recomandare: '+S.recom.slice(1).map((r,k)=>`<span class="sw" style="background:${S.recom_col[k+1]}"></span>${r}`).join(' · ')+'</div>'}
 // ---------- panoul din stânga: lățime reglabilă ----------
@@ -337,6 +344,7 @@ async function init(){const pb=document.getElementById('prods');
  document.getElementById('wani').onchange=()=>{windOn();legend()};
  splitter();
  document.getElementById('upd').textContent='actualizat '+fmt.format(new Date(S.updated))+' · analiza stațiilor '+fmtH.format(new Date(S.an))+(S.an_src==='buletin'?' (din buletinul ANM, fără rafale)':'');
+ {const h=(Date.parse(S.updated)-Date.parse(S.an))/3600000;if(h>2.5){const w=document.createElement('b');w.style.color='#b45309';w.textContent=' · ⚠ măsurători vechi de '+nf(h,0)+' h: valorile vin mai ales din modele';document.getElementById('upd').appendChild(w)}}
 
  summary();
  map=new maplibregl.Map({container:'map',style:await getStyle(),center:[25.0,45.9],zoom:6.2,minZoom:5,maxBounds:[[S.bounds[0]-3,S.bounds[1]-2],[S.bounds[2]+3,S.bounds[3]+2]],attributionControl:{compact:true,customAttribution:'ANM · OpenStreetMap (Geofabrik) · OpenFreeMap · Open-Meteo'}});

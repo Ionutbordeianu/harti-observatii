@@ -10,6 +10,7 @@
       6–12 h din ansamblul de modele; corecția stațiilor se estompează în 6 h;
    4. starea carosabilului și recomandarea (monitorizare / sare preventiv / sare / plug + sare) la fiecare termen."""
 import os
+import re
 import math
 import sys
 import json
@@ -660,6 +661,45 @@ def read_pack(p):
     return h, F
 
 
+def lead_field(N, prefix, lead):
+    """câmpul prognozei radar la +lead minute, interpolat liniar între termenele vecine existente (cel mult 30 de minute
+       între ele); None dincolo de ultimul termen. 22.12.2026: înainte se interpola doar până la +120, iar termenele
+       următoare luau pe rând radarul (+150) și modelele (+135, +165): ploaia sărea de la un termen la altul"""
+    a = N.get("%s%d" % (prefix, lead))
+    if a is not None:
+        return a
+    have = sorted(int(k[len(prefix):]) for k in N if re.fullmatch(re.escape(prefix) + r"\d+", k))
+    lo = [h for h in have if h < lead]; hi = [h for h in have if h > lead]
+    if not lo or not hi or hi[0] - lo[-1] > 30:
+        return None
+    f = (lead - lo[-1]) / float(hi[0] - lo[-1])
+    return N["%s%d" % (prefix, lo[-1])] * (1.0 - f) + N["%s%d" % (prefix, hi[0])] * f
+
+
+def lead_type(N, lead):
+    """tipul precipitației la sol: termenul existent cel mai apropiat, la cel mult 10 minute"""
+    have = [int(k[1:]) for k in N if re.fullmatch(r"t\d+", k)]
+    b = min(have, key=lambda h: abs(h - lead)) if have else None
+    return N["t%d" % b] if b is not None and abs(b - lead) <= 10 else None
+
+
+def surface_phase(ftyp, T, Td, rate, tv):
+    """ploaia / zăpada (mm/h) și ploaia care îngheață din tipul la sol al paginii radar, verificat cu temperatura umedă a
+       acestei hărți: peste 2 °C zăpada, lapovița și măzărichea se topesc până la sol (Matsuo et al. 1981), iar sub 0 °C
+       ploaia rămâne ploaie doar sub un strat cald. Acolo unde tipul nu se potrivește, hotărăște temperatura (phase).
+       22.12.2026: măzărichea din nucleele convective era luată drept ninsoare și la +9 °C, iar carosabilul „îngheța”"""
+    TYP = {1: (1, 0, 0), 2: (0.5, 0.5, 0), 3: (0, 1, 0), 4: (1, 0, 1), 5: (0, 1, 0)}
+    r2, s2, z2 = phase(T, Td, rate, tv)
+    if ftyp is None:
+        return r2, s2, z2
+    ty = np.nan_to_num(ftyp).astype(int); Tw = dm_wetbulb(T, Td)
+    fr_r = np.select([ty == k for k in TYP], [TYP[k][0] for k in TYP], 1.0)
+    fr_s = np.select([ty == k for k in TYP], [TYP[k][1] for k in TYP], 0.0)
+    fz = (ty == 4) & (T <= 0.0) & (rate > 0.01)
+    bad = (ty == 0) | ((fr_s > 0) & (Tw > 2.0)) | ((fr_r > 0) & (Tw <= 0.0) & (ty != 4))
+    return np.where(bad, r2, rate * fr_r), np.where(bad, s2, rate * fr_s), np.where(bad, z2, fz)
+
+
 def forecast_series(t0, an):
     """forțările la t0 + L (L = minute din LEADS, > 0), plus „acum” (L = 0) din cadrul radar curent"""
     out = []
@@ -683,18 +723,7 @@ def forecast_series(t0, an):
     except Exception as exc:
         log.warning("IMGW indisponibil, păstrez prognoza de bază: %s",exc)
     def radar_lead_field(prefix, lead):
-        exact = N.get("%s%d" % (prefix, lead))
-        if exact is not None or not 0 < lead <= 120:
-            return exact
-        lo = max(10, lead // 10 * 10)
-        hi = min(120, lo + 10)
-        lower, upper = N.get("%s%d" % (prefix, lo)), N.get("%s%d" % (prefix, hi))
-        if lower is None:
-            return upper
-        if upper is None or hi == lo:
-            return lower
-        fraction = (lead - lo) / float(hi - lo)
-        return lower * (1.0 - fraction) + upper * fraction
+        return lead_field(N, prefix, lead)
     ms = models_for(tf)
     dT = dTd = dU = dG = dWU = dWV = None
     if an is not None:
@@ -708,7 +737,6 @@ def forecast_series(t0, an):
             u0 = ens(ms, an["t"], "u10"); v0 = ens(ms, an["t"], "v10")
             if u0 is not None and v0 is not None:
                 dWU = an["wu"] - u0; dWV = an["wv"] - v0
-    TYP = {1: (1, 0, 0), 2: (0.5, 0.5, 0), 3: (0, 1, 0), 4: (1, 0, 1), 5: (0, 1, 0)}
     for L in LEADS:
         tv = tf + timedelta(minutes=L)
         a = max(0.0, 1.0 - (tv - an["t"]).total_seconds() / 3600.0 / rg.WX_KEEP_H) if an is not None else 0.0
@@ -727,40 +755,21 @@ def forecast_series(t0, an):
             Td = Td + a * dTd
         if U is not None and dU is not None:
             U = np.maximum(U + a * dU, 0.0)
-        # temperatura afișată pe pagina radar (aceeași analiză și prognoză), unde există
-        src_T = "T%d" % L if L > 0 else "t2"
-        Tsrc = C.get("t2") if L == 0 else N.get(src_T)
-        if Tsrc is not None:
-            T = np.where(np.isfinite(Tsrc), Tsrc, T)
-        if L == 0 and an is not None:              # acum = analiza stațiilor neschimbată (ca pe pagina radar)
-            Td = an["Td"].copy(); U = an["U"].copy(); GG = an["G"].copy()
-        # rafala afișată pe pagina radar (acum: analiza; 0–6 h: prognoza ei), unde există (km/h → m/s)
-        Gsrc = C.get("gst") if L == 0 else N.get("G%d" % L)
-        if Gsrc is not None:
-            GG = np.where(np.isfinite(Gsrc), Gsrc / 3.6, GG if GG is not None else np.nan)
+        # 22.12.2026: temperatura, umezeala și vântul au o singură sursă la toate termenele: modelele + abaterea analizei,
+        # care se estompează în rg.WX_KEEP_H ore. Înainte, „acum” copia analiza neschimbată (cu EUMETNET oprit: cea de la
+        # ora 12 arătată la 23), iar la fiecare 30 de minute se lua prognoza paginii radar, cu alte ponderi: temperatura
+        # medie pe țară sărea cu 2,6 °C între „acum” și +10 min și cu 0,7 °C între +20 și +30 min
         Td = np.minimum(Td if Td is not None else T - 3.0, T)
         U = U if U is not None else np.full(T.shape, 3.0, np.float32)
         CL = CL if CL is not None else np.full(T.shape, 0.7, np.float32)
         # precipitații: 0–6 h din prognoza radar îmbinată (intensitate + tip la sol), apoi modelele
         frate = C.get("rate") if L == 0 else radar_lead_field("f", L)
-        ftyp = C.get("sfc") if L == 0 else N.get("t%d" % L)
-        if L > 0 and L <= 120 and ftyp is None:
-            nearest = max(10, min(120, int(math.floor((L + 5) / 10.0) * 10)))
-            ftyp = N.get("t%d" % nearest)
+        ftyp = C.get("sfc") if L == 0 else lead_type(N, L)
         if frate is not None and L <= 360:
             rate = np.nan_to_num(frate)
             if PR is not None:
                 rate = np.where(np.isfinite(frate), rate, np.nan_to_num(PR))
-            if ftyp is not None:
-                ty = np.nan_to_num(ftyp).astype(int)
-                fr_r = np.select([ty == k for k in TYP], [TYP[k][0] for k in TYP], 1.0)
-                fr_s = np.select([ty == k for k in TYP], [TYP[k][1] for k in TYP], 0.0)
-                fz = np.select([ty == k for k in TYP], [TYP[k][2] for k in TYP], 0.0) > 0
-                notyp = ty == 0
-                r2, s2, z2 = phase(T, Td, rate, tv)
-                rain = np.where(notyp, r2, rate * fr_r); snow = np.where(notyp, s2, rate * fr_s); frz = np.where(notyp, z2, fz & (rate > 0.01))
-            else:
-                rain, snow, frz = phase(T, Td, rate, tv)
+            rain, snow, frz = surface_phase(ftyp, T, Td, rate, tv)
             psrc = "radar+modele"
         else:
             rate = np.nan_to_num(PR) if PR is not None else np.zeros(T.shape)
@@ -794,8 +803,6 @@ def forecast_series(t0, an):
         WU = ens(ms, tv, "u10"); WV = ens(ms, tv, "v10")
         if WU is not None and WV is not None and dWU is not None:
             WU = WU + a * dWU; WV = WV + a * dWV
-        if L == 0 and an is not None and an.get("wu") is not None and an.get("wv") is not None:
-            WU = an["wu"].copy(); WV = an["wv"].copy()
         out.append({"t": tv, "L": L, "T": T, "Td": Td, "U": U, "G": GG, "CL": CL, "rain": rain, "snow": snow, "frz": frz, "src": psrc,"imgw":audit,
                     "wu": WU, "wv": WV, "Tsd": TSD if TSD is not None else np.zeros(T.shape, np.float32),
                     "fog": FOG, "dz": DZF})

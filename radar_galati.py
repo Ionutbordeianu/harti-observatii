@@ -3999,6 +3999,7 @@ def mg_write(m, t, ext, nc, yw):
 # =====================================================================================================
 WX_FIELDS = ("t2m", "gust", "cape")
 WX_KEEP_H = 6.0                        # ore în care se estompează corecția analizei (INCA)
+WX_NOW_H = 2.0                         # „acum” = analiza neschimbată doar dacă are cel mult atâtea ore
 WX_CLASSES = ["–", "ninsoare", "ploaie torențială (≥ 10 mm/h)", "vânt puternic (rafale ≥ 55 km/h)",
               "viscol (ninsoare + rafale ≥ 50 km/h)", "polei (ploaie care îngheață)", "furtună (oraj)",
               "grindină sau rafale ≥ 90 km/h"]
@@ -4454,7 +4455,9 @@ def wx_nowcast(t, sm, nc, ftyp, Hz, now=None, leads=None):
             T = T + a * dT
         if G is not None and dG is not None:
             G = np.maximum(G + a * dG, 0.0)
-        if L == 0 and an is not None:
+        if L == 0 and an is not None and (tv - an["time"]).total_seconds() <= WX_NOW_H * 3600:
+            # (22.12.2026: doar cât analiza e proaspătă; una mai veche se estompează ca în prognoză — cu EUMETNET oprit,
+            # „acum” arăta la ora 23 temperatura și rafala de la ora 12)
             # acum = analiza stațiilor neschimbată (la stație = măsurătoarea); corecția se estompează doar în prognoză.
             # Analiza acoperă doar zona cu stații (fără estul cercului, R. Moldova / Ucraina): acolo rămân modelele,
             # altfel harta „acum” avea o fâșie goală la est
