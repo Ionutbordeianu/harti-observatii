@@ -91,6 +91,27 @@ class TestStatii(unittest.TestCase):
         self.assertNotIn("radar|galati|P|2–4 h", hours[e.hkey(t)])
 
 
+class TestCopie(unittest.TestCase):
+    def test_fara_numarare_dubla(self):
+        import evaluare as e
+        lim = e.copie_lim()
+        self.assertEqual(lim, e.ep_h(datetime(2026, 12, 22, 10, tzinfo=timezone.utc)))
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(e, "ED", d), \
+                mock.patch.object(e, "obs_value", side_effect=lambda rw, t, var: 1.0 if var == "P" else None):
+            nan = np.full((2, 1), np.nan)
+            np.savez_compressed(os.path.join(d, "p_modele_ICON_1.npz"), ids=np.array(["g"]), vt=np.array([lim - 1, lim + 1]),
+                                lead=np.array([1, 3]), done=np.zeros(2, bool), T=nan, W=nan, G=nan, P=np.ones((2, 1)))
+            days, hours = e.repara({"2026-12-20": {"dublat": [9]}}, {"x": 1})
+            vechi = json.dumps(days)
+            e.OBS_DELAY_H, tmp = -9999, e.OBS_DELAY_H
+            try:
+                n = e.verify({"g": {1: 1}}, days, hours)
+            finally:
+                e.OBS_DELAY_H = tmp
+        self.assertEqual(n, 1)
+        self.assertNotIn("dublat", vechi)
+
+
 class TestLegatura(unittest.TestCase):
     """sm_verify real, cu fișiere sm_*.npz sintetice"""
     def test_sm_verify(self):

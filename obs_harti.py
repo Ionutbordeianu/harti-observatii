@@ -1684,13 +1684,27 @@ def update():
             log.info("verificare %s: suma celor 24 de ore față de totalul zilnic — diferență maximă %.3f mm pe %d puncte",
                      D, float(np.max(np.abs(S24[ok] - P[ok]))) if ok.any() else 0.0, int(ok.sum()))
     cleanup_results(days)
+    copie = reparare() if any("2026-12-18" <= ds <= "2026-12-21" for ds in stv) else {}
+    for ds, z in copie.get("zile", {}).items():       # valorile zilnice pierdute la 22.12.2026: doar unde lipsesc acum
+        for key in ("tx", "tn", "r"):
+            if ds in stv:
+                stv[ds][key] = [z[key].get(s["id"]) if v is None else v for s, v in zip(st, stv[ds][key])]
+    p24_copie = {ds: q for ds, q in copie.get("p24", {}).items()
+                 if ds in srcs and q["src"] == "ore-zi" and srcs[ds].get("p24") != "ore-zi"}
+    for ds in p24_copie:
+        srcs[ds]["p24"] = "ore-zi"
+        log.info("p24 %s: harta publicată înainte de 22.12.2026, 17:20 UTC", ds)
     hours = sorted(entries)
     for h in hours:
         e = entries[h]
+        if e.get("day") in p24_copie:
+            e["src"]["p24"] = "ore-zi"
         out = {"h": h, "day": e.get("day"), "time": e.get("time"), "src": e["src"], "f": {}}
         for key, arr in e["f"].items():
             k0, stp, dd = enc_field(arr, STEP[key])
             out["f"][key] = {"k0": k0, "st": stp, "d": dd}
+        if e.get("day") in p24_copie and "p24" in e["f"]:
+            out["f"]["p24"] = p24_copie[e["day"]]["f"]
         write_js(os.path.join(tmp, "h%02d.js" % h), "ALARO_DATA", h, out)
     log.info("observații orare: %d ore (%s … %s)", len(sth), min(sth) if sth else "-", max(sth) if sth else "-")
     if not hours:

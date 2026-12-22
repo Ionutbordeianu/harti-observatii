@@ -674,8 +674,19 @@ def near_galati(ids, km=100.0):
     return np.array([i in near for i in ids])
 
 
+def copie_lim():
+    """ultima oră (epocă) deja numărată în copia din 22.12.2026; 0 dacă nu există copia"""
+    try:
+        with gzip.open(os.path.join(HERE, "reparare_20261222.json.gz"), "rt", encoding="utf-8") as fh:
+            t = json.load(fh)["evaluat_pana_la"]
+        return ep_h(datetime.strptime(t, "%Y-%m-%dT%H").replace(tzinfo=timezone.utc))
+    except (OSError, ValueError, KeyError):
+        return 0
+
+
 def verify(store, days, hours):
     now = datetime.now(timezone.utc)
+    lim_c = copie_lim()
     n_new = 0
     for nm in sorted(os.listdir(ED)) if os.path.isdir(ED) else []:
         if not (nm.startswith("p_") and nm.endswith(".npz")):
@@ -694,6 +705,9 @@ def verify(store, days, hours):
         changed = False
         for k in range(len(d["vt"])):
             if d["done"][k]:
+                continue
+            if d["vt"][k] <= lim_c:                   # numărată deja înainte de 22.12.2026, 17:20 UTC
+                d["done"][k] = True; changed = True
                 continue
             t = from_ep_h(d["vt"][k])
             if now < t + timedelta(hours=OBS_DELAY_H):
@@ -874,25 +888,13 @@ def save_json(p, obj):
 
 
 def repara(days, hours):
-    """O singură dată: arhiva zilnică din copia publicată la 22.12.2026, 17:20 UTC. Prognozele deja numărate în ea nu se
-       mai numără din nou."""
-    p, mark = os.path.join(HERE, "reparare_20261222.json.gz"), os.path.join(ED, "reparat_20261222.txt")
+    """O singură dată: arhiva zilnică din copia publicată la 22.12.2026, 17:20 UTC. Orele deja numărate în ea se
+       sar în verify (copie_lim)."""
+    p, mark = os.path.join(HERE, "reparare_20261222.json.gz"), os.path.join(ED, "reparat_20261222b.txt")
     if os.path.exists(mark) or not os.path.exists(p):
         return days, hours
     with gzip.open(p, "rt", encoding="utf-8") as fh:
         C = json.load(fh)
-    lim = ep_h(datetime.strptime(C["evaluat_pana_la"], "%Y-%m-%dT%H").replace(tzinfo=timezone.utc))
-    for nm in sorted(os.listdir(ED)):
-        if not (nm.startswith("p_") and nm.endswith(".npz")):
-            continue
-        q = os.path.join(ED, nm)
-        with np.load(q) as z:
-            d = {k: z[k] for k in z.files}
-        d["done"] = d["done"] | (d["vt"] <= lim)
-        if d["done"].all():
-            os.remove(q)
-        else:
-            np.savez_compressed(q + ".tmp.npz", **d); os.replace(q + ".tmp.npz", q)
     days = C["evaluare"]
     save_json(os.path.join(ED, "zile.json"), days); save_json(os.path.join(ED, "ore.json"), {})
     open(mark, "w").write("1")
