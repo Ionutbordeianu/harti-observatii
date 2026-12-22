@@ -107,7 +107,7 @@ const lead=()=>S.leads[li];
 const B=S.bounds;
 const merc=la=>Math.log(Math.tan(Math.PI/4+la*Math.PI/360));
 const yT=merc(B[3]),yB=merc(B[1]);
-const NR=S.h*2,NC=S.w;          // de două ori mai multe rânduri decât grila, ca trecerea la Mercator să nu sară rânduri
+const NR=S.h*8,NC=S.w;          // mai multe rânduri decât grila: trecerea la Mercator nu sare rânduri și marginea zonei Galați se închide fără liniuțe
 const ROWMAP=(()=>{const m=new Int32Array(NR);for(let r=0;r<NR;r++){const y=yT+(yB-yT)*(r+0.5)/NR;const lat=360/Math.PI*Math.atan(Math.exp(y))-90;m[r]=Math.max(0,Math.min(S.h-1,Math.floor((S.north-lat)*S.ky/S.res)))}return m})();
 const C1=[[B[0],B[3]],[B[2],B[3]],[B[2],B[1]],[B[0],B[1]]];
 // ---------- Galați: 500 m până la 10 km, 1 km până la 60 km ----------
@@ -162,11 +162,12 @@ async function render(){const d=await load(lead().f);const op=+document.getEleme
    const o=4*(r*NC+j);px[o]=c[0];px[o+1]=c[1];px[o+2]=c[2];px[o+3]=c.length>3?Math.round(op*c[3]):op}}
  ctx.putImageData(im,0,0);
  let gimg=null;
- if(gd){const GN2=2*GN;const cg=document.createElement('canvas');cg.width=GN2;cg.height=GN2;const cx=cg.getContext('2d');const ig=cx.createImageData(GN2,GN2);const pg=ig.data;
-  for(let r=0;r<GN2;r++){const i2=GROW2[r];const la2=GNW-(i2+0.5)/(G.ky*2);for(let j2=0;j2<GN2;j2++){const lo2=GWW+(j2+0.5)/(G.kx*2);if(!inTara(d,la2,lo2))continue;let c;
-    if((g1(gd,'zon',i2>>1,j2>>1)??0)<1){       // marginea cercului: celula de 2 km a fost scoasă, deci se umple cu valoarea ei (altfel rămâneau goluri albe)
-     const ti=Math.floor((S.north-la2)*S.ky/S.res),tj=Math.floor((lo2-S.west)*S.kx/S.res);
-     if(!inZon(gd,S.north-(ti+0.5)*S.res/S.ky,S.west+(tj+0.5)*S.res/S.kx))continue;c=colorOf(prod,valOf(d,prod,ti,tj))}
+ if(gd){const GN2=2*GN,GR=GROW2.length;const cg=document.createElement('canvas');cg.width=GN2;cg.height=GR;const cx=cg.getContext('2d');const ig=cx.createImageData(GN2,GR);const pg=ig.data;
+  for(let r=0;r<GR;r++){const i2=GROW2[r];const la2=GNW-(i2+0.5)/(G.ky*2);for(let j2=0;j2<GN2;j2++){const lo2=GWW+(j2+0.5)/(G.kx*2);if(!inTara(d,la2,lo2))continue;let c;
+    // exact celulele de 2 km scoase din harta țării (cu centrul în zonă): nici goluri, nici suprapuneri pe margine
+    const ti=Math.floor((S.north-la2)*S.ky/S.res),tj=Math.floor((lo2-S.west)*S.kx/S.res);
+    if(!inZon(gd,S.north-(ti+0.5)*S.res/S.ky,S.west+(tj+0.5)*S.res/S.kx))continue;
+    if((g1(gd,'zon',i2>>1,j2>>1)??0)<1)c=colorOf(prod,valOf(d,prod,ti,tj));
     else{const [dd,i,j]=gpick(gd,gd5,i2,j2);c=colorOf(prod,gVal(dd,prod,i,j))}
     if(!c)continue;
     const o=4*(r*GN2+j2);pg[o]=c[0];pg[o+1]=c[1];pg[o+2]=c[2];pg[o+3]=c.length>3?Math.round(op*c[3]):op}}
@@ -175,7 +176,7 @@ async function render(){const d=await load(lead().f);const op=+document.getEleme
 // rândurile grilei Galațiului pe proiecția hărții
 const GB=G?G.bounds:null,GC=G?[[GB[0],GB[3]],[GB[2],GB[3]],[GB[2],GB[1]],[GB[0],GB[1]]]:null;
 // rândurile de 500 m ale grilei Galațiului pe proiecția hărții
-const GROW2=G?(()=>{const t=merc(GB[3]),b=merc(GB[1]),n=2*GN;const m=new Int32Array(n);for(let r=0;r<n;r++){const y=t+(b-t)*(r+0.5)/n;const lat=360/Math.PI*Math.atan(Math.exp(y))-90;m[r]=Math.max(0,Math.min(n-1,Math.floor((GNW-lat)*G.ky*2)))}return m})():null;
+const GROW2=G?(()=>{const t=merc(GB[3]),b=merc(GB[1]),n=2*GN,nr=2*n;const m=new Int32Array(nr);for(let r=0;r<nr;r++){const y=t+(b-t)*(r+0.5)/nr;const lat=360/Math.PI*Math.atan(Math.exp(y))-90;m[r]=Math.max(0,Math.min(n-1,Math.floor((GNW-lat)*G.ky*2)))}return m})():null;
 // ---------- drumurile colorate după starea carosabilului, cu ierarhia pe zoom (ca la wrf.one / RoadSurf) ----------
 // geometria din harta de bază (OpenStreetMap, OpenMapTiles); culoarea din celula de 2 km (în zona Galați: 500 m până la 10 km, 1 km până la 60 km) în
 // care cade fiecare bucată de drum (bucăți de cel mult ~0,5 km). Ierarhia: autostrăzi, drumuri expres și europene →
