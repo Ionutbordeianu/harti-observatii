@@ -167,6 +167,14 @@ def compute_grid_bounds(lat, lon):
     return leaflet_frames.compute_grid_bounds(lat, lon)
 
 
+def an_src(store, when):
+    """„buletin” dacă ora de analiză vine mai ales din buletinul ANM (EUMETNET oprit; vezi buletin.py), altfel „eumetnet”"""
+    from buletin import from_buletin
+    key = when.strftime("%Y-%m-%dT%H")
+    ok = [v[key] for v in store.values() if key in v and len(v[key]) > 2 and v[key][2] is not None]
+    return "buletin" if ok and 2 * sum(map(from_buletin, ok)) > len(ok) else "eumetnet"
+
+
 def station_points(st, store, when):
     key = when.strftime("%Y-%m-%dT%H")
     result = []
@@ -1261,7 +1269,7 @@ def main():
                              "pl_max": int(np.nanmax(np.r_[fz["pl"][gm2 & np.isfinite(fz["pl"])], 0])),
                              "plp_max": round(float(np.nanmax(np.r_[fz["plp"][gm2 & np.isfinite(fz["plp"])], 0])), 1)}
                             for (F, sn), L, fz in zip(snaps, Ls, flood)]
-    meta = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "frame": tf.strftime("%Y-%m-%dT%H:%MZ"), "an": H.strftime("%Y-%m-%dT%H:00Z"),
+    meta = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "frame": tf.strftime("%Y-%m-%dT%H:%MZ"), "an": H.strftime("%Y-%m-%dT%H:00Z"), "an_src": an_src(store, H),
             "leads": files, "stari": dm.STARI, "stari_col": dm.STARI_COL, "recom": dm.RECOM, "recom_col": dm.RECOM_COL,
             "bounds": rg.BOUNDS, "center": rg.CENTER, "kx": rg.KX, "ky": rg.KY, "half": rg.HALF, "galati": gal,
             # centrul geometric al municipiului (centroidul poligonului OSM) și cele două zone (cercuri)
@@ -1581,7 +1589,7 @@ def main_tara():
     c0la, c0lo = rg.CENTER
     # marginile grilei de 2 km: blocul (0, 0) acoperă rândurile 0–1 și coloanele 0–1 ale ferestrei de 1 km
     north = float(GL[0, 0]) + 0.5 / ky; west = float(GO[0, 0]) - 0.5 / kx
-    meta = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "frame": tf.strftime("%Y-%m-%dT%H:%MZ"), "an": H.strftime("%Y-%m-%dT%H:00Z"),
+    meta = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "frame": tf.strftime("%Y-%m-%dT%H:%MZ"), "an": H.strftime("%Y-%m-%dT%H:00Z"), "an_src": an_src(store, H),
             "leads": files, "stari": dm.STARI, "stari_col": dm.STARI_COL, "recom": dm.RECOM, "recom_col": dm.RECOM_COL,
             "res": RES_TARA, "h": H2, "w": W2, "north": north, "west": west, "kx": kx, "ky": ky,
             "bounds": [west, north - H2 * RES_TARA / ky, west + W2 * RES_TARA / kx, north],

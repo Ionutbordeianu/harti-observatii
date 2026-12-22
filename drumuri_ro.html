@@ -336,7 +336,7 @@ async function init(){const pb=document.getElementById('prods');
  document.getElementById('op').oninput=()=>show();
  document.getElementById('wani').onchange=()=>{windOn();legend()};
  splitter();
- document.getElementById('upd').textContent='actualizat '+fmt.format(new Date(S.updated))+' · analiza stațiilor '+fmtH.format(new Date(S.an));
+ document.getElementById('upd').textContent='actualizat '+fmt.format(new Date(S.updated))+' · analiza stațiilor '+fmtH.format(new Date(S.an))+(S.an_src==='buletin'?' (din buletinul ANM, fără rafale)':'');
 
  summary();
  map=new maplibregl.Map({container:'map',style:await getStyle(),center:[25.0,45.9],zoom:6.2,minZoom:5,maxBounds:[[S.bounds[0]-3,S.bounds[1]-2],[S.bounds[2]+3,S.bounds[3]+2]],attributionControl:{compact:true,customAttribution:'ANM · OpenStreetMap (Geofabrik) · OpenFreeMap · Open-Meteo'}});

@@ -139,7 +139,7 @@ def station_alt():
 def obs_value(rows, t, var):
     """măsurătoarea la stație pentru ora t (sfârșitul orei); None dacă lipsește"""
     r = rows.get(hkey(t)) if rows else None
-    if not r:
+    if not r or len(r) > 9:                            # rând din buletinul ANM (buletin.py), incomplet: se așteaptă EUMETNET
         return None
     if var == "T":
         return r[2]

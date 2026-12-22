@@ -341,6 +341,12 @@ def update_store():
                 continue
             ok += 1
             store.setdefault(wsi, {}).update(rows)
+    try:                                              # EUMETNET oprit: ultima oră din buletinul ANM (buletin.py)
+        import buletin
+        s_ = open(os.path.join(DATA, "stations.js"), encoding="utf-8").read()
+        buletin.complete(store, json.loads(s_.split("=", 1)[1].rstrip().rstrip(";\n"))["st"])
+    except Exception as e:
+        log.warning("buletinul ANM nu a putut fi folosit (%s)", e)
     lim = (datetime.now(timezone.utc) - timedelta(days=DAYS + 2)).strftime("%Y-%m-%dT%H")
     for wsi in list(store):
         store[wsi] = {t: v for t, v in store[wsi].items() if t >= lim}
@@ -1241,6 +1247,13 @@ def cleanup_results(days):
                     os.remove(os.path.join(d_, nm))
 
 
+def hour_src(rows):
+    """sursa valorilor de la stații ale unei ore: „statii” sau, dacă vin mai ales din buletinul ANM, „statii-buletin”"""
+    from buletin import from_buletin
+    ok = [x for x in rows if x and len(x) > 2 and x[2] is not None]
+    return "statii-buletin" if ok and 2 * sum(map(from_buletin, ok)) > len(ok) else "statii"
+
+
 def quick_hours(store, st, zf):
     """Ora nouă de la stații se publică imediat (temperatura, vântul, rafala și valorile stațiilor), fără să aștepte
        calculele lungi (radarul, precipitațiile, zilele). Rularea completă de după o refăcută oricum, cu precipitațiile."""
@@ -1287,11 +1300,11 @@ def quick_hours(store, st, zf):
                 use_rk = True
             g = rk_grid(m, zf) if use_rk else idw(slon, slat, ta, zf, sz, LAPSE, maxd=1e9)
             g = honor_stations(g, slon, slat, [r1(v) for v in ta], label="t %s" % key)
-            e["f"]["t"] = clip_ro(g); e["src"]["t"] = "statii"
+            e["f"]["t"] = clip_ro(g); e["src"]["t"] = hour_src(rows)
         kmh = [v * 3.6 for v in ws]
         if sum(1 for v in kmh if np.isfinite(v)) >= MIN_ST:
             e["f"]["w"] = clip_ro(honor_stations(idw(slon, slat, kmh, maxd=60.0), slon, slat, [r1(v, 0) for v in kmh], lo=0))
-            e["src"]["w"] = "statii"
+            e["src"]["w"] = hour_src(rows)
             uu = [(-s_ * np.sin(np.radians(d_)) if np.isfinite(s_) and np.isfinite(d_) else np.nan) for s_, d_ in zip(ws, wd)]
             vv = [(-s_ * np.cos(np.radians(d_)) if np.isfinite(s_) and np.isfinite(d_) else np.nan) for s_, d_ in zip(ws, wd)]
             if sum(1 for v in uu if np.isfinite(v)) >= MIN_ST:
@@ -1625,7 +1638,7 @@ def update():
                 use_rk = True
             g = rk_grid(m, zf) if use_rk else idw(slon, slat, ta, zf, sz, LAPSE, maxd=1e9)
             g = honor_stations(g, slon, slat, [r1(v) for v in ta], label="t %s" % key)
-            e["f"]["t"] = clip_ro(g); e["src"]["t"] = "statii"
+            e["f"]["t"] = clip_ro(g); e["src"]["t"] = hour_src(rows)
         # precipitații 1 h: ziua încheiată și îmbinată cu pluviometrele → împărțită pe ore după radar (Lewis et al. 2018,
         # CEH-GEAR1hr); altfel radar × factorul pluviometre/radar al ultimei zile (provizoriu)
         gp = col(4)                                                   # pluviometrele, ora încheiată la T
@@ -1659,7 +1672,7 @@ def update():
         kmh = [v * 3.6 for v in ws]
         if sum(1 for v in kmh if np.isfinite(v)) >= MIN_ST:
             e["f"]["w"] = clip_ro(honor_stations(idw(slon, slat, kmh, maxd=60.0), slon, slat, [r1(v, 0) for v in kmh], lo=0))
-            e["src"]["w"] = "statii"
+            e["src"]["w"] = hour_src(rows)
             uu = [(-s_ * np.sin(np.radians(d_)) if np.isfinite(s_) and np.isfinite(d_) else np.nan) for s_, d_ in zip(ws, wd)]
             vv = [(-s_ * np.cos(np.radians(d_)) if np.isfinite(s_) and np.isfinite(d_) else np.nan) for s_, d_ in zip(ws, wd)]
             if sum(1 for v in uu if np.isfinite(v)) >= MIN_ST:
