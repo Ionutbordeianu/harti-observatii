@@ -129,7 +129,20 @@ jobs:
           path: _produse
           key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
           restore-keys: produse-v2-
-      - name: Calcul separat pentru drumuri, observații și atmosferă
+      - name: Stațiile și drumurile
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          CRONJOB_KEY: ${{ secrets.CRONJOB_KEY }}
+        run: python cloud_obs.py drumuri
+      - name: Predă drumurile imediat
+        if: ${{ !cancelled() && hashFiles('_produse/complet') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-drumuri
+      - name: Observațiile, inundațiile, evaluarea și instabilitatea
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}

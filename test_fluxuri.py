@@ -39,6 +39,9 @@ class Fluxuri(unittest.TestCase):
         return subprocess.run([sys.executable, "cloud_obs.py", mode], cwd=self.d, env=env, capture_output=True, text=True)
 
     def test_predare(self):
+        r = self.go("drumuri"); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((self.d / "_produse/drumuri/index.js").read_text(), "drum nou")
+        self.assertFalse((self.d / "_produse/data/meta.js").exists())
         r = self.go("produse"); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue((self.d / "_produse/complet").exists())
         self.assertFalse((self.d / "publicat.txt").exists())             # produsele nu publică radarul
@@ -52,6 +55,7 @@ class Fluxuri(unittest.TestCase):
 
     def test_etapa_esuata(self):
         self.put("obs_harti.py", "raise SystemExit(1)")
+        self.assertEqual(self.go("drumuri").returncode, 0)
         self.assertEqual(self.go("produse").returncode, 1)
         self.assertEqual(self.go("radar").returncode, 0)                 # drumurile ajung totuși pe site
         self.assertEqual((self.d / "publicat.txt").read_text(), "drum nou")

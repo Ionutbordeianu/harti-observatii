@@ -1,6 +1,7 @@
 """Rularea în cloud (GitHub Actions), în două fluxuri independente:
    radar:   preia ultimul set complet de produse, calculează radarul și publică toate paginile, în afară de observații;
-   produse: stațiile, drumurile, inundațiile, evaluarea, observațiile ANM și instabilitatea. Observațiile se publică
+   drumuri: stațiile și drumurile, predate imediat ca set (schimb.py), ca să nu aștepte etapele de mai jos;
+   produse: inundațiile, evaluarea, observațiile ANM și instabilitatea. Observațiile se publică
             imediat (doar data/, index.html și portal.html); restul se predă ca set complet (schimb.py), publicat de
             următoarea rulare a radarului.
    Astfel o etapă lentă nu mai ține radarul pe loc."""
@@ -74,7 +75,7 @@ def due(mark, minutes):
 from schimb import apply_products, stage
 
 mode = sys.argv[1]
-if mode not in ("radar", "produse"):
+if mode not in ("radar", "drumuri", "produse"):
     raise SystemExit("Mod necunoscut")
 if apply_products(HERE):
     log("Am preluat ultimul set complet de produse.")
@@ -96,61 +97,63 @@ if mode == "radar":
         log("Etape nereușite: " + ", ".join(erori))
     raise SystemExit(int(bool(radar_rc)))
 
-# Copie privată a ultimelor observații radar finalizate.
-import cloud_patch
-from radar_galati import refresh_stations
-refresh_stations(datetime.now(timezone.utc))
-# 1. drumurile
-if os.path.exists("drumuri.py") and due("_ultima_drum.txt", 14):
-    if run("drumuri.py", 8 * 60) == 0:
-        open("_ultima_drum.txt", "w").write(str(time.time()))
-# 1a. drumurile pe toată țara (celule de 2 km, la 30 de minute; prima dată se descarcă și se citește rețeaua de drumuri
-#     a României din OpenStreetMap, iar harta apare la rularea următoare; starea stă în drumuri_date/tara)
-_mt = os.path.join("drumuri_date", "tara", "_ultima.txt")
-if os.path.exists("drumuri.py") and due(_mt, 30):
-    os.environ["DRUM_ZONA"] = "tara"
-    try:
-        r_t = run("drumuri.py", 9 * 60)
-    finally:
-        os.environ.pop("DRUM_ZONA", None)
-    if r_t == 0:
-        os.makedirs(os.path.dirname(_mt), exist_ok=True)
-        open(_mt, "w").write(str(time.time()))
-# 1a'. inundațiile din ploaie pe toată țara (văi și orașe, 1 km): după fiecare ploaie nouă salvată de harta drumurilor pe
-#      țară (aceeași ploaie măsurată și prognozată); prima dată se descarcă relieful și gradul de urbanizare (o singură
-#      dată, păstrate în inundatii/). Reîncercăm dacă nu s-a putut salva rezultatul.
-_fl = os.path.join("drumuri_date", "tara", "ploaie_flux_tara.npz")
-_mi = os.path.join("inundatii", "_ultima_tara.txt")
-if os.path.exists("inundatii_tara.py") and os.path.exists(_fl) and \
-        (not os.path.exists(_mi) or os.path.getmtime(_fl) > os.path.getmtime(_mi)):
-    if run("inundatii_tara.py", 9 * 60) == 0:
-        os.makedirs("inundatii", exist_ok=True)
-        open(_mi, "w").write(str(time.time()))
-# 1b. inundațiile (o dată pe oră; publicarea o face radarul)
-if os.path.exists("inundatii.py") and due("_ultima_inund.txt", 60):
-    if run("inundatii.py", 7 * 60) == 0:
-        open("_ultima_inund.txt", "w").write(str(time.time()))
-# 1c. evaluarea prognozelor (o dată pe oră; publicarea o face radarul)
-# (starea evaluării stă în drumuri_date/, care e deja în cache: lista de căi a cache-ului nu se schimbă, altfel
-#  cache-ul vechi nu mai e găsit și starea se reface din copia inițială)
-if os.path.exists("evaluare.py") and (due("drumuri_date/_ultima_eval.txt", 60) or not os.path.exists("drumuri_date/evaluare_pagina/index.js")):
-    if run("evaluare.py", 6 * 60) == 0:
-        open("drumuri_date/_ultima_eval.txt", "w").write(str(time.time()))
-# 3. observațiile ANM: imediat ce stațiile au o oră nouă; altfel o dată pe oră
-minute = datetime.now(timezone.utc).minute
-if os.path.exists("_obs_cerere.txt") or (minute >= 50 and due("_ultima_obs.txt", 45)) or due("_ultima_obs.txt", 70):
-    try:
-        os.remove("_obs_cerere.txt")
-    except OSError:
-        pass
-    r = run("obs_harti.py", 12 * 60)
-    if r == 0:
-        open("_ultima_obs.txt", "w").write(str(time.time()))
-# 4. instabilitatea și furtunile 0–12 h din profilele modelelor (la cel mult 10 minute; parametrii fiecărei rulări de
-#    model se calculează o singură dată și se păstrează în radar_cache; publicarea o face următoarea rulare radar)
-if os.path.exists("instabilitate.py") and due(os.path.join("radar_cache", "_ultima_inst.txt"), 10):
-    if run("instabilitate.py", 5 * 60) == 0:
-        open(os.path.join("radar_cache", "_ultima_inst.txt"), "w").write(str(time.time()))
+if mode == "drumuri":
+    # Copie privată a ultimelor observații radar finalizate.
+    import cloud_patch
+    from radar_galati import refresh_stations
+    refresh_stations(datetime.now(timezone.utc))
+    # 1. drumurile
+    if os.path.exists("drumuri.py") and due("_ultima_drum.txt", 14):
+        if run("drumuri.py", 8 * 60) == 0:
+            open("_ultima_drum.txt", "w").write(str(time.time()))
+    # 1a. drumurile pe toată țara (celule de 2 km, la 30 de minute; prima dată se descarcă și se citește rețeaua de drumuri
+    #     a României din OpenStreetMap, iar harta apare la rularea următoare; starea stă în drumuri_date/tara)
+    _mt = os.path.join("drumuri_date", "tara", "_ultima.txt")
+    if os.path.exists("drumuri.py") and due(_mt, 30):
+        os.environ["DRUM_ZONA"] = "tara"
+        try:
+            r_t = run("drumuri.py", 9 * 60)
+        finally:
+            os.environ.pop("DRUM_ZONA", None)
+        if r_t == 0:
+            os.makedirs(os.path.dirname(_mt), exist_ok=True)
+            open(_mt, "w").write(str(time.time()))
+else:
+    # 3. observațiile ANM: imediat ce stațiile au o oră nouă; altfel o dată pe oră
+    minute = datetime.now(timezone.utc).minute
+    if os.path.exists("_obs_cerere.txt") or (minute >= 50 and due("_ultima_obs.txt", 45)) or due("_ultima_obs.txt", 70):
+        try:
+            os.remove("_obs_cerere.txt")
+        except OSError:
+            pass
+        r = run("obs_harti.py", 12 * 60)
+        if r == 0:
+            open("_ultima_obs.txt", "w").write(str(time.time()))
+    # 1a'. inundațiile din ploaie pe toată țara (văi și orașe, 1 km): după fiecare ploaie nouă salvată de harta drumurilor pe
+    #      țară (aceeași ploaie măsurată și prognozată); prima dată se descarcă relieful și gradul de urbanizare (o singură
+    #      dată, păstrate în inundatii/). Reîncercăm dacă nu s-a putut salva rezultatul.
+    _fl = os.path.join("drumuri_date", "tara", "ploaie_flux_tara.npz")
+    _mi = os.path.join("inundatii", "_ultima_tara.txt")
+    if os.path.exists("inundatii_tara.py") and os.path.exists(_fl) and \
+            (not os.path.exists(_mi) or os.path.getmtime(_fl) > os.path.getmtime(_mi)):
+        if run("inundatii_tara.py", 9 * 60) == 0:
+            os.makedirs("inundatii", exist_ok=True)
+            open(_mi, "w").write(str(time.time()))
+    # 1b. inundațiile (o dată pe oră; publicarea o face radarul)
+    if os.path.exists("inundatii.py") and due("_ultima_inund.txt", 60):
+        if run("inundatii.py", 7 * 60) == 0:
+            open("_ultima_inund.txt", "w").write(str(time.time()))
+    # 1c. evaluarea prognozelor (o dată pe oră; publicarea o face radarul)
+    # (starea evaluării stă în drumuri_date/, care e deja în cache: lista de căi a cache-ului nu se schimbă, altfel
+    #  cache-ul vechi nu mai e găsit și starea se reface din copia inițială)
+    if os.path.exists("evaluare.py") and (due("drumuri_date/_ultima_eval.txt", 60) or not os.path.exists("drumuri_date/evaluare_pagina/index.js")):
+        if run("evaluare.py", 10 * 60) == 0:
+            open("drumuri_date/_ultima_eval.txt", "w").write(str(time.time()))
+    # 4. instabilitatea și furtunile 0–12 h din profilele modelelor (la cel mult 10 minute; parametrii fiecărei rulări de
+    #    model se calculează o singură dată și se păstrează în radar_cache; publicarea o face următoarea rulare radar)
+    if os.path.exists("instabilitate.py") and due(os.path.join("radar_cache", "_ultima_inst.txt"), 10):
+        if run("instabilitate.py", 5 * 60) == 0:
+            open(os.path.join("radar_cache", "_ultima_inst.txt"), "w").write(str(time.time()))
 # O etapă nereușită nu blochează celelalte produse (drumurile, alertele): setul se predă, iar rularea apare cu eroare.
 stage(HERE)
 if erori:
