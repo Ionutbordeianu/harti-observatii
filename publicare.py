@@ -40,22 +40,31 @@ def observatii_complete(root):
         (p.relative_to(root).as_posix(), str(p)) for p in sorted((root/"data").rglob("*.js"))]
 
 
-def incarca(files, have, upload):
-    """Încarcă simultan cel mult patru fișiere. Un eșec oprește mutarea ramurii."""
+def incarca(files, have, upload, pauza=60, incercari=4):
+    """Încarcă fișierele noi pe rând. GitHub limitează cererile simultane (22.12.2026: 403 „secondary rate limit” cu patru
+    fire); la limitare se așteaptă și se reia același fișier. Un eșec oprește mutarea ramurii."""
     import base64
     import hashlib
+    import time
     from pathlib import Path
-    from concurrent.futures import ThreadPoolExecutor
+    have = set(have)
 
     def entry(item):
         path, local = item
         data = Path(local).read_bytes()
         sha = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
         new = sha not in have
-        if new:
-            sha = upload({"content":base64.b64encode(data).decode(), "encoding":"base64"})
+        for k in range(incercari if new else 0):
+            try:
+                sha = upload({"content":base64.b64encode(data).decode(), "encoding":"base64"})
+                have.add(sha)
+                break
+            except RuntimeError as e:
+                if "rate limit" not in str(e) or k == incercari - 1:
+                    raise
+                print("GitHub limitează cererile; reiau peste %d s" % pauza, flush=True)
+                time.sleep(pauza)
         return {"path":path, "mode":"100644", "type":"blob", "sha":sha}, new
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(entry,files))
+    results = [entry(f) for f in files]
     return [item for item,_ in results],sum(new for _,new in results)

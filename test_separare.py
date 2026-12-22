@@ -64,6 +64,17 @@ class Flux(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             incarca(observatii_complete(self.root),set(),fail)
 
+    def test_limitare(self):
+        raspuns=iter([RuntimeError('403 secondary rate limit')]+['x']*9)
+        def up(_):
+            v=next(raspuns)
+            if isinstance(v,Exception):
+                raise v
+            return v
+        intrari,n=incarca(observatii_complete(self.root),set(),up,pauza=0)
+        self.assertEqual(n,3)
+        self.assertEqual(len(intrari),3)
+
     @patch.dict(os.environ,{'RADAR_SEPARAT':'1'})
     def test_doi_editori(self):
         """Radarul nu readuce observații vechi peste cele publicate de obs_harti.py, nici invers."""
