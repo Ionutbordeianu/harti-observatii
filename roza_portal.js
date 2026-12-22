@@ -125,7 +125,7 @@ async function loadOne(id) {
 async function loadSrc() {
   if (st.src !== "toate") { const s = await loadOne(st.src); return { series: [s], fail: [] }; }
   const r = await Promise.all(DET.map(async m => { try { return { m, s: await loadOne(m.id) }; } catch (e) { return { m, err: e.message }; } }));
-  return { series: r.filter(x => x.s).map(x => x.s), fail: r.filter(x => x.err).map(x => x.m.n) };
+  return { series: r.filter(x => x.s).map(x => Object.assign(x.s, { nume: x.m.n })), fail: r.filter(x => x.err).map(x => x.m.n) };
 }
 
 // ---------- calculul rozei ----------
@@ -191,11 +191,15 @@ function render() {
   const a = new Date(t0 * 1000), b = new Date(t1 * 1000);
   $("#rzp-t").textContent = dayFmt.format(a).replace(/\.$/, "") + " " + hmFmt.format(a) + "–" + hmFmt.format(b) + " (ora României)";
   const nm = DATA.series.reduce((s, S) => s + S.m.length, 0);
-  const src = st.src === "toate" ? DATA.series.length + " modele" : (ENS.find(e => e.id === st.src) ? nm + " membri" : "1 model");
+  // se numără doar modelele care au valori în intervalul ales; celelalte se scriu la „fără date”
+  const are = S => S.t.some((t, i) => t >= t0 && t < t1 && S.m.some(M => M[i]));
+  const cu = DATA.series.filter(are).length;
+  const lipsa = st.src === "toate" ? DATA.fail.concat(DATA.series.filter(S => !are(S)).map(S => S.nume)) : [];
+  const src = st.src === "toate" ? cu + (cu === 1 ? " model" : " modele") : (ENS.find(e => e.id === st.src) ? nm + " membri" : "1 model");
   const ws = []; for (const S of DATA.series) for (let i = 0; i < S.t.length; i++) if (S.t[i] >= t0 && S.t[i] < t1) for (const M of S.m) if (M[i]) ws.push(M[i][0]);
   ws.sort((x, y) => x - y);
   $("#rzp-n").innerHTML = Rw.n + " valori (" + src + " × ore)" + (ws.length ? " · vântul mediu: median " + fmt(ws[ws.length >> 1], 0) + " km/h, maxim " + fmt(ws[ws.length - 1], 0) + " km/h" : "") +
-    (Rw.calm ? " · calm (< 1 km/h): " + fmt(100 * Rw.calm / Rw.n, 0) + "%" : "") + (DATA.fail.length ? " · fără date: " + DATA.fail.join(", ") : "");
+    (Rw.calm ? " · calm (< 1 km/h): " + fmt(100 * Rw.calm / Rw.n, 0) + "%" : "") + (lipsa.length ? " · fără date în acest interval: " + lipsa.join(", ") : "");
 }
 async function reload() {
   const my = ++LOADN; $("#rzp-n").textContent = "Se încarcă prognoza…"; DATA = null;
