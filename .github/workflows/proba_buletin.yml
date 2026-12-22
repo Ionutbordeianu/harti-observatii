@@ -1,0 +1,13 @@
+name: Probă buletin ANM
+on:
+  push:
+    branches: [proba-buletin]
+permissions:
+  contents: read
+jobs:
+  proba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 proba_buletin.py
