@@ -18,9 +18,9 @@ const DET = [
   { id: "ukmo_seamless", n: "UKMO" },
   { id: "gfs_seamless", n: "GFS" }];
 const ENS = [
-  { id: "ens:ecmwf_ifs025", m: "ecmwf_ifs025", n: "ECMWF ENS (51 membri)", days: 15 },
-  { id: "ens:gfs05", m: "gfs05", n: "GEFS (31 membri)", days: 16 },
-  { id: "ens:icon_eu_eps", m: "icon_eu_eps", n: "ICON-EU EPS (40 membri)", days: 6 }];
+  { id: "ens:ecmwf_ifs025", m: "ecmwf_ifs025", n: "ECMWF ENS (51 de membri)", days: 15 },
+  { id: "ens:gfs05", m: "gfs05", n: "GEFS (31 de membri)", days: 16 },
+  { id: "ens:icon_eu_eps", m: "icon_eu_eps", n: "ICON-EU EPS (40 de membri)", days: 6 }];
 const CL = [[1, 6, "#d6eaf8"], [6, 12, "#9ecae1"], [12, 20, "#4292c6"], [20, 29, "#41ab5d"], [29, 39, "#fdd835"],
   [39, 50, "#fb8c00"], [50, 62, "#e53935"], [62, 1e9, "#7b1fa2"]];
 const DIRS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSV", "SV", "VSV", "V", "VNV", "NV", "NNV"];
@@ -34,6 +34,8 @@ const fmt = (x, d) => (x == null || !isFinite(x)) ? "–" : x.toFixed(d).replace
 const hourFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" });
 const dayFmt = new Intl.DateTimeFormat("ro-RO", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit" });
 const hmFmt = new Intl.DateTimeFormat("ro-RO", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+// numeralul românesc: 18 valori, dar 153 de valori
+const deN = n => n + (n % 100 >= 20 || (n % 100 === 0 && n) ? " de" : "");
 const lhour = t => +hourFmt.format(new Date(t * 1000));
 
 // ---------- citirea datelor ----------
@@ -195,10 +197,10 @@ function render() {
   const are = S => S.t.some((t, i) => t >= t0 && t < t1 && S.m.some(M => M[i]));
   const cu = DATA.series.filter(are).length;
   const lipsa = st.src === "toate" ? DATA.fail.concat(DATA.series.filter(S => !are(S)).map(S => S.nume)) : [];
-  const src = st.src === "toate" ? cu + (cu === 1 ? " model" : " modele") : (ENS.find(e => e.id === st.src) ? nm + " membri" : "1 model");
+  const src = st.src === "toate" ? cu + (cu === 1 ? " model" : " modele") : (ENS.find(e => e.id === st.src) ? deN(nm) + " membri" : "1 model");
   const ws = []; for (const S of DATA.series) for (let i = 0; i < S.t.length; i++) if (S.t[i] >= t0 && S.t[i] < t1) for (const M of S.m) if (M[i]) ws.push(M[i][0]);
   ws.sort((x, y) => x - y);
-  $("#rzp-n").innerHTML = Rw.n + " valori (" + src + " × ore)" + (ws.length ? " · vântul mediu: median " + fmt(ws[ws.length >> 1], 0) + " km/h, maxim " + fmt(ws[ws.length - 1], 0) + " km/h" : "") +
+  $("#rzp-n").innerHTML = deN(Rw.n) + " valori (" + src + " × ore)" + (ws.length ? " · vântul mediu: median " + fmt(ws[ws.length >> 1], 0) + " km/h, maxim " + fmt(ws[ws.length - 1], 0) + " km/h" : "") +
     (Rw.calm ? " · calm (< 1 km/h): " + fmt(100 * Rw.calm / Rw.n, 0) + "%" : "") + (lipsa.length ? " · fără date în acest interval: " + lipsa.join(", ") : "");
 }
 async function reload() {
@@ -234,5 +236,7 @@ $("#rzp-play").onclick = () => {
 };
 $("#rzp-leg").innerHTML = CL.map(c => '<span style="display:inline-block;width:12px;height:12px;background:' + c[2] + ';vertical-align:-2px;border:1px solid #0004"></span> ' + (c[1] > 1e8 ? "≥ " + c[0] : c[0] + "–" + c[1])).join(" &nbsp;") + " km/h";
 window.addEventListener("resize", () => render());
+// pagina lăsată deschisă: prognoza se recitește la o oră
+setInterval(() => { if (document.hidden || st.play) return; for (const k in CACHE) delete CACHE[k]; st.k = 0; reload(); }, 3600000);
 reload();
 })();
