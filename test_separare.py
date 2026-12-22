@@ -34,6 +34,22 @@ class Flux(unittest.TestCase):
         self.assertEqual((d/'drumuri/index.js').read_text(),'inițial')
         self.assertFalse(apply_products(d))
 
+    def test_set_vechi(self):
+        """22.12.2026: un set din 18.12, fără dată, a înlocuit drumurile și arhivele."""
+        import time
+        for stamp in ('1','%.0f'%(time.time()-7*3600),''):
+            stage(self.root)
+            (self.root/'_produse/complet').write_text(stamp)
+            (self.root/'drumuri').mkdir(exist_ok=True)
+            (self.root/'drumuri/index.js').write_text('actual')
+            self.assertFalse(apply_products(self.root))
+            self.assertEqual((self.root/'drumuri/index.js').read_text(),'actual')
+        stage(self.root)
+        self.assertTrue(apply_products(self.root))
+        stage(self.root)
+        (self.root/'_produse/complet').write_text('%.0f'%(time.time()-600))
+        self.assertFalse(apply_products(self.root))
+
     def test_incomplet(self):
         (self.root/'_produse').mkdir()
         self.assertFalse(apply_products(self.root))

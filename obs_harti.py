@@ -278,6 +278,20 @@ def edr_station(wsi):
     return wsi, rows, None
 
 
+def reparare():
+    """copia din 22.12.2026, 17:20 UTC, a valorilor publicate (după preluarea greșită a unui set vechi de produse)"""
+    p = os.path.join(HERE, "reparare_20261222.json.gz")
+    try:
+        import gzip
+        with gzip.open(p, "rt", encoding="utf-8") as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        log.warning("copia din 22.12.2026 nu poate fi citită (%s)", e)
+        return {}
+
+
 def update_store():
     try:
         store = json.load(open(STORE, encoding="utf-8"))
@@ -310,6 +324,15 @@ def update_store():
                 log.info("arhiva: %d ore-stație adăugate din completarea de pe laptop", nadd)
         except Exception as e:
             log.warning("completarea arhivei orare nu poate fi citită (%s)", e)
+    copie = reparare()                               # 22.12.2026: orele pierdute 19–22.12, din copia publicată
+    nadd = 0
+    for wsi, rows_ in copie.get("ore", {}).items():
+        cur = store.setdefault(wsi, {})
+        for t_, r_ in rows_.items():
+            if t_ not in cur:
+                cur[t_] = r_; nadd += 1
+    if nadd:
+        log.info("arhiva: %d ore-stație refăcute din copia publicată la 22.12.2026", nadd)
     ids = edr_ids()
     ok = 0
     with ThreadPoolExecutor(max_workers=8) as ex:
@@ -404,6 +427,11 @@ def wind_daily(store, d, closed=True):
                 gs = []
         if ws or gs:
             res[wsi] = (max(ws) * 3.6 if ws else None, max(max(gs), max(ws) if ws else 0) * 3.6 if gs else None, nh)
+    # 18–21.12.2026: maximele zilei publicate înainte de pierderea orelor (orele refăcute nu au maximele pe 3 / 6 ore)
+    salvat = reparare().get("zile", {}).get(d.isoformat()) if "2026-12-18" <= d.isoformat() <= "2026-12-21" else None
+    if salvat:
+        for wsi in set(salvat["wx"]) | set(salvat["gx"]):
+            res[wsi] = (salvat["wx"].get(wsi), salvat["gx"].get(wsi), res.get(wsi, (None, None, 24))[2])
     return res
 
 

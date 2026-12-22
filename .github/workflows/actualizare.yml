@@ -49,8 +49,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: _produse
-          key: produse-v1-${{ github.run_id }}-${{ github.run_attempt }}-read
-          restore-keys: produse-v1-
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
       - name: Radar ANM și publicare
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -127,8 +127,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: _produse
-          key: produse-v1-${{ github.run_id }}-${{ github.run_attempt }}-read
-          restore-keys: produse-v1-
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
       - name: Calcul separat pentru drumuri, observații și atmosferă
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -141,10 +141,10 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: _produse
-          key: produse-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Păstrează ultimele trei seturi
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh cache list --key produse-v1- --sort created_at --order desc --limit 100 --json id --jq '.[3:][].id'             | xargs -r -n1 gh cache delete || true
+          gh cache list --key produse-v2- --sort created_at --order desc --limit 100 --json id --jq '.[3:][].id'             | xargs -r -n1 gh cache delete || true
