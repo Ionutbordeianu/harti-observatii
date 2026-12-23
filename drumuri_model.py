@@ -248,7 +248,7 @@ class Road:
 
 
 # ---------------- starea carosabilului ----------------
-STARI = ["uscat", "umed", "umed, alunecos, risc de îngheț (0…+1 °C; cu ceață / burniță 0…+2 °C)", "carosabil înghețat / gheață",
+STARI = ["uscat", "umed", "umed, alunecos, risc de îngheț (sub +1 °C; cu ceață / burniță sub +2 °C)", "carosabil înghețat / gheață",
          "brumă (gheață depusă)", "polei (ploaie care îngheață)", "zăpadă topită / lapoviță pe carosabil", "zăpadă depusă"]
 STARI_COL = ["#b9b9b9", "#4f8fe8", "#f2c200", "#ff6a00", "#9b3fc4", "#e0007a", "#22b5a6", "#0b2f8a"]
 
