@@ -5223,6 +5223,8 @@ def publish():
         mine.append(("portal.html", os.path.join(HERE, "portal.html")))
     if os.path.exists(os.path.join(HERE, "roza_portal.js")):          # roza vânturilor de pe portal (21.12.2026)
         mine.append(("roza_portal.js", os.path.join(HERE, "roza_portal.js")))
+    if os.path.exists(os.path.join(HERE, "teren.html")):              # formularul pentru notele de teren (23.12.2026)
+        mine.append(("teren.html", os.path.join(HERE, "teren.html")))
     # aplicația de telefon (statică, în dosarul ei, ca lucrătorul de fundal să nu atingă restul site-ului)
     da = os.path.join(HERE, "aplicatie")
     if os.path.isdir(da):
