@@ -37,6 +37,12 @@ def test():
         r.step(600.0, -4 * o, -4.1 * o, 1 * o, 0 * o, 0 * o, 0 * o, 0 * o, np.zeros(1, bool), fog=np.array([True]))
     print("după răcire: apă %.2f, gheață %.2f mm" % (r.W[0], r.I[0])); assert r.I[0] > 0.02
 
+    # sub 0 °C nicio stare nu rămâne „umed”: ceață fără apă → risc (2); cu apă → înghețat (3)
+    z = np.zeros(6); Ts = np.array([-1.1, -0.3, 0.0, 0.5, 1.5, 3.0]); f = np.ones(6, bool); nu = np.zeros(6, bool)
+    assert dm.road_state(Ts, z, z, z, z, nu, f, f).tolist() == [2, 2, 2, 2, 2, 1]
+    assert dm.road_state(Ts, z + 0.1, z, z, z, nu, f, f).tolist() == [3, 3, 3, 2, 2, 1]
+    assert dm.road_state(Ts, z, z, z, z, nu, nu, nu).tolist() == [0] * 6
+
 
 if __name__ == "__main__":
     test(); print("OK")

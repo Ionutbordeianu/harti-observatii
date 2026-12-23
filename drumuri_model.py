@@ -264,6 +264,9 @@ def road_state(Ts, W, I, S, frost, frz_now, wsrc=None, rain_now=None):
     st[wet & (Ts <= 1.0) & (Ts > 0.0)] = 2
     if wsrc is not None:
         st[wet & (Ts <= 2.0) & (Ts > 0.0) & np.asarray(wsrc, bool)] = 2
+    # umed numai din ceață sau precipitație de moment (fără apă calculată pe carosabil), la ≤ 0 °C: risc de îngheț, nu
+    # „umed” (23.12.2026: Ditrău și Toplița apăreau „umed” la −0,3…−1,1 °C)
+    st[wet & (Ts <= 0.0)] = 2
     st[((I > 0.02) | ((W > 0.02) & (Ts <= 0.0)))] = 3
     st[(I > 0.02) & (frost >= 0.5 * I) & (st == 3)] = 4
     st[(S > 0.05) & (Ts > 0.0)] = 6
