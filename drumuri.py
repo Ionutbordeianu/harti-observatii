@@ -40,11 +40,11 @@ log = logging.getLogger("drumuri")
 DD = os.path.join(HERE, "drumuri_date")
 OUTD = os.path.join(HERE, "drumuri")
 DT = os.path.join(DD, "tara")                    # starea și pagina hărții pe toată țara (drumuri_date e în memoria cloud)
-STATE = os.path.join(DT if TARA else DD, "stare_drum.npz")
+STATE = os.path.join(DT if TARA else DD, "stare_drum_v2.npz")
 STATE_TR = os.path.join(DT if TARA else DD, "stare_troiene.npz")
 OUT_TARA = os.path.join(DT, "pagina")             # se publică drept drumuri_tara/ (radar_galati.py)
 RES_TARA = 2                                      # km: celulele hărții pe țară
-SPIN_TARA_H = 12                                  # pornirea de la zero pe țară: 12 h de analize (se continuă la rulările următoare)
+SPIN_TARA_H = 24                                  # pornirea de la zero pe țară: 24 h de analize (se continuă la rulările următoare)
 PLOI = os.path.join(DD, "ploaie_ore.npz")          # ploaia orară analizată, ultimele 13 ore (inundații locale)
 PLOI_TARA = os.path.join(DT, "ploaie_ore_tara.npz")      # la fel, pe toată țara
 FLUX_TARA = os.path.join(DT, "ploaie_flux_tara.npz")     # ploaia măsurată + prognozată pentru inundatii_tara.py
@@ -53,7 +53,7 @@ DT_S = 600.0                                   # pasul modelului (s)
 SPIN_H = 30                                    # pornirea de la zero: 30 h de analize în urmă
 R1_KM = 60.0                                   # zona de 1 km: cercul de 60 km din centrul geometric al municipiului (cerința utilizatorului)
 G500 = os.path.join(DD, "drumuri_500m.npz")      # zona de 500 m: cercul de 10 km (grila din drumuri_500m.py, o singură dată)
-STATE5 = os.path.join(DD, "stare_drum_500m.npz")
+STATE5 = os.path.join(DD, "stare_drum_500m_v2.npz")
 LAPSE_T, LAPSE_TD = 0.0065, 0.002              # °C/m: aceiași gradienți ca analiza orară (residual_field)
 LAPSE_MIN_DZ = 150.0                           # m: sub această diferență de altitudine, analiza nu corectează cu gradientul
                                                # (nici stațiile în residual_field, nici celulele de 500 m: aceeași referință)
@@ -361,6 +361,14 @@ def fog_lwc(vis_m, rh, u):
               (~np.isfinite(vis_m) if vis_m is not None else True)
         lwc = np.where(sat, 0.05, lwc)
     return np.clip(lwc, 0, 0.5).astype(np.float32)
+
+
+def fog_now(T, Td, U, lwc=None):
+    """ceață acum: aer saturat la analiza cu stații (umezeala ≥ FOG_RH) cu vânt slab (≤ FOG_U) sau ceață în modele"""
+    T, Td, U = (np.asarray(x, np.float64) for x in (T, Td, U))
+    rh = 100.0 * np.exp(17.625 * Td / (243.04 + Td) - 17.625 * T / (243.04 + T))
+    f = np.isfinite(rh) & (rh >= FOG_RH) & (U <= FOG_U)
+    return f if lwc is None else f | (np.nan_to_num(lwc) > 0)
 
 
 def ens_sd(ms, tv, name):
@@ -1852,9 +1860,10 @@ def integrate_pair(roads, idx, pos_b, F0, F1, lat_a, lon_a):
         hl = (tm.hour + (3 if 4 <= tm.month <= 10 else 2)) % 24          # ora României (trafic de zi 6–22)
         day = 6 <= hl < 22
         fogdep = fg * 1e-3 * FOG_VS * 3600.0                      # g/m3 · m/s → mm/h
-        roads["teren"].step(dt, *args, day=day, fogdep=fogdep)
+        fgn = fog_now(g["T"], g["Td"], g["U"], fg)
+        roads["teren"].step(dt, *args, day=day, fogdep=fogdep, fog=fgn)
         if "pod" in roads:
-            roads["pod"].step(dt, *[a[pos_b] for a in args], day=day, fogdep=fogdep[pos_b])
+            roads["pod"].step(dt, *[a[pos_b] for a in args], day=day, fogdep=fogdep[pos_b], fog=fgn[pos_b])
 
 
 def snapshot_pair(roads, F, idx, pos_b):
@@ -1879,6 +1888,11 @@ def snapshot_pair(roads, F, idx, pos_b):
         rnow = np.nan_to_num(P.get("rain", F["rain"])) > 0.02
     except Exception:
         rnow = np.zeros(P.n, bool)
+    try:        # în ceață carosabilul e umed (AND 525-2013 §4.1.1; observația de teren din 23.12.2026)
+        rnow = rnow | fog_now(P.get("T", F["T"]), P.get("Td", F["Td"]), P.get("U", F["U"]),
+                              P.get("fog", F["fog"]) if "fog" in F else None)
+    except Exception:
+        pass
     try:
         sd = np.nan_to_num(P.get("Tsd", F["Tsd"]), nan=0.0)
     except Exception:

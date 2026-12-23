@@ -28,6 +28,15 @@ HMIN = 4.0                       # W/m2/K
 OPT = dict(flux="mo", alb=0.08, wmax=0.5, wear="full", traffic=10.0, tdeep=None, hmin=4.0, le_cap=30.0)
 
 
+# Uzura apei de către trafic, cu limitele din RoadSurf 1.1 (Storage.f90, WaterStorage; manualul, tabelul parametrilor:
+# MaxPormms 1 mm, WWearLim = 0,1, WWetLim = 0,9, DampWearF = 0,5): sub 0,9 mm uzura e la jumătate, iar sub 0,1 mm
+# traficul nu mai scoate apa; pelicula aceasta dispare numai prin evaporare. 23.12.2026: limitele lipseau, de aceea
+# după ploaie carosabilul ieșea „uscat” în mai puțin de o oră și în aer saturat (observație de teren Galați–Liești:
+# ceață densă, carosabil ud și alunecos, harta arăta „uscat”). În ceață pelicula nici nu se evaporă (aerul e saturat,
+# iar modelul are carosabilul cu 1–2 °C mai cald decât aerul și ar usca-o).
+W_FILM, W_WETLIM, DAMP_WEAR = 0.1, 0.9, 0.5
+
+
 def layers(kind):
     """grosimi (m), conductivitate (W/m/K), capacitate volumică (J/m3/K) pe straturi"""
     if kind == "pod":
@@ -100,7 +109,7 @@ class Road:
     def Ts(self):
         return self.T[:, 0]
 
-    def step(self, dt, ta, td, u, cloud, sw_cs, rain, snow, frz, p=1013.0, sw_in=None, lw_in=None, day=True, fogdep=None):
+    def step(self, dt, ta, td, u, cloud, sw_cs, rain, snow, frz, p=1013.0, sw_in=None, lw_in=None, day=True, fogdep=None, fog=None):
         """un pas de dt secunde. ta, td (°C), u vânt la 10 m (m/s), cloud 0–1, sw_cs radiația solară la cer senin
            (W/m2), rain/snow (mm/h ploaie/zăpadă), frz (bool: ploaia cade suprapusă, adică ploaie care îngheață)"""
         n = ta.size
@@ -194,6 +203,9 @@ class Road:
         self.I += np.where(cold, dep, 0.0); self.frost += np.where(cold, dep, 0.0)
         self.W += np.where(cold, 0.0, dep)
         # pierderile: întâi apa, apoi gheața, apoi zăpada
+        if fog is not None:                                       # în ceață pelicula rămasă nu se usucă (vezi W_FILM)
+            keep = np.where(np.asarray(fog, bool), np.minimum(self.W, W_FILM), 0.0)
+            loss = np.where(keep > 0, np.minimum(loss, self.W - keep), loss)
         for res in ("W", "I", "S"):
             v = getattr(self, res); take = np.minimum(v, loss); setattr(self, res, v - take); loss = loss - take
         self.frost = np.minimum(self.frost, self.I)
@@ -224,7 +236,8 @@ class Road:
             iw = np.minimum(self.I - fw, np.maximum(0.319 * (self.I - self.frost), 0.01) * h).clip(0)
             self.I -= fw + iw; self.frost -= fw
             if OPT["wear"] == "full":
-                self.W -= np.minimum(self.W, np.maximum(1.45 * self.W, 0.6) * h)
+                rate = np.maximum(1.45 * self.W, 0.6) * np.where(self.W > W_WETLIM, 1.0, DAMP_WEAR)
+                self.W -= np.minimum(np.maximum(self.W - W_FILM, 0.0), rate * h)
             else:
                 self.W -= 0.145 * self.W * h
             self.frost = np.clip(self.frost, 0, self.I)
