@@ -14,7 +14,8 @@ pentru următoarele 12 ore. Aceeași metodă ca harta Galațiului (drumuri_inund
      viituri rapide al EFAS): ploaia medie pe tot bazinul din amonte, pe durata Tc, comparată cu ploaia care revine
      o dată la 5, 10, 20, 50 și 100 de ani pentru aceeași durată, mediată la fel pe bazin. Ploile de referință:
      curbele IDF ale României (Sîrbu, Racovițeanu & Drobot, 2026, Climate 14(1):7), cu zona fiecărui punct
-     (idf_ro.py). Văile luate în calcul: bazin între 10 și 1000 km², întreg în fereastră (râurile mari: GloFAS, pe
+     (idf_ro.py). Văile luate în calcul: bazin între 2 și 1000 km² (de la 10 la 2 km² din 23.12.2026: torenții
+     și văile scurte de pe versanți, ca pe harta Galațiului), întreg în fereastră (râurile mari: GloFAS, pe
      aceeași pagină). Ploaia de 1 km se ia în fiecare celulă de 15" din celula de 1 km în care cade; pe hartă, în
      fiecare celulă de 1 km se arată valea cu raportul cel mai mare. Se păstrează doar văile confirmate de un curs de
      apă natural cartat în OpenStreetMap (waterway=river sau stream, la cel mult OSM_DIST_M de centrul celulei de 15"),
@@ -22,8 +23,13 @@ pentru următoarele 12 ore. Aceeași metodă ca harta Galațiului (drumuri_inund
      în câmpiile foarte plate (Bărăgan) relieful nu mai arată scurgerea, iar direcțiile HydroSHEDS trasează acolo și
      drumuri prin depresiuni fără niciun curs de apă; canalele de irigații și desecare (canal, drain, ditch) nu contează.
   4. În orașe (gradul de urbanizare Eurostat din GHSL, GHS-SMOD R2023A v2, 1 km: orașe și suburbii, codurile
-     21–30): ploaia din fiecare celulă în 1 h și 3 h, comparată cu aceleași praguri (canalizarea pluvială se
-     dimensionează, după EN 752, pentru ploi de 1:1–1:10 ani, după tipul zonei).
+     21–30): ploaia din fiecare celulă în 15 min, 30 min, 1 h și 3 h, comparată cu aceleași praguri. NP 133-2022
+     (vol. II, 3.3.2) cere pentru canalizarea pluvială ploaia de 5 ani în localitățile sub 100.000 de locuitori și de
+     10 ani peste, pe durata în care apa ajunge la secțiune, care pornește de la 5 / 10 / 15 min după pantă; de aceea
+     duratele sub o oră. Clasa 8 = între ploaia de 2 și de 5 ani: sub norma actuală, dar rețelele vechi, înfundate sau
+     mai mici pot să nu facă față (pragul de 2 ani: idf_ro.depth2).
+     Pentru fiecare oră se ia cea mai mare valoare din ora care se încheie atunci (din 5 în 5 min): o ploaie
+     torențială căzută între două ore întregi nu se mai împarte la jumătate.
   5. Ploaia: cea măsurată (radarele ANM corectate cu pluviometrele) în ultimele 12 ore și prognoza hărții de drumuri
      pe țară (prognoza radar îmbinată cu modelele 0–6 h, apoi modelele, până la 12 h): drumuri.py (DRUM_ZONA=tara)
      scrie drumuri_date/tara/ploaie_flux_tara.npz.
@@ -60,7 +66,9 @@ VERSION = 2                        # 2: rețeaua de scurgere HydroSHEDS 15" (în
 GL, GO = rg.GLAT[rg.PSL], rg.GLON[rg.PSL]
 NY, NX = GL.shape
 N = NY * NX
-A_MIN, A_MAX = 10.0, 1000.0
+A_MIN, A_MAX = 2.0, 1000.0
+URB_D = dfl.URB_D
+PAS_MIN = 5                        # fereastra ploii se mută din 5 în 5 minute în ora fiecărui termen
 DURS = dfl.DURS
 LIPSA_PART, LIPSA_TOT = 0.1, 0.5     # fracția din bazin fără ploaie cunoscută: date incomplete / indisponibile
 TS = dfl.TS
@@ -483,7 +491,7 @@ class HidroTara:
         self.urb = (self.smod >= URBAN_MIN) & self.ro
         ins = self.win >= 0
         winc = np.where(ins, self.win, 0)
-        # văile: celulele de 15" cu bazinul de 10–1000 km², întreg în fereastră, cu centrul în România
+        # văile: celulele de 15" cu bazinul de 2–1000 km², întreg în fereastră, cu centrul în România
         self.chan = (self.area >= A_MIN) & (self.area <= A_MAX) & ~self.edge & ins & self.ro[winc]
         # doar văile confirmate de un curs de apă natural cartat în OpenStreetMap
         n0 = self.chan.copy()
@@ -521,7 +529,8 @@ class HidroTara:
         del pt
         self.zone = idf_ro.zone_at(GL, GO).ravel()
         self.zone_v = zone15[self.ci]
-        self.thr_pt = {d: np.stack([dfl.idf_depth(T, d, self.zone) for T in TS], axis=-1) for d in (1, 3)}
+        self.thr_pt = {d: np.stack([dfl.idf_depth(T, d, self.zone) for T in TS], axis=-1) for d in URB_D}
+        self.thr2 = {d: idf_ro.depth2(self.zone, d) for d in URB_D}
 
     def accumulate(self, x):
         y = np.array(x, copy=True)
@@ -572,11 +581,50 @@ def hazard_at(H, pts, pts_b, t):
         thr = H.thr[sel, kd, :]
         ratio[sel] = bm / thr[:, 0]; dep[sel] = bm
         cls[sel] = dfl.classify_thr(bm, thr)
-    a1 = dfl.accum(pts, t, 1); a3 = dfl.accum(pts, t, 3)
     u = H.urb
-    ucls = np.zeros(N, np.int8)
-    ucls[u] = np.maximum(dfl.classify_thr(a1[u], H.thr_pt[1][u]), dfl.classify_thr(a3[u], H.thr_pt[3][u]))
-    return cls, ratio, dep, ucls, a1, a3
+    A = {d: dfl.accum(pts, t, d) for d in URB_D}
+    ucls = np.zeros(N, np.int8); a2 = np.zeros(N, bool)
+    for d in URB_D:
+        ucls[u] = np.maximum(ucls[u], dfl.classify_thr(A[d][u], H.thr_pt[d][u]))
+        a2[u] |= A[d][u] >= H.thr2[d][u]
+    return cls, ratio, dep, ucls, a2, A
+
+
+def hazard_hour(H, pts, pts_b, t):
+    """cel mai mare pericol din ora încheiată la t (ferestre din PAS_MIN în PAS_MIN minute)"""
+    out = None
+    for m in range(0, 60, PAS_MIN):
+        c, r, p, uc, a2, A = hazard_at(H, pts, pts_b, t - timedelta(minutes=m))
+        if out is None:
+            out = [c, r, p, uc, a2, A]
+            continue
+        b = r > out[1]
+        out[0] = np.maximum(out[0], c); out[2] = np.where(b, p, out[2]); out[1] = np.where(b, r, out[1])
+        out[3] = np.maximum(out[3], uc); out[4] = out[4] | a2
+        out[5] = {d: np.maximum(out[5][d], A[d]) for d in URB_D}
+    c, r, p, uc, a2, A = out
+    uc = np.where((uc == 0) & a2, 8, uc).astype(np.int8)
+    return c, r, p, uc, A
+
+
+def lipsa(H, miss, t0, t, cls, ucls):
+    """marchează ce nu se poate evalua: ploaie necunoscută (nici radar, nici model) sau ore fără istoric (înainte de t0),
+       pe durata fiecărei văi: 6 = date incomplete (≥ LIPSA_PART), 7 = indisponibile (≥ LIPSA_TOT)"""
+    cls = cls.copy(); ucls = ucls.copy()
+    for d in sorted(set(DURS) | {3}):
+        a = t - timedelta(hours=d)
+        gol = min(max((t0 - a).total_seconds() / 3600.0 / d, 0.0), 1.0)           # partea din durată fără istoric
+        mc = np.zeros(N, bool)
+        for tm, m in miss:
+            if a < tm <= t:
+                mc |= m
+        if mc.any() or gol > 0:
+            sel = H.dur == d
+            fb = (H.basin_mean(mc[:, None].astype(np.float64))[:, 0] if mc.any() else np.zeros(cls.size)) + gol
+            cls = np.where(sel & (cls == 0) & (fb >= LIPSA_TOT), 7, np.where(sel & (cls == 0) & (fb >= LIPSA_PART), 6, cls)).astype(np.int8)
+            if d == 3:
+                ucls = np.where(H.urb & (ucls == 0) & (mc | (gol >= LIPSA_PART)), 7, ucls).astype(np.int8)
+    return cls, ucls
 
 
 def per_cell(H, ratio):
@@ -612,18 +660,10 @@ def main():
         if L % 60 == 0 and 0 <= L <= 720:
             leads.append((L, t))
     rez = []
-    dmax = max(DURS)
     for L, t in leads:
-        cls, ratio, dep, ucls, a1, a3 = hazard_at(H, pts, pts_b, t)
-        # ploaia lipsă în fereastra celei mai lungi durate: fracția din bazin (văi) și celula (orașe)
-        mc = np.zeros(N, bool)
-        for tm, m in miss:
-            if t - timedelta(hours=dmax) < tm <= t:
-                mc |= m
-        if mc.any():
-            fb = H.basin_mean(mc[:, None].astype(np.float64))[:, 0]
-            cls = np.where((cls == 0) & (fb >= LIPSA_TOT), 7, np.where((cls == 0) & (fb >= LIPSA_PART), 6, cls)).astype(np.int8)
-            ucls = np.where(H.urb & (ucls == 0) & mc, 7, ucls).astype(np.int8)
+        cls, ratio, dep, ucls, A = hazard_hour(H, pts, pts_b, t)
+        a1, a3 = A[1], A[3]
+        cls, ucls = lipsa(H, miss, pts[0][0], t, cls, ucls)
         sv, cells = per_cell(H, ratio)
 
         def fv(v):
@@ -633,7 +673,7 @@ def main():
             a = np.full(N, np.nan, np.float32); a[H.urb] = v[H.urb]; return a.reshape(NY, NX)
         fields = [("ff", fv(cls.astype(np.float32)), 1), ("ffr", fv(np.minimum(np.round(ratio * 100.0), 9999)), 1),
                   ("ffp", fv(dep), 10), ("ffa", fv(np.round(varea)), 1), ("ffd", fv(H.dur.astype(np.float32)), 1),
-                  ("pl", fu(ucls.astype(np.float32)), 1), ("plp", fu(a1), 10), ("pl3", fu(a3), 10)]
+                  ("pl", fu(ucls.astype(np.float32)), 1), ("plp", fu(a1), 10), ("pl3", fu(a3), 10), ("p15", fu(A[0.25]), 10), ("p30", fu(A[0.5]), 10)]
         nm = "f_%03d.dat" % L
         open(os.path.join(OUT, nm + ".tmp"), "wb").write(rg.pack(fields, 0, 0, NY, NX))
         os.replace(os.path.join(OUT, nm + ".tmp"), os.path.join(OUT, nm))
@@ -641,8 +681,8 @@ def main():
         cs = cls[sv]
         top = sv[(cs >= 1) & (cs <= 5)]
         top = top[np.argsort(-ratio[top])][:20]
-        rez.append({"L": L, "vai": np.bincount(cs, minlength=8).tolist(),
-                    "orase": np.bincount(ucls[H.urb], minlength=8).tolist(),
+        rez.append({"L": L, "vai": np.bincount(cs, minlength=9).tolist(),
+                    "orase": np.bincount(ucls[H.urb], minlength=9).tolist(),
                     "r_max": int(np.max(np.r_[ratio, 0]) * 100),
                     "top": [[round(float(vlat[k]), 3), round(float(vlon[k]), 3), int(cls[k]), int(round(ratio[k] * 100)),
                              int(round(varea[k])), int(H.dur[k]), round(float(dep[k]), 1), int(H.zone_v[k])] for k in top]})
@@ -663,7 +703,7 @@ def main():
     meta = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "frame": tf.strftime("%Y-%m-%dT%H:%MZ"),
             "obs": [obs[0][0].strftime("%Y-%m-%dT%H:00Z"), obs[-1][0].strftime("%Y-%m-%dT%H:00Z")] if obs else None,
             "ploaie": src, "leads": files, "h": NY, "w": NX, "north": north, "west": west, "kx": KX, "ky": KY,
-            "bounds": [west, north - NY / KY, west + NX / KX, north], "durate": DURS, "T": TS,
+            "bounds": [west, north - NY / KY, west + NX / KX, north], "durate": DURS, "durate_oras": list(URB_D), "T": TS,
             "a_min": A_MIN, "a_max": A_MAX, "vai_n": int(vcell.sum()), "vai_15s": int(H.ci.size), "orase_n": int(H.urb.sum()),
             "relief": H.src, "osm": H.osm, "rezumat": rez}
     with open(os.path.join(OUT, "index.js.tmp"), "w", encoding="utf-8") as fh:

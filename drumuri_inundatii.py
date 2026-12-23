@@ -22,8 +22,9 @@ Metoda (pe scurt, fiecare pas din literatură):
      (Moldova, Ucraina) se folosește zona celui mai apropiat punct din țară. Curbele sunt pentru un punct: ploaia
      medie pe un bazin mare e în mod natural mai mică, deci la bazinele mari pericolul poate fi subestimat (nu se
      aplică un factor de reducere areală).
-  5. În oraș (municipiul Galați): ploaia din fiecare punct (1 km) în 1 h și 3 h, comparată cu aceleași praguri
-     (după EN 752, canalizarea pluvială se dimensionează pentru ploi de 1:1–1:5 ani, după tipul zonei).
+  5. În oraș (municipiul Galați): ploaia din fiecare punct (1 km) în 15 min, 30 min, 1 h și 3 h, comparată cu aceleași praguri
+     (NP 133-2022: canalizarea pluvială se dimensionează la ploaia de 5 ani în localitățile sub 100.000 de locuitori
+     și la cea de 10 ani peste; durata de calcul pornește de la 5–15 minute, de aceea și duratele sub o oră).
 Ce NU intră: umiditatea solului, solul înghețat și topirea zăpezii, capacitatea reală a albiilor și a canalizării;
 râurile mari (Dunărea, Siretul, Prutul, Bârladul) au bazinele mult în afara zonei și sunt excluse (vezi pagina
 Inundații: AFDJ, GloFAS, INHGA)."""
@@ -46,6 +47,7 @@ DLAT, DLON = 0.002, 0.0028          # ~222 m × ~219 m la 45,4° N
 R_DOM_KM = 85.0                     # bazinele se calculează pe 85 km în jurul Galațiului
 A_MIN, A_MAX = 2.0, 1000.0          # văile luate în calcul: bazin între 2 și 1000 km²
 DURS = [1, 2, 3, 4, 6, 9, 12]       # ore
+URB_D = (0.25, 0.5, 1, 3)           # duratele pentru orașe (ore); IDF: 5 min – 24 h
 # Sîrbu, Racovițeanu & Drobot (2026), Climate 14(1):7, tabelele 5–9 și harta zonelor (idf_ro.py)
 TS = list(idf_ro.TS)
 
@@ -336,7 +338,7 @@ class Hidro:
             self.n, len(DURS), len(TS)).astype(np.float32)
         del pt
         # în oraș: pragurile punctuale de 1 h și 3 h ale fiecărei celule de 1 km
-        self.thr_win = {d: np.stack([idf_depth(T, d, self.zone_win) for T in TS], axis=-1) for d in (1, 3)}
+        self.thr_win = {d: np.stack([idf_depth(T, d, self.zone_win) for T in TS], axis=-1) for d in URB_D}
 
     def accumulate(self, x):
         y = np.array(x, dtype=np.float64, copy=True)
@@ -421,9 +423,9 @@ def hazard(H, pts, t, show_mask, urban_mask):
         sel = idx[o][last]; w = H.win[sel]
         out["ff"][w] = cls[sel]; out["ffp"][w] = dep[sel]; out["ffd"][w] = H.dur[sel]
         out["ffa"][w] = H.area[sel]; out["ffr"][w] = np.round(ratio[sel] * 100.0)
-    # în oraș: ploaia din fiecare punct, 1 h și 3 h
+    # în oraș: ploaia din fiecare punct, 15 min – 3 h
     a1 = accum(pts, t, 1); a3 = accum(pts, t, 3)
-    k = np.maximum(classify_thr(a1, H.thr_win[1]), classify_thr(a3, H.thr_win[3]))
+    k = np.max([classify_thr(accum(pts, t, d), H.thr_win[d]) for d in URB_D], axis=0)
     um = urban_mask & show_mask
     out["pl"][um] = k[um]; out["plp"][um] = a1[um]; out["pl3"][um] = a3[um]
     return out

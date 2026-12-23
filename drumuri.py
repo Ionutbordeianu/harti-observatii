@@ -635,6 +635,7 @@ def analysis_hour(H):
     Gm = np.maximum(Gm, U) if Gm is not None else U * 1.6
     # precipitațiile: radarul (ora încheiată la H, corectată cu pluviometrele), altfel modelele
     rate = np.nan_to_num(PR) if PR is not None else np.zeros(T.shape)
+    rmiss = ~np.isfinite(PR) if PR is not None else np.ones(T.shape, bool)      # fără radar și fără model: ploaie necunoscută, nu 0
     src = "modele"
     try:
         kk = H.strftime("%Y%m%d%H")
@@ -644,12 +645,12 @@ def analysis_hour(H):
                 a = d["mm"].astype(np.float32)
             a, meth = rg.adjust_hour_1km(a, kk)
             a = a.reshape(rg.GLAT.shape)[rg.PSL]
-            rate = np.where(np.isfinite(a), a, rate); src = "radar" + (" + pluviometre" if meth else "")
+            rate = np.where(np.isfinite(a), a, rate); rmiss = rmiss & ~np.isfinite(a); src = "radar" + (" + pluviometre" if meth else "")
     except Exception as e:
         log.info("ora %s: radarul indisponibil (%s)", key, e)
     sf = None
     rain, snow, frz = phase(T, Td, rate, H, sf)
-    return {"t": H, "T": T, "Td": Td, "U": U, "G": Gm, "CL": CL, "rain": rain, "snow": snow, "frz": frz, "n": n, "src": src,
+    return {"t": H, "rmiss": rmiss, "T": T, "Td": Td, "U": U, "G": Gm, "CL": CL, "rain": rain, "snow": snow, "frz": frz, "n": n, "src": src,
             "wu": UV[0], "wv": UV[1]}
 
 
@@ -773,7 +774,9 @@ def forecast_series(t0, an):
         # precipitații: 0–6 h din prognoza radar îmbinată (intensitate + tip la sol), apoi modelele
         frate = C.get("rate") if L == 0 else radar_lead_field("f", L)
         ftyp = C.get("sfc") if L == 0 else lead_type(N, L)
+        rmiss = ~np.isfinite(PR) if PR is not None else np.ones(T.shape, bool)
         if frate is not None and L <= 360:
+            rmiss = rmiss & ~np.isfinite(frate)
             rate = np.nan_to_num(frate)
             if PR is not None:
                 rate = np.where(np.isfinite(frate), rate, np.nan_to_num(PR))
@@ -811,7 +814,7 @@ def forecast_series(t0, an):
         WU = ens(ms, tv, "u10"); WV = ens(ms, tv, "v10")
         if WU is not None and WV is not None and dWU is not None:
             WU = WU + a * dWU; WV = WV + a * dWV
-        out.append({"t": tv, "L": L, "T": T, "Td": Td, "U": U, "G": GG, "CL": CL, "rain": rain, "snow": snow, "frz": frz, "src": psrc,"imgw":audit,
+        out.append({"t": tv, "L": L, "rmiss": rmiss, "T": T, "Td": Td, "U": U, "G": GG, "CL": CL, "rain": rain, "snow": snow, "frz": frz, "src": psrc,"imgw":audit,
                     "wu": WU, "wv": WV, "Tsd": TSD if TSD is not None else np.zeros(T.shape, np.float32),
                     "fog": FOG, "dz": DZF})
     return tf, out
@@ -928,6 +931,9 @@ def recommend(snaps, Ls, route=None):
         ice = np.isin(st, (3, 4)).any(0)
         qi = (route @ ice.astype(np.float64)) if (route is not None and n) else ice.astype(np.float64)
         r[(sure & (qi >= 0.5)) | (ice & (p >= P_PUNCT)) | (st == 5).any(0)] = 3
+        # starea arătată pe hartă la acest termen e gheață / brumă: cel puțin sare, oricare ar fi media tronsonului
+        # (23.12.2026: „carosabil înghețat” apărea cu „monitorizare”)
+        r = np.where(np.isin(st[0], (3, 4)), np.maximum(r, 2), r).astype(np.uint8)
         r[(S >= 2.0).any(0) & (Ts <= 0.5).any(0)] = 4                # ≥ 2 mm apă ≈ 2 cm de zăpadă: plug + sare
         rec[L] = r
     return rec
@@ -935,6 +941,13 @@ def recommend(snaps, Ls, route=None):
 
 def pack(fields, h, w):
     return rg.pack(fields, 0, 0, h, w)
+
+
+def rain_known(F):
+    """ploaia (mm/h) cu NaN unde nu există nici radar, nici model (pentru inundații: „date incomplete”, nu 0 mm)"""
+    r = np.nan_to_num(np.asarray(F["rain"], np.float64))
+    m = F.get("rmiss")
+    return r if m is None else np.where(np.asarray(m).reshape(r.shape), np.nan, r)
 
 
 def rain_history(H, new, path=PLOI, deadline=None):
@@ -956,9 +969,9 @@ def rain_history(H, new, path=PLOI, deadline=None):
                 continue
             Fh = analysis_hour(h)
             if Fh is not None:
-                have[h] = np.asarray(Fh["rain"], np.float32)
+                have[h] = np.asarray(rain_known(Fh), np.float32)
     keep = {h: a for h, a in have.items() if H - timedelta(hours=13) < h <= H}
-    np.savez_compressed(path + ".tmp.npz", **{"h_" + h.strftime("%Y%m%d%H"): np.round(np.nan_to_num(a), 2).astype(np.float16)
+    np.savez_compressed(path + ".tmp.npz", **{"h_" + h.strftime("%Y%m%d%H"): np.round(a, 2).astype(np.float16)
                                               for h, a in keep.items()})
     put(path + ".tmp.npz", path)
     out = [(h, keep[h]) for h in want if h in keep]
@@ -1102,7 +1115,7 @@ def main():
     nh = 0
     rain_h = {}
     if Fa is not None:
-        rain_h[ts] = Fa["rain"]
+        rain_h[ts] = rain_known(Fa)
     while H < Hlast:
         Fb = analysis_hour(H + timedelta(hours=1))
         if Fb is None or Fa is None:
@@ -1116,7 +1129,7 @@ def main():
         except Exception as e:
             log.warning("troiene: pasul orar a eșuat (%s)", e)
         Fa = Fb; H = H + timedelta(hours=1); nh += 1
-        rain_h[H] = Fb["rain"]
+        rain_h[H] = rain_known(Fb)
     np.savez_compressed(STATE + ".tmp.npz", t=H.strftime("%Y-%m-%dT%H"), idx=idx, idx_b=idx_b,
                         **{k + "_" + k2: v for k, r in roads.items() for k2, v in r.state_dict().items()})
     put(STATE + ".tmp.npz", STATE)
@@ -1510,7 +1523,7 @@ def main_tara():
     H = ts; nh = 0
     new_rain = {}                                   # ploaia orară analizată în această rulare (inundațiile pe țară)
     if Fa is not None:
-        new_rain[Fa["t"]] = Fa["rain"]
+        new_rain[Fa["t"]] = rain_known(Fa)
     while H < Hlast:
         if time.time() - t_start > 0.6 * budget:
             save_state(H)
@@ -1520,7 +1533,7 @@ def main_tara():
         Fb = analysis_hour(H + timedelta(hours=1))
         if Fb is None or Fa is None:
             break
-        new_rain[Fb["t"]] = Fb["rain"]
+        new_rain[Fb["t"]] = rain_known(Fb)
         integrate_pair(roads, idx, pos_b, Fa, Fb, lat_a, lon_a)
         try:
             drift_step(Fb, 1.0)
@@ -1656,9 +1669,9 @@ def main_tara():
         np.savez_compressed(FLUX_TARA + ".tmp.npz", shape=np.array([NY, NX]), tf=tf.strftime("%Y-%m-%dT%H:%MZ"),
                             src=", ".join(sorted({F["src"] for F in FC})),
                             obs_t=np.array([h.strftime("%Y-%m-%dT%H:%MZ") for h, _ in obs]),
-                            obs=np.array([np.round(np.nan_to_num(a), 2) for _, a in obs], np.float16).reshape(len(obs), NY, NX),
+                            obs=np.array([np.round(a, 2) for _, a in obs], np.float16).reshape(len(obs), NY, NX),
                             fc_t=np.array([F["t"].strftime("%Y-%m-%dT%H:%MZ") for F in FC]),
-                            fc=np.array([np.round(np.nan_to_num(np.asarray(F["rain"], np.float64)), 2) for F in FC],
+                            fc=np.array([np.round(rain_known(F), 2) for F in FC],
                                         np.float16).reshape(len(FC), NY, NX))
         put(FLUX_TARA + ".tmp.npz", FLUX_TARA)
         log.info("țara: ploaia pentru inundații: %d ore măsurate (%s … %s), %d termene de prognoză",
@@ -1885,7 +1898,7 @@ def snapshot_pair(roads, F, idx, pos_b):
     except Exception:
         dzf = np.zeros(P.n, bool)
     try:
-        rnow = np.nan_to_num(P.get("rain", F["rain"])) > 0.02
+        rnow = (np.nan_to_num(P.get("rain", F["rain"])) > 0.02) | (np.nan_to_num(P.get("snow", F["snow"])) > 0.05)
     except Exception:
         rnow = np.zeros(P.n, bool)
     try:        # în ceață carosabilul e umed (AND 525-2013 §4.1.1; observația de teren din 23.12.2026)

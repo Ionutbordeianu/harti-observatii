@@ -311,6 +311,14 @@ def zone_at(lat, lon, extend=True):
     return ZONE[j, i]
 
 
+def depth2(zone, d_h):
+    """ploaia (mm) de 2 ani. Articolul dă doar 5–100 de ani; valorile lui stau pe o dreaptă Gumbel (abaterea cea mai mare,
+       pe toate zonele și duratele de 5 min – 12 h: 0,5 %), deci pragul de 2 ani e aceeași dreaptă prelungită"""
+    y = np.array([-np.log(-np.log(1.0 - 1.0 / T)) for T in TS]); y2 = -np.log(-np.log(0.5))
+    w = 1.0 / len(TS) + (y2 - y.mean()) * (y - y.mean()) / ((y - y.mean()) ** 2).sum()      # cele mai mici pătrate, în y2
+    return sum(w[k] * depth(zone, T, d_h) for k, T in enumerate(TS))
+
+
 def depth(zone, T, d_h):
     """ploaia (mm) care revine o dată la T ani pe durata d_h ore, în zona dată (1..10; 0 → NaN)"""
     z = np.asarray(zone, int)
