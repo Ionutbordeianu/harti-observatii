@@ -323,5 +323,9 @@ def depth(zone, T, d_h):
     """ploaia (mm) care revine o dată la T ani pe durata d_h ore, în zona dată (1..10; 0 → NaN)"""
     z = np.asarray(zone, int)
     D = np.asarray(d_h, float) * 60.0
+    # unde c > 1 (zona I, 20–100 ani) formula scade după durata b/(c − 1); ploaia totală nu poate scădea cu durata, deci de
+    # acolo rămâne la maxim (diferență față de articol: cel mult 3 %, zona I, 100 ani, 12 h)
+    c = _C[T][z]
+    D = np.minimum(D, np.where(c > 1.0, _B[T][z] / np.maximum(c - 1.0, 1e-9), np.inf))
     out = _A[T][z] / (D + _B[T][z]) ** _C[T][z] * D
     return np.where(z > 0, out, np.nan)
