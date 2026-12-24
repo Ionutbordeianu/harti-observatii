@@ -3,7 +3,7 @@ name: Pasul 1b și auditul ponderilor (doar citește)
 on:
   push:
     branches: [proba-pas1]
-    paths: [proba_pas1b.py, audit_ponderi.py]
+    paths: [comparatie_productie.py, colecteaza_audit.py]
 
 permissions:
   contents: read
@@ -49,4 +49,17 @@ jobs:
           path: _produse
           key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
           restore-keys: produse-v2-
-      - run: python ${{ hashFiles('audit_ponderi.py') != '' && 'audit_ponderi.py' || 'proba_pas1b.py' }}
+      - name: Codul paginii ALARO (numai programele, public)
+        uses: actions/checkout@v4
+        with:
+          repository: Ionutbordeianu/harti-meteo
+          path: harti-meteo
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /alaro_harti.py
+            /cloud_patch.py
+            /relief_aladin.npy
+      - run: python comparatie_productie.py --stare drumuri_date/evaluare
+      - if: ${{ !cancelled() }}
+        run: python colecteaza_audit.py
