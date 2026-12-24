@@ -3,7 +3,7 @@ name: Pasul 1b și auditul ponderilor (doar citește)
 on:
   push:
     branches: [proba-pas1]
-    paths: [comparatie_productie.py, precizie_eumetnet.py]
+    paths: [valideaza_alaro.py]
 
 permissions:
   contents: read
@@ -11,7 +11,7 @@ permissions:
 jobs:
   proba:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,6 +53,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Ionutbordeianu/harti-meteo
+          ref: alaro-ploaie-pe-ora
           path: harti-meteo
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -60,6 +61,4 @@ jobs:
             /alaro_harti.py
             /cloud_patch.py
             /relief_aladin.npy
-      - run: python comparatie_productie.py --stare drumuri_date/evaluare
-      - if: ${{ !cancelled() }}
-        run: python precizie_eumetnet.py
+      - run: python valideaza_alaro.py
