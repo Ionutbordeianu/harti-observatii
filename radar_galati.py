@@ -615,6 +615,8 @@ VPR_RMIN, VPR_RMAX = 5000.0, 70000.0
 VPR_TAU_MIN = 100.0
 VPR_NMIN = 500              # porți (ponderate) pe strat ca stratul să fie folosit
 VPR_MAXDB = 10.0            # siguranță: corecția limitată la ±10 dB
+VPR_ZMAX = 99.0             # dBZ: corecția nu ridică un ecou peste pragul de nucleu convectiv (Steiner et al. 1995)
+VPR_ZDR = True              # ZDR măsurat în fascicul nu descrie ploaia de la sol: la ecourile corectate se folosește R(Z)
 VPR_NB = int(VPR_HMAX / VPR_DH)
 
 
@@ -1860,7 +1862,10 @@ def composite(per):
     C["rate_nv"] = C["rate"].copy()
     v = pm & (np.nan_to_num(C["dzv"]) != 0) & ~np.isin(C["cls_g"], (6, 10)) & (S != 5)
     if v.any():
-        C["rate"][v] = vpr_rate(C["Z"][v] + C["dzv"][v], C["ZDR"][v], C["cls"][v], S[v], C["wl"][v])
+        # 24.12.2026: profilul mediu (+10 dB la Bârnova) aplicat pe un ecou de 44 dBZ dădea 105–170 mm/h din nori stratiformi
+        zb = C["Z"][v]; zc = zb + C["dzv"][v]
+        zc = np.where(C["dzv"][v] > 0, np.maximum(zb, np.minimum(zc, VPR_ZMAX)), zc)
+        C["rate"][v] = vpr_rate(zc, C["ZDR"][v] if VPR_ZDR else np.full(int(v.sum()), np.nan, np.float32), C["cls"][v], S[v], C["wl"][v])
     C["vpr_px"] = int(v.sum())
     # filtru de pixeli izolați: o intensitate ≥ 5 mm/h de peste 4 ori mai mare decât mediana celor 8 vecini (cu cel
     # puțin 5 vecini măsurați) e o țintă izolată (vârf de munte, turbină, avion), nu precipitație — se înlocuiește cu mediana

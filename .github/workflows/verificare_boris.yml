@@ -6,13 +6,13 @@ on:
         description: scriptul de rulat (nu publică nimic)
         default: verificare_semnal.py
         type: choice
-        options: [verificare_semnal.py, verificare_boris.py, inundatii_tara.py]
+        options: [verificare_vpr.py, verificare_semnal.py, verificare_boris.py, inundatii_tara.py]
 permissions:
   contents: read
 jobs:
   verificare:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
