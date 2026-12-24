@@ -379,8 +379,8 @@ def fara_3h(rows):
 
 def deduce_3h(rows, cereri):
     """Ploaia orelor sinoptice = cantitatea pe 3 ore − cele două ore dinainte. rows: rândurile stației din arhivă, deja unite cu răspunsul;
-       cereri: {ora: mm pe 3 ore}. O contradicție cu orele dinainte, din răspuns sau numai din arhivă, scoate un 0 și nu scrie altul; o
-       cantitate pozitivă deja primită rămâne. Întoarce câte ore s-au contrazis."""
+       cereri: {ora: mm pe 3 ore}. O contradicție cu orele dinainte, din răspuns sau numai din arhivă, scoate un 0 și nu scrie altul.
+       O cantitate pozitivă din arhivă rămâne mereu: arhiva nu ține minte dacă a fost măsurată direct. Întoarce câte ore s-au contrazis."""
     n = 0
     for k3, v3 in sorted(cereri.items()):
         t3 = datetime.strptime(k3, "%Y-%m-%dT%H")
@@ -391,12 +391,12 @@ def deduce_3h(rows, cereri):
             continue                                   # nu se poate deduce; rămâne ce era în arhivă
         else:
             d = v3 - sum(z)                            # se judecă înainte de rotunjire: 0,50 − 0,30 − 0,24 nu este zero
-        if d >= -EPS_MM:
+        if rows[k3][4]:
+            n += v3 == 0.0 or d < -EPS_MM
+        elif d >= -EPS_MM:
             rows[k3][4] = round(max(d, 0.0), 1)
         else:
-            n += 1
-            if rows[k3][4] == 0.0:
-                rows[k3][4] = None
+            n += 1; rows[k3][4] = None
     return n
 
 

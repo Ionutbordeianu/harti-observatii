@@ -385,6 +385,14 @@ class TestDeducere3h(unittest.TestCase):
             with tempfile.TemporaryDirectory() as d:
                 json.dump({self.W: {self.Z + "15": self.rand(vechi)}}, open(os.path.join(d, "arhiva_orara.json"), "w")); self.assertEqual(self.ploaia(self.citeste(d, self.rasp({14: .1}, {15: .9}))), [None, .1, vechi])
 
+    def test_cantitatea_din_arhiva_nu_se_inlocuieste_cu_o_deducere(self):
+        """0,6 mm la 15, măsurat direct la citirea dinainte; acum vine numai cantitatea pe 3 ore"""
+        for p1, p3, x in (({13: .1, 14: .1}, .9, .6), ({13: 0.0, 14: 0.0}, 0.0, .6), ({13: .5, 14: .5}, .2, .6)):
+            with tempfile.TemporaryDirectory() as d:
+                json.dump({self.W: {self.Z + "15": self.rand(.6)}}, open(os.path.join(d, "arhiva_orara.json"), "w")); self.assertEqual(self.ploaia(self.citeste(d, self.rasp(p1, {15: p3})))[2], x)
+        with tempfile.TemporaryDirectory() as d:                                                       # un 0 scris de regula veche se corectează
+            json.dump({self.W: {self.Z + "15": self.rand(0.0)}}, open(os.path.join(d, "arhiva_orara.json"), "w")); self.assertEqual(self.ploaia(self.citeste(d, self.rasp({13: .1, 14: .1}, {15: .9}))), [.1, .1, .7])
+
     def test_a_doua_adresa(self):
         """ora dinainte și măsurătoarea directă pot veni de la cealaltă adresă; directa are întâietate față de deducere"""
         for a, b, x in ((({14: 0.0}, {15: 0.0}), ({13: .5}, {}), [.5, 0.0, None]), (({13: .1, 14: .1}, {15: .9}), ({15: .6}, {}), [.1, .1, .6]), (({15: .6}, {}), ({13: .1, 14: .1}, {15: .9}), [.1, .1, .6]), (({14: .2}, {}), ({13: .1}, {15: .9}), [.1, .2, .6])):
