@@ -1,0 +1,140 @@
+"""Probă în GitHub Actions pentru pasul 1 (observații și evaluare). Nu publică nimic și nu salvează memoria rulărilor: lucrează pe o copie a
+   stării reale, citește stațiile de la EUMETNET, rulează evaluarea și verifică rezultatul. Iese cu 1 dacă o verificare pică."""
+import json
+import logging
+import os
+import shutil
+import sys
+import time
+
+for nume in ("GH_TOKEN", "GITHUB_TOKEN", "NTFY_TOPIC", "CRONJOB_KEY"):
+    if os.environ.pop(nume, None):
+        sys.exit("proba nu trebuie să primească %s" % nume)
+if os.path.exists("github.txt"):
+    sys.exit("proba nu trebuie să aibă github.txt")
+
+import evaluare as e
+import obs_harti as o
+from schimb import apply_products
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+R, PICAT = [], []
+
+
+def scrie(t):
+    print(t, flush=True); R.append(t)
+
+
+def verifica(nume, bine, detalii=""):
+    scrie("- %s **%s**%s" % ("✅" if bine else "❌", nume, ": " + str(detalii) if detalii != "" else ""))
+    if not bine:
+        PICAT.append(nume)
+
+
+def sume(D):
+    t = dict.fromkeys(e.VARS, 0)
+    for z in D.values():
+        for k, a in z.items():
+            c = k.split("|")
+            if c[1] != "galati" and c[3] not in ("2–4 h", "4–6 h"):        # subgrupele de audit repetă aceleași comparații
+                t[c[2]] += a[0]
+    return t
+
+
+def citeste():
+    return e.load_json(os.path.join(e.ED, "zile.json"), {})
+
+
+def asteptare():
+    return len([x for x in os.listdir(e.ED) if x.startswith("p_")])
+
+
+def ruleaza(nume):
+    t = time.time()
+    try:
+        e.main(); cod = 0
+    except SystemExit as x:
+        cod = x.code
+    scrie("\n### %s (%.0f s, cod %s)\n" % (nume, time.time() - t, cod))
+    return cod
+
+
+def reintrodu(sursa):
+    """pune la loc prognozele din copia de la început, ca și cum ar fi fost reținute din nou"""
+    for x in os.listdir(sursa):
+        if x.startswith("p_") and not os.path.exists(os.path.join(e.ED, x)):
+            shutil.copy2(os.path.join(sursa, x), e.ED)
+
+
+def main():
+    scrie("## Proba pasului 1\n")
+    verifica("Ultimul set de produse preluat", apply_products(e.HERE))
+    if not os.path.isdir(e.ED) or not os.path.exists(o.STORE):
+        verifica("Starea reală a rulărilor e disponibilă", False, "lipsește memoria rulărilor"); return
+    copie = os.path.join(e.HERE, "_proba_copie"); shutil.copytree(e.ED, copie)
+    D0, n0 = citeste(), asteptare()
+    verifica("Arhiva reală din memorie trece validarea", e.arhiva_buna(D0), e.arhiva_gresita(D0) or "%d zile" % len(D0))
+    scrie("- Prognoze în așteptare: %d; mărime: %.1f MB" % (n0, sum(os.path.getsize(os.path.join(e.ED, x)) for x in os.listdir(e.ED)) / 1e6))
+
+    scrie("\n### Observațiile\n")
+    vechi = e.load_json(o.STORE, {}); t = time.time(); S = o.update_store()
+    pierdute = sum(1 for w, r in vechi.items() for h, a in r.items() if len(a) <= 9 and h in S.get(w, {})
+                   for x, y in zip(a, S[w][h]) if x is not None and y is None)
+    verifica("Nicio valoare din arhiva orară nu s-a șters", pierdute == 0, pierdute)
+    scrie("- Citire: %.0f s; stații în arhivă: %d" % (time.time() - t, len(S)))
+    ore = sorted({h for r in S.values() for h in r})[-16:]
+    scrie("\n| Ora UTC | Temperatură | Ploaie | Din buletin |\n|---|---|---|---|")
+    for h in ore:
+        L = [r[h] for r in S.values() if h in r]
+        scrie("| %s | %d | %d | %d |" % (h, sum(a[2] is not None for a in L), sum(a[4] is not None for a in L), sum(len(a) > 9 for a in L)))
+
+    c1 = ruleaza("Prima evaluare, peste starea reală"); D1 = citeste()
+    verifica("S-a încheiat fără eroare", c1 == 0)
+    if c1:
+        return
+    verifica("Nicio zi pierdută", set(D0) <= set(D1), "%d → %d zile" % (len(D0), len(D1)))
+    verifica("Nicio sumă micșorată", all(D1[z][k][0] >= a[0] for z, v in D0.items() for k, a in v.items()))
+    verifica("Arhiva nouă trece validarea", e.arhiva_buna(D1), e.arhiva_gresita(D1) or "")
+    verifica("Prima pornire a fost recunoscută ca legitimă", not os.path.exists(os.path.join(e.ED, "refacut.json")))
+    verifica("Evidența, copia și semnul există", all(os.path.exists(os.path.join(e.ED, x)) for x in e.EVID + (e.EVID_SEMN,)))
+    s0, s1 = sume(D0), sume(D1)
+    scrie("- Comparații noi: " + ", ".join("%s %d" % (v, s1[v] - s0[v]) for v in e.VARS) + "; prognoze în așteptare: %d → %d" % (n0, asteptare()))
+
+    E = e.evid_citeste(); scrie("- Rulări încheiate în evidență: %d" % len(E["rulari"]))
+    c2 = ruleaza("A doua evaluare, imediat"); D2 = citeste()
+    verifica("Nu numără din nou ce s-a numărat", c2 == 0 and all(D2[z][k][:1] == a[:1] for z, v in D1.items() for k, a in v.items() if k.startswith("radar|") or k.startswith("drumuri|")),
+             ", ".join("%s +%d" % (v, sume(D2)[v] - s1[v]) for v in e.VARS) + " (pot apărea rulări de model reținute abia acum)")
+
+    e_capt = [f for f in dir(e) if f.startswith("capture_")]; reale = {f: getattr(e, f) for f in e_capt}
+    for f in e_capt:                                   # de aici încolo fără capturi: orice comparație nouă ar fi o dublură
+        g = lambda *a: None
+        g.__name__ = f; setattr(e, f, g)
+    try:
+        ruleaza("Fără capturi noi"); D3 = citeste()
+        # rulările încheiate acum, reintroduse din copia de la început, cu evidența întreagă și apoi cu fișierul principal șters
+        for nume, sterge in (("Rulări reintroduse, evidența întreagă", ()), ("Rulări reintroduse, evidența principală ștearsă", e.EVID[:1]),
+                             ("Rulări reintroduse, evidența și copia șterse", e.EVID)):
+            for x in sterge:
+                os.remove(os.path.join(e.ED, x))
+            reintrodu(copie)
+            c = ruleaza(nume); verifica("Nicio dublură", c == 0 and citeste() == D3)
+        # memoria pierdută: arhiva se reface de pe site, din copia publicată reală
+        shutil.rmtree(e.ED); c = ruleaza("Memoria evaluării pierdută, refăcută de pe site"); D4 = citeste()
+        verifica("Arhiva de pe site s-a citit și nu s-a scurtat", c == 0 and len(D4) >= len(D0) and max(D4) >= max(D0), "%d zile, până la %s" % (len(D4), max(D4 or ["–"])))
+    finally:
+        for f, g in reale.items():
+            setattr(e, f, g)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as x:
+        logging.exception("proba s-a oprit"); verifica("Proba a mers până la capăt", False, "%s: %s" % (type(x).__name__, x))
+    scrie("\n**%s**" % ("Toate verificările au trecut." if not PICAT else "Au picat: " + "; ".join(PICAT)))
+    with open("proba_pas1.md", "w", encoding="utf-8") as fh:
+        fh.write("\n".join(R) + "\n")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+            fh.write("\n".join(R) + "\n")
+    sys.exit(1 if PICAT else 0)

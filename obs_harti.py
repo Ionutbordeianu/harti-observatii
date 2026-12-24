@@ -29,6 +29,7 @@ import base64
 import gzip
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -56,6 +57,15 @@ FORMAT = "obs1"
 DAYS = 10
 ODP = "https://opendata.geo.meteoromania.ro"
 EDR = "https://api.meteogate.eu/eu-eumetnet-surface-observations/collections/observations"
+# a doua adresă a aceluiași serviciu (documentația EUMETNET: github.com/EUMETNET/e-soh-documentation/wiki, pagina 3). Ajută
+# când cade poarta api.meteogate.eu, NU când se oprește serviciul: pe 24.12.2026 ambele se opreau la 02 UTC, și în Olanda
+EDR2 = "https://observations.meteogate.eu/collections/observations"
+EDR_LAG_H = 2                     # o variabilă e „în urmă” la o stație dacă ultima ei oră e mai veche de atât (ca în buletin.py)
+EDR_BUDGET_S = 300                # limita totală a citirii: după ea nu se mai cere nicio stație (server blocat); prima adresă are cel
+                                  # mult jumătate, ca a doua să aibă timp și când prima răspunde foarte greu
+EDR_DIRECT = 16                   # până la atâtea stații cu lipsuri se cer direct la a doua adresă (obișnuit sunt 3–5 din 160:
+                                  # Obârșia Lotrului închisă, Blaj și Zimnicea fără ploaie, verificat pe 21–24.12.2026)
+EDR_PROBE = 8                     # peste EDR_DIRECT: întâi atâtea stații, răspândite pe hartă; restul doar dacă a doua are ceva nou
 
 # grila comună a tuturor hărților (ALADIN 2,3 km)
 LON0, LAT0, DLON, DLAT, CW, CH = 19.0, 42.5, 0.03, 0.021, 367, 334
@@ -211,16 +221,35 @@ def daily_csv(years):
     return out
 
 
-def edr_ids():
-    j = json.loads(http(EDR + "/locations?bbox=20.2,43.6,29.9,48.4", timeout=180))
-    return sorted({f.get("id") for f in j.get("features", []) if str(f.get("id", "")).startswith("0-20000-0-15")})
+def edr_ids(base=EDR):
+    """{stație: (lon, lat)} pentru stațiile din România"""
+    j = json.loads(http(base + "/locations?bbox=20.2,43.6,29.9,48.4", tries=2, timeout=60))
+    out = {}
+    for f in j["features"]:
+        if str(f.get("id", "")).startswith("0-20000-0-15"):
+            try:
+                out[f["id"]] = tuple(float(x) for x in f["geometry"]["coordinates"][:2])
+            except (KeyError, TypeError, ValueError):
+                out[f["id"]] = None                    # fără poziție: stația se citește, dar nu ajută la alegerea probei
+    return out
 
 
-def edr_station(wsi):
+def edr_station(wsi, base=EDR):
+    """(stația, rândurile, None) sau (stația, None, motivul). Un răspuns gol sau de neînțeles înseamnă stație necitită și nu
+       le oprește pe celelalte"""
     try:
-        j = json.loads(http(EDR + "/locations/" + wsi, tries=3, timeout=60))
+        rows = edr_parse(json.loads(http(base + "/locations/" + wsi, tries=2, timeout=30)))
     except Exception as e:
-        return wsi, None, str(e)
+        return wsi, None, "%s: %s" % (type(e).__name__, e)
+    return (wsi, rows, None) if rows else (wsi, None, "răspuns gol")
+
+
+def _nr(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and np.isfinite(v)
+
+
+def edr_parse(j):
+    """răspunsul CoverageJSON al unei stații → {ora: rând de 9 coloane}"""
     # răspunsul are mai multe „coverages” (fiecare cu propria axă de timp: parametrii orari, cei la 10 minute,
     # precipitațiile pe 1/3/6/12/24 h) — se citesc toate, nu doar prima
     ser = {}
@@ -230,7 +259,7 @@ def edr_station(wsi):
             vv = r.get("values", [])
             d = ser.setdefault(k, {})
             for i, t in enumerate(tv):
-                if i < len(vv) and vv[i] is not None:
+                if i < len(vv) and _nr(vv[i]) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d", t[:13]):
                     d[t[:13]] = vv[i]
     times = sorted({t for d in ser.values() for t in d})
 
@@ -275,7 +304,7 @@ def edr_station(wsi):
             r[4] = 0.0
         elif all(p in rows and rows[p][4] is not None for p in prev):
             r[4] = max(0.0, round(v3 - sum(rows[p][4] for p in prev), 1))
-    return wsi, rows, None
+    return rows
 
 
 def reparare():
@@ -290,6 +319,108 @@ def reparare():
     except (OSError, ValueError) as e:
         log.warning("copia din 22.12.2026 nu poate fi citită (%s)", e)
         return {}
+
+
+EDR_VAR = {"temperatură": 2, "vânt": 0, "precipitații": 4}     # rafala nu: multe stații ANM nu o dau în fiecare oră
+
+
+def edr_ultima(rows):
+    """ultima oră primită de o stație, pe fiecare variabilă („” = niciuna)"""
+    return {v: max((t for t, r in (rows or {}).items() if r[c] is not None), default="") for v, c in EDR_VAR.items()}
+
+
+def edr_acoperire(got, ids, lim):
+    """procentul stațiilor din listă care au o valoare de la ora lim încoace, pe fiecare variabilă"""
+    u = [edr_ultima(got.get(w)) for w in ids]
+    return {v: round(100.0 * sum(x[v] >= lim for x in u) / len(u)) if u else 0 for v in EDR_VAR}
+
+
+def edr_proba(cand, poz, start, n=EDR_PROBE):
+    """n stații cât mai răspândite pe hartă: prima se schimbă de la o oră la alta (start), următoarele sunt mereu cele mai
+       depărtate de cele alese (farthest-point sampling, Gonzalez 1985)"""
+    cu = sorted(w for w in cand if poz.get(w)); fara = sorted(w for w in cand if not poz.get(w))
+    out = []
+    if cu:
+        xy = np.array([(poz[w][0] * math.cos(math.radians(46)), poz[w][1]) for w in cu])
+        k = start % len(cu); d = np.full(len(cu), np.inf)
+        while len(out) < min(n, len(cu)):
+            out.append(cu[k]); d = np.minimum(d, np.hypot(*(xy - xy[k]).T)); d[k] = -1.0; k = int(np.argmax(d))
+    return out + fara[:n - len(out)]
+
+
+def edr_read(ids, base, limita):
+    """({stație: rânduri}, [stații necitite]) de la o adresă; după momentul `limita` stațiile rămase nu se mai cer"""
+    got, bad = {}, []
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for wsi, rows, err in ex.map(lambda w: edr_station(w, base) if time.time() < limita else (w, None, "timp epuizat"), ids):
+            if rows is None:
+                bad.append(wsi)
+            else:
+                got[wsi] = rows
+    return got, bad
+
+
+def merge_row(old, new):
+    """rândul nou completează arhiva, nu o șterge: o valoare deja primită rămâne dacă răspunsul nou nu o mai are. Rândul
+       din buletinul ANM (10 coloane, incomplet) se înlocuiește întreg, ca până acum"""
+    if not old or len(old) > 9:
+        return list(new)
+    n = max(len(old), len(new))
+    a, b = list(old) + [None] * (n - len(old)), list(new) + [None] * (n - len(new))
+    return [y if y is not None else x for x, y in zip(a, b)]
+
+
+def edr_all(cunoscute=(), now=None):
+    """observațiile EUMETNET, judecate pe stație și pe variabilă: adresa principală pentru toate stațiile, apoi a doua doar
+       pentru cele necitite și pentru cele rămase în urmă la temperatură, vânt sau precipitații, chiar dacă restul sunt la zi.
+       cunoscute: stațiile din arhivă, ca o listă incompletă de la server să nu ascundă stații.
+       Întoarce ({stație: rânduri}, câte stații se așteaptă)"""
+    now = now or datetime.now(timezone.utc)
+    limita = time.time() + EDR_BUDGET_S
+    lim = (now - timedelta(hours=EDR_LAG_H)).strftime("%Y-%m-%dT%H")
+    poz, base = {}, None
+    for base in (EDR, EDR2):
+        try:
+            poz = edr_ids(base)
+        except Exception as e:
+            log.warning("lista stațiilor nu poate fi citită de la %s (%s)", base.split("/")[2], e)
+        if poz:
+            break
+    if not poz:
+        log.warning("EUMETNET: ambele adrese sunt oprite; arhiva rămâne neschimbată")
+        return {}, 0
+    ids = sorted(set(poz) | set(cunoscute))
+    got = edr_read(ids, EDR, limita - EDR_BUDGET_S / 2)[0] if base == EDR else {}
+    a1 = edr_acoperire(got, ids, lim)
+    urma = lambda w: [v for v, t in edr_ultima(got.get(w)).items() if t < lim]
+    grupe = (("necitite", [w for w in ids if w not in got]), ("în urmă", [w for w in ids if w in got and urma(w)]))
+    n2 = 0
+
+    def adauga(g2):
+        """pune în got ce aduce a doua adresă; întoarce câte stații au primit o oră mai nouă la o variabilă rămasă în urmă"""
+        nou = 0
+        for w, rows in g2.items():
+            u0, lip, cur = edr_ultima(got.get(w)), urma(w), got.setdefault(w, {})
+            for t, r in rows.items():
+                cur[t] = merge_row(r, cur[t]) if t in cur else r        # adresa principală are întâietate
+            u1 = edr_ultima(cur)
+            nou += any(u1[v] > u0[v] for v in lip)
+        return nou
+    for nume, L in grupe:
+        if not L:
+            continue
+        pr = L if len(L) <= EDR_DIRECT else edr_proba(L, poz, int(now.timestamp() // 3600))
+        g2 = edr_read(pr, EDR2, limita)[0]; n2 += len(g2); nou = adauga(g2)
+        if len(pr) < len(L):
+            if nou:
+                g2 = edr_read([w for w in L if w not in pr], EDR2, limita)[0]; n2 += len(g2); nou += adauga(g2)
+            else:
+                log.warning("EUMETNET: %d stații %s, iar proba de %d stații nu a găsit nimic mai nou la a doua adresă", len(L), nume, len(pr))
+        log.info("EUMETNET, a doua adresă: %d stații %s, %d cu date mai noi", len(L), nume, nou)
+    a2 = edr_acoperire(got, ids, lim)
+    log.info("EUMETNET: stații la zi (de la %s UTC): %s; %d citiri de la a doua adresă", lim,
+             ", ".join("%s %d%%%s" % (v, a2[v], " (înainte de completare %d%%)" % a1[v] if a1[v] != a2[v] else "") for v in EDR_VAR), n2)
+    return got, len(ids)
 
 
 def update_store():
@@ -333,14 +464,11 @@ def update_store():
                 cur[t_] = r_; nadd += 1
     if nadd:
         log.info("arhiva: %d ore-stație refăcute din copia publicată la 22.12.2026", nadd)
-    ids = edr_ids()
-    ok = 0
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        for wsi, rows, err in ex.map(edr_station, ids):
-            if rows is None:
-                continue
-            ok += 1
-            store.setdefault(wsi, {}).update(rows)
+    got, n_ids = edr_all([w for w, r in store.items() if r and w.startswith("0-20000-0-15")])
+    for wsi, rows in got.items():
+        cur = store.setdefault(wsi, {})
+        for t_, r_ in rows.items():
+            cur[t_] = merge_row(cur.get(t_), r_)
     try:                                              # EUMETNET oprit: ultima oră din buletinul ANM (buletin.py)
         import buletin
         s_ = open(os.path.join(DATA, "stations.js"), encoding="utf-8").read()
@@ -353,7 +481,7 @@ def update_store():
     tmp = STORE + ".tmp"
     json.dump(store, open(tmp, "w", encoding="utf-8"), separators=(",", ":"))
     os.replace(tmp, STORE)
-    log.info("observații orare: %d stații citite din %d", ok, len(ids))
+    log.info("observații orare: %d stații citite din %d", len(got), n_ids)
     return store
 
 

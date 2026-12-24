@@ -19,15 +19,22 @@ pentru pragurile 0,1 și 1 mm/h (POD, FAR, CSI). Se păstrează sume pe zile (ar
 
 Prognozele se rețin la emitere (fișiere mici în evaluare_date/) și se compară când apar măsurătorile.
 """
+import base64
 import gzip
+import hashlib
 import json
 import logging
 import math
+import math
 import os
+import re
+import shutil
 import struct
 import sys
 import time
+import urllib.error
 import urllib.request
+import zlib
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -77,6 +84,8 @@ VARS = ("T", "W", "G", "P")
 THR = (0.1, 1.0)                                      # praguri pentru precipitații (mm/h)
 OBS_DELAY_H = 2                                       # o oră se verifică după ce măsurătorile au avut timp să sosească
 GIVE_UP_H = 30                                        # după atât, o prognoză fără măsurătoare se renunță
+EVID_ZILE = 14                                        # cât se ține minte ce s-a încheiat: peste cele 12 zile ale arhivei orare
+                                                      # (obs_harti.py, DAYS + 2), deci cât mai există cu ce compara
 KEEP_DAYS = 400                                       # arhiva zilnică (an + o marjă)
 BUDGET_S = 300
 
@@ -221,15 +230,32 @@ def pend_path(src, name, issue):
     return os.path.join(ED, "p_%s_%s_%s.npz" % (src, name, issue))
 
 
+_MOM = [0]
+
+
+def moment():
+    """momentul reținerii (ns de la 1970), mereu crescător în același proces"""
+    _MOM[0] = max(_MOM[0] + 1, time.time_ns())
+    return _MOM[0]
+
+
 def save_pending(src, name, issue, ids, vt, lead, vals, pdur):
     """vt: orele de valabilitate (sfârșitul orei, ore de la 1970); lead: termenul (ore la modele, minute în rest);
        vals: {var: (K, NS)}; pdur: durata precipitației (ore) pentru fiecare termen"""
     os.makedirs(ED, exist_ok=True)
     p = pend_path(src, name, issue)
     arr = {"ids": np.array(ids), "vt": np.asarray(vt, np.int64), "lead": np.asarray(lead, np.int32),
-           "pdur": np.asarray(pdur, np.int16), "done": np.zeros(len(vt), bool)}
+           "pdur": np.asarray(pdur, np.int16), "done": np.zeros(len(vt), bool),
+           "gata": np.zeros((len(vt), len(VARS), len(ids)), bool), "cand": np.full((len(vt), len(VARS), len(ids)), moment(), np.int64)}
     for v in VARS:
         arr[v] = np.asarray(vals.get(v, np.full((len(vt), len(ids)), np.nan)), np.float32)
+    vechi = []
+    if os.path.exists(p):                             # aceeași rulare reținută din nou: termenele și stațiile vechi rămân
+        try:
+            vechi = [citeste(p)]
+        except Exception as e:
+            log.warning("%s nu poate fi citit la rescriere (%s)", os.path.basename(p), e)
+    arr = uneste(vechi + [arr])
     np.savez_compressed(p + ".tmp.npz", **arr)
     os.replace(p + ".tmp.npz", p)
 
@@ -684,44 +710,297 @@ def copie_lim():
         return 0
 
 
+def stare(d):
+    """starea verificării, separat pe (termen, variabilă, stație): True = numărată sau renunțată, nu se mai atinge.
+       Fișierele salvate înainte de 24.12.2026 au doar „done” pe termen: un termen încheiat atunci rămâne încheiat (nu se
+       știe ce stații au fost numărate, deci reluarea lui ar număra dublu)"""
+    K, NS = len(d["vt"]), len(d["ids"])
+    g = d.get("gata")
+    g = g.copy() if g is not None and g.shape == (K, len(VARS), NS) else np.zeros((K, len(VARS), NS), bool)
+    g[np.asarray(d["done"], bool)] = True
+    return g
+
+
+def rulare(nm):
+    """rularea din numele fișierului p_<sursa>_<numele>_<rularea>[_<primul termen>].npz. Primul termen nu face parte din
+       identitate: aceeași rulare reținută mai târziu poate începe de la alt termen, deci are alt nume de fișier"""
+    return re.sub(r"_\d{3}$", "", nm[2:-4])
+
+
+def citeste(p):
+    """un fișier de prognoze; cele scrise înainte de 24.12.2026 nu au momentul reținerii: se ia data fișierului"""
+    with np.load(p) as z:
+        d = {k: z[k] for k in z.files}
+    forma = (len(d["vt"]), len(VARS), len(d["ids"]))
+    if "cand" not in d or d["cand"].shape != forma:
+        d["cand"] = np.full(forma, os.stat(p).st_mtime_ns, np.int64)
+    stare(d)
+    return d
+
+
+def cu_prognoza(d):
+    """(termen, variabilă, stație): True unde există o valoare prognozată"""
+    return np.isfinite(np.stack([np.asarray(d[v], float) for v in VARS], 1))
+
+
+def uneste(L):
+    """fișierele aceleiași rulări într-unul, fără dubluri: fiecare (ora, termen) și fiecare ID de stație apare o singură dată,
+       oricare ar fi ordinea lor. O pereche încheiată undeva rămâne încheiată. Pentru fiecare pereche rămâne valoarea reținută
+       prima în timp („cand”), nu cea din primul fișier după nume; cele de mai târziu completează doar ce lipsea"""
+    for d in L:
+        d["ids"] = np.array([str(x) for x in d["ids"]]); d["gata"] = stare(d)
+    if len(L) == 1 and len(set(L[0]["ids"])) == len(L[0]["ids"]) and len(set(zip(L[0]["vt"].tolist(), L[0]["lead"].tolist()))) == len(L[0]["vt"]):
+        return dict(L[0])
+    ids = list(dict.fromkeys(x for d in L for x in d["ids"].tolist())); col = {i: n for n, i in enumerate(ids)}
+    ter = sorted({(int(a), int(b)) for d in L for a, b in zip(d["vt"], d["lead"])}); rand = {t: n for n, t in enumerate(ter)}
+    K, NS = len(ter), len(ids)
+    o = {"ids": np.array(ids), "vt": np.array([t[0] for t in ter], np.int64), "lead": np.array([t[1] for t in ter], np.int32),
+         "pdur": np.ones(K, np.int16), "gata": np.zeros((K, len(VARS), NS), bool), "cand": np.zeros((K, len(VARS), NS), np.int64)}
+    loc = [(np.array([rand[(int(a), int(b))] for a, b in zip(d["vt"], d["lead"])], int)[:, None], np.array([col[x] for x in d["ids"].tolist()], int)[None, :]) for d in L]
+    for d, (r, c) in zip(L, loc):
+        o["pdur"][r[:, 0]] = d.get("pdur", 1)
+    for iv, v in enumerate(VARS):
+        ix, val, cand = [], [], []
+        for d, (r, c) in zip(L, loc):
+            np.logical_or.at(o["gata"], (r, iv, c), d["gata"][:, iv])
+            x = np.asarray(d[v], np.float32); f = np.isfinite(x)
+            ix.append((r * NS + c)[f]); val.append(x[f]); cand.append(d["cand"][:, iv][f])
+        ix, val, cand = np.concatenate(ix), np.concatenate(val), np.concatenate(cand)
+        q = np.argsort(cand, kind="stable")           # cronologic; la egalitate, ordinea din listă
+        u, prima = np.unique(ix[q], return_index=True)   # prima apariție a fiecărei perechi
+        o[v] = np.full(K * NS, np.nan, np.float32); o[v][u] = val[q][prima]; o[v] = o[v].reshape(K, NS)
+        m = np.zeros(K * NS, np.int64); m[u] = cand[q][prima]; o["cand"][:, iv] = m.reshape(K, NS)
+    o["done"] = o["gata"].all(axis=(1, 2))
+    return o
+
+
+def evid_scoate(E, rl):
+    """(stațiile, termenele, gata) din evidența unei rulări încheiate, sau None"""
+    r = E["rulari"].get(rl)
+    if r is None:
+        return None
+    ids, ter = E["statii"][r["s"]], [(int(a), int(b)) for a, b in r["t"]]; n = len(ter) * len(VARS) * len(ids)
+    b = np.unpackbits(np.frombuffer(zlib.decompress(base64.b64decode(r["b"])), np.uint8))
+    if len(b) < n or len(b) - n > 7:
+        raise ValueError("evidența rulării %s are altă mărime" % rl)
+    return ids, ter, b[:n].astype(bool).reshape(len(ter), len(VARS), len(ids))
+
+
+def evid_pune(G, ids, ter, ev):
+    """închide în G (termene × variabile × stații) perechile încheiate din ev, potrivite după termen și ID"""
+    ids2, ter2, G2 = ev; c2, r2 = {i: n for n, i in enumerate(ids2)}, {t: n for n, t in enumerate(ter2)}
+    c = [(n, c2[i]) for n, i in enumerate(ids) if i in c2]; r = [(n, r2[t]) for n, t in enumerate(ter) if t in r2]
+    if c and r:
+        a, b = np.array(r).T, np.array(c).T
+        G[np.ix_(a[0], range(len(VARS)), b[0])] |= G2[np.ix_(a[1], range(len(VARS)), b[1])]
+
+
+def evid_noteaza(E, rl, d, G):
+    """trece în evidență, înainte ca fișierul să fie șters, exact perechile încheiate: pe termen, variabilă și stație. O pereche
+       care nu a avut prognoză nu se închide: dacă prognoza ei vine mai târziu, se numără atunci"""
+    ids, ter = d["ids"].tolist(), list(zip(d["vt"].tolist(), d["lead"].tolist())); ev = evid_scoate(E, rl)
+    ids2 = sorted(set(ids) | set(ev[0] if ev else [])); ter2 = sorted(set(ter) | set(ev[1] if ev else []))
+    G2 = np.zeros((len(ter2), len(VARS), len(ids2)), bool)
+    for x in ([ev] if ev else []) + [(ids, ter, G)]:
+        evid_pune(G2, ids2, ter2, x)
+    k = next((k for k, v in E["statii"].items() if v == ids2), None)
+    if k is None:
+        k = str(max([int(x) for x in E["statii"]] or [0]) + 1); E["statii"][k] = ids2
+    E["rulari"][rl] = {"s": k, "t": ter2, "b": base64.b64encode(zlib.compress(np.packbits(G2).tobytes(), 9)).decode()}
+
+
+EVID = ("evidenta.json", "evidenta_copie.json")       # același conținut, scris de două ori
+EVID_SEMN = "evidenta_activa.json"                    # evidența a fost pornită; amprenta ultimei versiuni salvate
+
+
+def evid_semn():
+    """semnul de activare: None = evidența nu a fost pornită niciodată aici; altfel dict (gol, dacă semnul e stricat)"""
+    p = os.path.join(ED, EVID_SEMN)
+    if not os.path.exists(p):
+        return None
+    d = load_json(p, {})
+    return d if isinstance(d, dict) else {}
+
+
+def evid_citeste():
+    """Evidența rulărilor încheiate. Se acceptă doar versiunea salvată ultima (amprenta din semnul de activare), din fișierul
+       principal sau din copie. Fără semn și fără fișiere = prima pornire: evidență goală. Cu semn, dar fără o versiune bună
+       = evidență pierdută: orele care puteau fi deja numărate nu se mai numără (mai bine lipsă decât dublu)."""
+    semn, motive = evid_semn(), []
+    for nm in EVID:
+        p = os.path.join(ED, nm)
+        try:
+            with open(p, "rb") as fh:
+                b = fh.read()
+            if semn and semn.get("sha256") and hashlib.sha256(b).hexdigest() != semn["sha256"]:
+                raise ValueError("nu e versiunea salvată ultima")
+            E = json.loads(b.decode("utf-8"))
+            if set(E) != {"rulari", "statii"}:
+                raise ValueError("altă structură")
+            E["statii"].items()
+            for rl in E["rulari"]:
+                evid_scoate(E, rl)
+        except FileNotFoundError:
+            motive.append(nm + " lipsește")
+        except Exception as e:
+            motive.append("%s: %s" % (nm, e))
+        else:
+            if motive:
+                log.warning("evidența rulărilor încheiate citită din copie (%s)", "; ".join(motive))
+            return E
+    if semn is not None or any(os.path.exists(os.path.join(ED, nm)) for nm in EVID):
+        log.error("evidența rulărilor încheiate s-a pierdut (%s): orele de până acum nu se mai numără", "; ".join(motive))
+        noteaza_refacere()
+    return {"rulari": {}, "statii": {}}
+
+
+def evid_scrie(d, E):
+    """scrie în dosarul d evidența, copia ei și semnul de activare; întoarce numele fișierelor"""
+    for nm in EVID:
+        save_json(os.path.join(d, nm), E)
+    with open(os.path.join(d, EVID[0]), "rb") as fh:
+        sha = hashlib.sha256(fh.read()).hexdigest()
+    save_json(os.path.join(d, EVID_SEMN), {"sha256": sha, "rulari": len(E["rulari"]), "salvat": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+    return list(EVID) + [EVID_SEMN]
+
+
+def evid_porneste():
+    """La începutul lui main, înainte de capturi: deosebește prima pornire de pierderea evidenței și a semnului deodată. Fișierele
+       de prognoze scrise de versiunea cu evidență au câmpul „cand”; dacă există unul, evidența fusese pornită."""
+    if evid_semn() is not None or any(os.path.exists(os.path.join(ED, nm)) for nm in EVID):
+        return
+    for nm in sorted(os.listdir(ED)):
+        if nm.startswith("p_") and nm.endswith(".npz") and not nm.endswith(".tmp.npz"):
+            try:
+                with np.load(os.path.join(ED, nm)) as z:
+                    activ = "cand" in z.files
+            except Exception:
+                continue                              # fișier stricat: îl tratează verify
+            if activ:
+                log.error("evidența și semnul ei lipsesc, dar există prognoze salvate cu ea: orele de până acum nu se mai numără")
+                noteaza_refacere()
+                break
+    else:
+        log.info("evidența rulărilor încheiate pornește acum")
+    evid_scrie(ED, {"rulari": {}, "statii": {}})
+
+
+def evid_curata(E, now):
+    lim = ep_h(now - timedelta(days=EVID_ZILE))
+    E["rulari"] = {rl: r for rl, r in E["rulari"].items() if any(t[0] >= lim for t in r["t"])}
+    folosite = {r["s"] for r in E["rulari"].values()}
+    E["statii"] = {k: v for k, v in E["statii"].items() if k in folosite}
+
+
+def noteaza_refacere():
+    save_json(os.path.join(ED, "refacut.json"), {"lim": ep_h(datetime.now(timezone.utc)) - OBS_DELAY_H})
+
+
+def lim_refacere():
+    """dacă arhiva zilnică a fost refăcută de pe site (memoria rulărilor pierdută), orele care puteau fi deja numărate în ea nu
+       se mai numără: rulările din ultimele zile se rețin atunci din nou, iar evidența s-a pierdut și ea"""
+    return load_json(os.path.join(ED, "refacut.json"), {}).get("lim", 0)
+
+
+def comite(scrie, sterge, days, hours, E):
+    """Salvează starea prognozelor, sumele (zile.json, ore.json) și evidența (evidenta.json) ca un singur pas. Tot ce e nou se scrie întâi deoparte, în
+       „_tranzactie”; abia apoi apare, printr-o singură redenumire, tranzactie.json. Oprire înainte de el: nu s-a schimbat
+       nimic și comparațiile se refac. Oprire după el: rularea următoare duce mutarea la capăt (aplica_tranzactia)."""
+    aplica_tranzactia()                               # curăță resturile; o tranzacție încheiată nu poate exista aici
+    T = os.path.join(ED, "_tranzactie"); os.makedirs(T)
+    for p, d in scrie:
+        with open(os.path.join(T, os.path.basename(p)), "wb") as fh:
+            np.savez_compressed(fh, **d)
+    save_json(os.path.join(T, "zile.json"), days); save_json(os.path.join(T, "ore.json"), hours)
+    ev = evid_scrie(T, E)
+    save_json(os.path.join(ED, "tranzactie.json"), {"scrie": [os.path.basename(p) for p, _ in scrie] + ["zile.json", "ore.json"] + ev,
+                                                    "sterge": [os.path.basename(p) for p in sterge]})
+    aplica_tranzactia()
+
+
+def aplica_tranzactia():
+    """Duce la capăt salvarea întreruptă sau aruncă una neîncheiată. Se poate relua oricând: ce s-a mutat deja se sare.
+       Se cheamă înainte de citirea zile.json și a evidenței."""
+    T, M = os.path.join(ED, "_tranzactie"), os.path.join(ED, "tranzactie.json")
+    if os.path.exists(M):
+        with open(M, encoding="utf-8") as fh:
+            tr = json.load(fh)
+        for nm in tr["scrie"]:
+            if os.path.exists(os.path.join(T, nm)):
+                os.replace(os.path.join(T, nm), os.path.join(ED, nm))
+        for nm in tr["sterge"]:
+            if os.path.exists(os.path.join(ED, nm)):
+                os.remove(os.path.join(ED, nm))
+        os.remove(M)
+    if os.path.isdir(T):
+        shutil.rmtree(T)
+
+
 def verify(store, days, hours):
+    """Fiecare pereche prognoză–măsurătoare (rulare, termen, variabilă, ID de stație) se numără o singură dată, când sosește
+       măsurătoarea ei, chiar dacă rularea e reținută din nou după ce fișierul ei a fost șters (evidenta.json). Până la 24.12.2026
+       termenul întreg se închidea la prima măsurătoare de orice fel, deci precipitațiile sau stațiile întârziate se
+       pierdeau. Ce nu a sosit în GIVE_UP_H ore se renunță. Fișierele și sumele se salvează împreună (comite)."""
     now = datetime.now(timezone.utc)
-    lim_c = copie_lim()
+    E = evid_citeste()
+    lim_c = max(copie_lim(), lim_refacere())
     n_new = 0
+    sterge, scrie, memo = [], [], {}
+
+    def masurat(ids, t, var):
+        k = (ids, ep_h(t), var)
+        if k not in memo:
+            memo[k] = np.array([obs_value(store[i], t, var) if store.get(i) else None for i in ids], dtype=float)
+        return memo[k]
+    grupe = {}
     for nm in sorted(os.listdir(ED)) if os.path.isdir(ED) else []:
         if not (nm.startswith("p_") and nm.endswith(".npz")):
             continue
-        p = os.path.join(ED, nm)
-        src, name = nm.split("_")[1], nm.split("_")[2]
-        try:
-            with np.load(p) as z:
-                d = {k: z[k] for k in z.files}
-        except Exception as e:
-            log.warning("%s nu poate fi citit (%s); îl șterg", nm, e)
-            os.remove(p); continue
-        ids = [str(x) for x in d["ids"]]
-        rows = [store.get(i) for i in ids]
+        if nm.endswith(".tmp.npz"):                   # rest al unei scrieri oprite: copia ar fi numărată a doua oară
+            os.remove(os.path.join(ED, nm)); continue
+        grupe.setdefault(rulare(nm), []).append(nm)
+    for rl, nume in grupe.items():
+        L, bune = [], []
+        for nm in nume:
+            try:
+                L.append(citeste(os.path.join(ED, nm))); bune.append(nm)
+            except Exception as e:
+                log.warning("%s nu poate fi citit (%s); îl șterg", nm, e)
+                os.remove(os.path.join(ED, nm))
+        if not L:
+            continue
+        p = os.path.join(ED, bune[0])
+        src, name = bune[0].split("_")[1], bune[0].split("_")[2]
+        d = uneste(L); G, F = d["gata"], cu_prognoza(d)
+        nou = len(L) > 1                              # fișierele unei rulări se unesc în primul; restul se șterg
+        sterge += [os.path.join(ED, nm) for nm in bune[1:]]
+        ids = tuple(str(x) for x in d["ids"])
         near = near_galati(ids) if src == "radar" else None
-        changed = False
+        g0 = G.copy()
+        ev = evid_scoate(E, rl)
+        if ev:
+            evid_pune(G, ids, list(zip(d["vt"].tolist(), d["lead"].tolist())), ev)
         for k in range(len(d["vt"])):
-            if d["done"][k]:
+            if (G[k] | ~F[k]).all():                  # unde nu e prognoză nu e nimic de așteptat
                 continue
             if d["vt"][k] <= lim_c:                   # numărată deja înainte de 22.12.2026, 17:20 UTC
-                d["done"][k] = True; changed = True
+                G[k] |= F[k]
                 continue
             t = from_ep_h(d["vt"][k])
             if now < t + timedelta(hours=OBS_DELAY_H):
                 continue
             lab = bucket(src, int(d["lead"][k]))
-            have_obs = False
-            for var in VARS:
+            for iv, var in enumerate(VARS):
                 f = d[var][k].astype(np.float64)
-                o = np.array([obs_value(rw, t, var) if rw else None for rw in rows], dtype=float)
-                m = np.isfinite(f) & np.isfinite(o)
-                if np.isfinite(o).sum() > 0:
-                    have_obs = True
-                if lab is None or not m.any():
+                if lab is None:
+                    G[k, iv] |= F[k, iv]
+                if (G[k, iv] | ~F[k, iv]).all():
                     continue
+                o = masurat(ids, t, var)
+                m = ~G[k, iv] & F[k, iv] & np.isfinite(o)
+                if not m.any():
+                    continue
+                G[k, iv] |= m
                 e = f[m] - o[m]
                 kk = "%s|%s|%s|%s" % (src, name, var, lab)
                 add(days.setdefault(t.strftime("%Y-%m-%d"), {}).setdefault(kk, blank(var)), var, e, f[m], o[m])
@@ -735,19 +1014,21 @@ def verify(store, days, hours):
                         if loc.any():
                             add(dz.setdefault("radar|galati|P|" + lb, blank(var)), var, f[loc] - o[loc], f[loc], o[loc])
                 n_new += int(m.sum())
-            if have_obs or now > t + timedelta(hours=GIVE_UP_H):
-                d["done"][k] = True; changed = True
-        if d["done"].all():
-            os.remove(p)
-        elif changed:
-            np.savez_compressed(p + ".tmp.npz", **d)
-            os.replace(p + ".tmp.npz", p)
+            if now > t + timedelta(hours=GIVE_UP_H):
+                G[k] |= F[k]
+        if (G | ~F).all():
+            evid_noteaza(E, rl, d, G); sterge.append(p)
+        elif (G != g0).any() or nou:
+            d["gata"], d["done"] = G, G.all(axis=(1, 2))
+            scrie.append((p, d))
     lim_d = (now - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
     lim_h = hkey(now - timedelta(hours=49))
     for k in [k for k in days if k < lim_d]:
         del days[k]
     for k in [k for k in hours if k < lim_h]:
         del hours[k]
+    evid_curata(E, now)
+    comite(scrie, sterge, days, hours, E)
     return n_new
 
 
@@ -893,6 +1174,11 @@ def repara(days, hours):
     p, mark = os.path.join(HERE, "reparare_20261222.json.gz"), os.path.join(ED, "reparat_20261222b.txt")
     if os.path.exists(mark) or not os.path.exists(p):
         return days, hours
+    if days and max(days) > "2026-12-22":
+        # memoria rulărilor s-a pierdut după reparare: arhiva refăcută de pe site o conține deja și are și zilele de după
+        with open(mark, "w") as fh:
+            fh.write("1")
+        return days, hours
     with gzip.open(p, "rt", encoding="utf-8") as fh:
         C = json.load(fh)
     days = C["evaluare"]
@@ -902,22 +1188,110 @@ def repara(days, hours):
     return days, {}
 
 
+def suma_gresita(k, a):
+    """motivul pentru care o sumă (cheia „sursă|nume|variabilă|grupă”, acumulatorul din add) nu poate fi reală; None = bună"""
+    c = k.split("|") if isinstance(k, str) else []
+    if len(c) != 4 or not all(c) or c[2] not in VARS:
+        return "cheie necunoscută"
+    if not isinstance(a, list) or len(a) != len(blank(c[2])):
+        return "%s elemente în loc de %d" % (len(a) if isinstance(a, list) else "fără", len(blank(c[2])))
+    if not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in a):
+        return "valori care nu sunt numere finite"
+    n, s, p, m = a[:4]
+    if n < 1 or any(x != int(x) or x < 0 for x in [n] + a[4:]):
+        return "numărători care nu sunt întregi pozitivi"
+    # |Σe| ≤ Σ|e| și (Σ|e|)² ≤ n·Σe² (Cauchy–Schwarz), cu loc pentru rotunjirea sumelor
+    if p < 0 or m < 0 or abs(s) > m * (1 + 1e-6) + 1e-3 or m * m > n * p * (1 + 1e-6) + 1e-3:
+        return "sume imposibile"
+    for i in range(4, len(a), 4):
+        if sum(a[i:i + 4]) != n:
+            return "tabelul de contingență nu însumează %d" % n
+        if i > 4 and (a[i] > a[i - 4] or a[i + 3] < a[i - 1]):
+            return "detecții sau respingeri corecte incompatibile între praguri"
+        if i > 4 and (a[i] + a[i + 1] > a[i - 4] + a[i - 3] or a[i] + a[i + 2] > a[i - 4] + a[i - 2]):
+            return "mai multe cazuri la pragul mai mare decât la cel mic"
+    return None
+
+
+def arhiva_gresita(D):
+    """motivul pentru care o arhivă zilnică nu e folosibilă; None = bună"""
+    if not isinstance(D, dict) or not D:
+        return "nicio zi"
+    maine = (datetime.now(timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%d")
+    for z, v in D.items():
+        try:
+            if datetime.strptime(z, "%Y-%m-%d").strftime("%Y-%m-%d") != z or z > maine:
+                raise ValueError
+        except (TypeError, ValueError):
+            return "dată imposibilă: %.20s" % z
+        if not isinstance(v, dict) or not v:
+            return "ziua %s e goală" % z
+        for k, a in v.items():
+            r = suma_gresita(k, a)
+            if r:
+                return "%s, %.60s: %s" % (z, k, r)
+    return None
+
+
+def arhiva_buna(D):
+    return arhiva_gresita(D) is None
+
+
+def ore_bune(H):
+    """sumele pe ore (tabelul „24 h”): se păstrează doar orele întregi și corecte; restul nu se poate reface și se lasă deoparte"""
+    out = {}
+    now = datetime.now(timezone.utc)
+    for h, v in (H.items() if isinstance(H, dict) else []):
+        try:
+            t = datetime.strptime(h, "%Y-%m-%dT%H").replace(tzinfo=timezone.utc)
+            valid = hkey(t) == h and t <= now
+        except (ValueError, TypeError):
+            valid = False
+        if valid and isinstance(v, dict) and v and not any(suma_gresita(k, a) for k, a in v.items()):
+            out[h] = v
+        else:
+            log.warning("ora %.20s din ore.json e stricată; nu intră în tabelul pe 24 h", h)
+    return out
+
+
+def arhiva_zilnica(zp):
+    """Arhiva din memoria rulărilor. Dacă lipsește, e stricată sau e rămasă în urmă cu peste două zile (s-a readus o memorie
+       veche), se compară cu cea publicată și se ia aceea, dacă are zile mai noi. Întoarce None dacă nu se poate afla ce e
+       publicat: atunci nu se scrie nimic. O arhivă cu adevărat nouă se pornește doar cu EVALUARE_ARHIVA_NOUA=1."""
+    local = load_json(zp, None)
+    if local is not None and not arhiva_buna(local):
+        log.error("arhiva zilnică din memorie e stricată (%s)", arhiva_gresita(local))
+        local = None
+    if local and max(local) >= (datetime.now(timezone.utc) - timedelta(days=2)).strftime("%Y-%m-%d"):
+        return local
+    if os.environ.get("EVALUARE_ARHIVA_NOUA") == "1":
+        log.warning("arhivă zilnică nouă, la cerere")
+        return local or {}
+    try:
+        D = json.loads(http(SITE + "harti-observatii/evaluare/zile.json?t=%d" % time.time()).decode("utf-8"))
+        if not arhiva_buna(D):
+            raise ValueError(arhiva_gresita(D))
+    except Exception as e:
+        log.error("arhiva zilnică publicată nu poate fi citită (%s)", e)
+        return None
+    if local and max(local) >= max(D):
+        return local
+    noteaza_refacere()
+    log.info("arhiva zilnică refăcută de pe site (%d zile)", len(D))
+    return D
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     t_start = time.time()
     os.makedirs(ED, exist_ok=True); os.makedirs(OUTE, exist_ok=True)
+    aplica_tranzactia()
+    evid_porneste()
     zp, hp = os.path.join(ED, "zile.json"), os.path.join(ED, "ore.json")
-    days = load_json(zp, None)
-    if days is None:
-        # memoria rulărilor s-a pierdut: arhiva publicată e copia de rezervă
-        try:
-            days = json.loads(http(SITE + "harti-observatii/evaluare/zile.json?t=%d" % time.time()).decode("utf-8"))
-            log.info("arhiva zilnică refăcută de pe site (%d zile)", len(days))
-        except Exception as e:
-            log.info("arhiva zilnică nouă (%s)", e)
-            days = {}
-    hours = load_json(hp, {})
-    days, hours = repara(days, hours)
+    days = arhiva_zilnica(zp)
+    hours = ore_bune(load_json(hp, {}))
+    if days is not None:
+        days, hours = repara(days, hours)
     ids, slon, slat, names = stations()
     store = load_json(STORE, {})
     deadline = t_start + BUDGET_S
@@ -928,8 +1302,11 @@ def main():
             fn(*args)
         except Exception:
             log.exception("%s a eșuat", fn.__name__)
-    n = verify(store, days, hours)
-    save_json(zp, days); save_json(hp, hours)
+    if days is None:
+        # prognozele de acum au fost reținute; nu se verifică și nu se scrie nimic, ca arhiva publicată să rămână neatinsă
+        log.error("evaluarea s-a oprit: arhiva zilnică lipsește și nu poate fi refăcută acum; se încearcă din nou la rularea următoare")
+        sys.exit(1)
+    n = verify(store, days, hours)                    # salvează și zile.json, ore.json
     summ = summarize(days, hours)
     first = min(days) if days else None
     meta = {"updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "inceput": first,
