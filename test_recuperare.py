@@ -5,6 +5,7 @@ import json
 import os
 import random
 import re
+import signal
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -490,6 +491,29 @@ class TestProvenienta(BazaDeducere, unittest.TestCase):
                     with ceas(datetime(2026, 12, 24, 18, tzinfo=timezone.utc)):
                         self.assertEqual(e.verify(S, Z, H_), 1)
                     a = next(a for z in Z.values() for k, a in z.items() if "|P|" in k); self.assertAlmostEqual(a[1], -v)                      # eroarea față de valoarea măsurată
+
+    @unittest.skipUnless(hasattr(signal, "SIGXFSZ"), "limita de mărime a fișierelor există numai pe Unix")
+    def test_disc_plin_la_inchiderea_fisierului(self):
+        """verificarea de după runda 3: ultimii octeți nu încap și eroarea apare abia la golirea bufferului. Eroare reală a sistemului
+           (RLIMIT_FSIZE), nu simulată; arhiva veche rămâne identică, iar reluarea merge"""
+        import resource
+        for n in (0, 300):                                                                       # arhivă mai mică și mai mare decât un buffer
+            with tempfile.TemporaryDirectory() as d:
+                p = os.path.join(d, "arhiva_orara.json"); json.dump({"0-20000-0-159%03d" % k: {self.Z + "%02d" % h: self.rand(.1) for h in range(13)} for k in range(n)}, open(p, "w"))
+                self.citeste(d, self.rasp({13: 0, 14: 0}, {15: 0})); vechi = open(p, "rb").read(); direct = self.rasp({15: 0}, {}); self.citeste(d, direct); nou = open(p, "rb").read()
+                self.assertTrue((len(nou) > 65536) == bool(n))
+                for lim in (len(nou) - 1, len(nou) - 5, len(nou) // 2, 0):
+                    with open(p, "wb") as fh:
+                        fh.write(vechi)
+                    h, r = signal.signal(signal.SIGXFSZ, signal.SIG_IGN), resource.getrlimit(resource.RLIMIT_FSIZE)
+                    try:
+                        resource.setrlimit(resource.RLIMIT_FSIZE, (lim, r[1]))
+                        with self.assertRaises(OSError):
+                            self.citeste(d, direct)
+                    finally:
+                        resource.setrlimit(resource.RLIMIT_FSIZE, r); signal.signal(signal.SIGXFSZ, h)
+                    self.assertEqual(open(p, "rb").read(), vechi, lim)
+                self.citeste(d, direct); self.assertEqual(open(p, "rb").read(), nou); self.assertEqual(self.ploaia(self.citeste(d, self.rasp({13: 0, 14: 0}, {15: .9})))[2], 0)
 
     def test_o_singura_scriere(self):
         """arhiva și proveniența: un singur fișier, o singură redenumire; nimic altceva pe disc"""

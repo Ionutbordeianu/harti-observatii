@@ -602,7 +602,8 @@ def update_store():
         store[wsi] = {t: v for t, v in store[wsi].items() if t >= lim}
     prov_pune(store, prov, datetime.now(timezone.utc))
     tmp = STORE + ".tmp"
-    json.dump(store, open(tmp, "w", encoding="utf-8"), separators=(",", ":"))
+    with open(tmp, "w", encoding="utf-8") as fh:       # închis înainte de redenumire: o eroare la golirea bufferului oprește înlocuirea arhivei
+        json.dump(store, fh, separators=(",", ":"))
     os.replace(tmp, STORE)
     log.info("observații orare: %d stații citite din %d", len(got), n_ids)
     return store
