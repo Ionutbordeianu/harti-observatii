@@ -72,6 +72,10 @@ IMGW_GRID = (("ALARO IMGW", "alaro4k0"), ("AROME IMGW", "arome2k0"), ("ICON IMGW
 IMGW_GRIB = (("ALARO IMGW GRIB", "ALARO"), ("AROME IMGW GRIB", "AROME"))
 IMGW_MODELS = [m for m, _ in IMGW_GRID] + [m for m, _ in IMGW_GRIB]
 IMGW_MID = np.array([0, .15, .35, .75, 1.5, 3.5, 7.5, 12.5, 22.5, 30.0])    # mijlocul clasei 0…9 (mm/h)
+# ploaia orară ALARO din diferența a două termene (24.12.2026), în probă: nu e în ALL_MODELS, deci nu intră în ponderi și în clasament.
+# Ploaia oficială ALARO rămâne ce era: doar intervalele de o oră ale paginii vechi, adică prima oră a rulărilor cumulate; nici formatul 7 al
+# paginii, cu toate intervalele de o oră, nu schimbă asta, până la aprobarea ponderilor
+ALARO_ORAR = "ALARO orar"
 RAW_DAYS = 8                                          # la prima rulare se refac și rulările din ultimele 8 zile
 POND_MIN_N = 3000                                     # comparații pe model și parametru (≈ o zi și jumătate de rulări)
 POND_MIN_DAYS = 5                                     # zile distincte cu comparații, înainte de ponderile după eroare
@@ -297,7 +301,8 @@ def capture_models(ids, slon, slat, deadline):
             if not todo:
                 done[key] = {"gata": True, "h": sorted(have)}
                 continue
-            vt, lead, pdur, V = [], [], [], {v: [] for v in VARS}
+            vt, lead, pdur, V, VO, anterior = [], [], [], {v: [] for v in VARS}, [], {}
+            pint = {h: (a, b) for h, (a, b) in zip(meta["hours"], meta["pint"])}
             for h, a, b in todo:
                 if time.time() > deadline:
                     break
@@ -321,10 +326,29 @@ def capture_models(ids, slon, slat, deadline):
                 vt.append(ep_h(ref) + h); lead.append(h); pdur.append(int(round(b - a)))
                 V["T"].append(pick(t2)); V["W"].append(pick(ws)); V["G"].append(pick(gs))
                 # precipitațiile modelului = totalul intervalului (a, b] (ore de la rulare); se compară doar cele orare
-                V["P"].append(pick(pr) if pr is not None and int(round(b - a)) == 1 else np.full(len(ids), np.nan))
+                oficial = pr is not None and int(round(b - a)) == 1 and not (name == "ALARO" and meta.get("format", 0) >= 7 and a > 0)
+                V["P"].append(pick(pr) if oficial else np.full(len(ids), np.nan))
+                if name == "ALARO":
+                    x = np.full(len(ids), np.nan)
+                    if pr is not None:
+                        anterior[h] = pick(pr)
+                        if int(round(b - a)) == 1:
+                            x = anterior[h]
+                        elif pint.get(h - 1) == (a, b - 1):    # cumul: ora = diferența față de termenul precedent
+                            if h - 1 not in anterior:          # reținut la o rulare anterioară: se recitește
+                                try:
+                                    q = js_obj(http(base + "%s/h%02d.js" % (run, h - 1), timeout=90).decode("utf-8"))["f"]
+                                    anterior[h - 1] = pick(np.maximum(field(q["prectot"], g["h"], g["w"]), 0))
+                                except Exception as e:
+                                    log.info("%s %s +%dh: nu poate fi recitit (%s)", name, run, h - 1, e)
+                            if h - 1 in anterior:
+                                x = np.maximum(anterior[h] - anterior[h - 1], 0)
+                    VO.append(x)
                 have.add(h)
             if vt:
                 save_pending("modele", name, "%s_%03d" % (run, min(lead)), ids, vt, lead, {k: np.array(v) for k, v in V.items()}, pdur)
+                if VO and np.isfinite(VO).any():
+                    save_pending("modele", ALARO_ORAR, "%s_%03d" % (run, min(lead)), ids, vt, lead, {"P": np.array(VO)}, [1] * len(vt))
                 log.info("%s %s: %d termene reținute (+%d…+%d h)", name, run, len(vt), min(lead), max(lead))
             complete = (r.get("h1") or 0) <= max(h for h, _, _ in hours) if hours else False
             done[key] = {"gata": bool(complete and len(have) >= len(hours)), "h": sorted(have)}

@@ -3356,28 +3356,45 @@ def sm_runs(mi, t):
     return keys
 
 
+def sm_interval(meta, lt):
+    """(ora fișierului, ora de scăzut sau None, durata) pentru intervalul de precipitații care conține termenul lt (ore). Rulările ALARO cu
+       ploaia cumulată de la începutul rulării au intervalele (0,1], (0,2] …: cantitatea orei e diferența a două termene, nu cumulul
+       împărțit la toate orele scurse"""
+    ant = None
+    for (a, b), h in zip(meta["pint"], meta["hours"]):
+        cumul = ant is not None and a == ant[0] and b > ant[1]
+        a1 = ant[1] if cumul else a
+        if a1 <= lt < b:
+            return h, (ant[2] if cumul else None), float(b - a1)
+        ant = (a, b, h)
+    return None
+
+
 def sm_rate(k, t):
     """intensitatea medie (mm/h) a intervalului de ieșire care conține t, pe fereastra paginii (NaN în afara modelului);
        câmpurile decodate se păstrează pe disc (radar_cache/nwp_*), ca rulările următoare să nu le decodeze din nou"""
     mi, run, sub = k
     R = _SMR[k]; meta = R["meta"]; g = meta["grid"]
-    lt = (t - R["base"]).total_seconds() / 3600.0
-    for (a, b), h in zip(meta["pint"], meta["hours"]):
-        if a <= lt < b:
-            if h not in R["h"]:
-                p = os.path.join(CACHE, "nwp_%s_%s_h%03d.npy" % (SM_MODELS[mi][0], run, h))
-                F = np.load(p).astype(np.float32) if os.path.exists(p) else None
-                if F is not None and F.shape == (PH, PW):            # (câmp decupat pe fereastra de acum)
-                    R["h"][h] = F
-                else:
-                    o = json.loads(_sm_text(mi, "%s/h%02d.js" % (run, h), sub).split("=", 2)[2].rstrip().rstrip(";"))
-                    f = o["f"]["prectot"]
-                    P = (_unpack_med(f["d"], g["h"], g["w"]) + f["k0"]) * f["st"]
-                    F = np.maximum(bilinear(P / float(b - a), R["fj"], R["fi"]), 0.0).astype(np.float32)
-                    R["h"][h] = F
-                    np.save(p, F.astype(np.float16))
-            return R["h"][h]
-    return None
+    x = sm_interval(meta, (t - R["base"]).total_seconds() / 3600.0)
+    if x is None:
+        return None
+    h, h0, ore = x
+    if h not in R["h"]:
+        # „_ora”: diferența a două termene; câmpurile vechi, din cumul, au numele fără el și nu se mai citesc
+        p = os.path.join(CACHE, "nwp_%s_%s_h%03d%s.npy" % (SM_MODELS[mi][0], run, h, "" if h0 is None else "_ora"))
+        F = np.load(p).astype(np.float32) if os.path.exists(p) else None
+        if F is not None and F.shape == (PH, PW):                    # (câmp decupat pe fereastra de acum)
+            R["h"][h] = F
+        else:
+            def camp(hh):
+                o = json.loads(_sm_text(mi, "%s/h%02d.js" % (run, hh), sub).split("=", 2)[2].rstrip().rstrip(";"))
+                f = o["f"]["prectot"]
+                return (_unpack_med(f["d"], g["h"], g["w"]) + f["k0"]) * f["st"]
+            P = camp(h) if h0 is None else np.maximum(camp(h) - camp(h0), 0.0)
+            F = np.maximum(bilinear(P / ore, R["fj"], R["fi"]), 0.0).astype(np.float32)
+            R["h"][h] = F
+            np.save(p, F.astype(np.float16))
+    return R["h"][h]
 
 
 def sm_cleanup(keep):
