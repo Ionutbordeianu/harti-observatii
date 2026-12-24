@@ -1,0 +1,21 @@
+name: Verificare satelit (nu publică nimic)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verificare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet numpy h5py pillow "eumdac>=4"
+      - env:
+          EUMETSAT_KEY: ${{ secrets.EUMETSAT_KEY }}
+          EUMETSAT_SECRET: ${{ secrets.EUMETSAT_SECRET }}
+          EUMDAC_USER: ${{ secrets.EUMDAC_USER }}
+          EUMDAC_PW: ${{ secrets.EUMDAC_PW }}
+        run: python -u verificare_satelit.py
