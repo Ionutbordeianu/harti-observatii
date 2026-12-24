@@ -3,7 +3,7 @@ name: Pasul 1b și auditul ponderilor (doar citește)
 on:
   push:
     branches: [proba-pas1]
-    paths: [comparatie_productie.py, colecteaza_audit.py]
+    paths: [comparatie_productie.py, precizie_eumetnet.py]
 
 permissions:
   contents: read
@@ -62,4 +62,4 @@ jobs:
             /relief_aladin.npy
       - run: python comparatie_productie.py --stare drumuri_date/evaluare
       - if: ${{ !cancelled() }}
-        run: python colecteaza_audit.py
+        run: python precizie_eumetnet.py
