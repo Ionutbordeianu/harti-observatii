@@ -63,10 +63,15 @@ def ruleaza(nume):
 
 
 def reintrodu(sursa):
-    """pune la loc prognozele din copia de la început, ca și cum ar fi fost reținute din nou"""
-    for x in os.listdir(sursa):
+    """pune la loc prognozele din copia de la început care nu mai sunt în așteptare, ca și cum ar fi fost reținute din nou; întoarce
+       (câte fișiere, câte perechi prognoză–stație cu oră deja trecută, adică în stare să se numere din nou)"""
+    n = per = 0
+    acum = e.ep_h(e.datetime.now(e.timezone.utc))
+    for x in sorted(os.listdir(sursa)):
         if x.startswith("p_") and not os.path.exists(os.path.join(e.ED, x)):
-            shutil.copy2(os.path.join(sursa, x), e.ED)
+            shutil.copy2(os.path.join(sursa, x), e.ED); n += 1
+            d = e.citeste(os.path.join(sursa, x)); per += int((e.cu_prognoza(d) & ~e.stare(d))[d["vt"] <= acum - e.OBS_DELAY_H].sum())
+    return n, per
 
 
 def pune_stare(sursa):
@@ -74,7 +79,8 @@ def pune_stare(sursa):
 
 
 def egale(a, b):
-    """aceleași zile, aceleași chei, aceeași lungime; numărătorile identice; sumele reale la fel, cu loc doar pentru ordinea adunării"""
+    """aceleași zile, aceleași chei, aceeași lungime; numărătorile identice; sumele reale la fel, cu loc doar pentru ordinea adunării:
+       10⁻⁹ din suma însăși la Σe² și Σ|e|; la Σe, unde termenii se anulează, 10⁻⁹ din Σ|e|, mărimea celor adunate"""
     if a.keys() != b.keys():
         return False
     for z in a:
@@ -86,8 +92,11 @@ def egale(a, b):
                 return False
             if any(type(q) is not int for q in [x[0], y[0]] + x[4:] + y[4:]) or x[0] != y[0] or x[4:] != y[4:]:
                 return False
-            if any(not math.isfinite(p + q) or abs(p - q) > 1e-9 * max(1.0, abs(p), abs(q), x[3]) for p, q in zip(x[1:4], y[1:4])):
+            if not all(math.isfinite(q) for q in x[1:4] + y[1:4]):
                 return False
+            for i, marime in ((1, min(x[3], y[3])), (2, min(x[2], y[2])), (3, min(x[3], y[3]))):
+                if abs(x[i] - y[i]) > 1e-9 * abs(marime):
+                    return False
     return True
 
 
@@ -277,9 +286,10 @@ def main():
                              ("Rulări reintroduse, evidența și copia șterse", e.EVID)):
             for x in sterge:
                 os.remove(os.path.join(e.ED, x))
-            reintrodu(copie)
-            n = asteptare(); c = ruleaza(nume); D = citeste()
-            verifica("Nicio dublură", c == 0 and D == D3, "%d prognoze puse la loc; %s" % (n, ", ".join("%s +%d" % (v, sume(D)[v] - sume(D3)[v]) for v in e.VARS)))
+            ramase = asteptare(); puse, perechi = reintrodu(copie); c = ruleaza(nume); D = citeste()
+            scrie("- Rămase în așteptare: %d; efectiv reintroduse: %d prognoze, cu %d perechi care s-ar putea număra din nou" % (ramase, puse, perechi))
+            verifica("S-a reintrodus ceva", puse > 0 and perechi > 0)
+            verifica("Nicio dublură", c == 0 and D == D3, "%s" % (", ".join("%s +%d" % (v, sume(D)[v] - sume(D3)[v]) for v in e.VARS)))
         # memoria pierdută: arhiva se reface de pe site, din copia publicată reală
         shutil.rmtree(e.ED); http, primit = e.http, []
 
