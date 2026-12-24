@@ -1,0 +1,21 @@
+name: Testele pasului 1b (nu publică nimic)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/teste_pas1b.yml]
+permissions:
+  contents: read
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 55980a17a381ed43f47621c2f2f3d9c1987b9e0d
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs pytest
+      - run: python -m pytest -q test_recuperare.py test_evaluare_partial.py test_eumetnet_rezerva.py test_audit_local.py test_buletin.py
