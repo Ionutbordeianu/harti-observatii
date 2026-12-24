@@ -1,5 +1,5 @@
 """Studiu care doar citește: ce comparații sunt expuse la oprirea EUMETNET din 24.12.2026 și ce surse le-ar putea completa."""
-import collections, gzip, importlib.util, json, os, re, shutil, sys, tempfile, time, urllib.request
+import collections, importlib.util, json, os, re, shutil, sys, tempfile, time, urllib.request
 from datetime import datetime, timedelta, timezone
 import numpy as np
 import evaluare as e
@@ -179,6 +179,54 @@ def noaa():
                 print("  ", kk[-40:], len(z), [h[i] for i in ix], [[r[i] for i in ix] for r in z[-3:]])
 
 
-for f in (expuse, prototip, eumetnet, ogimet, noaa):
-    incearca(f)
-sys.stdout.flush()
+def acoperire():
+    """ce stații are Ogimet și câte perechi expuse ar completa (24.12, 03–17 UTC); plus orele 11–20 UTC din 22.12"""
+    t = get("https://www.ogimet.com/cgi-bin/getsynop?begin=202612221100&end=%s&state=Rom" % ACUM.strftime("%Y%m%d%H%M"), 120).decode("latin1"); O = {}
+    for x in t.splitlines():
+        x = x.split(",", 6)
+        if len(x) == 7 and x[5] == "00" and synop(x[6]):
+            O["0-20000-0-" + x[0], "%s-%s-%sT%s" % tuple(x[1:5])] = synop(x[6])
+    nume = {str(a): b for a, b in zip(e.stations()[0], e.stations()[3])}
+    st = sorted({k[0] for k in O}); print("\n### Stațiile Ogimet:", len(st), [(k[-5:], nume.get(k, "?")) for k in st])
+
+    def val(w, h, v):
+        r = O.get((w, h))
+        if not r:
+            return None
+        if v in "TW":
+            return r.get(v)
+        if v == "G":
+            return r["G"].get("911")
+        if 0 in r["P"]:
+            return 0.0
+        if 1 in r["P"]:
+            return r["P"][1]
+        if 3 in r["P"]:                                  # ora sinoptică: 3 h minus cele două ore dinainte, ca în edr_parse
+            if r["P"][3] == 0:
+                return 0.0
+            z = [val(w, (datetime.strptime(h, "%Y-%m-%dT%H") - timedelta(hours=i)).strftime("%Y-%m-%dT%H"), v) for i in (1, 2)]
+            return None if None in z else max(0.0, round(r["P"][3] - sum(z), 1))
+    n = dict.fromkeys(e.VARS, 0); n3 = dict.fromkeys(e.VARS, 0); gr = {}; ploi = 0
+    for nm in os.listdir(e.ED):
+        if nm.startswith("p_") and nm.endswith(".npz"):
+            gr.setdefault(e.rulare(nm), []).append(e.citeste(os.path.join(e.ED, nm)))
+    for rl, L in gr.items():
+        d = e.uneste(L); P = e.cu_prognoza(d) & ~d["gata"]; ids = [str(x) for x in d["ids"]]
+        for k in range(len(d["vt"])):
+            h = e.hkey(e.from_ep_h(d["vt"][k]))
+            if not "2026-12-24T03" <= h <= "2026-12-24T17" or e.bucket(rl.split("_")[0], int(d["lead"][k])) is None:
+                continue
+            for iv, v in enumerate(e.VARS):
+                for q in np.nonzero(P[k, iv])[0]:
+                    if val(ids[q], h, v) is not None:
+                        n[v] += 1; n3[v] += h.endswith("T03")
+    H = ["2026-12-24T%02d" % h for h in range(3, 18)]; ploi = sum((val(w, h, "P") or 0) >= .1 for w in st for h in H)
+    print("perechi expuse pe care le-ar completa:", n, "| din care ora 03:", n3, "| ore-stație cu ploaie ≥ 0,1 mm:", ploi, "din", sum(val(w, h, "P") is not None for w in st for h in H))
+    H = ["2026-12-22T%02d" % h for h in range(11, 21)]; print("22.12, orele 11–20: ore-stație", {v: sum(val(w, h, v) is not None for w in st for h in H) for v in e.VARS}, "din", len(st) * 10)
+    a = [(val(w, h, "G") * 3.6, e.obs_value(S.get(w), datetime.strptime(h, "%Y-%m-%dT%H").replace(tzinfo=UTC), "G")) for w, h in O if "2026-12-23T00" <= h <= "2026-12-24T02" and val(w, h, "G") is not None]
+    b = np.array([x - y for x, y in a if y is not None]); print("rafala 911 − EUMETNET (km/h): n", len(b), "identice", int((abs(b) < .1).sum()), "MAE %.2f max %.1f" % (abs(b).mean(), abs(b).max()) if len(b) else "", "| fără pereche EUMETNET:", sum(y is None for _, y in a))
+    p = [(val(w, h, "P"), e.obs_value(S.get(w), datetime.strptime(h, "%Y-%m-%dT%H").replace(tzinfo=UTC), "P")) for w, h in O if "2026-12-23T00" <= h <= "2026-12-24T02"]
+    p = [(x, y) for x, y in p if None not in (x, y)]; print("ploaia orei, cu orele sinoptice: n", len(p), "identice", sum(abs(x - y) < .051 for x, y in p), "max", max(abs(x - y) for x, y in p), "| cu ploaie", sum(y >= .1 for _, y in p))
+
+
+incearca(acoperire)
