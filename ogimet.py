@@ -69,10 +69,12 @@ def ploaia_orei(M, sid, h):
         return 0.0, "urme" if 3 in urme else "3h=0"
     if None in z:
         return None, "lipsesc orele dinainte"
-    d = round(p[3] - sum(z), 1)
-    if d < 0:
+    d = p[3] - sum(z)                                 # se judecă înainte de rotunjire; 1e-6 = numai eroarea de reprezentare
+    if d < -1e-6:
         return None, "neconcordanță"
-    if d <= 0.5 * sum(x >= 1 for x in [p[3]] + z):       # fiecare valoare de cel puțin 1 mm e rotunjită la mm întreg
+    d = round(max(d, 0.0), 1)
+    rotunjite = sum(x >= 1 for x in [p[3]] + z)       # fiecare valoare de cel puțin 1 mm e rotunjită la mm întreg
+    if rotunjite and d <= 0.5 * rotunjite:
         return None, "sub rotunjire"
     return d, "3h−2h"
 

@@ -248,12 +248,16 @@ def _nr(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and np.isfinite(v)
 
 
+INVALID = "invalid"                # ploaia orei a venit, dar se contrazice: altceva decât lipsa ei (None). Nu ajunge în arhivă: vezi curat()
+EPS_MM = 1e-6                      # numai eroarea de reprezentare (0,3 − 0,1 − 0,2 = −5·10⁻¹⁷), nu o toleranță de măsurare
+
+
 def ploaie_bruta(v):
-    """cantitatea din EUMETNET (BUFR, 0 13 011) sau None. −0,1 este codul OMM pentru urme de precipitații, deci o cantitate sub 0,1 mm: se
-       ține 0. Orice altă valoare negativă nu are sens: rămâne lipsă, nu devine „fără ploaie”."""
+    """cantitatea din EUMETNET (BUFR, 0 13 011) sau INVALID. −0,1 este codul OMM pentru urme de precipitații, deci o cantitate sub 0,1 mm: se
+       ține 0. Orice altă valoare negativă nu are sens: ora e invalidă, nu „fără ploaie”."""
     if v >= 0:
         return v
-    return 0.0 if abs(v + 0.1) < 0.005 else None
+    return 0.0 if abs(v + 0.1) < 0.005 else INVALID
 
 
 def edr_parse(j):
@@ -294,7 +298,7 @@ def edr_parse(j):
         wd = vals("wind_from_direction:10.0", t)
         pr = vals_sum("PT1H", t)
         q3 = vals_sum("PT3H", t)
-        if q3 and ploaie_bruta(q3[0]) is not None:
+        if q3:
             p3[t] = ploaie_bruta(q3[0])
         if ws or gs or gp or ta or pr or q3:
             rows[t] = [max(ws) if ws else None, max(gs) if gs else None, ta[0] if ta else None,
@@ -308,13 +312,14 @@ def edr_parse(j):
         r = rows.get(k3)
         if r is None or r[4] is not None:
             continue
-        if v3 == 0.0:
-            if not any(rows.get(p, [None] * 5)[4] for p in prev):      # 0 pe 3 h după o oră cu ploaie: neconcordanță
-                r[4] = 0.0
-        elif all(p in rows and rows[p][4] is not None for p in prev):
-            d = round(v3 - sum(rows[p][4] for p in prev), 1)
-            if d >= 0:                                 # negativ = cele trei valori se contrazic: ora rămâne lipsă, nu devine 0
-                r[4] = d
+        z = [rows[p][4] if p in rows else None for p in prev]
+        if v3 == INVALID:
+            r[4] = INVALID
+        elif v3 == 0.0:                                # 0 pe 3 h după o oră cu ploaie: neconcordanță
+            r[4] = INVALID if any(x not in (None, INVALID, 0.0) for x in z) else 0.0
+        elif None not in z and INVALID not in z:
+            d = v3 - sum(z)                            # se judecă înainte de rotunjire: 0,50 − 0,30 − 0,24 nu este zero
+            r[4] = INVALID if d < -EPS_MM else round(max(d, 0.0), 1)
     return rows
 
 
@@ -337,7 +342,7 @@ EDR_VAR = {"temperatură": 2, "vânt": 0, "precipitații": 4}     # rafala nu: m
 
 def edr_ultima(rows):
     """ultima oră primită de o stație, pe fiecare variabilă („” = niciuna)"""
-    return {v: max((t for t, r in (rows or {}).items() if r[c] is not None), default="") for v, c in EDR_VAR.items()}
+    return {v: max((t for t, r in (rows or {}).items() if r[c] not in (None, INVALID)), default="") for v, c in EDR_VAR.items()}
 
 
 def edr_acoperire(got, ids, lim):
@@ -373,12 +378,19 @@ def edr_read(ids, base, limita):
 
 def merge_row(old, new):
     """rândul nou completează arhiva, nu o șterge: o valoare deja primită rămâne dacă răspunsul nou nu o mai are. Rândul
-       din buletinul ANM (10 coloane, incomplet) se înlocuiește întreg, ca până acum"""
+       din buletinul ANM (10 coloane, incomplet) se înlocuiește întreg, ca până acum.
+       INVALID (ploaia orei se contrazice) scoate din arhivă numai un 0: atât scria regula veche în locul unei neconcordanțe. O cantitate
+       pozitivă deja primită rămâne."""
     if not old or len(old) > 9:
         return list(new)
     n = max(len(old), len(new))
     a, b = list(old) + [None] * (n - len(old)), list(new) + [None] * (n - len(new))
-    return [y if y is not None else x for x, y in zip(a, b)]
+    return [y if y not in (None, INVALID) else INVALID if y == INVALID and x in (None, 0.0) else x for x, y in zip(a, b)]
+
+
+def curat(r):
+    """rândul de scris în arhivă: ce e invalid devine lipsă"""
+    return [None if x == INVALID else x for x in r]
 
 
 def edr_all(cunoscute=(), now=None):
@@ -476,10 +488,13 @@ def update_store():
     if nadd:
         log.info("arhiva: %d ore-stație refăcute din copia publicată la 22.12.2026", nadd)
     got, n_ids = edr_all([w for w, r in store.items() if r and w.startswith("0-20000-0-15")])
+    ninv = 0
     for wsi, rows in got.items():
         cur = store.setdefault(wsi, {})
         for t_, r_ in rows.items():
-            cur[t_] = merge_row(cur.get(t_), r_)
+            x = merge_row(cur.get(t_), r_); ninv += INVALID in x; cur[t_] = curat(x)
+    if ninv:
+        log.warning("EUMETNET: ploaia a %d ore-stație se contrazice; rămâne lipsă, nu 0", ninv)
     try:                                              # EUMETNET oprit: ultima oră din buletinul ANM (buletin.py)
         import buletin
         s_ = open(os.path.join(DATA, "stations.js"), encoding="utf-8").read()

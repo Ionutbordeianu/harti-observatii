@@ -221,7 +221,7 @@ class TestOgimet(unittest.TestCase):
     def test_reconstructie(self):
         self.assertEqual(self.ora("69967", "69915", "69925"), (.3, "3h−2h")); self.assertEqual(self.ora("60007", "60005", "60005"), (0.0, "3h=0"))
         self.assertEqual(self.ora("60007", "69925", "60005"), (None, "neconcordanță")); self.assertEqual(self.ora("60017", "69955", "69955"), (None, "sub rotunjire"))
-        self.assertEqual(self.ora("60057", "69955", "69955"), (4.0, "3h−2h")); self.assertEqual(self.ora("69967", "", "69925")[0], None)
+        self.assertEqual(self.ora("60057", "69955", "69955"), (4.0, "3h−2h")); self.assertEqual(self.ora("69937", "69915", "69925"), (0.0, "3h−2h")); self.assertEqual(self.ora("69967", "", "69925")[0], None)
 
     def test_lipsa_nu_devine_zero(self):
         for ir in "34":
@@ -260,16 +260,51 @@ class TestEumetnetTreiOre(unittest.TestCase):
         return o.edr_parse({"coverages": [c("PT1H", {"2026-12-24T04:00:00Z": a, "2026-12-24T05:00:00Z": b}), c("PT3H", {"2026-12-24T06:00:00Z": p3})]})["2026-12-24T06"][4]
 
     def test_diferenta_negativa_ramane_lipsa(self):
-        self.assertIsNone(self.pr(1.0, .5, .8)); self.assertIsNone(self.pr(0.0, .5, 0.0)); self.assertEqual(self.pr(0.0, 0.0, 0.0), 0.0); self.assertEqual(self.pr(1.0, .2, .3), .5); self.assertEqual(self.pr(.5, .2, .3), 0.0)
+        self.assertEqual(self.pr(1.0, .5, .8), o.INVALID); self.assertEqual(self.pr(0.0, .5, 0.0), o.INVALID); self.assertEqual(self.pr(0.0, 0.0, 0.0), 0.0); self.assertEqual(self.pr(1.0, .2, .3), .5); self.assertEqual(self.pr(.5, .2, .3), 0.0)
 
 
     def test_valori_brute_negative(self):
         """cazul din audit: −0,2 mm nu este „fără ploaie”. −0,1 este codul OMM pentru urme (B/C 1.10.3.3.2): cantitate 0"""
-        for v, x in ((-.2, None), (-1.0, None), (-.1, 0.0), (0.0, 0.0), (.3, .3)):
+        for v, x in ((-.2, o.INVALID), (-1.0, o.INVALID), (-.1, 0.0), (0.0, 0.0), (.3, .3)):
             self.assertEqual(o.ploaie_bruta(v), x)
         def ora1(v): return o.edr_parse({"domain": {"axes": {"t": {"values": ["2026-12-24T04:00:00Z"]}}}, "ranges": {"precipitation_amount:1.4:sum:PT1H": {"values": [v]}, "air_temperature:2.0:point:PT0S": {"values": [5.0]}}})["2026-12-24T04"][4]
-        self.assertIsNone(ora1(-.2)); self.assertEqual(ora1(-.1), 0.0); self.assertEqual(ora1(.4), .4)
-        self.assertIsNone(self.pr(-.2, 0.0, 0.0)); self.assertEqual(self.pr(-.1, 0.0, 0.0), 0.0); self.assertIsNone(self.pr(1.0, -.2, 0.0)); self.assertIsNone(self.pr(-.1, .5, 0.0))
+        self.assertEqual(ora1(-.2), o.INVALID); self.assertEqual(ora1(-.1), 0.0); self.assertEqual(ora1(.4), .4)
+        self.assertEqual(self.pr(-.2, 0.0, 0.0), o.INVALID); self.assertEqual(self.pr(-.1, 0.0, 0.0), 0.0); self.assertIsNone(self.pr(1.0, -.2, 0.0)); self.assertEqual(self.pr(-.1, .5, 0.0), o.INVALID)
+
+    def test_diferenta_se_judeca_inainte_de_rotunjire(self):
+        """cazul din audit: 0,50 − 0,30 − 0,24 = −0,04 dădea −0,0, luat drept zero"""
+        self.assertEqual(self.pr(.50, .30, .24), o.INVALID); self.assertEqual(self.pr(.50, .30, .2001), o.INVALID)
+        for p3, a, b, x in ((.3, .1, .2, 0.0), (.7, .1, .6, 0.0), (1.1, .4, .7, 0.0), (.6, .1, .2, .3)):           # erorile de reprezentare nu contează
+            self.assertEqual(self.pr(p3, a, b), x); self.assertEqual(str(self.pr(p3, a, b)), str(x))                 # nici „−0,0”
+        self.assertIsNone(self.pr(1.0, None, .2))                                                                  # o oră dinainte lipsește: lipsă, nu invalid
+
+
+class TestArhivaInvalidare(unittest.TestCase):
+    """lipsa unei observații și invalidarea ei sunt lucruri diferite"""
+    R = staticmethod(lambda p, t=5.0: [2.0, None, t, 90.0, p, 1.0, None, None, None])
+
+    def test_merge_row(self):
+        for vechi, nou, x in ((0.0, None, 0.0), (0.0, o.INVALID, None), (.4, o.INVALID, .4), (.4, None, .4), (None, o.INVALID, None), (0.0, .3, .3), (.4, 0.0, 0.0)):
+            self.assertEqual(o.curat(o.merge_row(self.R(vechi), self.R(nou)))[4], x, (vechi, nou))
+        self.assertEqual(o.curat(o.merge_row(self.R(0.0, 7.0), self.R(o.INVALID, None))), self.R(None, 7.0))        # restul rândului rămâne
+        self.assertEqual(o.curat(o.merge_row(None, self.R(o.INVALID))), self.R(None)); self.assertEqual(o.curat(o.merge_row(self.R(None) + ["buletin"], self.R(o.INVALID))), self.R(None))
+        self.assertEqual(o.merge_row(o.merge_row(self.R(0.0), self.R(o.INVALID)), self.R(.2))[4], .2)               # o valoare bună venită apoi se ia
+
+    def test_drumul_intreg(self):
+        """arhiva are 0 pus de regula veche; recitirea găsește neconcordanța; ora devine lipsă și în fișier, iar celelalte rămân"""
+        w = "0-20000-0-15310"; now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0); t3 = now - timedelta(hours=now.hour % 3 + 3); k = [(t3 - timedelta(hours=i)).strftime("%Y-%m-%dT%H") for i in (2, 1, 0, 3)]
+        v = lambda per, d: {"domain": {"axes": {"t": {"values": [h + ":00:00Z" for h in d]}}}, "ranges": {per: {"values": list(d.values())}}}
+        rows = o.edr_parse({"coverages": [v("precipitation_amount:1.4:sum:PT1H", {k[0]: .5, k[1]: .8}), v("precipitation_amount:1.4:sum:PT3H", {k[2]: 1.0}), v("air_temperature:2.0:point:PT0S", {k[2]: 3.0})]})
+        with tempfile.TemporaryDirectory() as d:
+            c = os.path.join(d, "arhiva_orara.json"); json.dump({w: {k[2]: self.R(0.0), k[3]: self.R(0.0)}}, open(c, "w"))
+            with mock.patch.object(o, "STORE", c), mock.patch.object(o, "edr_all", lambda *a: ({w: rows}, 1)), mock.patch.object(o, "reparare", dict), mock.patch.object(o, "HERE", d), mock.patch.object(buletin, "complete", lambda *a, **b: 0):
+                o.update_store()
+            A = json.load(open(c))[w]; self.assertNotIn(o.INVALID, open(c).read())
+        self.assertEqual((A[k[2]][4], A[k[2]][2], A[k[3]][4], A[k[0]][4], A[k[1]][4]), (None, 3.0, 0.0, .5, .8))
+
+    def test_a_doua_adresa_nu_ascunde_invalidarea(self):
+        self.assertEqual(o.edr_ultima({"2026-12-24T06": self.R(o.INVALID), "2026-12-24T05": self.R(.1)})["precipitații"], "2026-12-24T05")
+        self.assertEqual(o.merge_row(self.R(None), self.R(o.INVALID))[4], o.INVALID)                               # se transmite până la arhivă
 
 
 class TestPrimaOra(unittest.TestCase):
