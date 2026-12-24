@@ -1,0 +1,87 @@
+name: Auditul PR 31 (teste și producție; doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/audit_pr31.yml]
+permissions:
+  contents: read
+env:
+  SHA_AUDITAT: 88a2561e41bfffffed320d1257cd60b93a42712a
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 88a2561e41bfffffed320d1257cd60b93a42712a
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs pytest
+      - run: test "$(git rev-parse HEAD)" = "$SHA_AUDITAT" && echo "SHA auditat $(git rev-parse HEAD)"
+      - run: python -m pytest -v test_recuperare.py test_evaluare_partial.py test_eumetnet_rezerva.py test_audit_local.py test_buletin.py
+  productie:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 88a2561e41bfffffed320d1257cd60b93a42712a
+          path: _p1b
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Codul auditat, sub nume separate
+        run: |
+          test "$(git -C _p1b rev-parse HEAD)" = "$SHA_AUDITAT"
+          cp _p1b/ogimet.py p1b_ogimet.py
+          sed 's/import ogimet$/import p1b_ogimet as ogimet/' _p1b/evaluare.py > p1b_evaluare.py
+          sha256sum evaluare.py _p1b/evaluare.py p1b_ogimet.py; diff _p1b/evaluare.py p1b_evaluare.py || true
+      # starea reală se citește; în acest flux nu există niciun pas care să o salveze sau să o șteargă
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set complet de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - name: Codul paginii ALARO (numai programele, public)
+        uses: actions/checkout@v4
+        with:
+          repository: Ionutbordeianu/harti-meteo
+          path: harti-meteo
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /alaro_harti.py
+            /cloud_patch.py
+            /relief_aladin.npy
+      - run: python -u comparatie_productie.py --stare drumuri_date/evaluare
