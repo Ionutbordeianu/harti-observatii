@@ -22,7 +22,7 @@ from eumdac.token import v1_urls, OAuth2Token
 from eumdac.auth import Creds
 toks = []
 if os.environ.get("EUMETSAT_KEY"): toks.append(lambda: eumdac.AccessToken((os.environ["EUMETSAT_KEY"], os.environ["EUMETSAT_SECRET"]), urls=v1_urls()))
-if os.environ.get("EUMDAC_USER"): toks.append(lambda: OAuth2Token().set_credentials(Creds(os.environ["EUMDAC_USER"], os.environ["EUMDAC_PW"])))
+if os.environ.get("EUMDAC_USER") and not toks: toks.append(lambda: OAuth2Token().set_credentials(Creds(os.environ["EUMDAC_USER"], os.environ["EUMDAC_PW"])))
 W, Hh = 1080, 510
 lo, la = np.meshgrid(ZONA[0] + (np.arange(W) + .5) * (ZONA[2] - ZONA[0]) / W, ZONA[3] - (np.arange(Hh) + .5) * (ZONA[3] - ZONA[1]) / Hh)
 H, RE, RP = 35786400.0, 6378137.0, 6356752.31414
@@ -53,9 +53,30 @@ def bt(slot):
         except Exception as e: print("  acces refuzat/eroare:", repr(e)[:200])
 def dt(*a): return datetime(*a, tzinfo=timezone.utc)
 now = datetime.now(timezone.utc).replace(second=0, microsecond=0); now = now.replace(minute=now.minute // 10 * 10)
-C = [dt(2025, 5, 14, 13), dt(2025, 6, 4, 13), dt(2025, 6, 27, 13), dt(2025, 8, 15, 13), dt(2025, 10, 15, 12), dt(2025, 12, 15, 12), dt(2026, 3, 15, 12),
-     dt(2026, 5, 15, 13), dt(2026, 6, 15, 13), dt(2026, 7, 15, 13), dt(2026, 7, 31, 13), dt(2026, 7, 31, 1), dt(2026, 8, 20, 13), dt(2026, 9, 20, 13), dt(2026, 10, 20, 12),
-     dt(2026, 11, 20, 12), dt(2026, 12, 10, 1), dt(2026, 12, 23, 12)] + [now - timedelta(minutes=m) for m in (60, 180, 360, 720)]
+C = [dt(2026, 9, 21, 13), dt(2026, 10, 20, 12), dt(2026, 11, 20, 12), dt(2026, 12, 10, 1), dt(2026, 12, 23, 12), now - timedelta(minutes=60), now - timedelta(minutes=360)]
+# imagini de probă, scrise în jurnal (base64): cele mai reci furtuni din vara 2026, seara, iarna
+BB = "2181862,5357000,3384113,6174000"
+def m3857(layer, t, w=1200, h=815):
+    return get(B + "ows?service=WMS&version=1.3.0&request=GetMap&layers=%s&styles=&crs=EPSG:3857&bbox=%s&width=%d&height=%d&format=image/png&transparent=true&time=%s" % (layer, BB, w, h, t.strftime("%Y-%m-%dT%H:%M:00Z")))[0]
+def cold(t):
+    try:
+        a = ga(m3857("mtg_fd:ir105_hrfi", t, 200, 136)); v = a[..., 0][a[..., 3] == 255]
+        return (float(np.mean(v > 195)), int(v.max()), t) if v.size > 5000 else None
+    except Exception: return None
+with ThreadPoolExecutor(6) as ex:
+    R = [r for r in ex.map(cold, [dt(2026, 5, 1, hh) + timedelta(days=k) for k in range(0, 123) for hh in (12, 15)]) if r]
+R.sort(key=lambda r: r[:2], reverse=True); print("vara 2026: imagini", len(R))
+for r in R[:8]: print("RECE %s sub -54 °C: %.1f%% din zonă, gri max %d" % (r[2].strftime("%Y-%m-%d %H:%M"), 100 * r[0], r[1]))
+z = []
+for r in R:
+    if all(r[2].date() != q.date() for q in z): z.append(r[2])
+    if len(z) == 2: break
+for t in z + [z[0].replace(hour=17), dt(2026, 12, 24, 10), dt(2026, 12, 23, 13, 30)]:
+    for l in ("ir105", "vis06"):
+        try: b = m3857("mtg_fd:%s_hrfi" % l, t)
+        except Exception as e: print("fără", l, t, e); continue
+        e = base64.b64encode(b).decode(); n = "%s_%s" % (l, t.strftime("%Y%m%d%H%M"))
+        for k in range(0, len(e), 8000): print("IMG %s %s" % (n, e[k:k + 8000]))
 for t in C:
     o = bt(t)
     if o is None: continue
