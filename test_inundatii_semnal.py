@@ -22,6 +22,10 @@ assert s.din_amonte(H, np.array([6, 7, 0, 0, 0], np.int8)).max() == 0           
 e = s.ploaie_echivalenta(np.array([0, 5, 30, 50, 100.])); print("echivalent pe sol îmbibat:", e.round(1)); assert (np.diff(e) > 0).all() and (e >= [0, 5, 30, 50, 100]).all()
 s2 = 25400 / 75 - 254; s3 = 25400 / s.cn3() - 254; q = lambda P, S: (P - .2 * S) ** 2 / (P + .8 * S); assert abs(q(e[3], s2) - q(50, s3)) < 1e-6
 u = s.sol(H, np.full(5, 40.), np.array([60, 60, 10, 60, 60.]), 6, D); assert u[0] >= 1 and u[2] == 0 and s.sol(H, np.full(5, 40.), np.full(5, 40.), 6, D).max() == 0
-S = {"d": {"2027-05-%02d" % k: {"r": [10.0] * 90} for k in range(20, 30)}, "st": [[i, "s", 24 + i * .05, 45 + (i % 9) * .1, 0] for i in range(90)]}
-p, _ = s.ploaie5(S, np.array([45.4]), np.array([26.])); assert abs(p[0] - 50) < 1e-6
+st = [[str(i), "s", 24 + i * .05, 45 + (i % 9) * .1, 0] for i in range(90)]
+K = [(T0 - timedelta(hours=k)).strftime("%Y-%m-%dT%H") for k in range(130)]
+sto = {str(i): {k: [1, 2, 3, 4, .5, 6] for k in K} for i in range(90)}
+p, n = s.ploaie5(st, sto, T0, np.array([45.4]), np.array([26.])); assert abs(p[0] - 60) < 1e-6 and n == 90
+for i in range(20): sto[str(i)] = {k: v for k, v in list(sto[str(i)].items())[:90]}                                # 20 de stații cu goluri
+assert s.ploaie5(st, sto, T0, np.array([45.4]), np.array([26.])) == (None, 70)
 print("OK")

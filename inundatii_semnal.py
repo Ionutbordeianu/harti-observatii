@@ -79,23 +79,27 @@ def prag_umed(luna):
     return 53.0 if 4 <= luna <= 10 else 28.0
 
 
-def ploaie5(S, lat, lon, zile=5):
-    """ploaia ultimelor zile pe punctele date, din totalurile zilnice ale stațiilor (invers cu pătratul distanței, 6 stații);
-       (None, nr. de zile) dacă lipsesc zile întregi"""
+ORE5 = 120; PART_ORE = 0.9; MIN_ST5 = 80
+
+
+def ploaie5(st, store, t0, lat, lon):
+    """ploaia ultimelor 120 de ore până la t0, pe punctele date, din valorile orare ale stațiilor (arhiva_orara.json,
+       coloana 4), invers cu pătratul distanței, 6 stații. Intră doar stațiile cu cel puțin 90 % din ore (totalurile zilnice
+       din stations.js au goluri tocmai în zilele cu ploaie). (None, nr. stații) dacă rămân sub 80"""
     from scipy.spatial import cKDTree
-    z = sorted(S["d"])[-zile:]
-    if len(z) < zile:
-        return None, z
-    R = np.array([[np.nan if v is None else float(v) for v in S["d"][q]["r"]] for q in z])
-    bun = np.isfinite(R).all(0)
-    if bun.sum() < 80:
-        return None, z
-    tot = np.maximum(R[:, bun], 0).sum(0)
-    la = np.array([s[3] for s in S["st"]], float)[bun]; lo = np.array([s[2] for s in S["st"]], float)[bun]
-    k = np.cos(np.radians(45.9))
-    d, i = cKDTree(np.c_[la, lo * k]).query(np.c_[lat, lon * k], k=6)
+    keys = [(t0 - timedelta(hours=k)).strftime("%Y-%m-%dT%H") for k in range(ORE5)]
+    P = []
+    for s in st:
+        r = store.get(s[0], {})
+        v = [float(r[k][4]) for k in keys if k in r and len(r[k]) > 4 and r[k][4] is not None and np.isfinite(r[k][4]) and r[k][4] >= 0]
+        if len(v) >= PART_ORE * ORE5:
+            P.append((s[3], s[2], sum(v) * ORE5 / len(v)))
+    if len(P) < MIN_ST5:
+        return None, len(P)
+    P = np.array(P, float); k = np.cos(np.radians(45.9))
+    d, i = cKDTree(np.c_[P[:, 0], P[:, 1] * k]).query(np.c_[lat, np.asarray(lon) * k], k=6)
     w = 1.0 / np.maximum(d, 0.02) ** 2
-    return (tot[i] * w).sum(1) / w.sum(1), z
+    return (P[i, 2] * w).sum(1) / w.sum(1), len(P)
 
 
 def sol(H, dep, p5b, luna, durs):
