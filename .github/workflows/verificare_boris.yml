@@ -33,4 +33,8 @@ jobs:
             _ultima_inund.txt
           key: stare-doar-citire
           restore-keys: stare-
-      - run: python -u verificare_semnal.py
+      - run: |
+          python -u inundatii_tara.py
+          mkdir -p iesire && cp -r inundatii/tara/* iesire/
+      - uses: actions/upload-artifact@v4
+        with: {name: tara, path: iesire}

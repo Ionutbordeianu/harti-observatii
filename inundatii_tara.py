@@ -54,7 +54,8 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import radar_galati as rg          # noqa: E402  fereastra implicită = pagina radar (toată țara), ca drumurile pe țară
-import drumuri_inundatii as dfl     # noqa: E402
+import drumuri_inundatii as dfl
+import inundatii_semnal as sg     # noqa: E402
 import idf_ro                       # noqa: E402
 
 log = logging.getLogger("inundatii_tara")
@@ -627,6 +628,48 @@ def lipsa(H, miss, t0, t, cls, ucls):
     return cls, ucls
 
 
+IAZ_NPZ = os.path.join(DIR, "osm_iazuri.npz")
+
+
+def iazuri():
+    """iazurile din OpenStreetMap (lon, lat, ha), păstrate în inundatii/osm_iazuri.npz și reîmprospătate lunar"""
+    old = None
+    try:
+        S = np.load(IAZ_NPZ); old = S["P"], str(S["date"])
+        if time.time() - float(S["t"]) < OSM_ZILE * 86400:
+            return old
+    except Exception:
+        pass
+    try:
+        t0 = time.time(); os.makedirs(DIR, exist_ok=True); pbf = os.path.join(DIR, "_romania_iaz.osm.pbf")
+        try:
+            import osmium
+        except ImportError:
+            import subprocess
+            subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "osmium"], check=True)
+            import osmium
+        _download(OSM_URL, pbf)
+        try:
+            date = osmium.FileProcessor(pbf).header.get("osmosis_replication_timestamp", "")
+            P = sg.osm_iazuri(pbf)
+        finally:
+            try:
+                os.remove(pbf)
+            except OSError:
+                pass
+        if len(P) < 1000:
+            raise RuntimeError("prea puține iazuri în extrasul OSM (%d)" % len(P))
+        np.savez_compressed(IAZ_NPZ + ".tmp.npz", P=P, date=date, t=time.time())
+        os.replace(IAZ_NPZ + ".tmp.npz", IAZ_NPZ)
+        log.info("OpenStreetMap: %d iazuri și lacuri (%s), %.0f s", len(P), date, time.time() - t0)
+        return P, date
+    except Exception as e:
+        if old is not None:
+            log.warning("iazurile OSM: reîmprospătarea a eșuat (%s); rămân cele vechi", e)
+            return old
+        raise
+
+
 def per_cell(H, ratio):
     """pe fiecare celulă de 1 km: valea (celula de 15") cu raportul cel mai mare (la egalitate, cu bazinul cel mai mare)"""
     w = H.win[H.ci]
@@ -653,6 +696,35 @@ def main():
     # celulele de 1 km cu cel puțin o vale (fundalul hărții: bazinul cel mai mare din celulă)
     vcell = np.zeros(N, bool); vcell[H.win[H.ci]] = True
     amax = np.full(N, np.nan); np.fmax.at(amax, H.win[H.ci], varea)
+    # semnalele timpurii (inundatii_semnal.py); fiecare lipsește singur dacă datele lui nu sunt disponibile
+    wv = H.win[H.ci]
+    sem = {}
+    p5b = None; luna = (now + timedelta(hours=2)).month
+    try:
+        S = json.loads(open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))
+        p5, zile = sg.ploaie5(S, GL.ravel(), GO.ravel())
+        if p5 is not None and (now.date() - datetime.strptime(zile[-1], "%Y-%m-%d").date()).days <= 2:
+            p5b = H.basin_mean(p5[:, None])[:, 0]
+            sem["sol"] = {"zile": [zile[0], zile[-1]], "prag": sg.prag_umed(luna), "max": round(float(p5b.max()), 1),
+                          "mediana": round(float(np.median(p5b)), 1), "vai": int(np.unique(wv[p5b >= sg.prag_umed(luna)]).size)}
+        else:
+            sem["sol"] = {"eroare": "ploaia zilnică a stațiilor lipsește sau e veche"}
+    except Exception as e:
+        log.warning("semnalul de sol: %s", e); sem["sol"] = {"eroare": str(e)[:160]}
+    iaz = None
+    try:
+        P, dz = iazuri()
+        inn, iha, leg = sg.iazuri_pe_vai(H, P, TOP, LEFT, HS, HX, HY, A_MAX)
+        iaz = inn, iha
+        sem["iazuri"] = {"data": dz, "n": int(len(P)), "legate": leg}
+    except Exception as e:
+        log.warning("iazurile: %s", e); sem["iazuri"] = {"eroare": str(e)[:160]}
+
+    def pec(v):                                        # maximul pe celula de 1 km
+        a = np.full(N, np.nan, np.float32); np.fmax.at(a, wv, v.astype(np.float32)); return a.reshape(NY, NX)
+
+    def vcount(v):
+        return np.bincount(np.nan_to_num(pec(v)).astype(int).ravel()[np.unique(wv)], minlength=6).tolist()
     leads = []
     files = []
     for t, _ in fc:
@@ -674,6 +746,20 @@ def main():
         fields = [("ff", fv(cls.astype(np.float32)), 1), ("ffr", fv(np.minimum(np.round(ratio * 100.0), 9999)), 1),
                   ("ffp", fv(dep), 10), ("ffa", fv(np.round(varea)), 1), ("ffd", fv(H.dur.astype(np.float32)), 1),
                   ("pl", fu(ucls.astype(np.float32)), 1), ("plp", fu(a1), 10), ("pl3", fu(a3), 10), ("p15", fu(A[0.25]), 10), ("p30", fu(A[0.5]), 10)]
+        am = sg.din_amonte(H, cls)
+        so = sg.sol(H, dep, p5b, luna, DURS) if p5b is not None else np.zeros(cls.size, np.int8)
+        fields += [("am", pec(am), 1), ("so", pec(so), 1)]
+        semn = {"am": vcount(am), "so": vcount(so)}
+        if L == 0:
+            sc, scr = sg.scenariu(H, pts_b, t, DURS)
+            fields += [("sc", pec(sc), 1), ("scr", pec(np.minimum(np.round(scr * 100.0), 9999)), 1)]
+            if p5b is not None:
+                fields.append(("p5", pec(np.round(p5b, 1)), 10))
+            semn["sc"] = vcount(sc)
+            sw, sce = per_cell(H, scr)
+            q = sw[sc[sw] >= 1]; q = q[np.argsort(-scr[q])][:20]
+            semn["top"] = [[round(float(vlat[k]), 3), round(float(vlon[k]), 3), int(sc[k]), int(round(scr[k] * 100)), int(round(varea[k])),
+                            int(H.dur[k]), int(cls[k]) if cls[k] <= 5 else 0, int(iaz[0][k]) if iaz else None] for k in q]
         nm = "f_%03d.dat" % L
         open(os.path.join(OUT, nm + ".tmp"), "wb").write(rg.pack(fields, 0, 0, NY, NX))
         os.replace(os.path.join(OUT, nm + ".tmp"), os.path.join(OUT, nm))
@@ -681,7 +767,7 @@ def main():
         cs = cls[sv]
         top = sv[(cs >= 1) & (cs <= 5)]
         top = top[np.argsort(-ratio[top])][:20]
-        rez.append({"L": L, "vai": np.bincount(cs, minlength=9).tolist(),
+        rez.append({"L": L, "semnal": semn, "vai": np.bincount(cs, minlength=9).tolist(),
                     "orase": np.bincount(ucls[H.urb], minlength=9).tolist(),
                     "r_max": int(np.max(np.r_[ratio, 0]) * 100),
                     "top": [[round(float(vlat[k]), 3), round(float(vlon[k]), 3), int(cls[k]), int(round(ratio[k] * 100)),
@@ -696,6 +782,8 @@ def main():
     st = [("ffa", np.round(amax).reshape(NY, NX), 1),
           ("zona", np.where(H.ro, H.zone, np.nan).reshape(NY, NX), 1),
           ("urb", np.where(H.urb, H.smod, np.nan).reshape(NY, NX), 1)]
+    if iaz is not None:
+        st += [("iaz", pec(iaz[0]), 1), ("iazha", pec(np.minimum(np.round(iaz[1]), 30000)), 1)]
     open(os.path.join(OUT, "static.dat.tmp"), "wb").write(rg.pack(st, 0, 0, NY, NX))
     os.replace(os.path.join(OUT, "static.dat.tmp"), os.path.join(OUT, "static.dat"))
     KX, KY = rg.KX, rg.KY
@@ -705,7 +793,7 @@ def main():
             "ploaie": src, "leads": files, "h": NY, "w": NX, "north": north, "west": west, "kx": KX, "ky": KY,
             "bounds": [west, north - NY / KY, west + NX / KX, north], "durate": DURS, "durate_oras": list(URB_D), "T": TS,
             "a_min": A_MIN, "a_max": A_MAX, "vai_n": int(vcell.sum()), "vai_15s": int(H.ci.size), "orase_n": int(H.urb.sum()),
-            "relief": H.src, "osm": H.osm, "rezumat": rez}
+            "relief": H.src, "osm": H.osm, "semnale": sem, "rezumat": rez}
     with open(os.path.join(OUT, "index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.INUNDT=" + json.dumps(meta, ensure_ascii=False) + ";\n")
     os.replace(os.path.join(OUT, "index.js.tmp"), os.path.join(OUT, "index.js"))
