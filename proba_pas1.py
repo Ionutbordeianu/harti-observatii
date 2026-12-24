@@ -99,6 +99,16 @@ def revenire(S, copie):
     verifica("Ploaia întârziată se recuperează", c2 == 0 and n2["P"] > 0, n2["P"]); verifica("Temperatura și vântul nu se numără din nou", (n2["T"], n2["W"]) == (n1["T"], n1["W"]))
     pune_stare(stare0); c3, D3, n3 = pas("Aceeași stare, toate măsurătorile deodată", tot)
     verifica("Sosirea pe rând dă exact aceleași sume ca sosirea deodată", c3 == 0 and egale(D2, D3))
+    # o rulare se încheie abia după GIVE_UP_H, fiindcă unele stații nu raportează niciodată: se mută ceasul evaluării înainte
+    real = e.datetime
+
+    class Ceas(real):
+        @classmethod
+        def now(cls, tz=None):
+            return real.now(tz) + e.timedelta(hours=e.GIVE_UP_H + 1)
+    e.datetime = Ceas
+    ruleaza("Trec %d de ore (ceasul evaluării mutat înainte)" % (e.GIVE_UP_H + 1)); D4 = citeste()
+    verifica("Trecerea timpului nu schimbă sumele", egale(D3, D4)); scrie("- În așteptare: %d" % asteptare()); D3 = D4
     n = len(e.evid_citeste()["rulari"]); verifica("Evidența are rulări încheiate, deci verificările de mai jos au ce dubla", n > 0, n)
     verifica("Arhiva trece validarea", e.arhiva_buna(D3), e.arhiva_gresita(D3) or "")
     return D3
@@ -155,7 +165,8 @@ def main():
             for x in sterge:
                 os.remove(os.path.join(e.ED, x))
             reintrodu(copie)
-            c = ruleaza(nume); verifica("Nicio dublură", c == 0 and citeste() == D3)
+            n = asteptare(); c = ruleaza(nume); D = citeste()
+            verifica("Nicio dublură", c == 0 and D == D3, "%d prognoze puse la loc; %s" % (n, ", ".join("%s +%d" % (v, sume(D)[v] - sume(D3)[v]) for v in e.VARS)))
         # memoria pierdută: arhiva se reface de pe site, din copia publicată reală
         shutil.rmtree(e.ED); c = ruleaza("Memoria evaluării pierdută, refăcută de pe site"); D4 = citeste()
         verifica("Arhiva de pe site s-a citit și nu s-a scurtat", c == 0 and len(D4) >= len(D0) and max(D4) >= max(D0), "%d zile, până la %s" % (len(D4), max(D4 or ["–"])))
