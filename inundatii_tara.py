@@ -704,13 +704,13 @@ def main():
         S = json.loads(open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))
         store = json.load(open(os.path.join(HERE, "arhiva_orara.json"), encoding="utf-8"))
         t5 = max((o[0] for o in obs), default=tf).replace(minute=0)
-        p5, ns = sg.ploaie5(S["st"], store, t5, GL.ravel(), GO.ravel())
+        p5, ns, acop = sg.ploaie5(S["st"], store, t5, GL.ravel(), GO.ravel())
         if p5 is not None:
             p5b = H.basin_mean(p5[:, None])[:, 0]
-            sem["sol"] = {"pana": t5.strftime("%Y-%m-%dT%H:%MZ"), "statii": ns, "prag": sg.prag_umed(luna), "max": round(float(p5b.max()), 1),
+            sem["sol"] = {"pana": t5.strftime("%Y-%m-%dT%H:%MZ"), "statii": ns, "acoperire": round(100 * acop), "prag": sg.prag_umed(luna), "max": round(float(p5b.max()), 1),
                           "mediana": round(float(np.median(p5b)), 1), "vai": int(np.unique(wv[p5b >= sg.prag_umed(luna)]).size)}
         else:
-            sem["sol"] = {"eroare": "doar %d stații au ploaia completă pe 5 zile" % ns}
+            sem["sol"] = {"eroare": "doar %d stații au măcar jumătate din ore în ultimele 5 zile" % ns}
     except Exception as e:
         log.warning("semnalul de sol: %s", e); sem["sol"] = {"eroare": str(e)[:160]}
     iaz = None

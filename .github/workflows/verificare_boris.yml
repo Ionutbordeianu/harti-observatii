@@ -1,5 +1,12 @@
 name: Verificare inundatii 2024
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: scriptul de rulat (nu publică nimic)
+        default: verificare_semnal.py
+        type: choice
+        options: [verificare_semnal.py, verificare_boris.py, inundatii_tara.py]
 permissions:
   contents: read
 jobs:
@@ -33,4 +40,8 @@ jobs:
             _ultima_inund.txt
           key: stare-doar-citire
           restore-keys: stare-
-      - run: python -u verificare_semnal.py
+      - run: python -u "$SCRIPT"
+        env:
+          SCRIPT: ${{ inputs.script }}
+      - if: inputs.script == 'inundatii_tara.py'
+        run: python -c "import json;t=open('inundatii/tara/index.js').read();I=json.loads(t.split('=',1)[1].strip().rstrip(';'));print('REZ',I['updated'],I['semnale'],I['rezumat'][0]['semnal'])"

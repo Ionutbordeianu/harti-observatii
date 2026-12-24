@@ -25,7 +25,9 @@ u = s.sol(H, np.full(5, 40.), np.array([60, 60, 10, 60, 60.]), 6, D); assert u[0
 st = [[str(i), "s", 24 + i * .05, 45 + (i % 9) * .1, 0] for i in range(90)]
 K = [(T0 - timedelta(hours=k)).strftime("%Y-%m-%dT%H") for k in range(130)]
 sto = {str(i): {k: [1, 2, 3, 4, .5, 6] for k in K} for i in range(90)}
-p, n = s.ploaie5(st, sto, T0, np.array([45.4]), np.array([26.])); assert abs(p[0] - 60) < 1e-6 and n == 90
-for i in range(20): sto[str(i)] = {k: v for k, v in list(sto[str(i)].items())[:90]}                                # 20 de stații cu goluri
-assert s.ploaie5(st, sto, T0, np.array([45.4]), np.array([26.])) == (None, 70)
+p, n, a = s.ploaie5(st, sto, T0, np.array([45.4]), np.array([26.])); assert abs(p[0] - 60) < 1e-6 and n == 90 and a == 1
+for i in range(20): sto[str(i)] = {k: v for k, v in list(sto[str(i)].items())[:50]}                                # 20 de stații cu goluri
+assert s.ploaie5(st, sto, T0, np.array([45.4]), np.array([26.])) == (None, 70, 0.0)
+for i in range(20): sto[str(i)] = {k: [1, 2, 3, 4, .5, 6] for k in K[:90]}
+p, n, a = s.ploaie5(st, sto, T0, np.array([45.4]), np.array([24.5])); assert 45 - 1e-6 <= p[0] <= 60 and n == 90 and a < 1   # fără completare
 print("OK")

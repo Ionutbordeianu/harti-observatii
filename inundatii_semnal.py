@@ -79,27 +79,28 @@ def prag_umed(luna):
     return 53.0 if 4 <= luna <= 10 else 28.0
 
 
-ORE5 = 120; PART_ORE = 0.9; MIN_ST5 = 80
+ORE5 = 120; PART_ORE = 0.5; MIN_ST5 = 80
 
 
 def ploaie5(st, store, t0, lat, lon):
     """ploaia ultimelor 120 de ore până la t0, pe punctele date, din valorile orare ale stațiilor (arhiva_orara.json,
-       coloana 4), invers cu pătratul distanței, 6 stații. Intră doar stațiile cu cel puțin 90 % din ore (totalurile zilnice
-       din stations.js au goluri tocmai în zilele cu ploaie). (None, nr. stații) dacă rămân sub 80"""
+       coloana 4), invers cu pătratul distanței, 6 stații. Orele lipsă (întreruperi ale fluxului european) NU se completează: rezultatul e
+       ploaia minimă sigură, deci semnalul nu poate apărea din ore inventate. Intră stațiile cu cel puțin jumătate din ore.
+       Întoarce (ploaia, nr. stații, acoperirea medie a orelor); ploaia e None dacă rămân sub 80 de stații"""
     from scipy.spatial import cKDTree
     keys = [(t0 - timedelta(hours=k)).strftime("%Y-%m-%dT%H") for k in range(ORE5)]
-    P = []
+    P = []; ac = []
     for s in st:
         r = store.get(s[0], {})
         v = [float(r[k][4]) for k in keys if k in r and len(r[k]) > 4 and r[k][4] is not None and np.isfinite(r[k][4]) and r[k][4] >= 0]
         if len(v) >= PART_ORE * ORE5:
-            P.append((s[3], s[2], sum(v) * ORE5 / len(v)))
+            P.append((s[3], s[2], sum(v))); ac.append(len(v) / ORE5)
     if len(P) < MIN_ST5:
-        return None, len(P)
+        return None, len(P), 0.0
     P = np.array(P, float); k = np.cos(np.radians(45.9))
     d, i = cKDTree(np.c_[P[:, 0], P[:, 1] * k]).query(np.c_[lat, np.asarray(lon) * k], k=6)
     w = 1.0 / np.maximum(d, 0.02) ** 2
-    return (P[i, 2] * w).sum(1) / w.sum(1), len(P)
+    return (P[i, 2] * w).sum(1) / w.sum(1), len(P), float(np.mean(ac))
 
 
 def sol(H, dep, p5b, luna, durs):
