@@ -249,6 +249,7 @@ def _nr(v):
 
 
 INVALID = "invalid"                # ploaia orei a venit, dar se contrazice: altceva decât lipsa ei (None). Nu ajunge în arhivă: vezi curat()
+TREI_ORE = "3h"                    # (TREI_ORE, mm) în locul ploii orei: s-a primit numai cantitatea pe 3 ore; se rezolvă în deduce_3h
 EPS_MM = 1e-6                      # numai eroarea de reprezentare (0,3 − 0,1 − 0,2 = −5·10⁻¹⁷), nu o toleranță de măsurare
 
 
@@ -304,22 +305,11 @@ def edr_parse(j):
             rows[t] = [max(ws) if ws else None, max(gs) if gs else None, ta[0] if ta else None,
                        wd[0] if wd else None, ploaie_bruta(pr[0]) if pr else None, td[0] if td else None,
                        max(gp) if gp else None, max(g3) if g3 else None, max(g6) if g6 else None]
-    # la orele sinoptice (00, 03, … UTC) stațiile ANM raportează cantitatea pe 3 ore în locul celei orare:
-    # ora lipsă = cantitatea pe 3 ore − cele două ore anterioare (cunoscute); 0 pe 3 ore = 0 în fiecare oră
+    # la orele sinoptice (00, 03, … UTC) stațiile ANM raportează cantitatea pe 3 ore în locul celei orare. Ora se deduce abia în
+    # deduce_3h, după ce răspunsul s-a unit cu a doua adresă și cu arhiva: orele dinainte pot lipsi din răspunsul de acum
     for k3, v3 in p3.items():
-        t3 = datetime.strptime(k3, "%Y-%m-%dT%H")
-        prev = [(t3 - timedelta(hours=h)).strftime("%Y-%m-%dT%H") for h in (1, 2)]
-        r = rows.get(k3)
-        if r is None or r[4] is not None:
-            continue
-        z = [rows[p][4] if p in rows else None for p in prev]
-        if v3 == INVALID:
-            r[4] = INVALID
-        elif v3 == 0.0:                                # 0 pe 3 h după o oră cu ploaie: neconcordanță
-            r[4] = INVALID if any(x not in (None, INVALID, 0.0) for x in z) else 0.0
-        elif None not in z and INVALID not in z:
-            d = v3 - sum(z)                            # se judecă înainte de rotunjire: 0,50 − 0,30 − 0,24 nu este zero
-            r[4] = INVALID if d < -EPS_MM else round(max(d, 0.0), 1)
+        if k3 in rows and rows[k3][4] is None:
+            rows[k3][4] = INVALID if v3 == INVALID else (TREI_ORE, v3)
     return rows
 
 
@@ -376,6 +366,40 @@ def edr_read(ids, base, limita):
     return got, bad
 
 
+def directa(x):
+    """True dacă x este o cantitate orară primită ca atare, nu lipsă, invalidă sau „pe 3 ore”"""
+    return x is not None and x != INVALID and not isinstance(x, tuple)
+
+
+def fara_3h(rows):
+    """(rândurile fără marcajul „pe 3 ore”, {ora: mm pe 3 ore})"""
+    c = {t: r[4][1] for t, r in rows.items() if isinstance(r[4], tuple)}
+    return {t: r[:4] + [None] + r[5:] if t in c else r for t, r in rows.items()}, c
+
+
+def deduce_3h(rows, cereri):
+    """Ploaia orelor sinoptice = cantitatea pe 3 ore − cele două ore dinainte. rows: rândurile stației din arhivă, deja unite cu răspunsul;
+       cereri: {ora: mm pe 3 ore}. O contradicție cu orele dinainte, din răspuns sau numai din arhivă, scoate un 0 și nu scrie altul; o
+       cantitate pozitivă deja primită rămâne. Întoarce câte ore s-au contrazis."""
+    n = 0
+    for k3, v3 in sorted(cereri.items()):
+        t3 = datetime.strptime(k3, "%Y-%m-%dT%H")
+        z = [(rows.get((t3 - timedelta(hours=h)).strftime("%Y-%m-%dT%H")) or [None] * 5)[4] for h in (1, 2)]
+        if v3 == 0.0:                                  # 0 pe 3 h: și ora e 0, dacă nicio oră dinainte nu a avut ploaie
+            d = -1.0 if any(z) else 0.0
+        elif None in z:
+            continue                                   # nu se poate deduce; rămâne ce era în arhivă
+        else:
+            d = v3 - sum(z)                            # se judecă înainte de rotunjire: 0,50 − 0,30 − 0,24 nu este zero
+        if d >= -EPS_MM:
+            rows[k3][4] = round(max(d, 0.0), 1)
+        else:
+            n += 1
+            if rows[k3][4] == 0.0:
+                rows[k3][4] = None
+    return n
+
+
 def merge_row(old, new):
     """rândul nou completează arhiva, nu o șterge: o valoare deja primită rămâne dacă răspunsul nou nu o mai are. Rândul
        din buletinul ANM (10 coloane, incomplet) se înlocuiește întreg, ca până acum.
@@ -385,7 +409,10 @@ def merge_row(old, new):
         return list(new)
     n = max(len(old), len(new))
     a, b = list(old) + [None] * (n - len(old)), list(new) + [None] * (n - len(new))
-    return [y if y not in (None, INVALID) else INVALID if y == INVALID and x in (None, 0.0) else x for x, y in zip(a, b)]
+    r = [y if y not in (None, INVALID) else INVALID if y == INVALID and x in (None, 0.0) else x for x, y in zip(a, b)]
+    if isinstance(r[4], tuple) and directa(a[4]):      # între două răspunsuri: măsurătoarea orei are întâietate față de cea pe 3 ore
+        r[4] = a[4]
+    return r
 
 
 def curat(r):
@@ -490,9 +517,10 @@ def update_store():
     got, n_ids = edr_all([w for w, r in store.items() if r and w.startswith("0-20000-0-15")])
     ninv = 0
     for wsi, rows in got.items():
-        cur = store.setdefault(wsi, {})
+        cur = store.setdefault(wsi, {}); rows, trei = fara_3h(rows)
         for t_, r_ in rows.items():
             x = merge_row(cur.get(t_), r_); ninv += INVALID in x; cur[t_] = curat(x)
+        ninv += deduce_3h(cur, trei)                   # după ce toate rândurile sunt în arhivă
     if ninv:
         log.warning("EUMETNET: ploaia a %d ore-stație se contrazice; rămâne lipsă, nu 0", ninv)
     try:                                              # EUMETNET oprit: ultima oră din buletinul ANM (buletin.py)

@@ -131,6 +131,59 @@ class TestRecuperare(Baza):
             self.assertEqual(self.la(31, S), 12)
         self.assertEqual(len(self.n_()), 1); self.la(32, S); self.assertEqual(self.rec()["ogimet", "P"], 2)     # păstrată și recuperată mai târziu
 
+    def test_eroare_persistenta_la_un_fisier_auxiliar(self):
+        """auditul din PR 31, runda 1, punctul 2: orice fișier de recuperare ar eșua, oficialul se salvează, iar perechile rămân de recuperat"""
+        S = {**CUBUL, IDS[0]: PLIN[IDS[0]]}; T = {("buletin", "T"): 2}; js, npz = e.save_json, np.savez_compressed
+        for care, ramane in (("recuperat.json", "n_"), ("recuperat_copie.json", "n_"), ("n_", "p_"), ("toate", "p_")):
+            for x in os.listdir(self.d):
+                q = os.path.join(self.d, x); e.shutil.rmtree(q) if os.path.isdir(q) else os.remove(q)
+            self.prognoza("1"); self.prognoza("2", W=[np.nan] * 3)
+
+            def rau_js(p, x):
+                if os.path.basename(p).startswith(care + ".") or os.path.basename(p) == care or care == "toate" and "recuperat" in p:
+                    raise OSError("disc")
+                return js(p, x)
+
+            def rau_npz(f, **k):
+                if care in ("n_", "toate") and os.path.basename(getattr(f, "name", str(f))).startswith("n_"):
+                    raise OSError("disc")
+                return npz(f, **k)
+            with mock.patch.object(og, "ACTIV", False), mock.patch.object(e, "save_json", rau_js), mock.patch.object(np, "savez_compressed", rau_npz):
+                self.assertEqual([self.la(31, S), self.la(32, S), self.la(33, S)], [7, 0, 0], care)                  # eroarea ține trei evaluări
+                self.assertEqual(sum(a[0] for z in e.load_json(os.path.join(self.d, "zile.json"), {}).values() for a in z.values()), 7); self.assertEqual(self.rec(), {})
+                self.assertEqual({x[:2] for x in os.listdir(self.d) if x[:2] in ("n_", "p_")}, {ramane}, care); self.assertFalse(os.path.exists(os.path.join(self.d, "_tranzactie")))
+            with mock.patch.object(og, "ACTIV", False):
+                for h in (34, 35, 36):
+                    self.assertEqual(self.la(h, S), 0); self.assertEqual(self.rec(), {k: 2 * n for k, n in T.items()}, care)
+                self.assertEqual([x for x in os.listdir(self.d) if x.startswith("p_")], []); self.assertEqual(sum(a[0] for z in self.zile.values() for a in z.values()), 7)
+
+    def test_rulare_reintrodusa_cat_asteapta_arhivarea(self):
+        npz = np.savez_compressed
+
+        def rau(f, **k):
+            if os.path.basename(getattr(f, "name", str(f))).startswith("n_"):
+                raise OSError("disc")
+            return npz(f, **k)
+        with mock.patch.object(og, "ACTIV", False):
+            with mock.patch.object(np, "savez_compressed", rau):
+                self.prognoza(); self.la(31, CUBUL); self.prognoza(); self.la(32, CUBUL)
+            self.prognoza(); self.la(33, CUBUL); self.prognoza(); self.la(34, CUBUL); self.assertEqual(self.rec(), {("buletin", "T"): 3}); self.assertEqual(self.zile, {})
+
+    def test_reimport_dupa_expirarea_evidentei(self):
+        """auditul din PR 31, runda 1, punctul 3: la +361 h evidența rulării a expirat; aceeași prognoză reintrodusă nu se mai recuperează"""
+        n = [np.nan] * 3; P = lambda: self.prognoza(T=[1, 1, np.nan], W=n, G=n, P=n)
+        P(); self.la(31, GOL); self.assertEqual(self.rec(), {("ogimet", "T"): 2}); self.assertEqual(self.n_(), [])
+        for h in (24 * e.EVID_ZILE - 1, 24 * e.EVID_ZILE, 24 * e.EVID_ZILE + 1, 360, 361, 500):                    # în jurul expirării și după
+            self.la(h, GOL); P(); self.la(h, GOL); self.assertEqual(self.rec(), {("ogimet", "T"): 2}, h); self.assertEqual(self.zile, {})
+        with mock.patch.object(og, "ACTIV", False):                                                               # la fel cu temperatura din buletin
+            self.prognoza("b"); self.la(31, CUBUL); self.assertEqual(self.rec()["buletin", "T"], 3); self.la(360, CUBUL); self.prognoza("b"); self.la(361, CUBUL); self.assertEqual(self.rec()["buletin", "T"], 3)
+
+    def test_ogimet_oprit_nu_foloseste_nici_valorile_vechi(self):
+        self.prognoza("1"); self.la(31, GOL); self.assertEqual(self.rec()["ogimet", "P"], 2); f = open(os.path.join(self.d, "ogimet.json"), "rb").read()
+        with mock.patch.object(og, "ACTIV", False):
+            self.prognoza("2"); self.la(32, GOL); self.assertEqual(self.rec()["ogimet", "P"], 2); self.assertEqual(open(os.path.join(self.d, "ogimet.json"), "rb").read(), f)
+        self.la(33, GOL); self.assertEqual(self.rec()["ogimet", "P"], 4); self.assertEqual(len(self.cereri), 1)
+
     def test_sume_recuperate_stricate(self):
         self.prognoza("1"); self.la(31, CUBUL); open(os.path.join(self.d, "recuperat.json"), "w").write("{"); self.assertEqual(self.rec(), ASTEPTAT)   # din copie
         open(os.path.join(self.d, "recuperat_copie.json"), "w").write("{"); self.prognoza("2"); self.la(32, CUBUL)
@@ -257,7 +310,8 @@ class TestEumetnetTreiOre(unittest.TestCase):
     def pr(self, p3, a, b):
         def c(per, v):
             return {"domain": {"axes": {"t": {"values": [x for x in v]}}}, "ranges": {"precipitation_amount:1.4:sum:" + per: {"values": list(v.values())}}}
-        return o.edr_parse({"coverages": [c("PT1H", {"2026-12-24T04:00:00Z": a, "2026-12-24T05:00:00Z": b}), c("PT3H", {"2026-12-24T06:00:00Z": p3})]})["2026-12-24T06"][4]
+        r, c3 = o.fara_3h(o.edr_parse({"coverages": [c("PT1H", {"2026-12-24T04:00:00Z": a, "2026-12-24T05:00:00Z": b}), c("PT3H", {"2026-12-24T06:00:00Z": p3})]}))
+        inv = o.INVALID in r["2026-12-24T06"]; r = {t: o.curat(x) for t, x in r.items()}; n = o.deduce_3h(r, c3); return o.INVALID if n or inv else r["2026-12-24T06"][4]
 
     def test_diferenta_negativa_ramane_lipsa(self):
         self.assertEqual(self.pr(1.0, .5, .8), o.INVALID); self.assertEqual(self.pr(0.0, .5, 0.0), o.INVALID); self.assertEqual(self.pr(0.0, 0.0, 0.0), 0.0); self.assertEqual(self.pr(1.0, .2, .3), .5); self.assertEqual(self.pr(.5, .2, .3), 0.0)
@@ -277,6 +331,74 @@ class TestEumetnetTreiOre(unittest.TestCase):
         for p3, a, b, x in ((.3, .1, .2, 0.0), (.7, .1, .6, 0.0), (1.1, .4, .7, 0.0), (.6, .1, .2, .3)):           # erorile de reprezentare nu contează
             self.assertEqual(self.pr(p3, a, b), x); self.assertEqual(str(self.pr(p3, a, b)), str(x))                 # nici „−0,0”
         self.assertIsNone(self.pr(1.0, None, .2))                                                                  # o oră dinainte lipsește: lipsă, nu invalid
+
+
+class TestDeducere3h(unittest.TestCase):
+    """auditul din PR 31, runda 1, punctul 1: ora sinoptică se deduce și cu orele dinainte aflate numai în arhivă sau la cealaltă adresă"""
+    W = IDS[0]; Z = "2026-12-24T"
+
+    @staticmethod
+    def rasp(p1, p3):
+        c = lambda per, d: {"domain": {"axes": {"t": {"values": ["2026-12-24T%02d:00:00Z" % h for h in d]}}}, "ranges": {"precipitation_amount:1.4:sum:" + per: {"values": list(d.values())}}}
+        return o.edr_parse({"coverages": [c("PT1H", p1), c("PT3H", p3)]})
+
+    @staticmethod
+    def rand(p):
+        return [2.0, None, 5.0, 90.0, p, 1.0, None, None, None]
+
+    def citeste(self, d, *raspunsuri):
+        """o citire completă, cu arhiva pe disc; raspunsuri: adresa principală, apoi a doua"""
+        got = {}
+        for r in raspunsuri:
+            for t, x in r.items():
+                got[t] = o.merge_row(x, got[t]) if t in got else x
+        c = os.path.join(d, "arhiva_orara.json")
+        with mock.patch.object(o, "STORE", c), mock.patch.object(o, "edr_all", lambda *a: ({self.W: got}, 1)), mock.patch.object(o, "reparare", dict), mock.patch.object(o, "HERE", d), \
+                mock.patch.object(buletin, "complete", lambda *a, **b: 0), ceas_obs():
+            o.update_store()
+        self.assertNotIn(o.TREI_ORE, open(c).read()); self.assertNotIn(o.INVALID, open(c).read()); return json.load(open(c))
+
+    def ploaia(self, S):
+        return [S[self.W].get(self.Z + str(h), [None] * 5)[4] for h in (13, 14, 15)]
+
+    def test_doua_citiri_nicio_comparatie_falsa(self):
+        """0,5 mm la 13 numai în arhivă; răspunsul are 14 = 0 și 3 h = 0 la 15. Ora 15 se contrazice: nu devine 0 și nu intră în scor"""
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(e, "ED", os.path.join(d, "ev")), mock.patch.object(e, "copie_lim", return_value=0):
+            os.makedirs(e.ED); json.dump({self.W: {self.Z + "13": self.rand(.5)}}, open(os.path.join(d, "arhiva_orara.json"), "w")); e.evid_porneste(); n = [np.nan]; Z, H_ = {}, {}
+            e.save_pending("modele", "ICON", "1", [self.W], [e.ep_h(datetime(2026, 12, 24, 15, tzinfo=timezone.utc))], [3], {"P": np.array([[1.0]]), "T": np.array([n]), "W": np.array([n]), "G": np.array([n])}, [1])
+            for p1 in ({14: 0.0}, {13: .5, 14: 0.0}):
+                S = self.citeste(d, self.rasp(p1, {15: 0.0})); self.assertEqual(self.ploaia(S), [.5, 0.0, None])
+                with ceas(datetime(2026, 12, 24, 18, tzinfo=timezone.utc)):
+                    self.assertEqual(e.verify(S, Z, H_), 0)
+            self.assertEqual(Z, {})
+            S = self.citeste(d, self.rasp({13: .5, 14: 0.0, 15: .2}, {})); self.assertEqual(self.ploaia(S), [.5, 0.0, .2])       # măsurătoarea directă venită apoi se ia și se numără
+            with ceas(datetime(2026, 12, 24, 19, tzinfo=timezone.utc)):
+                self.assertEqual(e.verify(S, Z, H_), 1)
+
+    def test_orele_dinainte_din_arhiva_fac_deducerea_posibila(self):
+        with tempfile.TemporaryDirectory() as d:
+            json.dump({self.W: {self.Z + "13": self.rand(.3), self.Z + "14": self.rand(.1)}}, open(os.path.join(d, "arhiva_orara.json"), "w"))
+            self.assertEqual(self.ploaia(self.citeste(d, self.rasp({}, {15: .9}))), [.3, .1, .5])
+
+    def test_lipsa_orelor_dinainte_nu_schimba_arhiva(self):
+        for vechi in (0.0, .4, None):
+            with tempfile.TemporaryDirectory() as d:
+                json.dump({self.W: {self.Z + "15": self.rand(vechi)}}, open(os.path.join(d, "arhiva_orara.json"), "w")); self.assertEqual(self.ploaia(self.citeste(d, self.rasp({14: .1}, {15: .9}))), [None, .1, vechi])
+
+    def test_a_doua_adresa(self):
+        """ora dinainte și măsurătoarea directă pot veni de la cealaltă adresă; directa are întâietate față de deducere"""
+        for a, b, x in ((({14: 0.0}, {15: 0.0}), ({13: .5}, {}), [.5, 0.0, None]), (({13: .1, 14: .1}, {15: .9}), ({15: .6}, {}), [.1, .1, .6]), (({15: .6}, {}), ({13: .1, 14: .1}, {15: .9}), [.1, .1, .6]), (({14: .2}, {}), ({13: .1}, {15: .9}), [.1, .2, .6])):
+            with tempfile.TemporaryDirectory() as d:
+                self.assertEqual(self.ploaia(self.citeste(d, self.rasp(*a), self.rasp(*b))), x)
+
+
+def ceas_obs():
+    """update_store păstrează numai ultimele zile: ora fixată lângă datele testului"""
+    class C(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 24, 18, tzinfo=timezone.utc)
+    return mock.patch.object(o, "datetime", C)
 
 
 class TestArhivaInvalidare(unittest.TestCase):
