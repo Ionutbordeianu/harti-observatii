@@ -1187,6 +1187,7 @@ def main():
         log.warning("cadrele de 500 m nu s-au generat: %s", exc); g500_bounds = None
     # inundații locale și viituri rapide (relief + ploaie observată + prognoză)
     flood = None
+    oras = None
     relief_src = None
     try:
         if obs_rain:
@@ -1197,6 +1198,12 @@ def main():
             pts = dfl.cumulative(None, [(h, np.asarray(a, np.float64).ravel()) for h, a in obs_rain],
                                  [(F["t"], np.asarray(F["rain"], np.float64).ravel()) for F in FC])
             flood = [dfl.hazard(HD, pts, F["t"], area.ravel(), gm) for (F, sn) in snaps]
+            try:                                       # municipiul: treptele pentru străzi inundate (oras_galati.py)
+                import oras_galati as og
+                oras = og.calcul([(t, np.asarray(c)[gm]) for t, c in pts], [(L, F["t"]) for (F, sn), L in zip(snaps, Ls)],
+                                 og.praguri(GL.ravel()[gm], GO.ravel()[gm]), np.asarray(FC[0]["rain"], np.float64).ravel()[gm])
+            except Exception as e:
+                log.warning("străzi inundate în municipiu: calculul a eșuat (%s)", e)
     except Exception as e:
         log.warning("inundații locale: calculul a eșuat (%s)", e)
         flood = None
@@ -1289,6 +1296,8 @@ def main():
         gal = summary_galati(snaps, Ls, groups, lambda F: np.asarray(F["G"]).ravel()[G1])
     gal["poduri"] = bridges_galati(snaps, Ls, rec_p, idx_b,
                                    (snaps5, rec5_p, i5_b, G5["geo"]) if roads5 is not None else None)
+    if oras is not None:
+        gal["oras"] = oras
     if flood is not None:
         gm2 = gm
         gal["inundatii"] = [{"L": L, "t": F["t"].strftime("%Y-%m-%dT%H:%MZ"),
@@ -1815,40 +1824,58 @@ def alert_flood(gal, now):
         topic = open(p, encoding="utf-8").read().strip()
     if not topic or not rows:
         return
-    ff = max(r["ff_max"] for r in rows); pl = max(r["pl_max"] for r in rows)
+    ff = max(r["ff_max"] for r in rows)
+    og = gal.get("oras") or {}; ow = og.get("rows") or []
+    pl = max([r["niv"] for r in ow] or [0]); ct = (og.get("continua") or {}).get("niv", 0)
+    if ct >= 2:                                            # „dacă ploaia continuă” numai de la treapta 2 (mai puține alarme false)
+        pl = max(pl, 1)
     lvl = max(ff, pl)
     try:
         last = json.load(open(ALERT_FL, encoding="utf-8"))
     except Exception:
         last = {"lvl": 0}
-    if lvl > last.get("lvl", 0):
+    # văile și orașul au trepte diferite: fiecare anunță singur când crește. „A trecut” vine abia după 60 de minute fără risc,
+    # altfel ploile de la limita pragului ar trimite mesaje la fiecare rulare
+    lf = last.get("ff", last.get("lvl", 0)); lp = last.get("oras", 0); acum = time.time()
+    if ff > lf or pl > lp:
         why = "nou"
-    elif lvl == 0 and last.get("lvl", 0) > 0:
+    elif lvl == 0 and max(lf, lp) > 0:
+        if acum - last.get("t0", 0) < 3600:
+            return
+        if not last.get("t0"):
+            json.dump(dict(last, t0=acum), open(ALERT_FL, "w", encoding="utf-8"))
+            return
         why = "gata"
     else:
-        if lvl < last.get("lvl", 0):
-            json.dump({"lvl": lvl}, open(ALERT_FL, "w", encoding="utf-8"))
+        if last.get("t0") and lvl > 0:
+            json.dump({"ff": lf, "oras": lp}, open(ALERT_FL, "w", encoding="utf-8"))
         return
     lines = []
     if why == "gata":
         title = "Galați: riscul de inundații locale a trecut (12 h)"
     else:
-        title = "Galați: risc de inundații locale (%s)" % NIV_FL[lvl]
+        title = ("Galați oraș: %s" % og["niv"][pl]) if pl else "Galați: risc de viituri rapide (%s)" % NIV_FL[ff]
         if ff:
             first = next(r for r in rows if r["ff_max"] == ff)
             lines.append("Viituri rapide pe văi (zona de 40 km): %s, la %s." % (NIV_FL[ff], "acum" if first is rows[0] else local_hm(first["t"])))
         if pl:
-            first = next(r for r in rows if r["pl_max"] == pl)
-            lines.append("Ploaie torențială în oraș: %s (max %s mm în 1 h), la %s." % (
-                NIV_FL[pl], str(first["plp_max"]).replace(".", ","), "acum" if first is rows[0] else local_hm(first["t"])))
-    body = json.dumps({"topic": topic, "title": title, "message": "\n".join(lines) or "Fără ploi peste pragurile de 5 ani.",
-                       "priority": 4 if lvl >= 2 else 3, "tags": ["ocean"] if lvl else ["white_check_mark"],
-                       "click": PAGE}).encode("utf-8")
+            first = next((r for r in ow if r["niv"] >= pl), None)
+            if first:
+                k = max(range(len(og["durate"])), key=lambda i: first["mm"][i] / og["praguri"][i][0])
+                dt = og["durate"][k]
+                lines.append("%s: %s mm în %s." % ("Acum" if first["L"] == 0 else "Pe la " + local_hm(first["t"]), str(first["mm"][k]).replace(".", ","),
+                                                   "%d min" % (dt * 60) if dt < 1 else "%d h" % dt))
+            if ct >= 2:
+                lines.append("Dacă ploaia continuă încă %d min în ritmul de acum: %s." % (og["continua"]["peste_min"], og["niv"][ct]))
+            lines.append("De urmărit: Valea Orașului, Barboși, Micro 19, IFR, Milcov. Oficial: ANM, ISU, RO-Alert.")
+    body = json.dumps({"topic": topic, "title": title, "message": "\n".join(lines) or "Nicio ploaie peste praguri în următoarele 12 ore.",
+                       "priority": 4 if ff >= 2 or pl >= 2 else 3, "tags": ["ocean"] if lvl else ["white_check_mark"],
+                       "click": PAGE.rsplit("/", 1)[0] + "/inundatii.html#oras"}).encode("utf-8")
     import urllib.request
     req = urllib.request.Request("https://ntfy.sh/", data=body, headers={"Content-Type": "application/json", "User-Agent": "HartiMeteo-Drumuri/1.0"})
     with urllib.request.urlopen(req, timeout=30) as r:
         r.read()
-    json.dump({"lvl": lvl}, open(ALERT_FL, "w", encoding="utf-8"))
+    json.dump({"ff": ff, "oras": pl}, open(ALERT_FL, "w", encoding="utf-8"))
     log.info("alertă inundații trimisă (%s): %s", why, title)
 
 

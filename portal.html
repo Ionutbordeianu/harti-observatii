@@ -416,7 +416,9 @@ async function rezumate(){if(LOCAL)return;
   if(!istoric('st-drum','d-drum',t,60)){
   let h='La <b>'+fmtH.format(new Date(r0.t))+'</b>: <b>'+D.stari[r0.st]+'</b>'+(Math.max(r0.st_max,r0.stp_max)>r0.st?', pe alocuri '+D.stari[Math.max(r0.st_max,r0.stp_max)]:'')+' · carosabil: minim '+dc(r0.ts_min,1)+' °C, median '+dc(r0.ts_med,1)+' °C';
   h+=w.rec>0?' · în 12 h: <b>'+D.recom[w.rec]+'</b>, '+(w===r0?'de acum':'de la '+fmtH.format(new Date(w.t))):' · fără intervenții în 12 h';
-  setSt('st-drum',h+vechi(t,60));dot('d-drum',w.rec>=3?'r':w.rec>=1?'y':'')}}catch(e){setSt('st-drum','Starea nu poate fi citită acum.')}
+  const O=(D.galati||{}).oras,on=O?Math.max(...O.rows.map(r=>r.niv)):0,oc=O&&O.continua?O.continua.niv:0,of=on?O.rows.find(r=>r.niv===on):null;   // 24.12.2026: străzi inundate în municipiu
+  if(on)h='<b>Ploaie, '+O.niv[on]+'</b> ('+(of.L===0?'acum':'pe la '+fmtH.format(new Date(of.t)))+') · '+h;else if(oc>=2)h='<b>Dacă ploaia continuă: '+O.niv[oc]+'</b> · '+h;
+  setSt('st-drum',h+vechi(t,60));dot('d-drum',w.rec>=3||on>=2?'r':w.rec>=1||on||oc>=2?'y':'')}}catch(e){setSt('st-drum','Starea nu poate fi citită acum.')}
  try{await loadJS(W+'harti-observatii/drumuri_tara/index.js');const T=window.DRUMT;const r=(T.rezumat||[])[0];const t=Date.parse(T.frame);
   if(!r)throw new Error('rezumat indisponibil');
   if(!istoric('st-drumro','d-drumro',t,75)){const n=r.n||T.celule;const pc=k=>{const v=100*(r.rec[k]||0)/n;return v>=0.95?String(Math.round(v)):v<0.05?'<0,1':dc(v,1)},sc=x=>x.replace(/\s*\([^)]*\)/g,'');   // 22.12.2026: 0,3 % apărea „0 %”

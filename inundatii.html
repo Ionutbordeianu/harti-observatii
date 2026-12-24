@@ -32,7 +32,7 @@ details summary{cursor:pointer;color:var(--accent)}
 .ctl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:8px 0 2px;font-size:13px}.ctl select{font:13px var(--body);padding:2px 4px}
 .lk{color:var(--accent);cursor:pointer;text-decoration:underline}
 .hg{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:6px;border:1px solid var(--line);border-radius:4px;background:#fff}.hg img{display:block;width:800px;max-width:none;height:auto}@media(min-width:880px){.hg img{width:100%}}.hgn{font-size:12px;color:var(--muted);margin-top:3px}
-@media(max-width:700px){#nat table,#loc table{display:block;overflow-x:auto}}
+@media(max-width:700px){#nat table,#loc table,#oras table{display:block;overflow-x:auto}}
 </style>
 </head>
 <body>
@@ -60,6 +60,8 @@ details summary{cursor:pointer;color:var(--accent)}
  <h2>Viituri rapide și inundații din ploaie · toată țara (următoarele 12 ore)</h2>
  <div id="nat"></div>
 
+ <h2>Municipiul Galați · risc de străzi inundate (următoarele 12 ore)</h2>
+ <div id="oras"></div>
  <h2>Inundații locale și viituri rapide · Galați și 40 km (următoarele 12 ore)</h2>
  <div id="loc"></div>
 
@@ -128,7 +130,21 @@ function glofas(){const el=document.getElementById('gf');const G=S.glofas;
 function varfTxt(p){const v=String(p.varf||'');if(/^acum/.test(v))return 'acum (cel mai mare debit e la începutul prognozei, apoi scade)';return v}
 // ---------- inundații locale (din pagina de drumuri) ----------
 const FFN=['sub ploaia de 5 ani','peste ploaia de 5 ani','peste ploaia de 10 ani','peste ploaia de 20 de ani','peste ploaia de 50 de ani','peste ploaia de 100 de ani','date incomplete: pericolul poate fi subestimat','date indisponibile: pericolul nu se poate evalua','între ploaia de 2 și de 5 ani: rețelele vechi sau înfundate pot să nu facă față'],FFC=['#e3efe6','#ffd400','#ff8c00','#e0201b','#a0129a','#4b0a5c','#9aa3ab','#5b6470','#c9e265'];
-function local(){const el=document.getElementById('loc');const D=window.DRUM||{};const R=(D.galati||{}).inundatii;
+const OC=['#dfeee4','#ffd400','#ff8c00','#a0129a'];
+function oras(){const el=document.getElementById('oras');const D=window.DRUM||{},O=(D.galati||{}).oras;
+ if(!O){el.innerHTML='<div class="note">indisponibil acum (se calculează odată cu pagina de drumuri)</div>';return}
+ const tag=k=>`<span class="tag" style="background:${OC[k]};color:${k>=3?'#fff':'#111'}">${esc(O.niv[k])}</span>`,dn=d=>d<1?d*60+' min':d+' h';
+ const m=Math.max(...O.rows.map(r=>r.niv)),f=m?O.rows.find(r=>r.niv===m):null,C=O.continua||{niv:0},vechi=Date.now()-Date.parse(D.updated)>90*60000;
+ const best=O.durate.map((d,i)=>Math.max(...O.rows.map(r=>r.mm[i])));
+ el.innerHTML=`${vechi?`<div class="err">date vechi: ultimul calcul ${ago(D.updated)}</div>`:''}<div style="font-size:15px;margin:4px 0 8px"><b>${m?(f.L===0?'Acum: ':'Cel mai mult, '+fmt.format(new Date(f.t))+': '):'Următoarele 12 ore: '}</b>${tag(m)}</div>
+ ${C.niv?`<div style="margin:0 0 8px"><b>Dacă ploaia continuă</b> încă ${C.peste_min} min în ritmul de acum (${nf(C.mm_h,0)} mm/h): ${tag(C.niv)}</div>`:''}
+ <table><tr><th>Ploaia în</th>${O.durate.map(d=>`<th>${dn(d)}</th>`).join('')}</tr>
+ <tr><td><b>Cea mai mare, 12 ore</b></td>${best.map(v=>`<td><b>${nf(v,1)} mm</b></td>`).join('')}</tr>
+ ${['atenție','pericol','pericol mare'].map((n,k)=>`<tr><td><span class="tag" style="background:${OC[k+1]};color:${k===2?'#fff':'#111'}">${n}, de la</span></td>${O.praguri.map(p=>`<td>${nf(p[k],1)} mm</td>`).join('')}</tr>`).join('')}</table>
+ <div class="note" style="margin-top:6px">Treptele sunt ploile care revin o dată la 2, 5 și 20 de ani în Galați. Contează ploaia atinsă pe cel puțin ${O.min_cel} km² din municipiu. Se calculează din radar, pluviometre și prognoză, nu din măsurători pe străzi: nu știm starea gurilor de scurgere, a colectoarelor și a pompelor. Frunzele și gunoiul în guri pot da băltiri și sub prima treaptă. Dacă nivelul Dunării e ridicat, din Valea Orașului apa iese doar prin pompare. Avertizările oficiale vin de la ANM, ISU și RO-Alert. Actualizat ${ago(D.updated)}.</div>
+ <details style="margin-top:8px"><summary><b>Locuri inundate la ploile trecute</b> (din presă)</summary><ul style="margin:6px 0 6px 18px;padding:0">${O.puncte.map(p=>`<li>${esc(p[0])} <span class="note">· ${esc(p[1])}</span></li>`).join('')}</ul></details>
+ <details style="margin-top:6px"><summary><b>Episoadele pe care sunt alese treptele</b></summary><table><tr><th>Data</th><th>Ploaia comunicată (l/mp)</th><th>Ce s-a întâmplat</th></tr>${O.episoade.map(e=>`<tr><td>${esc(e[0])}</td><td>${esc(e[1]||'nu s-a comunicat')}</td><td>${esc(e[2])}</td></tr>`).join('')}</table></details>`}
+function local(){oras();const el=document.getElementById('loc');const D=window.DRUM||{};const R=(D.galati||{}).inundatii;
  if(!R||!D.inundatii||!D.inundatii.ok){el.innerHTML='<div class="note">indisponibil acum (se calculează odată cu pagina de drumuri)</div>';return}
  const tag=k=>`<span class="tag" style="background:${FFC[k]};color:${k>=3&&k!==6&&k!==8?'#fff':'#111'}">${FFN[k]}</span>`;
  el.innerHTML=`<div class="note" style="margin-bottom:6px">Ploaia pe bazinul fiecărei văi (pe durata în care apa ajunge la vale) și, în oraș, ploaia din fiecare punct în 15 min, 30 min, 1 h și 3 h, comparate cu ploaia care revine o dată la 5–100 de ani (curbele IDF actualizate pentru România, 2026). Observații radar + pluviometre, apoi prognoza radar și modelele. Actualizat ${ago(D.updated)}. <a href="drumuri.html?p=ff">Harta, pe pagina Drumuri</a> · metoda e explicată acolo.</div>
