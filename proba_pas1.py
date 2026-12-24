@@ -100,7 +100,7 @@ def revenire(S, copie):
     pune_stare(stare0); c3, D3, n3 = pas("Aceeași stare, toate măsurătorile deodată", tot)
     verifica("Sosirea pe rând dă exact aceleași sume ca sosirea deodată", c3 == 0 and egale(D2, D3))
     # o rulare se încheie abia după GIVE_UP_H, fiindcă unele stații nu raportează niciodată: se mută ceasul evaluării înainte
-    real = e.datetime
+    real = e.datetime; lim = e.hkey(real.now(e.timezone.utc) - e.timedelta(hours=e.OBS_DELAY_H)); po = os.path.join(e.ED, "ore.json"); H3 = e.load_json(po, {})
 
     class Ceas(real):
         @classmethod
@@ -108,7 +108,13 @@ def revenire(S, copie):
             return real.now(tz) + e.timedelta(hours=e.GIVE_UP_H + 1)
     e.datetime = Ceas
     ruleaza("Trec %d de ore (ceasul evaluării mutat înainte)" % (e.GIVE_UP_H + 1)); D4 = citeste()
-    verifica("Trecerea timpului nu schimbă sumele", egale(D3, D4)); scrie("- În așteptare: %d" % asteptare()); D3 = D4
+    # orele mai noi de OBS_DELAY_H nu se puteau evalua înainte; ele, și numai ele, pot aduce comparații
+    H4 = e.load_json(po, {}); pe_ore = {h: {v: sume({"x": H4[h]})[v] - sume({"x": H3.get(h, {})})[v] for v in e.VARS} for h in H4}
+    noi = {h: x for h, x in pe_ore.items() if any(x.values())}
+    scrie("- Comparații noi pe ore UTC: " + ("; ".join("%s: %s" % (h, ", ".join("%s %d" % q for q in x.items())) for h, x in sorted(noi.items())) or "niciuna") + ". Ultima oră evaluabilă înainte: %s" % lim)
+    verifica("Orele deja evaluate nu se schimbă", all(h > lim for h in noi) and all(egale({"x": H3[h]}, {"x": H4[h]}) for h in H3 if h in H4))
+    verifica("Tot ce s-a adăugat vine din orele prea recente înainte", all(sume(D4)[v] - sume(D3)[v] == sum(x[v] for x in noi.values()) for v in e.VARS))
+    scrie("- În așteptare: %d" % asteptare()); D3 = D4
     n = len(e.evid_citeste()["rulari"]); verifica("Evidența are rulări încheiate, deci verificările de mai jos au ce dubla", n > 0, n)
     verifica("Arhiva trece validarea", e.arhiva_buna(D3), e.arhiva_gresita(D3) or "")
     return D3
