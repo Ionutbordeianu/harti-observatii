@@ -35,7 +35,7 @@ for he in sorted(hs) + EP:
             if r.get("vobs") is not None: prof[c] = rg.vpr_update(None, r["vobs"], he)
             if r.get("ml"): ml[c] = r["ml"]
         for c, r in per.items():
-            mlx, mlb, note = rg.ml_for_radar(c, r, ml, FL)
+            mlx, mlb, note = rg.ml_for_radar(c, r, ml.get(c), FL)
             fl = float(np.nanmedian(mlx[2])) if mlx is not None else None
             r["ml_ok"] = note.startswith("radar")
             P = rg.vpr_profile(prof.get(c), fl if fl and fl > 0 else None, r["h0"]); rg.classify(r, mlx, P, mlb)
