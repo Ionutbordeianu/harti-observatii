@@ -301,9 +301,12 @@ def edr_parse(j):
         if r is None or r[4] is not None:
             continue
         if v3 == 0.0:
-            r[4] = 0.0
+            if not any(rows.get(p, [None] * 5)[4] for p in prev):      # 0 pe 3 h după o oră cu ploaie: neconcordanță
+                r[4] = 0.0
         elif all(p in rows and rows[p][4] is not None for p in prev):
-            r[4] = max(0.0, round(v3 - sum(rows[p][4] for p in prev), 1))
+            d = round(v3 - sum(rows[p][4] for p in prev), 1)
+            if d >= 0:                                 # negativ = cele trei valori se contrazic: ora rămâne lipsă, nu devine 0
+                r[4] = d
     return rows
 
 
@@ -472,7 +475,8 @@ def update_store():
     try:                                              # EUMETNET oprit: ultima oră din buletinul ANM (buletin.py)
         import buletin
         s_ = open(os.path.join(DATA, "stations.js"), encoding="utf-8").read()
-        buletin.complete(store, json.loads(s_.split("=", 1)[1].rstrip().rstrip(";\n"))["st"])
+        buletin.complete(store, json.loads(s_.split("=", 1)[1].rstrip().rstrip(";\n"))["st"],
+                         arhiva=os.path.join(HERE, "drumuri_date", "evaluare", "buletin_ore.json"))
     except Exception as e:
         log.warning("buletinul ANM nu a putut fi folosit (%s)", e)
     lim = (datetime.now(timezone.utc) - timedelta(days=DAYS + 2)).strftime("%Y-%m-%dT%H")

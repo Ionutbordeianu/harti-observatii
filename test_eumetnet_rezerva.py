@@ -178,7 +178,7 @@ class TestArhiva(unittest.TestCase):
             json.dump(S, f)
 
     def ruleaza(self, a, b, bul=None):
-        with mock.patch.object(o, "http", Retea(a, b)), mock.patch.object(buletin, "complete", bul or (lambda *x: 0)):
+        with mock.patch.object(o, "http", Retea(a, b)), mock.patch.object(buletin, "complete", bul or (lambda *x, **_: 0)):
             r = o.update_store()
         with open(self.p) as f:
             self.assertEqual(json.load(f), r)
@@ -197,7 +197,7 @@ class TestArhiva(unittest.TestCase):
 
     def test_ambele_oprite_buletinul_ramane(self):
         A = {IDS[0]: {self.h(3): [2.0, 6.0, 9.0, 90.0, 0.7, 8.0, 6.0, None, None]}}; self.scrie(A); chemat = []
-        self.assertEqual(self.ruleaza(None, None, lambda *x: chemat.append(1) or 0), A); self.assertEqual(chemat, [1])
+        self.assertEqual(self.ruleaza(None, None, lambda *x, **_: chemat.append(1) or 0), A); self.assertEqual(chemat, [1])
 
 
 if __name__ == "__main__":

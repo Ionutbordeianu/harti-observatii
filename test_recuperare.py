@@ -1,0 +1,251 @@
+"""Pasul 1b: prognozele rămase fără măsurătoare se păstrează și se recuperează separat; statisticile oficiale rămân exact cele de azi."""
+import copy
+import json
+import os
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from unittest import mock
+
+import numpy as np
+
+import buletin
+import evaluare as e
+import obs_harti as o
+import ogimet as og
+
+IDS = ["0-20000-0-15310", "0-20000-0-15015", "0-20000-0-15999"]                 # a treia nu e pe Ogimet
+T0 = datetime(2026, 12, 24, 4, tzinfo=timezone.utc); H = e.hkey(T0)
+FULL = [2.0, 5.0, 10.0, 90.0, 0.4, 8.0, None, None, None]
+BUL = [2.0, None, 10.0, 90.0, None, 8.0, None, None, None, "buletin"]
+
+
+def mesaj(st, h, t="10100", p="60045", ir="2", extra=""):
+    return "%s,%s,%s,%s,%s,00,AAXX %s%s1 %s %s7480 80902 %s 333 %s %s==" % (st, h[:4], h[5:7], h[8:10], h[11:], h[8:10], h[11:], st, ir, t, p, extra)
+
+
+def ceas(t):
+    class C(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return t
+    return mock.patch.object(e, "datetime", C)
+
+
+class Baza(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); self.d = d.name; self.cereri = []
+        for x in (mock.patch.object(e, "ED", self.d), mock.patch.object(e, "copie_lim", return_value=0), mock.patch.object(og, "descarca", self.descarca),
+                  mock.patch.object(e, "stations", return_value=(IDS, np.array([28.0, 23.9, 23.0]), np.array([45.4, 47.8, 46.0]), IDS))):
+            x.start(); self.addCleanup(x.stop)
+        self.zile, self.ore = {}, {}; self.txt = "\n".join(mesaj(s, H) for s in ("15310", "15015")); self.min = mock.patch.object(e, "REC_MIN_ST", 2); self.min.start(); self.addCleanup(self.min.stop)
+
+    def descarca(self, a, b):
+        self.cereri.append((a, b)); return og.citeste(self.txt)
+
+    def prognoza(self, issue="1", name="ICON", src="modele", t=T0, lead=3, **v):
+        V = {x: np.full((1, 3), 1.0) for x in e.VARS}; V.update({k: np.array([x], float) for k, x in v.items()})
+        if e.evid_semn() is None:
+            e.evid_porneste()
+        e.save_pending(src, name, issue, IDS, [e.ep_h(t)], [lead], V, [1])
+
+    def la(self, h, store):
+        """o evaluare la h ore după T0, cu starea citită de pe disc, ca în main"""
+        with ceas(T0 + timedelta(hours=h)):
+            e.aplica_tranzactia(); self.zile, self.ore = e.load_json(os.path.join(self.d, "zile.json"), {}), e.load_json(os.path.join(self.d, "ore.json"), {})
+            return e.verify(store, self.zile, self.ore)
+
+    def rec(self):
+        R = e.rec_citeste(); return {(s, k.split("|")[2]): a[0] for z in R.values() for s, x in z.items() for k, a in x.items()}
+
+    def n_(self):
+        return sorted(x for x in os.listdir(self.d) if x.startswith("n_"))
+
+
+GOL = {i: {} for i in IDS}; CUBUL = {i: {H: list(BUL)} for i in IDS}; PLIN = {i: {H: list(FULL)} for i in IDS}
+ASTEPTAT = {("ogimet", "T"): 2, ("buletin", "T"): 1, ("ogimet", "W"): 2, ("ogimet", "P"): 2}
+
+
+class TestRecuperare(Baza):
+    def test_separat_si_o_singura_data(self):
+        self.prognoza(); self.assertEqual(self.la(29, CUBUL), 0); self.assertEqual((self.n_(), self.rec(), self.cereri), ([], {}, []))
+        self.assertEqual(self.la(31, CUBUL), 0); self.assertEqual(self.rec(), ASTEPTAT); self.assertEqual((self.zile, self.ore), ({}, {})); self.assertEqual(len(self.cereri), 1)
+        for h in (32, 33, 60):
+            self.assertEqual(self.la(h, CUBUL), 0)
+        self.assertEqual(self.rec(), ASTEPTAT); self.assertEqual(len(self.cereri), 1); self.assertEqual(len(self.n_()), 1)     # rafala și stația fără sursă așteaptă
+        a = e.rec_citeste()["2026-12-24"]["ogimet"]["modele|ICON|P|1–6 h"]; self.assertEqual(a[0], 2); self.assertAlmostEqual(a[3], 2 * (4.0 - 1.0))
+
+    def test_eumetnet_la_timp_nu_lasa_nimic_de_recuperat(self):
+        self.prognoza(); self.assertEqual(self.la(20, PLIN), 12); self.la(40, PLIN); self.assertEqual((self.n_(), self.rec(), self.cereri), ([], {}, []))
+
+    def test_eumetnet_tarziu_are_intaietate_si_nu_intra_oficial(self):
+        self.prognoza(); self.txt = ""; self.la(31, GOL); self.assertEqual(self.rec(), {}); n = self.la(35, PLIN)
+        self.assertEqual((n, self.zile), (0, {})); self.assertEqual(self.rec(), {("eumetnet_tarziu", v): 3 for v in e.VARS}); self.assertEqual(self.n_(), [])
+
+    def test_statie_lipsa_obisnuita_nu_e_oprire(self):
+        S = {**PLIN, IDS[2]: {}}; self.prognoza(); self.la(31, S); self.assertEqual((self.n_(), self.cereri), ([], []))
+
+    def test_reintroducerea_nu_dubleaza(self):
+        self.prognoza(); self.la(31, CUBUL)
+        for h in (32, 34, 50):
+            self.prognoza(); self.la(h, CUBUL)
+        self.assertEqual(self.rec(), ASTEPTAT); self.assertEqual(self.zile, {})
+
+    def test_ogimet_cazut_apoi_revenit_si_limita_cererilor(self):
+        self.prognoza(); t, self.txt = self.txt, ""
+        for h in range(31, 34):
+            self.la(h, GOL)
+        self.txt = t; self.la(34, GOL); self.assertEqual(self.rec(), {k: n for k, n in ASTEPTAT.items() if k[0] == "ogimet"}); self.assertEqual(len(self.cereri), 4)
+        self.la(35, GOL); self.assertEqual(len(self.cereri), 4)
+
+    def test_cererile_se_opresc(self):
+        self.prognoza(); self.txt = ""
+        for h in range(31, 45):
+            self.la(h, GOL)
+        self.assertEqual(len(self.cereri), e.REC_CERERI)
+
+    def test_o_eroare_la_recuperare_nu_atinge_oficialul(self):
+        self.prognoza("1"); self.prognoza("2", t=T0 + timedelta(hours=20)); S = {i: {e.hkey(T0 + timedelta(hours=20)): list(FULL)} for i in IDS}
+        with mock.patch.object(e, "rec_numara", side_effect=RuntimeError):
+            self.assertEqual(self.la(31, S), 12)
+        self.assertEqual(len(self.n_()), 1); self.la(32, S); self.assertEqual(self.rec()["ogimet", "P"], 2)     # păstrată și recuperată mai târziu
+
+    def test_sume_recuperate_stricate(self):
+        self.prognoza("1"); self.la(31, CUBUL); open(os.path.join(self.d, "recuperat.json"), "w").write("{"); self.assertEqual(self.rec(), ASTEPTAT)   # din copie
+        open(os.path.join(self.d, "recuperat_copie.json"), "w").write("{"); self.prognoza("2"); self.la(32, CUBUL)
+        self.assertIsNone(e.rec_citeste()); self.assertEqual(len(self.n_()), 2)                                   # nu se scrie peste ele; prognoza e păstrată
+
+    def test_fisier_pastrat_stricat(self):
+        self.prognoza(); self.la(31, GOL); open(os.path.join(self.d, self.n_()[0]), "wb").write(b"x"); self.la(32, GOL); self.assertEqual(len(self.n_()), 1)
+
+    def test_expira_dupa_30_de_zile(self):
+        self.prognoza(); self.txt = ""; self.la(31, GOL); self.assertEqual(len(self.n_()), 1); self.la(24 * 31, GOL); self.assertEqual(self.n_(), [])
+
+    def test_ponderi_clasament_pagina_nu_citesc_recuperatul(self):
+        self.prognoza("1"); self.la(31, CUBUL); w = (e.weights(self.zile), e.ranking(self.zile, self.ore), e.summarize(self.zile, self.ore)); R = e.rec_citeste()
+        for z in R.values():
+            for s in z.values():
+                for a in s.values():
+                    a[2] *= 1000
+        e.save_json(os.path.join(self.d, "recuperat.json"), R); self.la(32, CUBUL)
+        self.assertEqual(w, (e.weights(self.zile), e.ranking(self.zile, self.ore), e.summarize(self.zile, self.ore)))
+
+    def test_oprire_la_orice_operatie_pe_disc(self):
+        reale = {(m, f): getattr(m, f) for m, f in ((os, "replace"), (os, "remove"), (os, "makedirs"), (e.shutil, "rmtree"), (np, "savez_compressed"), (json, "dump"))}; opriri = 0
+        for pas in range(1, 120):
+            for x in os.listdir(self.d):
+                q = os.path.join(self.d, x); e.shutil.rmtree(q) if os.path.isdir(q) else os.remove(q)
+            for i in "123":
+                self.prognoza(i)
+            self.prognoza("4", t=T0 + timedelta(hours=20)); S = copy.deepcopy(CUBUL); k = [0]
+            for i in IDS:
+                S[i][e.hkey(T0 + timedelta(hours=20))] = list(FULL)
+
+            def cu(f):
+                def g(*a, **b):
+                    k[0] += 1
+                    if k[0] == pas:
+                        raise KeyboardInterrupt
+                    return f(*a, **b)
+                return g
+            ps = [mock.patch.object(m, f, cu(r)) for (m, f), r in reale.items()]
+            for x in ps:
+                x.start()
+            try:
+                self.la(31, S); oprit = False
+            except KeyboardInterrupt:
+                oprit = True
+            finally:
+                for x in ps:
+                    x.stop()
+            opriri += oprit
+            self.la(32, S); self.la(33, S)
+            self.assertEqual(self.rec(), {k_: 3 * n for k_, n in ASTEPTAT.items()}, "oprire la pasul %d" % pas); self.assertEqual(sum(a[0] for z in self.zile.values() for a in z.values()), 12)
+            if not oprit:
+                break
+        self.assertFalse(oprit); self.assertGreater(opriri, 20)
+
+    def test_oficialul_e_identic_cu_codul_de_azi(self):
+        """secvențe la întâmplare: observații care sosesc, întârzie sau lipsesc; oficialul trebuie să iasă la fel, cu și fără pasul 1b"""
+        q = np.random.default_rng(3); gol = lambda *a, **k: ([], [], {})
+        for proba in range(12):
+            ev = [(h, {i: {e.hkey(T0 + timedelta(hours=j)): (list(FULL) if x < .4 else list(BUL) if x < .7 else None) for j, x in enumerate(q.random(12))} for i in IDS}) for h in range(6, 60, 5)]
+            for _, S in ev:
+                for r in S.values():
+                    for h in [h for h, v in r.items() if v is None]:
+                        del r[h]
+            val = q.uniform(0, 5, (12, 4, 3)); rez = []
+            for fara in (False, True):
+                for x in os.listdir(self.d):
+                    p = os.path.join(self.d, x); e.shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+                for j in range(12):
+                    self.prognoza(str(j), t=T0 + timedelta(hours=j), **{v: val[j, n] for n, v in enumerate(e.VARS)})
+                with mock.patch.object(e, "rec_numara", gol) if fara else mock.patch.object(e, "REC_ZILE", 30), mock.patch.object(e, "rec_pastreaza", lambda rl, d, R: (rl, None)) if fara else mock.patch.object(e, "KEEP_DAYS", 400):
+                    n = [self.la(h, S) for h, S in ev]
+                rez.append((n, self.zile, self.ore, e.load_json(os.path.join(self.d, "evidenta.json"), {}), sorted(x for x in os.listdir(self.d) if x.startswith("p_"))))
+            self.assertEqual(rez[0], rez[1])
+
+
+class TestOgimet(unittest.TestCase):
+    def p(self, *m, h="2026-12-24T06"):
+        return og.ploaia_orei(og.citeste("\n".join(m)), IDS[0], h)
+
+    def ora(self, p3, p1, p2, ir="2"):
+        return self.p(mesaj("15310", "2026-12-24T04", p=p1), mesaj("15310", "2026-12-24T05", p=p2), mesaj("15310", "2026-12-24T06", p=p3, ir=ir))
+
+    def test_exemplul_din_audit(self):
+        """3 h = 1 mm, orele 0,5 și 0,8: −0,3 mm nu înseamnă „fără ploaie”"""
+        self.assertEqual(self.ora("60017", "69955", "69985"), (None, "neconcordanță"))
+
+    def test_reconstructie(self):
+        self.assertEqual(self.ora("69967", "69915", "69925"), (.3, "3h−2h")); self.assertEqual(self.ora("60007", "60005", "60005"), (0.0, "3h=0"))
+        self.assertEqual(self.ora("60007", "69925", "60005"), (None, "neconcordanță")); self.assertEqual(self.ora("60017", "69955", "69955"), (None, "sub rotunjire"))
+        self.assertEqual(self.ora("60057", "69955", "69955"), (4.0, "3h−2h")); self.assertEqual(self.ora("69967", "", "69925")[0], None)
+
+    def test_lipsa_nu_devine_zero(self):
+        for ir in "34":
+            self.assertEqual(self.p(mesaj("15310", "2026-12-24T06", p="", ir=ir))[0], None)
+        self.assertEqual(self.p()[0], None); self.assertEqual(self.p("15310,2026,12,24,06,00,AAXX 24061 15310 NIL==")[0], None)
+
+    def test_mesaj_real(self):
+        r = og.decodeaza("AAXX 23001 15015 01556 81201 10054 20044 39544 42760 51019 69911 71062 885// 333 55005 20226 55300 20000 58033 69917 91002 90710 91102 555 60005==")
+        self.assertEqual((r["T"], round(r["W"], 1), r["P"]), (5.4, 3.6, {6: .1, 3: .1})); self.assertNotIn("G", r)
+
+    def test_alta_statie_sau_alta_ora_in_mesaj(self):
+        self.assertEqual(og.citeste("15310,2026,12,24,06,00,AAXX 24051 15310 27480 80902 10100=="), {}); self.assertEqual(og.citeste("15310,2026,12,24,06,00,AAXX 24061 15015 27480 80902 10100=="), {})
+        self.assertEqual(og.citeste("<html>eroare</html>"), {})
+
+
+class TestEumetnetTreiOre(unittest.TestCase):
+    def pr(self, p3, a, b):
+        def c(per, v):
+            return {"domain": {"axes": {"t": {"values": [x for x in v]}}}, "ranges": {"precipitation_amount:1.4:sum:" + per: {"values": list(v.values())}}}
+        return o.edr_parse({"coverages": [c("PT1H", {"2026-12-24T04:00:00Z": a, "2026-12-24T05:00:00Z": b}), c("PT3H", {"2026-12-24T06:00:00Z": p3})]})["2026-12-24T06"][4]
+
+    def test_diferenta_negativa_ramane_lipsa(self):
+        self.assertIsNone(self.pr(1.0, .5, .8)); self.assertIsNone(self.pr(0.0, .5, 0.0)); self.assertEqual(self.pr(0.0, 0.0, 0.0), 0.0); self.assertEqual(self.pr(1.0, .2, .3), .5); self.assertEqual(self.pr(.5, .2, .3), 0.0)
+
+
+class TestPrimaOra(unittest.TestCase):
+    def test_prima_ora_a_opririi_se_pastreaza(self):
+        """EUMETNET se oprește după 02 UTC. Completarea publicată pornește ca până acum, de la 04; temperatura orei 03 se pune deoparte"""
+        ST = [["s%d" % i, "S%d" % i, 25.0 + i / 100, 45.0] for i in range(120)]; S = {s[0]: {"2026-12-24T02": list(FULL)} for s in ST}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(buletin, "parse", lambda D, st: (D, {s[0]: [1.0, None, 7.0 + D.hour, 0, None, 1.0, None, None, None, "buletin"] for s in st}, [])):
+            c = os.path.join(d, "x", "buletin_ore.json"); n = []
+            for h in (2, 3, 4):
+                t = datetime(2026, 12, 24, h, tzinfo=timezone.utc); n.append(buletin.complete(S, ST, t + timedelta(minutes=50), lambda: t, arhiva=c))
+            B = json.load(open(c)); self.assertEqual(sorted(B), ["2026-12-24T%02d" % h for h in (2, 3, 4)]); self.assertEqual(B["2026-12-24T03"]["s5"], 10.0)
+            self.assertEqual(n, [0, 0, 120]); self.assertNotIn("2026-12-24T03", S["s0"])                          # ce se publică nu s-a schimbat
+            def cade(): raise OSError("oprit")
+            with self.assertRaises(OSError):
+                buletin.complete(S, ST, datetime(2026, 12, 24, 5, 50, tzinfo=timezone.utc), cade, arhiva=c)
+            self.assertEqual(json.load(open(c)), B)
+
+
+class TestPrimaOraEvaluare(Baza):
+    def test_ora_03_din_fisierul_separat(self):
+        e.save_json(os.path.join(self.d, "buletin_ore.json"), {H: {i: 10.0 for i in IDS}}); self.prognoza(); self.txt = ""; self.la(31, GOL); self.assertEqual(self.rec(), {("buletin", "T"): 3})
+
+
+if __name__ == "__main__":
+    unittest.main()
