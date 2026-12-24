@@ -51,7 +51,7 @@ def pana_la(j, t):
 
 
 def reda(m, ore):
-    d = tempfile.mkdtemp(); p = os.path.join(d, "a.json"); json.dump({w: {t: r for t, r in x.items() if t < LIM} for w, x in S0.items()}, open(p, "w")); n = collections.Counter()
+    d = tempfile.mkdtemp(); p = os.path.join(d, "a.json"); json.dump({w: {t: r for t, r in x.items() if t < LIM} for w, x in S0.items() if not w.startswith("_")}, open(p, "w")); n = collections.Counter()
     for t in ore:
         class C(datetime):
             @classmethod
@@ -63,7 +63,7 @@ def reda(m, ore):
         with mock.patch.object(m, "STORE", p), mock.patch.object(m, "HERE", d), mock.patch.object(m, "DATA", d), mock.patch.object(m, "reparare", dict), mock.patch.object(m, "datetime", C), \
                 mock.patch.object(m, "edr_ids", lambda *a: poz), mock.patch.object(m, "edr_read", citeste), mock.patch.object(buletin, "complete", lambda *a, **k: 0):
             m.update_store()
-    return json.load(open(p)), n
+    return {w: x for w, x in json.load(open(p)).items() if not w.startswith("_")}, n                     # fără proveniența ploii
 
 
 logging.disable(50); ORE = [ACUM - timedelta(hours=k) for k in range(24, -1, -1)]
@@ -74,11 +74,13 @@ for w in sorted(set(A) | set(B)):
         if t < LIM:
             rau += A[w].get(t) != B[w].get(t); continue
         x, y = A[w].get(t, [None] * 9), B[w].get(t, [None] * 9); rau += x[:4] + x[5:] != y[:4] + y[5:]; f = lambda p: "lipsă" if p is None else "0" if p == 0 else ">0"
-        N["egale" if x[4] == y[4] else "main %s → ramura %s" % (f(x[4]), f(y[4]))] += 1; N["ploaie >0"] += bool(y[4])
+        N["egale, lipsă în ambele" if x[4] is None and y[4] is None else "egale, cu valoare" if x[4] == y[4] else "main %s → ramura %s" % (f(x[4]), f(y[4]))] += 1; N["ploaie >0"] += bool(y[4])
         if x[4] != y[4] and len(ex) < 15:
             ex.append((w[-5:], t, x[4], y[4]))
 print("ore-stație din ultimele ore, ploaia:", dict(N)); print("exemple (stație, oră, main, ramura):", ex)
 print("alte coloane sau ore mai vechi diferite:", rau)
 D = [(w[-5:], t, B[w][t][4], U.get(w, {}).get(t, [None] * 5)[4]) for w in B for t in B[w] if t >= LIM and B[w][t][4] != U.get(w, {}).get(t, [None] * 5)[4]]
 print("ramura, 25 de citiri succesive față de o singură citire la sfârșit: %d diferențe %s" % (len(D), D[:10]))
-sys.exit(1 if rau else 0)
+NEEX = sum(k for x, k in N.items() if x.startswith("main ") and x != "main 0 → ramura lipsă")
+print("REZULTAT", "diferențe neexplicate la ploaie: %d; alte coloane: %d; citiri succesive față de una singură: %d" % (NEEX, rau, len(D)), "| 0 din main devenit lipsă (contradicție, așteptat):", N["main 0 → ramura lipsă"])
+sys.exit(1 if rau or NEEX or D or not N["egale, cu valoare"] else 0)
