@@ -33,4 +33,4 @@ jobs:
             _ultima_inund.txt
           key: stare-doar-citire
           restore-keys: stare-
-      - run: python verificare_boris.py era5 icon_eu ecmwf_ifs025 gfs_seamless meteofrance_seamless
+      - run: python verificare_semnal.py
