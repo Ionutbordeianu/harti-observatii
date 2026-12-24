@@ -5215,6 +5215,8 @@ def publish():
     # pagina „Satelit” (statică: imaginile EUMETSAT se cer direct din browser)
     if os.path.exists(os.path.join(HERE, "satelit.html")):
         mine.append(("satelit.html", os.path.join(HERE, "satelit.html")))
+    if os.path.exists(os.path.join(HERE, "satelit_culori.js")):       # infraroșu colorat și „sandwich” (24.12.2026)
+        mine.append(("satelit_culori.js", os.path.join(HERE, "satelit_culori.js")))
     # pagina „Precipitații 0–8 h” (datele ei sunt în radar/: mg_ultima.dat, mg_index.js)
     if os.path.exists(os.path.join(HERE, "merge.html")):
         mine.append(("merge.html", os.path.join(HERE, "merge.html")))
