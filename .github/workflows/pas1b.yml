@@ -61,4 +61,6 @@ jobs:
             /alaro_harti.py
             /cloud_patch.py
             /relief_aladin.npy
-      - run: python valideaza_alaro.py
+      - run: timeout 900 python -u valideaza_alaro.py 1
+      - if: ${{ !cancelled() }}
+        run: timeout 1300 python -u valideaza_alaro.py 2
