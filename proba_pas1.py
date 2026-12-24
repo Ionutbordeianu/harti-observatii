@@ -66,6 +66,44 @@ def reintrodu(sursa):
             shutil.copy2(os.path.join(sursa, x), e.ED)
 
 
+def pune_stare(sursa):
+    shutil.rmtree(e.ED); shutil.copytree(sursa, e.ED)
+
+
+def egale(a, b):
+    return a.keys() == b.keys() and all(a[z].keys() == b[z].keys() and all(abs(x - y) <= 1e-6 * max(1, abs(x)) for k in a[z] for x, y in zip(a[z][k], b[z][k])) for z in a)
+
+
+def revenire(S, copie):
+    """Simulează, peste prognozele reale în așteptare, revenirea EUMETNET pentru orele care au acum doar buletin: întâi temperatura și
+       vântul (valorile reale din buletin), apoi ploaia și rafala (valori de probă). Verifică numărarea, nu calitatea prognozei."""
+    scrie("\n### Revenirea EUMETNET, simulată pe prognozele reale\n")
+    gol, doar_tw, tot, n = {}, {}, {}, 0
+    for w, r in S.items():
+        for d in (gol, doar_tw, tot):
+            d[w] = dict(r)
+        for h, a in r.items():
+            if len(a) > 9:
+                b = list(a[:9]); b[1] = b[4] = None; doar_tw[w][h] = b
+                c = list(b); c[1], c[4] = round((b[0] or 0) * 1.5, 1), float(int(w[-2:]) % 3) / 2; tot[w][h] = c; n += 1
+    scrie("- Ore-stație completate: %d" % n)
+    stare0 = os.path.join(e.HERE, "_proba_inainte"); shutil.copytree(e.ED, stare0); D0 = citeste(); s0 = sume(D0)
+
+    def pas(nume, St):
+        e.save_json(o.STORE, St); c = ruleaza(nume); D = citeste(); s = sume(D)
+        scrie("- Comparații în plus față de început: " + ", ".join("%s %d" % (v, s[v] - s0[v]) for v in e.VARS) + "; în așteptare: %d" % asteptare())
+        return c, D, {v: s[v] - s0[v] for v in e.VARS}
+    c1, D1, n1 = pas("Sosesc temperatura și vântul, ploaia nu", doar_tw)
+    verifica("Temperatura și vântul se numără, ploaia rămâne în așteptare", c1 == 0 and n1["T"] > 0 and n1["W"] > 0 and n1["P"] == 0)
+    c2, D2, n2 = pas("Sosește și ploaia", tot)
+    verifica("Ploaia întârziată se recuperează", c2 == 0 and n2["P"] > 0, n2["P"]); verifica("Temperatura și vântul nu se numără din nou", (n2["T"], n2["W"]) == (n1["T"], n1["W"]))
+    pune_stare(stare0); c3, D3, n3 = pas("Aceeași stare, toate măsurătorile deodată", tot)
+    verifica("Sosirea pe rând dă exact aceleași sume ca sosirea deodată", c3 == 0 and egale(D2, D3))
+    n = len(e.evid_citeste()["rulari"]); verifica("Evidența are rulări încheiate, deci verificările de mai jos au ce dubla", n > 0, n)
+    verifica("Arhiva trece validarea", e.arhiva_buna(D3), e.arhiva_gresita(D3) or "")
+    return D3
+
+
 def main():
     scrie("## Proba pasului 1\n")
     verifica("Ultimul set de produse preluat", apply_products(e.HERE))
@@ -110,7 +148,7 @@ def main():
         g = lambda *a: None
         g.__name__ = f; setattr(e, f, g)
     try:
-        ruleaza("Fără capturi noi"); D3 = citeste()
+        D3 = revenire(S, copie)
         # rulările încheiate acum, reintroduse din copia de la început, cu evidența întreagă și apoi cu fișierul principal șters
         for nume, sterge in (("Rulări reintroduse, evidența întreagă", ()), ("Rulări reintroduse, evidența principală ștearsă", e.EVID[:1]),
                              ("Rulări reintroduse, evidența și copia șterse", e.EVID)):
