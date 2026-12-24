@@ -20,4 +20,15 @@ b = go(g(2, (10, 24, 30, 30, 30))); print(b["title"], "|", b["message"]); assert
 assert go(g(0)) is None; T[0] += 3700; c = go(g(0)); print(c["title"]); assert "a trecut" in c["title"]; assert go(g(0)) is None
 e = go(g(0, ct=2)); print(e["title"], "|", e["message"]); assert "Dacă ploaia continuă" in e["message"]
 f = go(g(0, ff=2, ct=2)); assert "Viituri rapide" in f["message"]
-print("OK")
+print("OK 1")
+# fără pluviometre: un singur calcul nu trimite nimic; al doilea trimite, marcat neconfirmat, cu treapta cea mai mică din cele două
+import json as _j
+_j.dump({"lvl": 0}, open(d.ALERT_FL, "w"))
+def np_(ff, pluv=0):
+    x = g(0, ff=ff); x["inund_max"] = {"lat": 45.716, "lon": 27.88, "mm": 42.7, "h": 4, "t": "2027-06-01T10:00Z", "ore_obs": 4, "ore_pluv": pluv}; return x
+T[0] += 1e5; assert go(np_(5)) is None; T[0] += 60; assert go(np_(5)) is None
+T[0] += 900; h = go(np_(1)); print(h["title"], "|", h["message"]); assert h["title"].startswith("Neconfirmat") and "5 ani" in h["title"] and h["priority"] == 3
+T[0] += 900; assert go(np_(1)) is None
+_j.dump({"lvl": 0}, open(d.ALERT_FL, "w")); k = go(np_(2, 2)); print(k["title"]); assert not k["title"].startswith("Neconf") and k["priority"] == 4 and "42,7 mm în 4 h" in k["message"]
+_j.dump({"lvl": 0}, open(d.ALERT_FL, "w")); T[0] += 1e5; assert go(np_(5)) is None; T[0] += 900; assert go(np_(0)) is None; T[0] += 5000; assert go(np_(0)) is None
+print("OK 2")

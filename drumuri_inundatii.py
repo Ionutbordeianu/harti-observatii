@@ -375,7 +375,9 @@ def cumulative(times, rates_obs, frames):
                 prev_r = np.nan_to_num(r); continue
             dt = (t - prev_t).total_seconds() / 3600.0
             r = np.nan_to_num(r)
-            C = C + 0.5 * (prev_r + r) * dt
+            # gol lung între ultima oră analizată și prima imagine: intensitatea unui singur moment nu se întinde pe tot golul
+            m = np.minimum(prev_r, r) if (rates_obs and prev_t is tA and dt > 1 / 3) else 0.5 * (prev_r + r)
+            C = C + m * dt
             pts.append((t, C.copy())); prev_t, prev_r = t, r
     return pts
 

@@ -791,7 +791,7 @@ def main():
     KX, KY = rg.KX, rg.KY
     north = float(GL[0, 0]) + 0.5 / KY; west = float(GO[0, 0]) - 0.5 / KX
     meta = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "frame": tf.strftime("%Y-%m-%dT%H:%MZ"),
-            "obs": [obs[0][0].strftime("%Y-%m-%dT%H:00Z"), obs[-1][0].strftime("%Y-%m-%dT%H:00Z")] if obs else None,
+            "obs": [obs[0][0].strftime("%Y-%m-%dT%H:00Z"), obs[-1][0].strftime("%Y-%m-%dT%H:%MZ")] if obs else None,
             "ploaie": src, "leads": files, "h": NY, "w": NX, "north": north, "west": west, "kx": KX, "ky": KY,
             "bounds": [west, north - NY / KY, west + NX / KX, north], "durate": DURS, "durate_oras": list(URB_D), "T": TS,
             "a_min": A_MIN, "a_max": A_MAX, "vai_n": int(vcell.sum()), "vai_15s": int(H.ci.size), "orase_n": int(H.urb.sum()),
