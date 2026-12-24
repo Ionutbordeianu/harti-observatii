@@ -39,12 +39,24 @@ def pagina(name, ref):
     return R
 
 
+ST_OG = "15015 15020 15090 15108 15120 15150 15170 15200 15230 15260 15280 15292 15310 15335 15346 15350 15360 15410 15420 15450 15460 15470 15480".split()
+
+
 def openmeteo(name, ref):
-    alt = e.station_alt(); el = ",".join("nan" if name in ("ICON", "ECMWF") or not np.isfinite(x) else "%.0f" % x for x in alt)
+    """rulările vechi: numai stațiile Ogimet, singurele cu măsurători atunci (cereri mici)"""
+    ALE = [n for n, i in enumerate(IDS) if ref.day == 23 or i[-5:] in ST_OG]
+    alt = e.station_alt(); el = ",".join("nan" if name in ("ICON", "ECMWF") or not np.isfinite(alt[n]) else "%.0f" % alt[n] for n in ALE)
     u = ("https://single-runs-api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&elevation=%s&models=%s&run=%s&forecast_hours=73&hourly=temperature_2m,wind_speed_10m,precipitation&timezone=GMT&timeformat=unixtime"
-         % (",".join("%.4f" % x for x in LAT), ",".join("%.4f" % x for x in LON), el, OM[name], ref.strftime("%Y-%m-%dT%H:%M")))
-    J = json.loads(e.http(u, timeout=120)); R = {v: np.full((72, len(IDS)), np.nan) for v in V}
-    for n, x in enumerate(J):
+         % (",".join("%.4f" % LAT[n] for n in ALE), ",".join("%.4f" % LON[n] for n in ALE), el, OM[name], ref.strftime("%Y-%m-%dT%H:%M")))
+    for proba in range(4):
+        try:
+            J = json.loads(e.http(u, timeout=120)); break
+        except Exception:
+            if proba == 3:
+                raise
+            time.sleep(62)
+    R = {v: np.full((72, len(IDS)), np.nan) for v in V}
+    for n, x in zip(ALE, J):
         for q, t in enumerate(x["hourly"]["time"]):
             h = (t - int(ref.timestamp())) // 3600
             if 1 <= h <= 72:
@@ -61,7 +73,7 @@ for ref in RUL:
         try:
             F[ref, m] = pagina(m, ref) if m in ("ALARO", "ALADIN") else openmeteo(m, ref)
             if m not in ("ALARO", "ALADIN"):
-                time.sleep(3)
+                time.sleep(12 if ref.day == 23 else 4)
         except Exception as x:
             print("  ", m, ref.strftime("%d.%m"), "LIPSEȘTE:", type(x).__name__, str(x)[:120])
 OG = {}
@@ -144,7 +156,7 @@ def combina(c, w, mm):
 
 def test(nm, c, W, mm, v):
     y, B = c[1], c[4]; bl = np.unique(B); E = {k: (combina(c, w, mm) - y) ** 2 for k, w in W.items()}; ref = E["formula de azi"]
-    print("- %s, %s: %d cazuri, %d blocuri" % (nm, v, len(y), len(bl)))
+    print("- %s, %s: %d cazuri, %d blocuri de 6 h, o singură situație meteo" % (nm, v, len(y), len(bl)))
     for k, x in E.items():
         s = np.array([(x - ref)[B == b].sum() for b in bl]); n = np.array([(B == b).sum() for b in bl]); j = rng.integers(0, len(bl), (2000, len(bl))); d = s[j].sum(1) / n[j].sum(1); lo, hi = np.percentile(d, (2.5, 97.5)) / ref.mean() * 100
         print("    %-28s RMSE %.3f | MSE față de azi %+.1f%% (95%%: %+.1f … %+.1f)" % (k, x.mean() ** .5, (x - ref).mean() / ref.mean() * 100, lo, hi))
@@ -186,7 +198,10 @@ print("\n### 4. Ploaia orară, 6 modele, cazuri strict comune (4 rulări)")
 c = cazuri(M6, "P"); y, L = c[1], c[2]
 W = {"combinat, formula de azi": din_zile("P", D, M7, False)[0], "combinat, zile comune": din_zile("P", D, M7, True)[0], "combinat, egal": {m: 1 for m in M6}}; X = {**{m: c[0][i] for i, m in enumerate(M6)}, **{k: combina(c, w, M6) for k, w in W.items()}}
 for a, b in [(1, 72)] + GR:
-    j = (L >= a) & (L <= b); print("- termenul %d–%d h" % (a, b))
+    j = (L >= a) & (L <= b)
+    if not j.any():
+        print("- termenul %d–%d h: niciun caz" % (a, b)); continue
+    print("- termenul %d–%d h" % (a, b))
     for k, f in X.items():
         print("    %-26s" % k, scor(f[j], y[j]))
 print("- pe intensități (toate termenele): bias / RMSE")
@@ -200,6 +215,6 @@ for z, x in D.items():
         if k.startswith(("radar|", "drumuri|")) and "|P|" in k:
             T.setdefault(k, [np.zeros(12), []]); T[k][0] += np.array(a, float); T[k][1].append(z)
 for k, (a, z) in sorted(T.items()):
-    s = e.scores(list(a), "P"); print("-", k, "zile", len(z), min(z), {q: s[q] for q in s})
+    s = e.scores(list(a), "P"); print("-", k, "zile", len(z), min(z), {q: None if s[q] is None else round(float(s[q]), 2) for q in s})
 '''
 '''
