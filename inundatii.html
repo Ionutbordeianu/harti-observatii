@@ -43,8 +43,9 @@ details summary{cursor:pointer;color:var(--accent)}
   <label>ora <select id="nat-t"></select></label>
   <label><input type="checkbox" id="nat-v" checked> văi (viituri rapide)</label>
   <label><input type="checkbox" id="nat-u" checked> orașe (ploaie în 15 min – 3 h)</label>
-  <label><input type="checkbox" id="nat-n" checked> rețeaua de văi și orașele</label></div>
- <div class="note lg" id="nat-lg" style="display:none"><span><i style="background:#c9e265"></i>orașe: între ploaia de 2 și de 5 ani</span><span><i style="background:#ffd400"></i>peste ploaia de 5 ani</span><span><i style="background:#ff8c00"></i>10 ani</span><span><i style="background:#e0201b"></i>20 de ani</span><span><i style="background:#a0129a"></i>50 de ani</span><span><i style="background:#4b0a5c"></i>100 de ani</span><span><i style="background:#8fb3cc"></i>văile urmărite (2–1000 km²)</span><span><i style="background:#c9ccd1"></i>orașe și suburbii</span> · cerc = vale, pătrat = oraș</div>
+  <label><input type="checkbox" id="nat-n" checked> rețeaua de văi și orașele</label>
+  <label><input type="checkbox" id="nat-s" checked> semnale timpurii (cercuri goale)</label></div>
+ <div class="note lg" id="nat-lg" style="display:none"><span><i style="background:#c9e265"></i>orașe: între ploaia de 2 și de 5 ani</span><span><i style="background:#ffd400"></i>peste ploaia de 5 ani</span><span><i style="background:#ff8c00"></i>10 ani</span><span><i style="background:#e0201b"></i>20 de ani</span><span><i style="background:#a0129a"></i>50 de ani</span><span><i style="background:#4b0a5c"></i>100 de ani</span><span><i style="background:#8fb3cc"></i>văile urmărite (2–1000 km²)</span><span><i style="background:#c9ccd1"></i>orașe și suburbii</span> · cerc plin = vale, pătrat = oraș, cerc gol = semnal timpuriu (gros: de la ploaia de 20 de ani)</div>
  <div class="note lg" style="margin-top:6px"><span><i style="background:#2e7d4f"></i>fără alertă</span><span><i style="background:#e8b800"></i>peste debitul de 2 ani</span><span><i style="background:#ff7a1a"></i>peste debitul de 5 ani</span><span><i style="background:#d0302a"></i>peste debitul de 20 de ani</span><span><i style="background:#8a96a3"></i>date indisponibile</span> · alerta GloFAS (Copernicus)</div>
 
  <h2>Avertizări hidrologice INHGA</h2>
@@ -148,8 +149,15 @@ const ROM=['','I','II','III','IV','V','VI','VII','VIII','IX','X'];
 const ffTag=k=>`<span class="tag" style="background:${FFC[k]};color:${k>=3&&k!==6&&k!==8?'#fff':'#111'}">${FFN[k]}</span>`;
 function locName(lon,lat){const R=window.RO_MAP;if(!R||!R.loc)return '';let b=null,bd=1e9;
  for(const x of R.loc){const d=((x[0]-lon)*0.71)**2+(x[1]-lat)**2;if(d<bd){bd=d;b=x}}return b&&bd<0.0016?b[2]:''}   // cel mult ~4 km
-function natHtml(p){const z=p.z?` · zona IDF ${ROM[p.z]}`:'';const nm=locName(p.lon,p.lat);
- if(p.k==='v')return `<b>Vale${nm?' lângă '+esc(nm):''}</b> ${ffTag(p.c)}<br>bazin ${nf(p.a,0)} km², apa ajunge aici în ~${p.d} h; ploaia medie pe bazin în acest timp <b>${nf(p.p,1)} mm</b> = ${nf(p.r,0)}% din ploaia de 5 ani pe aceeași durată${z}`;
+function semHtml(p){const o=[];
+ if(p.sc)o.push(`<b>Dacă ploaia continuă</b> încă 1–3 h în ritmul din ultimele 3 h: ${ffTag(p.sc)} (${nf(p.scr,0)}% din ploaia de 5 ani)`);
+ if(p.am)o.push(`<b>Din amonte:</b> o vale care se varsă aici e ${ffTag(p.am)}`);
+ if(p.so)o.push(`<b>Sol îmbibat</b>${p.p5!=null?` (${nf(p.p5,0)} mm în 5 zile)`:''}: ploaia are efectul uneia ${ffTag(p.so)}`);
+ if(p.iaz)o.push(`${nf(p.iaz,0)} ${p.iaz===1?'iaz sau lac':(p.iaz%100===0||p.iaz%100>=20?'de ':'')+'iazuri și lacuri'} în amonte (${nf(p.iazha,0)} ha, OpenStreetMap; starea digurilor nu e cunoscută)`);
+ return o.length?'<br>'+o.join('<br>'):''}
+function natHtml(p){if(p.k==='s'){const n=locName(p.lon,p.lat);return `<b>Semnal timpuriu${n?' lângă '+esc(n):''}</b>${semHtml(p)}`}
+ const z=p.z?` · zona IDF ${ROM[p.z]}`:'';const nm=locName(p.lon,p.lat);
+ if(p.k==='v')return `<b>Vale${nm?' lângă '+esc(nm):''}</b> ${ffTag(p.c)}<br>bazin ${nf(p.a,0)} km², apa ajunge aici în ~${p.d} h; ploaia medie pe bazin în acest timp <b>${nf(p.p,1)} mm</b> = ${nf(p.r,0)}% din ploaia de 5 ani pe aceeași durată${z}${semHtml(p)}`;
  return `<b>Oraș${nm?': '+esc(nm):''}</b> ${ffTag(p.c)}<br>ploaia în celula de 1 km: ${p.p15!=null?nf(p.p15,1)+' mm în 15 min, ':''}${p.p30!=null?nf(p.p30,1)+' mm în 30 min, ':''}<b>${nf(p.p1,1)} mm în 1 h</b>, ${nf(p.p3,1)} mm în 3 h${z}`}
 async function natDraw(){if(!NM||!T)return;const L=T.leads[tli];let d,st;
  try{[d,st]=await Promise.all([loadDat(L.f),TST||(TST=loadDat('static.dat'))])}catch(e){document.getElementById('nat-lg').insertAdjacentHTML('beforeend',' <span class="err">harta nu a putut fi citită ('+esc(e.message)+')</span>');return}
@@ -163,12 +171,26 @@ async function natDraw(){if(!NM||!T)return;const L=T.leads[tli];let d,st;
    if(su&&gv(st,'urb',k)!==null)c=[201,204,209,200];if(sv&&gv(st,'ffa',k)!==null)c=[143,179,204,230];
    if(c){const o=4*(r*NC+j);px[o]=c[0];px[o+1]=c[1];px[o+2]=c[2];px[o+3]=c[3]}}}
  ctx.putImageData(im,0,0);NM.getSource('nat-bg').updateImage({url:cv.toDataURL()});
+ const ss=document.getElementById('nat-s').checked;
  for(let k=0;k<n;k++){
-  if(sv){const c=gv(d,'ff',k);if(c!==null&&c>=1){const [lon,lat]=natLL(k);feats.push({type:'Feature',properties:{k:'v',c,col:FFC[c],r:gv(d,'ffr',k),p:gv(d,'ffp',k),a:gv(d,'ffa',k)??gv(st,'ffa',k),d:gv(d,'ffd',k),z:gv(st,'zona',k),lon,lat},geometry:{type:'Point',coordinates:[lon,lat]}})}}
+  const S={sc:gv(d,'sc',k)||0,scr:gv(d,'scr',k),am:gv(d,'am',k)||0,so:gv(d,'so',k)||0,p5:gv(d,'p5',k),iaz:gv(st,'iaz',k)||0,iazha:gv(st,'iazha',k)};
+  if(ss){const m=Math.max(S.sc,S.am,S.so),c0=gv(d,'ff',k)||0;if(m>=1&&(c0>5||m>c0)){const [lon,lat]=natLL(k);feats.push({type:'Feature',properties:{k:'s',c:0.4+m/100,col:FFC[m],m,...S,lon,lat},geometry:{type:'Point',coordinates:[lon,lat]}})}}
+  if(sv){const c=gv(d,'ff',k);if(c!==null&&c>=1){const [lon,lat]=natLL(k);feats.push({type:'Feature',properties:{k:'v',c,col:FFC[c],r:gv(d,'ffr',k),p:gv(d,'ffp',k),a:gv(d,'ffa',k)??gv(st,'ffa',k),d:gv(d,'ffd',k),z:gv(st,'zona',k),...S,lon,lat},geometry:{type:'Point',coordinates:[lon,lat]}})}}
   if(su){const c=gv(d,'pl',k);if(c!==null&&c>=1&&c!==7){const [lon,lat]=natLL(k);feats.push({type:'Feature',properties:{k:'u',c,col:FFC[c],p1:gv(d,'plp',k),p3:gv(d,'pl3',k),p15:gv(d,'p15',k),p30:gv(d,'p30',k),z:gv(st,'zona',k),lon,lat},geometry:{type:'Point',coordinates:[lon,lat]}})}}}
  const ord=c=>c===8?0.5:c;feats.sort((a,b)=>ord(a.properties.c)-ord(b.properties.c));
  NM.getSource('nat').setData({type:'FeatureCollection',features:feats});
  natSection()}
+function semSection(){const Q=T.rezumat[0].semnal,M=T.semnale||{};if(!Q)return '';
+ const nr=a=>(a||[]).slice(1,6).reduce((x,y)=>x+y,0),n3=a=>(a||[]).slice(3,6).reduce((x,y)=>x+y,0),V=n=>`${nf(n,0)} ${n===1?'celulă':(n%100===0||n%100>=20?'de ':'')+'celule'} de vale`;
+ const s=nr(Q.sc),a=nr(Q.am),u=nr(Q.so),sol=M.sol||{},iz=M.iazuri||{};
+ let h=`<div style="margin-top:10px"><b>Semnale timpurii, acum</b> <span class="note">· ajută la pregătire; nu sunt avertizări oficiale (acelea vin de la ANM și INHGA)</span><ul style="margin:4px 0 4px 18px;padding:0">
+ <li><b>Dacă ploaia continuă</b> încă 1–3 h în ritmul din ultimele 3 h (celule care trec una după alta peste aceeași vale): ${s?`<b>${V(s)}</b> ar trece de ploaia de 5 ani, din care ${nf(n3(Q.sc),0)} de cea de 20 de ani`:'nicio vale nu ar trece de ploaia de 5 ani'}</li>
+ <li><b>Din amonte</b> (o vale de sus a trecut pragul, iar apa vine spre aval în cel mult 6 h): ${a?`<b>${V(a)}</b>`:'niciun semnal'}</li>
+ <li><b>Sol îmbibat:</b> ${sol.eroare?`<span class="err">indisponibil (${esc(sol.eroare)})</span>`:`în ultimele 5 zile, cel mult ${nf(sol.max,0)} mm pe un bazin (prag ${nf(sol.prag,0)} mm); ${sol.vai?`${V(sol.vai)} au solul îmbibat, ${u?`iar ${nf(u,0)} trec astfel de ploaia de 5 ani`:'dar niciuna nu trece astfel de ploaia de 5 ani'}`:'nicăieri solul nu e îmbibat de ploaie'}. Zăpada care se topește și solul înghețat nu sunt socotite`}</li>
+ <li><b>Iazuri și lacuri:</b> ${iz.eroare?`<span class="err">indisponibil (${esc(iz.eroare)})</span>`:`${nf(iz.legate,0)} legate de văi (OpenStreetMap); numărul din amonte apare la clic pe o vale cu semnal`}</li></ul>
+ <div class="note">Testat pe viitura din 14.09.2024 din județul Galați, cu ploaia modelelor adusă la cea măsurată: „dacă ploaia continuă” venea cu 1–4 ore înaintea clasei obișnuite. În restul verii 2024, 28–59% din semnalele de 5 ani și 6–28% din cele de 20 de ani nu s-au confirmat în 6 ore.</div>`;
+ if(Q.top&&Q.top.length)h+=`<table><tr><th>Unde</th><th>Dacă ploaia continuă</th><th>Din ploaia de 5 ani</th><th>Acum</th><th>Bazin</th><th>Durata</th><th>Iazuri în amonte</th></tr>`+Q.top.slice(0,12).map(x=>{const nm=locName(x[1],x[0]);return `<tr><td><span class="lk" data-ll="${x[1]},${x[0]}">${nm?'lângă '+esc(nm):nf(x[0],3)+'° N, '+nf(x[1],3)+'° E'}</span></td><td>${ffTag(x[2])}</td><td>${x[3]}%</td><td>${ffTag(x[6])}</td><td>${nf(x[4],0)} km²</td><td>${x[5]} h</td><td>${x[7]==null?'–':x[7]}</td></tr>`}).join('')+'</table>';
+ return h+'</div>'}
 function natSection(){const el=document.getElementById('nat');
  if(!T||!T.leads||!T.leads.length){const E=window.INUNDT_STARE;el.innerHTML='<div class="note">indisponibil acum (se calculează după harta drumurilor pe țară, la 30 de minute)</div>'+(E&&!E.ok?`<div class="err">ultima rulare (${ago(E.t)}) a eșuat: ${esc(E.msg)}</div>`:'');return}
  const R=T.rezumat,L=R[tli]||R[0];
@@ -176,6 +198,7 @@ function natSection(){const el=document.getElementById('nat');
  let h=`<div class="note" style="margin-bottom:6px">Pe fiecare vale cu bazinul între ${nf(T.a_min,0)} și ${nf(T.a_max,0)} km² (${nf(T.vai_n,0)} de celule de 1 km în România${T.osm&&!T.osm.eroare?`; în câmpie (panta sub ${nf(T.osm.panta_max??2,0)}°) doar văile pe care OpenStreetMap are un pârâu sau un râu cartat, la cel mult ${nf(T.osm.dist_m,0)} m — în câmpiile foarte plate, ca Bărăganul, relieful nu mai arată scurgerea și rețeaua calculată trece și prin locuri fără niciun curs de apă${T.osm.data?` (date OpenStreetMap din ${new Date(T.osm.data).toLocaleDateString('ro-RO')})`:''}`:''}): ploaia medie pe tot bazinul din amonte, pe durata în care apa ajunge la vale, comparată cu ploaia care revine o dată la 5–100 de ani pe aceeași durată (metoda ERICHA a sistemului european EFAS). În orașe și suburbii (${nf(T.orase_n,0)} de celule): cea mai mare ploaie din ora respectivă, în 15 min, 30 min, 1 h și 3 h, față de aceleași praguri. Norma de proiectare NP 133-2022: ploaia de 5 ani în localitățile sub 100.000 de locuitori, de 10 ani peste; deci de la galben (localități mici) sau portocaliu (orașe mari) în sus, ploaia depășește ce trebuie să ducă o rețea nouă. Pragurile: curbele IDF ale României (Sîrbu, Racovițeanu și Drobot, 2026), cu zona fiecărui punct. Ploaia: ${T.obs?`măsurată (radarele ANM corectate cu pluviometrele) ${fmt.format(new Date(T.obs[0]))} – ${fmt.format(new Date(T.obs[1]))}, apoi `:''}prognozată (${esc(T.ploaie)}). Actualizat ${ago(T.updated)}. Râurile mari: GloFAS, mai sus.</div>${T.osm&&T.osm.eroare?`<div class="err">cursurile de apă din OpenStreetMap nu au putut fi citite (${esc(T.osm.eroare)}); se arată toate văile calculate, inclusiv cele fără curs de apă din câmpie</div>`:''}${(E=>E&&!E.ok&&Date.parse(E.t)>Date.parse(T.updated)?`<div class="err">ultima rulare (${ago(E.t)}) a eșuat (${esc(E.msg)}); se arată harta din ${ago(T.updated)}</div>`:'')(window.INUNDT_STARE)}
  <table><tr><th>Ora</th><th>Văi peste ploaia de 5 ani</th><th>Cel mai mare pericol pe văi</th><th>Raportul maxim față de ploaia de 5 ani</th><th>Celule urbane peste ploaia de 5 ani</th><th>Cel mai mare în orașe</th></tr>`+
   R.map((r,k)=>`<tr${k===tli?' style="background:#eef6f8"':''}><td><span class="lk" data-li="${k}">${fmt.format(new Date(T.leads[k].t))}</span></td><td>${cnt(r.vai)}</td><td>${ffTag(mx(r.vai))}</td><td>${r.r_max}%</td><td>${cnt(r.orase)}</td><td>${ffTag(mx(r.orase))}</td></tr>`).join('')+'</table>';
+ h+=semSection();
  if(L.top&&L.top.length)h+=`<div style="margin-top:8px"><b>Văile cu cel mai mare raport, ${fmt.format(new Date(T.leads[tli].t))}</b> <span class="note">(clic: arată pe hartă)</span><table><tr><th>Unde</th><th>Pericol</th><th>Ploaia pe bazin / ploaia de 5 ani</th><th>Bazin</th><th>Durata</th><th>Zona IDF</th></tr>`+
   L.top.slice(0,12).map(x=>{const nm=locName(x[1],x[0]);return `<tr><td><span class="lk" data-ll="${x[1]},${x[0]}">${nm?'lângă '+esc(nm):nf(x[0],3)+'° N, '+nf(x[1],3)+'° E'}</span></td><td>${ffTag(x[2])}</td><td>${nf(x[6],1)} mm (${x[3]}%)</td><td>${nf(x[4],0)} km²</td><td>${x[5]} h</td><td>${ROM[x[7]]}</td></tr>`}).join('')+'</table></div>';
  el.innerHTML=h;
@@ -188,12 +211,13 @@ function natMap(map){if(!T||!T.leads||!T.leads.length){natSection();return}
  map.addSource('nat',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
  const rad=['interpolate',['linear'],['zoom'],5,2.2,8,4,11,8];
  map.addLayer({id:'nat-v',type:'circle',source:'nat',filter:['==',['get','k'],'v'],paint:{'circle-radius':rad,'circle-color':['get','col'],'circle-stroke-color':'rgba(0,0,0,.35)','circle-stroke-width':0.5}},'st-r');
+ map.addLayer({id:'nat-s',type:'circle',source:'nat',filter:['==',['get','k'],'s'],paint:{'circle-radius':['interpolate',['linear'],['zoom'],5,3.5,8,6,11,11],'circle-color':'rgba(255,255,255,0.01)','circle-stroke-color':['get','col'],'circle-stroke-width':['case',['>=',['get','m'],3],2.6,1.4]}},'st-r');
  map.addLayer({id:'nat-u',type:'symbol',source:'nat',filter:['==',['get','k'],'u'],layout:{'text-field':'■','text-size':['interpolate',['linear'],['zoom'],5,7,8,12,11,22],'text-allow-overlap':true,'text-ignore-placement':true,'text-font':['Noto Sans Regular']},paint:{'text-color':['get','col'],'text-halo-color':'rgba(0,0,0,.35)','text-halo-width':0.6}},'st-r');
  const sel=document.getElementById('nat-t');sel.innerHTML=T.leads.map((l,k)=>`<option value="${k}">${k===0?'acum, ':'+'+l.L/60+' h, '}${fmt.format(new Date(l.t))}</option>`).join('');
- sel.onchange=()=>{tli=+sel.value;natDraw()};['nat-v','nat-u','nat-n'].forEach(id=>document.getElementById(id).onchange=natDraw);
+ sel.onchange=()=>{tli=+sel.value;natDraw()};['nat-v','nat-u','nat-n','nat-s'].forEach(id=>document.getElementById(id).onchange=natDraw);
  document.getElementById('nat-ctl').style.display='';document.getElementById('nat-lg').style.display='';
  const tip=new maplibregl.Popup({closeButton:false,closeOnClick:false,offset:8}),pop=new maplibregl.Popup({closeButton:true,closeOnClick:true,maxWidth:'360px',offset:8});
- const hit=pt=>map.queryRenderedFeatures([[pt.x-5,pt.y-5],[pt.x+5,pt.y+5]],{layers:['nat-v','nat-u']});
+ const hit=pt=>map.queryRenderedFeatures([[pt.x-5,pt.y-5],[pt.x+5,pt.y+5]],{layers:['nat-v','nat-u','nat-s']});
  const onSt=pt=>map.queryRenderedFeatures([[pt.x-10,pt.y-10],[pt.x+10,pt.y+10]],{layers:['st','st-r']}).length>0;
  map.on('mousemove',e=>{if(onSt(e.point)){tip.remove();return}const f=hit(e.point);if(f.length){map.getCanvas().style.cursor='pointer';if(!pop.isOpen())tip.setLngLat(e.lngLat).setHTML(natHtml(f[0].properties)).addTo(map)}else tip.remove()});
  map.on('click',e=>{if(onSt(e.point))return;const f=hit(e.point);if(!f.length)return;tip.remove();pop.setLngLat(e.lngLat).setHTML(natHtml(f[0].properties)).addTo(map)});
