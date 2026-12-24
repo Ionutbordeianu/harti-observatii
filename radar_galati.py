@@ -615,7 +615,9 @@ VPR_RMIN, VPR_RMAX = 5000.0, 70000.0
 VPR_TAU_MIN = 100.0
 VPR_NMIN = 500              # porți (ponderate) pe strat ca stratul să fie folosit
 VPR_MAXDB = 10.0            # siguranță: corecția limitată la ±10 dB
-VPR_ZMAX = 99.0             # dBZ: corecția nu ridică un ecou peste pragul de nucleu convectiv (Steiner et al. 1995)
+VPR_ZMAX = 40.0             # dBZ: corecția nu ridică un ecou peste pragul de nucleu convectiv (Steiner et al. 1995);
+                            # ecourile măsurate deja peste prag nu se schimbă. verificare_vpr.py, 24.12.2026: maximul fals
+                            # 200 → 45 mm/h, eroarea față de 307 perechi radar–pluviometru neschimbată (0,40 mm)
 VPR_ZDR = True              # ZDR măsurat în fascicul nu descrie ploaia de la sol: la ecourile corectate se folosește R(Z)
 VPR_NB = int(VPR_HMAX / VPR_DH)
 
