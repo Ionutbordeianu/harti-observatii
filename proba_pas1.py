@@ -74,6 +74,57 @@ def egale(a, b):
     return a.keys() == b.keys() and all(a[z].keys() == b[z].keys() and all(abs(x - y) <= 1e-6 * max(1, abs(x)) for k in a[z] for x, y in zip(a[z][k], b[z][k])) for z in a)
 
 
+def distributie(S, tabel):
+    """orele-stație luate din buletin, pe zile și ore, în toată arhiva orară (12 zile); tabel = orele arătate mai sus"""
+    d = {}
+    for r in S.values():
+        for h, a in r.items():
+            if len(a) > 9:
+                d.setdefault(h, [0, 0, 0]); d[h][0] += 1; d[h][1] += a[2] is not None; d[h][2] += a[0] is not None
+    scrie("\n### Orele-stație din buletin, în toată arhiva\n\n| Ziua | Total | Din care cu temperatură | Pe ore UTC (ora: rânduri) |\n|---|---|---|---|")
+    for z in sorted({h[:10] for h in d}):
+        o_ = {h: x for h, x in sorted(d.items()) if h[:10] == z}
+        scrie("| %s | %d | %d | %s |" % (z, sum(x[0] for x in o_.values()), sum(x[1] for x in o_.values()), ", ".join("%s: %d" % (h[11:], x[0]) for h, x in o_.items())))
+    tot, intabel = sum(x[0] for x in d.values()), sum(x[0] for h, x in d.items() if h in tabel)
+    # rânduri mai vechi de 24 h: EUMETNET nu le mai poate completa
+    vechi = sum(x[0] for h, x in d.items() if h < e.hkey(e.datetime.now(e.timezone.utc) - e.timedelta(hours=24)))
+    scrie("\n- Total %d = %d în orele din tabelul de mai sus + %d în ore mai vechi. Mai vechi de 24 h: %d" % (tot, intabel, tot - intabel, vechi))
+    return tot, d
+
+
+def compara(A, ta, B, tb):
+    """compară conținutul statistic a două versiuni ale arhivei zilnice (ta, tb = momentele „updated”). Reguli: aceeași versiune = totul
+       identic; versiuni diferite = același număr de comparații cere sume identice, iar unde numărul diferă, versiunea mai nouă trebuie să
+       aibă cel puțin cât cea veche la fiecare numărătoare, într-o zi în care se mai pot aduna comparații (ultimele 10 zile)"""
+    gresit, diferite, identice = [], [], 0
+    chei = lambda D: {(z, k) for z, v in D.items() for k in v}
+    ca, cb = chei(A), chei(B); vechi, nou = (A, B) if ta <= tb else (B, A)
+    lim = (e.datetime.now(e.timezone.utc) - e.timedelta(days=10)).strftime("%Y-%m-%d")
+    for z, k in sorted(ca | cb):
+        x, y = vechi.get(z, {}).get(k), nou.get(z, {}).get(k)
+        if x == y:
+            identice += 1; continue
+        if ta == tb:
+            gresit.append((z, k, "diferă, deși versiunea e aceeași")); continue
+        if y is None:
+            gresit.append((z, k, "lipsește din versiunea mai nouă")); continue
+        x = x or [0] * len(y)
+        numar = [0] + list(range(4, len(y)))
+        if z < lim:
+            gresit.append((z, k, "zi încheiată, dar diferită"))
+        elif len(x) != len(y) or any(y[i] < x[i] for i in numar) or y[2] < x[2] - 1e-6 or y[3] < x[3] - 1e-6:
+            gresit.append((z, k, "versiunea mai nouă are mai puțin"))
+        elif x[0] == y[0]:
+            gresit.append((z, k, "același număr de comparații, alte sume"))
+        else:
+            diferite.append((z, k, y[0] - x[0]))
+    return {"zile": len(set(A) & set(B)), "chei": len(ca & cb), "identice": identice, "diferite": diferite, "gresit": gresit}
+
+
+def versiune(txt):
+    return e.js_obj(txt).get("updated", "")
+
+
 def revenire(S, copie):
     """Simulează, peste prognozele reale în așteptare, revenirea EUMETNET pentru orele care au acum doar buletin: întâi temperatura și
        vântul (valorile reale din buletin), apoi ploaia și rafala (valori de probă). Verifică numărarea, nu calitatea prognozei."""
@@ -142,6 +193,8 @@ def main():
         L = [r[h] for r in S.values() if h in r]
         scrie("| %s | %d | %d | %d |" % (h, sum(a[2] is not None for a in L), sum(a[4] is not None for a in L), sum(len(a) > 9 for a in L)))
 
+    distributie(S, ore); V0 = versiune(open(os.path.join(e.OUTE, "index.js"), encoding="utf-8").read())
+
     c1 = ruleaza("Prima evaluare, peste starea reală"); D1 = citeste()
     verifica("S-a încheiat fără eroare", c1 == 0)
     if c1:
@@ -174,7 +227,25 @@ def main():
             n = asteptare(); c = ruleaza(nume); D = citeste()
             verifica("Nicio dublură", c == 0 and D == D3, "%d prognoze puse la loc; %s" % (n, ", ".join("%s +%d" % (v, sume(D)[v] - sume(D3)[v]) for v in e.VARS)))
         # memoria pierdută: arhiva se reface de pe site, din copia publicată reală
-        shutil.rmtree(e.ED); c = ruleaza("Memoria evaluării pierdută, refăcută de pe site"); D4 = citeste()
+        shutil.rmtree(e.ED); http, primit = e.http, []
+
+        def retine(u, *a, **k):
+            b = http(u, *a, **k)
+            if "evaluare/zile.json" in u:
+                primit.append(b)
+            return b
+        e.http = retine
+        v1 = versiune(http(e.SITE + "harti-observatii/evaluare/index.js?t=%d" % time.time()).decode("utf-8"))
+        c = ruleaza("Memoria evaluării pierdută, refăcută de pe site"); D4 = citeste()
+        v2 = versiune(http(e.SITE + "harti-observatii/evaluare/index.js?t=%d" % time.time()).decode("utf-8")); e.http = http
+        verifica("Arhiva refăcută este exact cea primită de pe site", len(primit) == 1 and json.loads(primit[0].decode("utf-8")) == D4)
+        verifica("Versiunea de pe site nu s-a schimbat în timpul citirii", v1 == v2, v1)
+        K = compara(D0, V0, D4, v1)
+        scrie("- Versiunea din memorie: %s; de pe site: %s" % (V0, v1))
+        scrie("- Zile comune: %d; sume comune: %d; identice element cu element: %d; diferite legitim: %d%s" % (
+            K["zile"], K["chei"], K["identice"], len(K["diferite"]), "" if not K["diferite"] else " (zilele %s)" % ", ".join(sorted({x[0] for x in K["diferite"]}))))
+        scrie("- Comparații în total, memorie și site: " + ", ".join("%s %d / %d" % (v, sume(D0)[v], sume(D4)[v]) for v in e.VARS))
+        verifica("Conținutul statistic comun corespunde", not K["gresit"] and K["zile"] == len(D0) and K["chei"] > 0, "; ".join("%s %s: %s" % x for x in K["gresit"][:5]))
         verifica("Arhiva de pe site s-a citit și nu s-a scurtat", c == 0 and len(D4) >= len(D0) and max(D4) >= max(D0), "%d zile, până la %s" % (len(D4), max(D4 or ["–"])))
     finally:
         for f, g in reale.items():
