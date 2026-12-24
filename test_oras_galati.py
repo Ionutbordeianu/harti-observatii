@@ -17,4 +17,6 @@ for nume, mm, mi, asteptat in (("18.06.2021, 34,5 mm în 2 h", 34.5, 120, 2), ("
 assert nivel([0] * 12, const(80, 60), cel=2)[0] == 0                       # două celule izolate nu declanșează
 x = nivel([0] * 11 + [15], [(m, 30 if m == 0 else 0) for m in range(0, 241, 10)])[1]; print("continuă:", x["continua"]); assert x["continua"]["niv"] >= 2 and x["rows"][0]["niv"] == 0
 assert nivel([0] * 12, [(m, 0) for m in range(0, 241, 10)])[1]["continua"]["niv"] == 0
+P2 = {d: np.vstack([P[d][:20] * 1.1, P[d][20:]]) for d in o.D}; q, w = seria([0] * 12, [(m, 0) for m in range(0, 241, 10)])
+assert o.calcul(q, L, P2, w * 0)["praguri"][0] == [12.8, 18.6, 26.2]        # pe pagină: pragurile orașului, nu ale primei celule
 print("OK")
