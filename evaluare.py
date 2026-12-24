@@ -85,8 +85,8 @@ THR = (0.1, 1.0)                                      # praguri pentru precipita
 OBS_DELAY_H = 2                                       # o oră se verifică după ce măsurătorile au avut timp să sosească
 GIVE_UP_H = 30                                        # după atât, o prognoză fără măsurătoare se renunță
 REC_ZILE = 30                                         # cât se păstrează prognozele rămase fără măsurătoare (fișierele n_…)
-REC_CERERI = 5                                        # de câte ori se cere o oră de la Ogimet, dacă răspunsul e gol sau prea mic
-REC_MIN_ST = 15                                       # stații (din 23) pentru ca ora să fie considerată citită
+REC_CERERI = 5                                        # de câte ori se cere de la Ogimet o valoare (stație, oră, variabilă) care lipsește
+REC_PAUZA = (1, 3, 6, 12)                             # orele de așteptare înainte de a doua, a treia … cerere
 EVID_ZILE = 14                                        # cât se ține minte ce s-a încheiat: peste cele 12 zile ale arhivei orare
                                                       # (obs_harti.py, DAYS + 2), deci cât mai există cu ce compara
 KEEP_DAYS = 400                                       # arhiva zilnică (an + o marjă)
@@ -955,28 +955,42 @@ def rec_fisiere(noi, now):
 
 
 def rec_ogimet(F, store, now):
-    """orele cerute de prognozele păstrate, din ogimet.json; cel mult o cerere la o rulare, și numai dacă lipsește ceva"""
+    """Măsurătorile Ogimet pentru perechile păstrate, {ora: {stația: {"T", "W", "P"}}}. Evidența (ogimet.json) este pe stație, oră și variabilă:
+         {ora: {stația: {"v": {variabila: valoarea}, "n": {variabila: de câte ori s-a cerut}, "u": ora ultimei cereri, "fel": starea ploii}}}
+       O valoare primită nu se mai cere și nu se înlocuiește. Una lipsă se cere de cel mult REC_CERERI ori, tot mai rar. Cel mult o cerere la
+       o evaluare, numai pentru ore de oprire și stațiile Ogimet, și numai dacă sursa e activată (ogimet.ACTIV)."""
+    import ogimet
     p = os.path.join(ED, "ogimet.json"); C = load_json(p, {}); C = C if isinstance(C, dict) else {}
-    lim, ultima = hkey(now - timedelta(days=REC_ZILE)), hkey(now - timedelta(hours=3))
+    lim, ultima, acum = hkey(now - timedelta(days=REC_ZILE)), hkey(now - timedelta(hours=3)), ep_h(now)
     C = {h: x for h, x in C.items() if h >= lim and isinstance(x, dict)}
-    cer = set()
-    for d in F.values():
-        o = (~d["gata"] & cu_prognoza(d))[:, [VARS.index(v) for v in "TWP"]].any(axis=(1, 2))
-        cer |= {hkey(from_ep_h(t)) for t in d["vt"][o]}
-    cer = sorted(h for h in cer if lim <= h <= ultima and not C.get(h, {}).get("citita") and C.get(h, {}).get("cereri", 0) < REC_CERERI)
-    cer = [h for h in cer if ora_oprita(store, h)]
-    if cer:
-        import ogimet
-        cer = [h for h in cer if h <= hkey(datetime.strptime(cer[0], "%Y-%m-%dT%H") + timedelta(hours=47))]
-        ore, fel = {}, {}
-        try:
-            M = ogimet.descarca(hkey(datetime.strptime(cer[0], "%Y-%m-%dT%H") - timedelta(hours=2)), cer[-1]); ore, fel = ogimet.ore(M, set(cer))
-        except Exception as e:
-            log.warning("Ogimet: %s", e)
-        for h in cer:
-            x = C.setdefault(h, {"cereri": 0, "st": {}}); x["cereri"] = x.get("cereri", 0) + 1; x["st"] = {**x.get("st", {}), **ore.get(h, {})}; x["citita"] = len(x["st"]) >= REC_MIN_ST
-        save_json(p, C); log.info("Ogimet: orele %s … %s cerute, %d citite; ploaia: %s", cer[0], cer[-1], sum(C[h]["citita"] for h in cer), fel)
-    return {h: x.get("st", {}) for h, x in C.items()}
+    if ogimet.ACTIV:
+        cer = set()
+        for d in F.values():
+            o = ~d["gata"] & cu_prognoza(d); ids = [str(i) for i in d["ids"]]; col = [n for n, i in enumerate(ids) if i in ogimet.STATII]
+            for var in "TWP":
+                for k, n in zip(*np.nonzero(o[:, VARS.index(var)][:, col])):
+                    cer.add((hkey(from_ep_h(d["vt"][k])), ids[col[n]], var))
+
+        def de_cerut(h, sid, var):
+            x = C.get(h, {}).get(sid, {}); n = x.get("n", {}).get(var, 0)
+            return var not in x.get("v", {}) and n < REC_CERERI and (n == 0 or acum - x.get("u", 0) >= REC_PAUZA[n - 1])
+        cer = sorted(c for c in cer if lim <= c[0] <= ultima and de_cerut(*c)); opr = {h: ora_oprita(store, h) for h in {c[0] for c in cer}}
+        cer = [c for c in cer if opr[c[0]]]
+        if cer:
+            h2 = hkey(datetime.strptime(cer[0][0], "%Y-%m-%dT%H") + timedelta(hours=47)); cer = [c for c in cer if c[0] <= h2]; ore, fel = {}, {}
+            try:
+                M = ogimet.descarca(hkey(datetime.strptime(cer[0][0], "%Y-%m-%dT%H") - timedelta(hours=2)), cer[-1][0]); ore, fel = ogimet.ore(M, {c[0] for c in cer})
+            except Exception as e:
+                log.warning("Ogimet: %s", e)
+            nou = 0
+            for h, sid, var in cer:
+                x = C.setdefault(h, {}).setdefault(sid, {"v": {}, "n": {}}); y = ore.get(h, {}).get(sid, {}); x["n"][var] = x["n"].get(var, 0) + 1; x["u"] = acum
+                if y.get(var) is not None:
+                    x["v"][var] = y[var]; nou += 1
+                if var == "P" and "fel" in y:
+                    x["fel"] = y["fel"]
+            save_json(p, C); log.info("Ogimet: %d valori cerute (%s … %s), %d primite; ploaia: %s", len(cer), cer[0][0], cer[-1][0], nou, fel)
+    return {h: {sid: x.get("v", {}) for sid, x in y.items()} for h, y in C.items()}
 
 
 def rec_valoare(store, O, B, sid, t, var):

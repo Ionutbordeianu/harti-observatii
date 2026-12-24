@@ -248,6 +248,14 @@ def _nr(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and np.isfinite(v)
 
 
+def ploaie_bruta(v):
+    """cantitatea din EUMETNET (BUFR, 0 13 011) sau None. −0,1 este codul OMM pentru urme de precipitații, deci o cantitate sub 0,1 mm: se
+       ține 0. Orice altă valoare negativă nu are sens: rămâne lipsă, nu devine „fără ploaie”."""
+    if v >= 0:
+        return v
+    return 0.0 if abs(v + 0.1) < 0.005 else None
+
+
 def edr_parse(j):
     """răspunsul CoverageJSON al unei stații → {ora: rând de 9 coloane}"""
     # răspunsul are mai multe „coverages” (fiecare cu propria axă de timp: parametrii orari, cei la 10 minute,
@@ -286,11 +294,11 @@ def edr_parse(j):
         wd = vals("wind_from_direction:10.0", t)
         pr = vals_sum("PT1H", t)
         q3 = vals_sum("PT3H", t)
-        if q3:
-            p3[t] = max(0.0, q3[0])
+        if q3 and ploaie_bruta(q3[0]) is not None:
+            p3[t] = ploaie_bruta(q3[0])
         if ws or gs or gp or ta or pr or q3:
             rows[t] = [max(ws) if ws else None, max(gs) if gs else None, ta[0] if ta else None,
-                       wd[0] if wd else None, max(0.0, pr[0]) if pr else None, td[0] if td else None,
+                       wd[0] if wd else None, ploaie_bruta(pr[0]) if pr else None, td[0] if td else None,
                        max(gp) if gp else None, max(g3) if g3 else None, max(g6) if g6 else None]
     # la orele sinoptice (00, 03, … UTC) stațiile ANM raportează cantitatea pe 3 ore în locul celei orare:
     # ora lipsă = cantitatea pe 3 ore − cele două ore anterioare (cunoscute); 0 pe 3 ore = 0 în fiecare oră

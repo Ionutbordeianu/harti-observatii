@@ -38,7 +38,7 @@ class Baza(unittest.TestCase):
         for x in (mock.patch.object(e, "ED", self.d), mock.patch.object(e, "copie_lim", return_value=0), mock.patch.object(og, "descarca", self.descarca),
                   mock.patch.object(e, "stations", return_value=(IDS, np.array([28.0, 23.9, 23.0]), np.array([45.4, 47.8, 46.0]), IDS))):
             x.start(); self.addCleanup(x.stop)
-        self.zile, self.ore = {}, {}; self.txt = "\n".join(mesaj(s, H) for s in ("15310", "15015")); self.min = mock.patch.object(e, "REC_MIN_ST", 2); self.min.start(); self.addCleanup(self.min.stop)
+        self.zile, self.ore = {}, {}; self.txt = "\n".join(mesaj(s, H) for s in ("15310", "15015")); p = mock.patch.object(og, "ACTIV", True); p.start(); self.addCleanup(p.stop)
 
     def descarca(self, a, b):
         self.cereri.append((a, b)); return og.citeste(self.txt)
@@ -91,18 +91,39 @@ class TestRecuperare(Baza):
             self.prognoza(); self.la(h, CUBUL)
         self.assertEqual(self.rec(), ASTEPTAT); self.assertEqual(self.zile, {})
 
-    def test_ogimet_cazut_apoi_revenit_si_limita_cererilor(self):
-        self.prognoza(); t, self.txt = self.txt, ""
-        for h in range(31, 34):
+    def test_ogimet_cazut_apoi_revenit(self):
+        self.prognoza(); t, self.txt = self.txt, ""; self.la(31, GOL); self.la(32, GOL); self.assertEqual(len(self.cereri), 2)
+        self.txt = t; self.la(33, GOL); self.assertEqual(len(self.cereri), 2)                                    # pauza de 3 ore
+        self.la(35, GOL); self.assertEqual(self.rec(), {k: n for k, n in ASTEPTAT.items() if k[0] == "ogimet"}); self.assertEqual(len(self.cereri), 3)
+        for h in range(36, 90):
             self.la(h, GOL)
-        self.txt = t; self.la(34, GOL); self.assertEqual(self.rec(), {k: n for k, n in ASTEPTAT.items() if k[0] == "ogimet"}); self.assertEqual(len(self.cereri), 4)
-        self.la(35, GOL); self.assertEqual(len(self.cereri), 4)
+        self.assertEqual(len(self.cereri), 3)                                                                    # tot ce se putea primi s-a primit
 
     def test_cererile_se_opresc(self):
-        self.prognoza(); self.txt = ""
-        for h in range(31, 45):
-            self.la(h, GOL)
-        self.assertEqual(len(self.cereri), e.REC_CERERI)
+        self.prognoza(); self.txt = ""; ore = []
+        for h in range(31, 100):
+            n = len(self.cereri); self.la(h, GOL); ore += [h] * (len(self.cereri) - n)
+        self.assertEqual(ore, [31, 32, 35, 41, 53]); self.assertEqual(len(ore), e.REC_CERERI)
+
+    def test_ploaia_venita_mai_tarziu_se_cere_din_nou(self):
+        """cazul din audit: stațiile dau întâi numai temperatura și vântul; ora nu este „citită definitiv”"""
+        t = self.txt; self.prognoza(); self.txt = "\n".join(mesaj(s, H, p="") for s in ("15310", "15015")); self.la(31, GOL)
+        self.assertEqual(self.rec(), {("ogimet", "T"): 2, ("ogimet", "W"): 2}); self.txt = t; self.la(32, GOL)
+        self.assertEqual(self.rec(), {("ogimet", "T"): 2, ("ogimet", "W"): 2, ("ogimet", "P"): 2}); self.assertEqual(len(self.cereri), 2)
+        self.la(40, GOL); self.assertEqual(len(self.cereri), 2)
+        x = e.load_json(os.path.join(self.d, "ogimet.json"), {})[H][IDS[0]]; self.assertEqual(x["n"], {"T": 1, "W": 1, "P": 2}); self.assertEqual(x["v"]["P"], 4.0)
+
+    def test_o_statie_intarziata_nu_repeta_cererea_pentru_celelalte(self):
+        t = self.txt; self.prognoza(); self.txt = t.splitlines()[0]; self.la(31, GOL); self.txt = t.replace("60045", "60095").splitlines()[0] + "\n" + t.splitlines()[1]; self.la(32, GOL)
+        self.assertEqual(self.rec()["ogimet", "P"], 2); x = e.load_json(os.path.join(self.d, "ogimet.json"), {})[H]
+        self.assertEqual((x[IDS[0]]["v"]["P"], x[IDS[0]]["n"]["P"], x[IDS[1]]["n"]["P"]), (4.0, 1, 2))               # prima valoare rămâne
+
+    def test_ogimet_e_oprit_implicit(self):
+        import subprocess, sys
+        self.assertEqual(subprocess.run([sys.executable, "-c", "import ogimet; print(ogimet.ACTIV)"], capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k != "OGIMET_ACTIV"},
+                                        cwd=os.path.dirname(os.path.abspath(og.__file__))).stdout.strip(), "False")
+        with mock.patch.object(og, "ACTIV", False):
+            self.prognoza(); self.la(31, CUBUL); self.assertEqual((self.cereri, self.rec()), ([], {("buletin", "T"): 3}))
 
     def test_o_eroare_la_recuperare_nu_atinge_oficialul(self):
         self.prognoza("1"); self.prognoza("2", t=T0 + timedelta(hours=20)); S = {i: {e.hkey(T0 + timedelta(hours=20)): list(FULL)} for i in IDS}
@@ -204,12 +225,28 @@ class TestOgimet(unittest.TestCase):
 
     def test_lipsa_nu_devine_zero(self):
         for ir in "34":
-            self.assertEqual(self.p(mesaj("15310", "2026-12-24T06", p="", ir=ir))[0], None)
+            self.assertEqual(self.p(mesaj("15310", "2026-12-24T06", p="", ir=ir)), (None, "iR=" + ir))
+
+    def test_iR_contrazis_de_grupe(self):
+        """cazul din audit: iR = 3 sau 4 spune că nu există grupă de ploaie; 60045 lângă el nu se acceptă ca 4 mm"""
+        for ir in ("3", "4", "/", "7"):
+            self.assertEqual(self.p(mesaj("15310", "2026-12-24T06", p="60045", ir=ir)), (None, "contradictoriu"))
+        self.assertEqual(self.p(mesaj("15310", "2026-12-24T06", p="60045", ir="1")), (None, "contradictoriu"))       # grupa e în secțiunea 3
+        self.assertEqual(self.p(mesaj("15310", "2026-12-24T06", p="60045", ir="2")), (4.0, "1h")); self.assertEqual(self.p(mesaj("15310", "2026-12-24T06", p="60045", ir="0")), (4.0, "1h"))
+        s1 = "15310,2026,12,24,06,00,AAXX 24061 15310 %s7480 80902 10100 60045 333 58005%s=="
+        self.assertEqual(self.p(s1 % ("1", "")), (4.0, "1h")); self.assertEqual(self.p(s1 % ("2", "")), (None, "contradictoriu"))
+        self.assertEqual(self.p(s1 % ("0", " 60095")), (None, "contradictoriu")); self.assertEqual(self.p(s1 % ("0", " 60045")), (4.0, "1h"))   # două valori diferite / aceeași
+        self.assertEqual(og.decodeaza("AAXX 24061 15310 37480 80902 10100 333 60045==")["T"], 10.0)                    # restul mesajului rămâne bun
+
+    def test_urme_990(self):
+        self.assertEqual(self.p(mesaj("15310", "2026-12-24T06", p="69905")), (0.0, "urme")); self.assertEqual(self.ora("69907", "60005", "60005"), (0.0, "urme"))
+        self.assertEqual(self.ora("69907", "69915", "60005"), (None, "neconcordanță")); self.assertEqual(self.ora("60007", "69905", "60005"), (None, "neconcordanță"))
+        r = og.decodeaza("AAXX 24061 15310 27480 80902 10100 333 69905=="); self.assertEqual((r["P"], r["urme"]), ({1: 0.0}, {1}))
         self.assertEqual(self.p()[0], None); self.assertEqual(self.p("15310,2026,12,24,06,00,AAXX 24061 15310 NIL==")[0], None)
 
     def test_mesaj_real(self):
         r = og.decodeaza("AAXX 23001 15015 01556 81201 10054 20044 39544 42760 51019 69911 71062 885// 333 55005 20226 55300 20000 58033 69917 91002 90710 91102 555 60005==")
-        self.assertEqual((r["T"], round(r["W"], 1), r["P"]), (5.4, 3.6, {6: .1, 3: .1})); self.assertNotIn("G", r)
+        self.assertEqual((r["T"], round(r["W"], 1), r["P"], r["iR"]), (5.4, 3.6, {6: .1, 3: .1}, "0")); self.assertNotIn("G", r)
 
     def test_alta_statie_sau_alta_ora_in_mesaj(self):
         self.assertEqual(og.citeste("15310,2026,12,24,06,00,AAXX 24051 15310 27480 80902 10100=="), {}); self.assertEqual(og.citeste("15310,2026,12,24,06,00,AAXX 24061 15015 27480 80902 10100=="), {})
@@ -224,6 +261,15 @@ class TestEumetnetTreiOre(unittest.TestCase):
 
     def test_diferenta_negativa_ramane_lipsa(self):
         self.assertIsNone(self.pr(1.0, .5, .8)); self.assertIsNone(self.pr(0.0, .5, 0.0)); self.assertEqual(self.pr(0.0, 0.0, 0.0), 0.0); self.assertEqual(self.pr(1.0, .2, .3), .5); self.assertEqual(self.pr(.5, .2, .3), 0.0)
+
+
+    def test_valori_brute_negative(self):
+        """cazul din audit: −0,2 mm nu este „fără ploaie”. −0,1 este codul OMM pentru urme (B/C 1.10.3.3.2): cantitate 0"""
+        for v, x in ((-.2, None), (-1.0, None), (-.1, 0.0), (0.0, 0.0), (.3, .3)):
+            self.assertEqual(o.ploaie_bruta(v), x)
+        def ora1(v): return o.edr_parse({"domain": {"axes": {"t": {"values": ["2026-12-24T04:00:00Z"]}}}, "ranges": {"precipitation_amount:1.4:sum:PT1H": {"values": [v]}, "air_temperature:2.0:point:PT0S": {"values": [5.0]}}})["2026-12-24T04"][4]
+        self.assertIsNone(ora1(-.2)); self.assertEqual(ora1(-.1), 0.0); self.assertEqual(ora1(.4), .4)
+        self.assertIsNone(self.pr(-.2, 0.0, 0.0)); self.assertEqual(self.pr(-.1, 0.0, 0.0), 0.0); self.assertIsNone(self.pr(1.0, -.2, 0.0)); self.assertIsNone(self.pr(-.1, .5, 0.0))
 
 
 class TestPrimaOra(unittest.TestCase):
