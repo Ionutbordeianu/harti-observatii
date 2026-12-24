@@ -1,7 +1,10 @@
 """Probă în GitHub Actions pentru pasul 1 (observații și evaluare). Nu publică nimic și nu salvează memoria rulărilor: lucrează pe o copie a
    stării reale, citește stațiile de la EUMETNET, rulează evaluarea și verifică rezultatul. Iese cu 1 dacă o verificare pică."""
+import hashlib
+import importlib.util
 import json
 import logging
+import math
 import os
 import shutil
 import sys
@@ -71,7 +74,55 @@ def pune_stare(sursa):
 
 
 def egale(a, b):
-    return a.keys() == b.keys() and all(a[z].keys() == b[z].keys() and all(abs(x - y) <= 1e-6 * max(1, abs(x)) for k in a[z] for x, y in zip(a[z][k], b[z][k])) for z in a)
+    """aceleași zile, aceleași chei, aceeași lungime; numărătorile identice; sumele reale la fel, cu loc doar pentru ordinea adunării"""
+    if a.keys() != b.keys():
+        return False
+    for z in a:
+        if a[z].keys() != b[z].keys():
+            return False
+        for k, x in a[z].items():
+            y = b[z][k]
+            if len(x) != len(y) or len(x) != len(e.blank(k.split("|")[2])):
+                return False
+            if any(type(q) is not int for q in [x[0], y[0]] + x[4:] + y[4:]) or x[0] != y[0] or x[4:] != y[4:]:
+                return False
+            if any(not math.isfinite(p + q) or abs(p - q) > 1e-9 * max(1.0, abs(p), abs(q), x[3]) for p, q in zip(x[1:4], y[1:4])):
+                return False
+    return True
+
+
+def copie_de_siguranta():
+    """starea evaluării exact cum e în memoria rulărilor, cu amprente; se descarcă din pagina rulării (artefact)"""
+    T = os.path.join(e.HERE, "_copie_siguranta"); L = []
+    for sursa, nume in ((e.ED, "drumuri_date/evaluare"), (e.OUTE, "drumuri_date/evaluare_pagina")):
+        shutil.copytree(sursa, os.path.join(T, nume))
+    shutil.copy2(o.STORE, T)
+    for rad, _, fis in os.walk(T):
+        for f in fis:
+            p = os.path.join(rad, f)
+            with open(p, "rb") as fh:
+                L.append((hashlib.sha256(fh.read()).hexdigest(), os.path.relpath(p, T)))
+    with open(os.path.join(T, "SHA256SUMS.txt"), "w", encoding="utf-8") as fh:
+        fh.write("".join("%s  %s\n" % x for x in sorted(L, key=lambda x: x[1])))
+    scrie("- Copie de siguranță: %d fișiere, %.1f MB, versiunea evaluării %s" % (len(L), sum(os.path.getsize(os.path.join(T, x[1])) for x in L) / 1e6,
+                                                                       versiune(open(os.path.join(e.OUTE, "index.js"), encoding="utf-8").read())))
+
+
+def repetitie_revenire(stare0, doar_tw, tot, D_asteptat):
+    """pasul 1 numără temperatura și vântul, apoi se revine la codul vechi și sosește ploaia: suma trebuie să fie cea corectă"""
+    dosar = os.path.join(e.HERE, "revenire"); sys.path.insert(0, dosar)
+    s = importlib.util.spec_from_file_location("evaluare_vechi", os.path.join(dosar, "evaluare.py")); v = importlib.util.module_from_spec(s); s.loader.exec_module(v)
+    v.HERE, v.ED, v.OUTE, v.STORE, v.STATIONS = e.HERE, e.ED, e.OUTE, e.STORE, e.STATIONS
+    for f in [f for f in dir(v) if f.startswith("capture_")]:
+        g = lambda *a: None
+        g.__name__ = f; setattr(v, f, g)
+    pune_stare(stare0); e.save_json(o.STORE, doar_tw); ruleaza("Repetiția revenirii: pasul 1 numără temperatura și vântul"); n = asteptare()
+    e.save_json(o.STORE, tot); t = time.time(); v.main(); D = citeste(); scrie("\n### Repetiția revenirii: codul vechi, cu starea trecută la forma lui (%.0f s)\n" % (time.time() - t))
+    scrie("- În așteptare: %d înainte, %d după" % (n, asteptare()))
+    verifica("După revenire, sumele sunt exact cele corecte (nimic dublat, nimic pierdut)", egale(D, D_asteptat),
+             ", ".join("%s %d / %d" % (x, sume(D)[x], sume(D_asteptat)[x]) for x in e.VARS))
+    v.main(); verifica("A doua rulare cu codul vechi nu schimbă nimic", egale(citeste(), D_asteptat))
+    pune_stare(stare0); e.save_json(o.STORE, tot); ruleaza("Înapoi la starea dinaintea repetiției")
 
 
 def distributie(S, tabel):
@@ -150,6 +201,8 @@ def revenire(S, copie):
     verifica("Ploaia întârziată se recuperează", c2 == 0 and n2["P"] > 0, n2["P"]); verifica("Temperatura și vântul nu se numără din nou", (n2["T"], n2["W"]) == (n1["T"], n1["W"]))
     pune_stare(stare0); c3, D3, n3 = pas("Aceeași stare, toate măsurătorile deodată", tot)
     verifica("Sosirea pe rând dă exact aceleași sume ca sosirea deodată", c3 == 0 and egale(D2, D3))
+    repetitie_revenire(stare0, doar_tw, tot, D3)
+    verifica("Starea de după repetiție e cea de dinainte", egale(citeste(), D3))
     # o rulare se încheie abia după GIVE_UP_H, fiindcă unele stații nu raportează niciodată: se mută ceasul evaluării înainte
     real = e.datetime; lim = e.hkey(real.now(e.timezone.utc) - e.timedelta(hours=e.OBS_DELAY_H)); po = os.path.join(e.ED, "ore.json"); H3 = e.load_json(po, {})
 
@@ -176,6 +229,7 @@ def main():
     verifica("Ultimul set de produse preluat", apply_products(e.HERE))
     if not os.path.isdir(e.ED) or not os.path.exists(o.STORE):
         verifica("Starea reală a rulărilor e disponibilă", False, "lipsește memoria rulărilor"); return
+    copie_de_siguranta()
     copie = os.path.join(e.HERE, "_proba_copie"); shutil.copytree(e.ED, copie)
     D0, n0 = citeste(), asteptare()
     verifica("Arhiva reală din memorie trece validarea", e.arhiva_buna(D0), e.arhiva_gresita(D0) or "%d zile" % len(D0))

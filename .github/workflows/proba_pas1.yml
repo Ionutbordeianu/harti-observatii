@@ -23,7 +23,7 @@ jobs:
           python-version: '3.14'
       - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs pytest
       - name: Testele
-        run: python -m pytest -q test_evaluare_partial.py test_eumetnet_rezerva.py test_audit_local.py test_buletin.py
+        run: python -m pytest -q test_evaluare_partial.py test_eumetnet_rezerva.py test_audit_local.py test_buletin.py revenire/test_revenire.py
       # starea reală se citește; în acest flux nu există niciun pas care să o salveze sau să o șteargă
       - name: Starea rulărilor anterioare
         uses: actions/cache/restore@v4
@@ -62,3 +62,36 @@ jobs:
           name: proba_pas1
           path: proba_pas1.md
           if-no-files-found: ignore
+      - name: Copia de siguranță a stării evaluării
+        if: ${{ !cancelled() && hashFiles('_copie_siguranta/SHA256SUMS.txt') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: copie_evaluare
+          path: _copie_siguranta
+          retention-days: 90
+  copia:
+    needs: proba
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet numpy
+      - uses: actions/download-artifact@v4
+        with:
+          name: copie_evaluare
+          path: _copie_siguranta
+      - name: Copia descărcată este întreagă și se poate citi
+        run: |
+          cd _copie_siguranta && sha256sum --quiet -c SHA256SUMS.txt && cd .. && python - <<'PY'
+          import json, os, evaluare as e
+          e.ED = "_copie_siguranta/drumuri_date/evaluare"
+          D = json.load(open(e.ED + "/zile.json", encoding="utf-8")); assert e.arhiva_gresita(D) is None
+          P = [x for x in os.listdir(e.ED) if x.startswith("p_")]
+          n = sum(len(e.citeste(os.path.join(e.ED, x))["vt"]) for x in P); S = json.load(open("_copie_siguranta/arhiva_orara.json", encoding="utf-8"))
+          print("COPIA E BUNA: %d zile, %d sume, %d prognoze cu %d termene, %d statii" % (len(D), sum(map(len, D.values())), len(P), n, len(S)))
+          PY
