@@ -27,6 +27,7 @@ Rulează din oră în oră (Task Scheduler). Publică pe GitHub Pages dacă exis
 """
 import base64
 import gzip
+import hashlib
 import json
 import logging
 import math
@@ -53,7 +54,7 @@ log = logging.getLogger("obs")
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
 STORE = os.path.join(HERE, "arhiva_orara.json")
-PROV = os.path.join("drumuri_date", "ploaie_provenienta.json")   # în HERE; călătorește în același set cu arhiva (schimb.PRODUCTS)
+PROV = "_ploaie"                   # cheia din arhivă sub care stă proveniența ploii (prov_scoate, prov_pune)
 PROV_H = 48                        # EUMETNET păstrează 24 h: o oră mai veche nu mai poate fi nici dedusă din nou, nici contrazisă
 FORMAT = "obs1"
 DAYS = 10
@@ -429,47 +430,39 @@ def ploaie_uneste(cur, rows, prov):
     return n + deduce_3h(cur, trei, prov)              # după ce toate rândurile sunt în arhivă
 
 
-def prov_citeste(store):
-    """({stație: {ora: proveniența}}, {stație: {ora: înregistrarea potrivită}}). O înregistrare e valabilă numai dacă arhiva are chiar
-       valoarea ei; altfel proveniența e necunoscută (arhivă veche, întoarsă la o copie sau scrisă de alt cod)"""
-    prov, vechi = {}, {}
+def semn(store):
+    return hashlib.sha256(json.dumps(store, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def prov_scoate(store):
+    """scoate din arhiva abia citită proveniența ploii: {stație: {ora: ("m",) sau ("d", mm pe 3 ore)}}. Ea stă chiar în fișierul arhivei, deci
+       valoarea și proveniența se salvează împreună sau deloc. E valabilă numai dacă de atunci arhiva nu a fost scrisă de alt cod (semnul ei
+       se potrivește); altfel, sau la o arhivă veche, proveniența e necunoscută"""
+    prov, x = {}, store.pop(PROV, None)
+    if x is None:
+        return prov
     try:
-        with open(os.path.join(HERE, PROV), encoding="utf-8") as fh:
-            for w, ore in json.load(fh).items():
-                for t, L in ore.items():
-                    r = store.get(w, {}).get(t)
-                    q = next((q for q in L if r and q[1] == r[4]), None)
-                    if q:
-                        prov.setdefault(w, {})[t] = ("m",) if q[0] == "m" else ("d", q[2]); vechi.setdefault(w, {})[t] = q
-    except FileNotFoundError:
-        pass
+        P = [(t, r[9]) for t, r in x.items()]
+        if {p["semn"] for _, p in P} != {semn(store)}:
+            log.info("arhiva a fost scrisă de alt cod: proveniența ploii se ia ca necunoscută"); return {}
+        for t, p in P:
+            for w, q in p["st"].items():
+                prov.setdefault(w, {})[t] = {"m": lambda: ("m",), "d": lambda: ("d", q[1])}[q[0]]()
     except Exception as e:
-        log.warning("proveniența ploii nu poate fi citită (%s: %s); se ia ca necunoscută", type(e).__name__, e); return {}, {}
-    return prov, vechi
+        log.warning("proveniența ploii nu poate fi citită (%s: %s); se ia ca necunoscută", type(e).__name__, e); return {}
+    return prov
 
 
-def prov_scrie(store, prov, vechi, now):
-    """Se scrie înaintea arhivei, cu înregistrarea nouă și cu cea potrivită arhivei vechi: o oprire între cele două scrieri lasă una
-       valabilă. Dacă nu se poate scrie, orele deduse acum rămân lipsă în arhivă, ca să nu pară măsurate; se deduc la citirea următoare."""
-    lim = (now - timedelta(hours=PROV_H)).strftime("%Y-%m-%dT%H"); out = {}
-    for w in set(prov) | set(vechi):
-        for t in set(prov.get(w, {})) | set(vechi.get(w, {})):
-            if t < lim or t not in store.get(w, {}):
-                continue
-            p, q = prov.get(w, {}).get(t), vechi.get(w, {}).get(t); L = [[p[0], store[w][t][4], *p[1:]]] if p else []
-            out.setdefault(w, {})[t] = L + ([q] if q and q not in L else [])
-    p = os.path.join(HERE, PROV)
-    try:
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        with open(p + ".tmp", "w", encoding="utf-8") as fh:
-            json.dump(out, fh, separators=(",", ":"))
-        os.replace(p + ".tmp", p)
-    except OSError as e:
-        log.warning("proveniența ploii nu poate fi scrisă (%s); orele deduse acum rămân lipsă", e)
-        for w, ore in prov.items():
-            for t, q in ore.items():
-                if q[0] == "d" and t in store.get(w, {}) and vechi.get(w, {}).get(t) != ["d", store[w][t][4], q[1]]:
-                    store[w][t][4] = None
+def prov_pune(store, prov, now):
+    """adaugă proveniența ca o stație fără măsurători: rânduri de 10 coloane, primele 9 goale, ca un rând de buletin din care lipsește tot.
+       Așa o sar toți cititorii arhivei, inclusiv codul de dinainte"""
+    lim = (now - timedelta(hours=PROV_H)).strftime("%Y-%m-%dT%H"); s = semn(store); x = {}
+    for w, ore in prov.items():
+        for t, q in ore.items():
+            if t >= lim and t in store.get(w, {}):
+                x.setdefault(t, [None] * 9 + [{"semn": s, "st": {}}])[9]["st"][w] = list(q)
+    if x:
+        store[PROV] = x
 
 
 def merge_row(old, new):
@@ -554,6 +547,7 @@ def update_store():
         store = json.load(open(STORE, encoding="utf-8"))
     except Exception:
         store = {}
+    prov = prov_scoate(store)
     # arhiva veche (6 coloane): rafala orei putea fi maxima pe 3 / 6 ore la orele sinoptice — se mută în coloana
     # „maxima perioadei” (folosită doar la rafala maximă a zilei), iar rafala orei rămâne necunoscută la acele ore
     nmig = 0
@@ -590,7 +584,6 @@ def update_store():
                 cur[t_] = r_; nadd += 1
     if nadd:
         log.info("arhiva: %d ore-stație refăcute din copia publicată la 22.12.2026", nadd)
-    prov, vechi = prov_citeste(store)
     got, n_ids = edr_all([w for w, r in store.items() if r and w.startswith("0-20000-0-15")], None, store, prov)
     ninv = 0
     for wsi, rows in got.items():
@@ -607,7 +600,7 @@ def update_store():
     lim = (datetime.now(timezone.utc) - timedelta(days=DAYS + 2)).strftime("%Y-%m-%dT%H")
     for wsi in list(store):
         store[wsi] = {t: v for t, v in store[wsi].items() if t >= lim}
-    prov_scrie(store, prov, vechi, datetime.now(timezone.utc))
+    prov_pune(store, prov, datetime.now(timezone.utc))
     tmp = STORE + ".tmp"
     json.dump(store, open(tmp, "w", encoding="utf-8"), separators=(",", ":"))
     os.replace(tmp, STORE)

@@ -358,7 +358,7 @@ class BazaDeducere:
         with mock.patch.object(o, "STORE", c), mock.patch.object(o, "edr_all", lambda *a: ({self.W: got}, 1)), mock.patch.object(o, "reparare", dict), mock.patch.object(o, "HERE", d), \
                 mock.patch.object(buletin, "complete", lambda *a, **b: 0), ceas_obs():
             o.update_store()
-        self.assertNotIn(o.TREI_ORE, open(c).read()); self.assertNotIn(o.INVALID, open(c).read()); return json.load(open(c))
+        S = json.load(open(c)); x = json.dumps({w: r for w, r in S.items() if w != o.PROV}); self.assertNotIn(o.TREI_ORE, x); self.assertNotIn(o.INVALID, x); return S
 
     def ploaia(self, S):
         return [S[self.W].get(self.Z + str(h), [None] * 5)[4] for h in (13, 14, 15)]
@@ -447,47 +447,74 @@ class TestProvenienta(BazaDeducere, unittest.TestCase):
             p = os.path.join(d, "arhiva_orara.json"); S = json.load(open(p)); S[self.W][self.Z + "15"][4] = .3; json.dump(S, open(p, "w"))
         self.assertEqual([x[2] for x in self.pasi(({13: 0, 14: 0}, {15: .9}), ({13: .5, 14: .4}, {15: .9}), intre=alta)], [.9, .3])
 
-    def test_fisierul_de_provenienta_stricat_sau_absent(self):
-        for ce in (b"", b"{", b"[]", b"null", b'{"x":5}', b'{"%s":{"%s15":5}}' % (self.W.encode(), self.Z.encode()), None):
+    def test_provenienta_stricata_sau_absenta(self):
+        R = lambda x: {self.Z + "15": [None] * 9 + [x]}
+        for ce in (5, [], {}, {"x": 5}, R(None), R({}), R({"semn": 1, "st": {}}), None, "tip", "fals"):
             def strica(d):
-                p = os.path.join(d, o.PROV)
-                os.remove(p) if ce is None else open(p, "wb").write(ce)
+                p = os.path.join(d, "arhiva_orara.json"); S = json.load(open(p)); r = S[o.PROV][self.Z + "15"][9]
+                if ce == "tip":
+                    r["st"][self.W] = ["z"]
+                elif ce == "fals":
+                    r["semn"] = "0"
+                else:
+                    S.pop(o.PROV); S.update({} if ce is None else {o.PROV: ce})
+                json.dump(S, open(p, "w"))
             self.assertEqual([x[2] for x in self.pasi(({13: 0, 14: 0}, {15: .9}), ({13: .5, 14: .4}, {15: .9}), intre=strica)], [.9, .9], ce)
 
-    def test_provenienta_nu_se_poate_scrie(self):
-        """arhiva se salvează; ora dedusă rămâne lipsă, nu apare ca măsurată, și se deduce când scrierea merge din nou"""
-        rep = os.replace
-        def rau(a, b):
-            if b.endswith(os.path.basename(o.PROV)):
-                raise OSError("disc")
-            return rep(a, b)
-        with tempfile.TemporaryDirectory() as d:
-            r = self.rasp({13: .1, 14: .1}, {15: .9})
-            with mock.patch.object(os, "replace", rau):
-                self.assertEqual([self.ploaia(self.citeste(d, r)) for _ in "12"], [[.1, .1, None]] * 2)
-            self.assertEqual(self.ploaia(self.citeste(d, r)), [.1, .1, .7])
-            with mock.patch.object(os, "replace", rau):                                        # înregistrarea de pe disc e încă bună
-                self.assertEqual(self.ploaia(self.citeste(d, r)), [.1, .1, .7]); self.assertEqual(self.ploaia(self.citeste(d, self.rasp({13: .5}, {}))), [.5, .1, None])
-            self.assertEqual(self.ploaia(self.citeste(d, r)), [.1, .1, .7])
+    def cu_eroare(self, d, r, unde, ce):
+        """o citire în care operația `unde` cu arhiva eșuează; pe disc trebuie să rămână starea dinainte sau cea nouă, întregi"""
+        n = [0]; vechi = {"replace": os.replace, "dump": json.dump}
 
-    def test_oprire_intre_cele_doua_scrieri(self):
-        """proces oprit la orice redenumire: reluarea ajunge la același rezultat ca fără oprire"""
+        def rau(*a, **k):
+            if unde == "dump" or a[1].endswith("arhiva_orara.json"):
+                n[0] += 1; raise ce("disc")
+            return vechi[unde](*a, **k)
+        p = os.path.join(d, "arhiva_orara.json"); inainte = open(p, "rb").read()
+        with mock.patch.object(os if unde == "replace" else json, unde, rau), self.assertRaises(ce):
+            self.citeste(d, r)
+        self.assertEqual((n[0], open(p, "rb").read()), (1, inainte))
+
+    def test_eroare_de_scriere_apoi_direct_si_corectie(self):
+        """auditul din PR 31, runda 3: dedus → aceeași valoare măsurată direct → PT3H corectat. Valoarea și proveniența nu se pot despărți; scorul oficial e bun"""
         class Oprit(BaseException):
             pass
-        rep = os.replace
-        for P, bun in (([({13: 0, 14: 0}, {15: .9}), ({13: .5, 14: .4}, {15: .9})], [.5, .4, 0]), ([({13: 0, 14: 0}, {15: .9}), ({15: .6}, {})], [0, 0, .6]), ([({15: 0}, {}), ({13: 0, 14: 0}, {15: .9})], [0, 0, 0])):
-            for unde in ("ploaie_provenienta.json", "arhiva_orara.json"):
-                with tempfile.TemporaryDirectory() as d:
-                    self.citeste(d, self.rasp(*P[0]))
-                    def rau(a, b):
-                        if b.endswith(unde):
-                            raise Oprit()
-                        return rep(a, b)
-                    with mock.patch.object(os, "replace", rau), self.assertRaises(Oprit):
-                        self.citeste(d, self.rasp(*P[1]))
-                    self.assertEqual(self.ploaia(self.citeste(d, self.rasp(*P[1]))), bun, unde)
-                    if P[1][1]:                                                                # după oprire vine numai o corecție a orelor dinainte
-                        self.assertEqual(self.ploaia(self.citeste(d, self.rasp({13: .2, 14: .2}, {15: .9})))[2], 0 if P[0][0].get(15) == 0 else .5)
+        for v, p13, p3 in ((0, 0, 0), (.6, .1, .8)):
+            for unde, ce in ((None, None), ("replace", OSError), ("dump", OSError), ("replace", Oprit), ("dump", Oprit)):
+                with tempfile.TemporaryDirectory() as d, mock.patch.object(e, "ED", os.path.join(d, "ev")), mock.patch.object(e, "copie_lim", return_value=0):
+                    os.makedirs(e.ED); e.evid_porneste(); n = [np.nan]; Z, H_ = {}, {}
+                    e.save_pending("modele", "ICON", "1", [self.W], [e.ep_h(datetime(2026, 12, 24, 15, tzinfo=timezone.utc))], [3], {"P": np.array([[0.0]]), "T": np.array([n]), "W": np.array([n]), "G": np.array([n])}, [1])
+                    self.assertEqual(self.ploaia(self.citeste(d, self.rasp({13: p13, 14: p13}, {15: p3})))[2], v); direct = self.rasp({15: v}, {})
+                    if unde:
+                        self.cu_eroare(d, direct, unde, ce)
+                    self.citeste(d, direct); S = self.citeste(d, self.rasp({13: 0, 14: 0}, {15: .9})); self.assertEqual(self.ploaia(S)[2], v)
+                    with ceas(datetime(2026, 12, 24, 18, tzinfo=timezone.utc)):
+                        self.assertEqual(e.verify(S, Z, H_), 1)
+                    a = next(a for z in Z.values() for k, a in z.items() if "|P|" in k); self.assertAlmostEqual(a[1], -v)                      # eroarea față de valoarea măsurată
+
+    def test_o_singura_scriere(self):
+        """arhiva și proveniența: un singur fișier, o singură redenumire; nimic altceva pe disc"""
+        with tempfile.TemporaryDirectory() as d:
+            rep = os.replace; L = []
+            with mock.patch.object(os, "replace", lambda a, b: L.append(os.path.basename(b)) or rep(a, b)):
+                self.citeste(d, self.rasp({13: 0, 14: 0}, {15: .9}))
+            self.assertEqual((L, os.listdir(d)), (["arhiva_orara.json"],) * 2)
+
+    def test_cititorii_arhivei_sar_provenienta(self):
+        """aceleași rezultate cu și fără ea, la toate funcțiile care parcurg stațiile din arhivă"""
+        import statii_fuziune
+        T0_ = datetime(2026, 12, 23, tzinfo=timezone.utc); ore = [(T0_ + timedelta(hours=h)).strftime("%Y-%m-%dT%H") for h in range(48)]
+        S = {w: {t: [3.0, 5.0, 4.0, 90.0, .2, 1.0, 6.0, 7.0, 8.0] for t in ore} for w in IDS}; P = copy.deepcopy(S)
+        o.prov_pune(P, {w: {t: ("m",) if k % 2 else ("d", .9) for k, t in enumerate(ore)} for w in IDS}, T0_ + timedelta(hours=47)); self.assertEqual(len(P[o.PROV]), 48); P = json.loads(json.dumps(P))
+        for f in (lambda s: o.temp_daily(s, T0_.date()), lambda s: o.wind_daily(s, T0_.date()), lambda s: o.wind_daily(s, T0_.date(), closed=False), buletin.last_full, lambda s: [e.ora_oprita(s, t) for t in ore]):
+            self.assertEqual(f(S), f(P))
+        for g in (len(IDS) // 2, len(IDS) // 2 + 1):                                             # pragul de jumătate din stații nu se mișcă
+            A, B = copy.deepcopy(S), copy.deepcopy(P)
+            for w in IDS[:g]:
+                A[w][ore[9]][4] = B[w][ore[9]][4] = None
+            self.assertEqual(e.ora_oprita(A, ore[9]), e.ora_oprita(B, ore[9]))
+        for t in ore:
+            self.assertIsNone(e.obs_value(P[o.PROV], datetime.strptime(t, "%Y-%m-%dT%H").replace(tzinfo=timezone.utc), "P")); self.assertFalse(buletin.from_buletin(P[o.PROV][t]))
+        self.assertEqual(statii_fuziune.score({o.PROV: [0, 1, 1, 0, 0]}, {o.PROV: None}, {})[0][0], [0] * 7)
 
     def test_succesiuni_intamplatoare(self):
         """1.500 de citiri: ora 15 = ultima măsurătoare directă, iar dacă nu a fost niciuna, diferența din valorile de acum"""

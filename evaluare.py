@@ -924,7 +924,8 @@ def ora_oprita(store, h):
     """True dacă la ora h temperatura, vântul sau ploaia au venit de la EUMETNET la mai puțin de jumătate din stații (oprire). Stațiile
        care lipsesc obișnuit (3–5 din 160) nu înseamnă oprire: pentru ele nu se păstrează prognoze și nu se cere nimic"""
     t = datetime.strptime(h, "%Y-%m-%dT%H").replace(tzinfo=timezone.utc)
-    return any(sum(obs_value(r, t, v) is not None for r in store.values()) < 0.5 * max(1, len(store)) for v in "TWP")
+    R = [r for w, r in store.items() if not w.startswith("_")]      # fără proveniența ploii (obs_harti.PROV)
+    return any(sum(obs_value(r, t, v) is not None for r in R) < 0.5 * max(1, len(R)) for v in "TWP")
 
 
 def rec_pastreaza(rl, d, R):
