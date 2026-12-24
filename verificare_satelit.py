@@ -16,31 +16,6 @@ def wms(layer, t, w, h, style="", bbox=ZONA, head=None):
                "&format=image/png&transparent=true&time=%s" % (layer, style, ",".join(map(str, bbox)), w, h, t.strftime("%Y-%m-%dT%H:%M:00Z")), head)
 def ga(b):
     return np.asarray(Image.open(io.BytesIO(b)).convert("RGBA")).astype(int)
-# --- 1. straturi, stiluri, timp
-cap = get(B + "mtg_fd/ows?service=WMS&version=1.3.0&request=GetCapabilities")[0].decode("utf8", "replace")
-for blk in re.findall(r"<Layer[^>]*queryable[^>]*>(.*?)</Layer>", cap, re.S):
-    n = re.search(r"<Name>(.*?)</Name>", blk); d = re.search(r'<Dimension name="time"[^>]*>([^<]*)<', blk)
-    st = re.findall(r"<Style>\s*<Name>(.*?)</Name>", blk)
-    print("STRAT", n and n.group(1), "| stiluri", st, "| timp", d and d.group(1).strip()[-70:])
-for q in ("mtg_fd/ows?service=WMS&version=1.1.1&request=GetStyles&layers=ir105_hrfi", "mtg_fd/ows?service=WMS&version=1.1.1&request=GetStyles&layers=vis06_hrfi"):
-    try:
-        s = get(B + q)[0].decode("utf8", "replace"); print("SLD", len(s), re.sub(r"\s+", " ", s)[:3500])
-    except Exception as e: print("SLD refuzat", e)
-now = datetime.now(timezone.utc); now = now.replace(minute=now.minute // 10 * 10, second=0, microsecond=0) - timedelta(minutes=60)
-b, h = wms("mtg_fd:ir105_hrfi", now, 256, 256, head={"Origin": "https://ionutbordeianu.github.io"})
-print("CORS GetMap:", h.get("Access-Control-Allow-Origin"), "| cache:", h.get("Cache-Control"), "| tip", h.get("Content-Type"))
-b = get(B + "ows?service=WMS&version=1.3.0&request=GetLegendGraphic&format=image/png&layer=mtg_fd:ir105_hrfi")[0]
-print("LEGENDA", base64.b64encode(b).decode() if len(b) < 9000 else len(b))
-# --- 2. cele mai reci furtuni din verile 2025 și 2026
-days = [datetime(y, 5, 10, hh, tzinfo=timezone.utc) + timedelta(days=k) for y in (2025, 2026) for k in range(0, 112) for hh in (13, 16)]
-def cold(t):
-    try:
-        a = ga(wms("mtg_fd:ir105_hrfi", t, 216, 102)[0]); v = a[..., 0][a[..., 3] == 255]
-        return (float(np.percentile(v, 98)), int(v.max()), int(np.ptp(a[..., :3], axis=2).max()), t) if v.size > 5000 else None
-    except Exception: return None
-with ThreadPoolExecutor(6) as ex: R = [r for r in ex.map(cold, days) if r]
-R.sort(key=lambda r: r[:2], reverse=True); print("imagini de vară citite:", len(R), "din", len(days))
-for r in R[:12]: print("RECE", r[3].strftime("%Y-%m-%d %H:%M"), "gri p98 %.0f max %d; abatere de la gri %d" % r[:3])
 # --- 3. gri ↔ temperatura din datele brute
 S = lambda v: float(np.asarray(v).ravel()[0])
 from eumdac.token import v1_urls, OAuth2Token
@@ -76,21 +51,22 @@ def bt(slot):
                 ok = (i >= 0) & (i < len(ys)) & (j >= 0) & (j < len(xs)); out[ok] = T[i[ok], j[ok]]
             return out
         except Exception as e: print("  acces refuzat/eroare:", repr(e)[:200])
-sel = []
-for r in R:                                   # zile diferite
-    if all(r[3].date() != s.date() for s in sel): sel.append(r[3])
-    if len(sel) == 3: break
-if R: sel.append(R[-1][3])                    # și cea mai caldă
-G, T = [], []
-for t in sel + [now]:
+def dt(*a): return datetime(*a, tzinfo=timezone.utc)
+now = datetime.now(timezone.utc).replace(second=0, microsecond=0); now = now.replace(minute=now.minute // 10 * 10)
+C = [dt(2025, 5, 14, 13), dt(2025, 6, 4, 13), dt(2025, 6, 27, 13), dt(2025, 8, 15, 13), dt(2025, 10, 15, 12), dt(2025, 12, 15, 12), dt(2026, 3, 15, 12),
+     dt(2026, 5, 15, 13), dt(2026, 6, 15, 13), dt(2026, 7, 15, 13), dt(2026, 7, 31, 13), dt(2026, 7, 31, 1), dt(2026, 8, 20, 13), dt(2026, 9, 20, 13), dt(2026, 10, 20, 12),
+     dt(2026, 11, 20, 12), dt(2026, 12, 10, 1), dt(2026, 12, 23, 12)] + [now - timedelta(minutes=m) for m in (60, 180, 360, 720)]
+for t in C:
     o = bt(t)
     if o is None: continue
-    a = ga(wms("mtg_fd:ir105_hrfi", t, W, Hh)[0]); g = a[..., 0]; ok = np.isfinite(o) & (a[..., 3] == 255)
-    G.append(g[ok]); T.append(o[ok])
-    print("CICLU", t.strftime("%Y-%m-%d %H:%M"), "puncte", ok.sum(), "T min %.1f max %.1f °C" % (np.nanmin(o) - 273.15, np.nanmax(o) - 273.15), "corelație %.4f" % np.corrcoef(g[ok], o[ok])[0, 1])
-if G:
-    G, T = np.concatenate(G), np.concatenate(T) - 273.15
-    print("PERECHI gri: n, mediana, p5, p95 (°C)")
-    for v in range(0, 256, 3):
-        m = np.abs(G - v) <= 0
-        if m.sum() > 30: print("P %d %d %.1f %.1f %.1f" % (v, m.sum(), *np.percentile(T[m], [50, 5, 95])))
+    try: a = ga(wms("mtg_fd:ir105_hrfi", t, W, Hh)[0])
+    except Exception as e: print("WMS", t, e); continue
+    g = a[..., 0]; ok = np.isfinite(o) & (a[..., 3] == 255); g, o = g[ok], o[ok] - 273.15
+    P = np.polyfit(g, o, 1); L = []
+    for v in range(1, 255, 1):
+        m = g == v
+        if m.sum() > 40: L.append((v, np.median(o[m]), np.percentile(o[m], 95) - np.percentile(o[m], 5)))
+    L = np.array(L); f = np.polyfit(L[:, 0], L[:, 1], 1) if len(L) > 3 else (0, 0); r = L[:, 1] - np.polyval(f, L[:, 0])
+    print("CICLU %s T %.1f…%.1f gri %d…%d nivele %d | dreapta T=%.4f*g%+.2f, abatere max %.2f | dispersie mediană %.2f | " % (
+        t.strftime("%Y-%m-%d %H:%M"), o.min(), o.max(), g.min(), g.max(), len(L), f[0], f[1], np.abs(r).max(), np.median(L[:, 2])),
+        " ".join("%d:%.1f" % (v, q) for v, q, _ in L[::max(1, len(L) // 9)]))
