@@ -3,6 +3,7 @@ name: Proba pasului 1 (nu publică nimic)
 on:
   push:
     branches: [proba-pas1]
+    paths: [evaluare.py, obs_harti.py, proba_pas1.py, 'revenire/**']
 
 permissions:
   contents: read
