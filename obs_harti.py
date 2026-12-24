@@ -53,6 +53,8 @@ log = logging.getLogger("obs")
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
 STORE = os.path.join(HERE, "arhiva_orara.json")
+PROV = os.path.join("drumuri_date", "ploaie_provenienta.json")   # în HERE; călătorește în același set cu arhiva (schimb.PRODUCTS)
+PROV_H = 48                        # EUMETNET păstrează 24 h: o oră mai veche nu mai poate fi nici dedusă din nou, nici contrazisă
 FORMAT = "obs1"
 DAYS = 10
 ODP = "https://opendata.geo.meteoromania.ro"
@@ -309,7 +311,7 @@ def edr_parse(j):
     # deduce_3h, după ce răspunsul s-a unit cu a doua adresă și cu arhiva: orele dinainte pot lipsi din răspunsul de acum
     for k3, v3 in p3.items():
         if k3 in rows and rows[k3][4] is None:
-            rows[k3][4] = INVALID if v3 == INVALID else (TREI_ORE, v3)
+            rows[k3][4] = (TREI_ORE, v3)
     return rows
 
 
@@ -330,14 +332,19 @@ def reparare():
 EDR_VAR = {"temperatură": 2, "vânt": 0, "precipitații": 4}     # rafala nu: multe stații ANM nu o dau în fiecare oră
 
 
-def edr_ultima(rows):
-    """ultima oră primită de o stație, pe fiecare variabilă („” = niciuna)"""
-    return {v: max((t for t, r in (rows or {}).items() if r[c] not in (None, INVALID)), default="") for v, c in EDR_VAR.items()}
+def edr_ultima(rows, arh=None, prov=None):
+    """ultima oră primită de o stație, pe fiecare variabilă („” = niciuna). O ploaie venită numai pe 3 ore contează doar dacă ora se poate
+       afla din ea, cu orele dinainte din răspuns sau din arhiva stației (arh, prov)"""
+    rows = rows or {}; p3 = [t for t, r in rows.items() if isinstance(r[4], tuple)]
+    if p3:                                             # aceeași regulă ca la scrierea în arhivă, pe o copie
+        c = {t: list((arh or {})[t]) for t in {ora_minus(k, h) for k in p3 for h in (0, 1, 2)} if t in (arh or {})}
+        ploaie_uneste(c, rows, dict(prov or {})); rows = {t: r[:4] + [c[t][4]] + r[5:] if t in p3 else r for t, r in rows.items()}
+    return {v: max((t for t, r in rows.items() if r[c] not in (None, INVALID)), default="") for v, c in EDR_VAR.items()}
 
 
-def edr_acoperire(got, ids, lim):
+def edr_acoperire(got, ids, lim, ultima=lambda rows, w: edr_ultima(rows)):
     """procentul stațiilor din listă care au o valoare de la ora lim încoace, pe fiecare variabilă"""
-    u = [edr_ultima(got.get(w)) for w in ids]
+    u = [ultima(got.get(w), w) for w in ids]
     return {v: round(100.0 * sum(x[v] >= lim for x in u) / len(u)) if u else 0 for v in EDR_VAR}
 
 
@@ -377,27 +384,92 @@ def fara_3h(rows):
     return {t: r[:4] + [None] + r[5:] if t in c else r for t, r in rows.items()}, c
 
 
-def deduce_3h(rows, cereri):
+def ora_minus(t, h):
+    return (datetime.strptime(t, "%Y-%m-%dT%H") - timedelta(hours=h)).strftime("%Y-%m-%dT%H")
+
+
+def deduce_3h(rows, cereri, prov=None):
     """Ploaia orelor sinoptice = cantitatea pe 3 ore − cele două ore dinainte. rows: rândurile stației din arhivă, deja unite cu răspunsul;
-       cereri: {ora: mm pe 3 ore}. O contradicție cu orele dinainte, din răspuns sau numai din arhivă, scoate un 0 și nu scrie altul.
-       O cantitate pozitivă din arhivă rămâne mereu: arhiva nu ține minte dacă a fost măsurată direct. Întoarce câte ore s-au contrazis."""
-    n = 0
-    for k3, v3 in sorted(cereri.items()):
-        t3 = datetime.strptime(k3, "%Y-%m-%dT%H")
-        z = [(rows.get((t3 - timedelta(hours=h)).strftime("%Y-%m-%dT%H")) or [None] * 5)[4] for h in (1, 2)]
-        if v3 == 0.0:                                  # 0 pe 3 h: și ora e 0, dacă nicio oră dinainte nu a avut ploaie
-            d = -1.0 if any(z) else 0.0
-        elif None in z:
-            continue                                   # nu se poate deduce; rămâne ce era în arhivă
-        else:
+       cereri: {ora: mm pe 3 ore sau INVALID}; prov: {ora: ("m",) = măsurată direct, ("d", mm pe 3 ore) = dedusă}; o oră absentă are
+       proveniență necunoscută. Orele deduse se judecă din nou la fiecare citire, cu orele dinainte de acum: valoarea se schimbă sau devine
+       lipsă. O măsurătoare directă, inclusiv 0, rămâne. La proveniență necunoscută rămâne o cantitate pozitivă, iar un 0 se poate corecta
+       (regula veche scria 0 în locul unei neconcordanțe). Întoarce câte ore s-au contrazis."""
+    prov = {} if prov is None else prov; n = 0
+    for k3, v3 in sorted({**{t: q[1] for t, q in prov.items() if q[0] == "d" and t in rows}, **cereri}.items()):
+        z = [(rows.get(ora_minus(k3, h)) or [None] * 5)[4] for h in (1, 2)]; x = rows[k3][4]; fel = prov.get(k3, ("?",))[0]
+        nou, rau = None, False
+        if v3 == INVALID:
+            rau = True
+        elif v3 == 0.0:                                # 0 pe 3 h: și ora e 0, dacă nicio oră dinainte nu a avut ploaie
+            rau = any(z); nou = None if rau else 0.0
+        elif None not in z:
             d = v3 - sum(z)                            # se judecă înainte de rotunjire: 0,50 − 0,30 − 0,24 nu este zero
-        if rows[k3][4]:
-            n += v3 == 0.0 or d < -EPS_MM
-        elif d >= -EPS_MM:
-            rows[k3][4] = round(max(d, 0.0), 1)
-        else:
-            n += 1; rows[k3][4] = None
+            rau = d < -EPS_MM; nou = None if rau else round(max(d, 0.0), 1)
+        if fel == "m" or fel == "?" and x:
+            n += bool(rau or v3 == 0.0 and x); continue
+        n += rau
+        if fel == "?" and x == 0.0 and nou is None and not rau:
+            continue                                   # nu se poate deduce; rămâne ce era în arhivă
+        rows[k3][4] = nou; prov[k3] = ("d", v3)
     return n
+
+
+def ploaie_uneste(cur, rows, prov):
+    """pune răspunsul unei stații (rows) în arhiva ei (cur) și ține la zi proveniența ploii (prov). Întoarce câte ore s-au contrazis"""
+    n = 0; brut = rows; rows, trei = fara_3h(rows)
+    for t, r in rows.items():
+        v = (cur.get(t) or [None] * 5)[4]; x = merge_row(cur.get(t), r); n += INVALID in x; cur[t] = curat(x)
+        if directa(brut[t][4]):
+            prov[t] = ("m",)
+        elif r[4] == INVALID and t in prov:
+            if prov[t][0] == "m":
+                cur[t][4] = v                          # o măsurătoare bună, primită înainte, nu se șterge
+            else:
+                cur[t][4] = None; del prov[t]
+    return n + deduce_3h(cur, trei, prov)              # după ce toate rândurile sunt în arhivă
+
+
+def prov_citeste(store):
+    """({stație: {ora: proveniența}}, {stație: {ora: înregistrarea potrivită}}). O înregistrare e valabilă numai dacă arhiva are chiar
+       valoarea ei; altfel proveniența e necunoscută (arhivă veche, întoarsă la o copie sau scrisă de alt cod)"""
+    prov, vechi = {}, {}
+    try:
+        with open(os.path.join(HERE, PROV), encoding="utf-8") as fh:
+            for w, ore in json.load(fh).items():
+                for t, L in ore.items():
+                    r = store.get(w, {}).get(t)
+                    q = next((q for q in L if r and q[1] == r[4]), None)
+                    if q:
+                        prov.setdefault(w, {})[t] = ("m",) if q[0] == "m" else ("d", q[2]); vechi.setdefault(w, {})[t] = q
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        log.warning("proveniența ploii nu poate fi citită (%s: %s); se ia ca necunoscută", type(e).__name__, e); return {}, {}
+    return prov, vechi
+
+
+def prov_scrie(store, prov, vechi, now):
+    """Se scrie înaintea arhivei, cu înregistrarea nouă și cu cea potrivită arhivei vechi: o oprire între cele două scrieri lasă una
+       valabilă. Dacă nu se poate scrie, orele deduse acum rămân lipsă în arhivă, ca să nu pară măsurate; se deduc la citirea următoare."""
+    lim = (now - timedelta(hours=PROV_H)).strftime("%Y-%m-%dT%H"); out = {}
+    for w in set(prov) | set(vechi):
+        for t in set(prov.get(w, {})) | set(vechi.get(w, {})):
+            if t < lim or t not in store.get(w, {}):
+                continue
+            p, q = prov.get(w, {}).get(t), vechi.get(w, {}).get(t); L = [[p[0], store[w][t][4], *p[1:]]] if p else []
+            out.setdefault(w, {})[t] = L + ([q] if q and q not in L else [])
+    p = os.path.join(HERE, PROV)
+    try:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(out, fh, separators=(",", ":"))
+        os.replace(p + ".tmp", p)
+    except OSError as e:
+        log.warning("proveniența ploii nu poate fi scrisă (%s); orele deduse acum rămân lipsă", e)
+        for w, ore in prov.items():
+            for t, q in ore.items():
+                if q[0] == "d" and t in store.get(w, {}) and vechi.get(w, {}).get(t) != ["d", store[w][t][4], q[1]]:
+                    store[w][t][4] = None
 
 
 def merge_row(old, new):
@@ -412,6 +484,8 @@ def merge_row(old, new):
     r = [y if y not in (None, INVALID) else INVALID if y == INVALID and x in (None, 0.0) else x for x, y in zip(a, b)]
     if isinstance(r[4], tuple) and directa(a[4]):      # între două răspunsuri: măsurătoarea orei are întâietate față de cea pe 3 ore
         r[4] = a[4]
+    if r[4] == (TREI_ORE, INVALID) and isinstance(a[4], tuple):
+        r[4] = a[4]                                    # cantitatea pe 3 ore bună de la cealaltă adresă
     return r
 
 
@@ -420,10 +494,11 @@ def curat(r):
     return [None if x == INVALID else x for x in r]
 
 
-def edr_all(cunoscute=(), now=None):
+def edr_all(cunoscute=(), now=None, arhiva=None, prov=None):
     """observațiile EUMETNET, judecate pe stație și pe variabilă: adresa principală pentru toate stațiile, apoi a doua doar
        pentru cele necitite și pentru cele rămase în urmă la temperatură, vânt sau precipitații, chiar dacă restul sunt la zi.
-       cunoscute: stațiile din arhivă, ca o listă incompletă de la server să nu ascundă stații.
+       cunoscute: stațiile din arhivă, ca o listă incompletă de la server să nu ascundă stații. arhiva, prov: ce se știe deja, ca să se
+       vadă dacă o ploaie venită numai pe 3 ore ajunge pentru ora ei sau trebuie cerută la a doua adresă.
        Întoarce ({stație: rânduri}, câte stații se așteaptă)"""
     now = now or datetime.now(timezone.utc)
     limita = time.time() + EDR_BUDGET_S
@@ -441,8 +516,9 @@ def edr_all(cunoscute=(), now=None):
         return {}, 0
     ids = sorted(set(poz) | set(cunoscute))
     got = edr_read(ids, EDR, limita - EDR_BUDGET_S / 2)[0] if base == EDR else {}
-    a1 = edr_acoperire(got, ids, lim)
-    urma = lambda w: [v for v, t in edr_ultima(got.get(w)).items() if t < lim]
+    ultima = lambda rows, w: edr_ultima(rows, (arhiva or {}).get(w), (prov or {}).get(w))
+    a1 = edr_acoperire(got, ids, lim, ultima)
+    urma = lambda w: [v for v, t in ultima(got.get(w), w).items() if t < lim]
     grupe = (("necitite", [w for w in ids if w not in got]), ("în urmă", [w for w in ids if w in got and urma(w)]))
     n2 = 0
 
@@ -450,10 +526,10 @@ def edr_all(cunoscute=(), now=None):
         """pune în got ce aduce a doua adresă; întoarce câte stații au primit o oră mai nouă la o variabilă rămasă în urmă"""
         nou = 0
         for w, rows in g2.items():
-            u0, lip, cur = edr_ultima(got.get(w)), urma(w), got.setdefault(w, {})
+            u0, lip, cur = ultima(got.get(w), w), urma(w), got.setdefault(w, {})
             for t, r in rows.items():
                 cur[t] = merge_row(r, cur[t]) if t in cur else r        # adresa principală are întâietate
-            u1 = edr_ultima(cur)
+            u1 = ultima(cur, w)
             nou += any(u1[v] > u0[v] for v in lip)
         return nou
     for nume, L in grupe:
@@ -467,7 +543,7 @@ def edr_all(cunoscute=(), now=None):
             else:
                 log.warning("EUMETNET: %d stații %s, iar proba de %d stații nu a găsit nimic mai nou la a doua adresă", len(L), nume, len(pr))
         log.info("EUMETNET, a doua adresă: %d stații %s, %d cu date mai noi", len(L), nume, nou)
-    a2 = edr_acoperire(got, ids, lim)
+    a2 = edr_acoperire(got, ids, lim, ultima)
     log.info("EUMETNET: stații la zi (de la %s UTC): %s; %d citiri de la a doua adresă", lim,
              ", ".join("%s %d%%%s" % (v, a2[v], " (înainte de completare %d%%)" % a1[v] if a1[v] != a2[v] else "") for v in EDR_VAR), n2)
     return got, len(ids)
@@ -514,13 +590,11 @@ def update_store():
                 cur[t_] = r_; nadd += 1
     if nadd:
         log.info("arhiva: %d ore-stație refăcute din copia publicată la 22.12.2026", nadd)
-    got, n_ids = edr_all([w for w, r in store.items() if r and w.startswith("0-20000-0-15")])
+    prov, vechi = prov_citeste(store)
+    got, n_ids = edr_all([w for w, r in store.items() if r and w.startswith("0-20000-0-15")], None, store, prov)
     ninv = 0
     for wsi, rows in got.items():
-        cur = store.setdefault(wsi, {}); rows, trei = fara_3h(rows)
-        for t_, r_ in rows.items():
-            x = merge_row(cur.get(t_), r_); ninv += INVALID in x; cur[t_] = curat(x)
-        ninv += deduce_3h(cur, trei)                   # după ce toate rândurile sunt în arhivă
+        ninv += ploaie_uneste(store.setdefault(wsi, {}), rows, prov.setdefault(wsi, {}))
     if ninv:
         log.warning("EUMETNET: ploaia a %d ore-stație se contrazice; rămâne lipsă, nu 0", ninv)
     try:                                              # EUMETNET oprit: ultima oră din buletinul ANM (buletin.py)
@@ -533,6 +607,7 @@ def update_store():
     lim = (datetime.now(timezone.utc) - timedelta(days=DAYS + 2)).strftime("%Y-%m-%dT%H")
     for wsi in list(store):
         store[wsi] = {t: v for t, v in store[wsi].items() if t >= lim}
+    prov_scrie(store, prov, vechi, datetime.now(timezone.utc))
     tmp = STORE + ".tmp"
     json.dump(store, open(tmp, "w", encoding="utf-8"), separators=(",", ":"))
     os.replace(tmp, STORE)

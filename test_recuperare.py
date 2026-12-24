@@ -1,7 +1,10 @@
 """Pasul 1b: prognozele rămase fără măsurătoare se păstrează și se recuperează separat; statisticile oficiale rămân exact cele de azi."""
+import collections
 import copy
 import json
 import os
+import random
+import re
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -333,8 +336,7 @@ class TestEumetnetTreiOre(unittest.TestCase):
         self.assertIsNone(self.pr(1.0, None, .2))                                                                  # o oră dinainte lipsește: lipsă, nu invalid
 
 
-class TestDeducere3h(unittest.TestCase):
-    """auditul din PR 31, runda 1, punctul 1: ora sinoptică se deduce și cu orele dinainte aflate numai în arhivă sau la cealaltă adresă"""
+class BazaDeducere:
     W = IDS[0]; Z = "2026-12-24T"
 
     @staticmethod
@@ -361,6 +363,9 @@ class TestDeducere3h(unittest.TestCase):
     def ploaia(self, S):
         return [S[self.W].get(self.Z + str(h), [None] * 5)[4] for h in (13, 14, 15)]
 
+
+class TestDeducere3h(BazaDeducere, unittest.TestCase):
+    """auditul din PR 31, runda 1, punctul 1: ora sinoptică se deduce și cu orele dinainte aflate numai în arhivă sau la cealaltă adresă"""
     def test_doua_citiri_nicio_comparatie_falsa(self):
         """0,5 mm la 13 numai în arhivă; răspunsul are 14 = 0 și 3 h = 0 la 15. Ora 15 se contrazice: nu devine 0 și nu intră în scor"""
         with tempfile.TemporaryDirectory() as d, mock.patch.object(e, "ED", os.path.join(d, "ev")), mock.patch.object(e, "copie_lim", return_value=0):
@@ -398,6 +403,150 @@ class TestDeducere3h(unittest.TestCase):
         for a, b, x in ((({14: 0.0}, {15: 0.0}), ({13: .5}, {}), [.5, 0.0, None]), (({13: .1, 14: .1}, {15: .9}), ({15: .6}, {}), [.1, .1, .6]), (({15: .6}, {}), ({13: .1, 14: .1}, {15: .9}), [.1, .1, .6]), (({14: .2}, {}), ({13: .1}, {15: .9}), [.1, .2, .6])):
             with tempfile.TemporaryDirectory() as d:
                 self.assertEqual(self.ploaia(self.citeste(d, self.rasp(*a), self.rasp(*b))), x)
+
+
+class TestProvenienta(BazaDeducere, unittest.TestCase):
+    """auditul din PR 31, runda 2, punctul B: o oră dedusă se judecă din nou când se schimbă orele dinainte; una măsurată direct, inclusiv 0, rămâne"""
+    def pasi(self, *P, arhiva=None, intre=None):
+        """citiri succesive, fiecare cu starea luată de pe disc; P: (ploaia pe 1 h, ploaia pe 3 h). Întoarce ploaia orelor 13, 14, 15 după fiecare"""
+        with tempfile.TemporaryDirectory() as d:
+            if arhiva:
+                json.dump({self.W: {self.Z + str(h): self.rand(x) for h, x in arhiva.items()}}, open(os.path.join(d, "arhiva_orara.json"), "w"))
+            out = []
+            for k, (p1, p3) in enumerate(P):
+                if intre and k:
+                    intre(d)
+                out.append(self.ploaia(self.citeste(d, self.rasp(p1, p3))))
+            return out
+
+    def test_exemplul_auditului(self):
+        self.assertEqual(self.pasi(*[(p, {15: .9}) for p in ({13: 0, 14: 0}, {13: .5, 14: .4}, {13: .5, 14: .4, 15: 0})]), [[0, 0, .9], [.5, .4, 0], [.5, .4, 0]])
+
+    def test_deducerea_urmareste_intrarile(self):
+        T3 = {15: .9}
+        for P, x in ((({13: .1, 14: .1}, T3), ({13: .5, 14: .5}, T3)), .7), ((({13: .5, 14: .5}, T3), ({13: .1, 14: .1}, T3)), None), ((({13: .1, 14: .1}, T3), ({13: .1, 14: .1}, {15: 1.2})), .7):
+            r = self.pasi(*P); self.assertEqual(r[0][2], x); self.assertEqual(r[1][2], {.7: None if P[1][1] == T3 else 1.0, None: .7}[x])      # diferență negativă ⇄ deducere bună
+        self.assertEqual([r[2] for r in self.pasi(({13: .1, 14: .1}, T3), ({13: .2}, {}), ({14: .5}, {}), ({14: .8}, {}))], [.7, .6, .2, None])         # orele dinainte se corectează când cantitatea pe 3 ore nu mai vine
+        self.assertEqual([r[2] for r in self.pasi(({14: .1}, T3), ({13: .1}, {}))], [None, .7])                                                       # ora dinainte sosește abia apoi
+        self.assertEqual([r[2] for r in self.pasi(({}, {15: 0}), ({13: .5}, {}))], [0, None])
+        self.assertEqual([r[2] for r in self.pasi(({13: .1, 14: .1}, T3), ({}, {15: -5.0}))], [.7, None])                                             # cantitatea pe 3 ore devine invalidă
+
+    def test_dedus_direct_apoi_iar_pe_3_ore(self):
+        for direct in (.6, 0):
+            r = self.pasi(({13: .1, 14: .1}, {15: .9}), ({15: direct}, {}), ({13: .5, 14: .4}, {15: .9}), ({13: 0, 14: 0}, {15: .9}), ({13: .5, 14: .5}, {15: 0}), ({}, {15: -5.0}), ({15: -5.0}, {}))
+            self.assertEqual([x[2] for x in r], [.7] + [direct] * 6)
+        self.assertEqual([x[2] for x in self.pasi(({15: .6}, {}), ({15: .2}, {}))], [.6, .2])                                                          # o măsurătoare directă corectată se ia
+
+    def test_arhiva_veche_cu_provenienta_necunoscuta(self):
+        for vechi, x in ((.6, .6), (0, .7), (None, .7)):
+            self.assertEqual(self.pasi(({13: .1, 14: .1}, {15: .9}), arhiva={15: vechi})[0][2], x)
+
+    def test_arhiva_scrisa_intre_timp_de_alt_cod(self):
+        """revenire la codul vechi sau la o copie: înregistrarea nu se mai potrivește, deci proveniența e necunoscută"""
+        def alta(d):
+            p = os.path.join(d, "arhiva_orara.json"); S = json.load(open(p)); S[self.W][self.Z + "15"][4] = .3; json.dump(S, open(p, "w"))
+        self.assertEqual([x[2] for x in self.pasi(({13: 0, 14: 0}, {15: .9}), ({13: .5, 14: .4}, {15: .9}), intre=alta)], [.9, .3])
+
+    def test_fisierul_de_provenienta_stricat_sau_absent(self):
+        for ce in (b"", b"{", b"[]", b"null", b'{"x":5}', b'{"%s":{"%s15":5}}' % (self.W.encode(), self.Z.encode()), None):
+            def strica(d):
+                p = os.path.join(d, o.PROV)
+                os.remove(p) if ce is None else open(p, "wb").write(ce)
+            self.assertEqual([x[2] for x in self.pasi(({13: 0, 14: 0}, {15: .9}), ({13: .5, 14: .4}, {15: .9}), intre=strica)], [.9, .9], ce)
+
+    def test_provenienta_nu_se_poate_scrie(self):
+        """arhiva se salvează; ora dedusă rămâne lipsă, nu apare ca măsurată, și se deduce când scrierea merge din nou"""
+        rep = os.replace
+        def rau(a, b):
+            if b.endswith(os.path.basename(o.PROV)):
+                raise OSError("disc")
+            return rep(a, b)
+        with tempfile.TemporaryDirectory() as d:
+            r = self.rasp({13: .1, 14: .1}, {15: .9})
+            with mock.patch.object(os, "replace", rau):
+                self.assertEqual([self.ploaia(self.citeste(d, r)) for _ in "12"], [[.1, .1, None]] * 2)
+            self.assertEqual(self.ploaia(self.citeste(d, r)), [.1, .1, .7])
+            with mock.patch.object(os, "replace", rau):                                        # înregistrarea de pe disc e încă bună
+                self.assertEqual(self.ploaia(self.citeste(d, r)), [.1, .1, .7]); self.assertEqual(self.ploaia(self.citeste(d, self.rasp({13: .5}, {}))), [.5, .1, None])
+            self.assertEqual(self.ploaia(self.citeste(d, r)), [.1, .1, .7])
+
+    def test_oprire_intre_cele_doua_scrieri(self):
+        """proces oprit la orice redenumire: reluarea ajunge la același rezultat ca fără oprire"""
+        class Oprit(BaseException):
+            pass
+        rep = os.replace
+        for P, bun in (([({13: 0, 14: 0}, {15: .9}), ({13: .5, 14: .4}, {15: .9})], [.5, .4, 0]), ([({13: 0, 14: 0}, {15: .9}), ({15: .6}, {})], [0, 0, .6]), ([({15: 0}, {}), ({13: 0, 14: 0}, {15: .9})], [0, 0, 0])):
+            for unde in ("ploaie_provenienta.json", "arhiva_orara.json"):
+                with tempfile.TemporaryDirectory() as d:
+                    self.citeste(d, self.rasp(*P[0]))
+                    def rau(a, b):
+                        if b.endswith(unde):
+                            raise Oprit()
+                        return rep(a, b)
+                    with mock.patch.object(os, "replace", rau), self.assertRaises(Oprit):
+                        self.citeste(d, self.rasp(*P[1]))
+                    self.assertEqual(self.ploaia(self.citeste(d, self.rasp(*P[1]))), bun, unde)
+                    if P[1][1]:                                                                # după oprire vine numai o corecție a orelor dinainte
+                        self.assertEqual(self.ploaia(self.citeste(d, self.rasp({13: .2, 14: .2}, {15: .9})))[2], 0 if P[0][0].get(15) == 0 else .5)
+
+    def test_succesiuni_intamplatoare(self):
+        """1.500 de citiri: ora 15 = ultima măsurătoare directă, iar dacă nu a fost niciuna, diferența din valorile de acum"""
+        q = random.Random(5); fel = collections.Counter()
+        for _ in range(250):
+            P, t1, t3, asteptat = [], {}, None, []
+            for _ in range(6):
+                p1 = {h: q.choice((0, 0, .1, .2, .5)) for h in (13, 14) if q.random() < .5}; p1.update({15: q.choice((0, .3, .6))} if q.random() < .15 else {})
+                p3 = {15: q.choice((0, .3, .5, .9))} if q.random() < .6 else {}; P.append((p1, p3)); t1.update(p1); t3 = p3.get(15, t3) if 15 not in p1 else None
+                z = [t1.get(13), t1.get(14)]
+                if 15 in t1:
+                    x = t1[15]; fel["direct"] += 1
+                elif t3 is None or t3 and None in z:
+                    x = None; fel["lipsă"] += 1
+                elif t3 == 0:
+                    x = None if any(z) else 0; fel["zero"] += 1
+                else:
+                    x = round(t3 - sum(z), 1); x = None if x < 0 else x; fel["dedus"] += 1
+                asteptat.append([*z, x])
+            self.assertEqual(self.pasi(*P), asteptat, P)
+        self.assertGreater(min(fel.values()), 50, fel)
+
+
+class TestADouaAdresaCeruta(unittest.TestCase):
+    """auditul din PR 31, runda 2, punctul A: selecția reală din edr_all; se simulează numai lista și citirea stațiilor"""
+    W = "0-20000-0-15310"; Z = "2026-12-24T"; ACUM = datetime(2026, 12, 24, 17, tzinfo=timezone.utc)
+
+    def rasp(self, p1, p3):
+        r = TestDeducere3h.rasp(p1, p3); r.setdefault(self.Z + "15", [None] * 9); r[self.Z + "15"][:3] = [2.0, None, 5.0]; return r
+
+    def cere(self, a, b, arhiva=None, prov=None):
+        citiri = []
+
+        def citeste(ids, base, limita):
+            citiri.append(base); return {w: {t: list(r) for t, r in (a if base == o.EDR else b).items()} for w in ids}, []
+        with mock.patch.object(o, "edr_ids", lambda *x: {self.W: (28.0, 45.4)}), mock.patch.object(o, "edr_read", citeste), self.assertLogs("obs", "INFO") as j:
+            got, n = o.edr_all((), self.ACUM, {self.W: arhiva or {}}, {self.W: prov or {}})
+        cur, pr = dict(arhiva or {}), dict(prov or {}); o.ploaie_uneste(cur, got[self.W], pr); self.assertEqual(n, 1)
+        return len(citiri), cur[self.Z + "15"][4], int(re.search(r"precipitații (\d+)%", j.output[-1]).group(1))
+
+    def test_cantitate_pe_3_ore_nerezolvata(self):
+        """exemplul auditului: orele 13 și 14 lipsesc peste tot, a doua adresă are 0,6 mm la 15"""
+        a = self.rasp({}, {15: .9}); self.assertEqual(self.cere(a, self.rasp({15: .6}, {})), (2, .6, 100))
+        self.assertEqual(self.cere(a, self.rasp({13: .1, 14: .1}, {})), (2, .7, 100))                       # a doua adresă aduce orele dinainte
+        self.assertEqual(self.cere(a, a), (2, None, 0)); self.assertEqual(self.cere(self.rasp({}, {15: -5.0}), a), (2, None, 0))
+        self.assertEqual(self.cere(self.rasp({13: .5, 14: 0}, {15: 0}), self.rasp({15: .2}, {})), (2, .2, 100))    # contradicție
+        self.assertEqual(self.cere(self.rasp({13: .1, 14: .1}, {15: -5.0}), a), (2, .7, 100))               # pe 3 ore invalidă la prima, bună la a doua
+
+    def test_fara_cereri_inutile(self):
+        b = self.rasp({15: .6}, {}); R = TestDeducere3h.rand; A = lambda **k: {self.Z + h[1:]: R(x) for h, x in k.items()}
+        self.assertEqual(self.cere(self.rasp({13: .1, 14: .1}, {15: .9}), b), (1, .7, 100))                 # se deduce din același răspuns
+        self.assertEqual(self.cere(self.rasp({}, {15: .9}), b, A(h13=.1, h14=.1)), (1, .7, 100))            # din arhivă
+        self.assertEqual(self.cere(self.rasp({14: .1}, {15: .9}), b, A(h13=.1)), (1, .7, 100)); self.assertEqual(self.cere(self.rasp({}, {15: 0}), b), (1, 0, 100))
+        self.assertEqual(self.cere(self.rasp({}, {15: .9}), b, A(h15=.4), {self.Z + "15": ("m",)}), (1, .4, 100))      # ora măsurată direct e deja în arhivă
+        self.assertEqual(self.cere(self.rasp({}, {15: .9}), b, A(h15=.4), {self.Z + "15": ("d", .4)}), (2, .6, 100))    # o deducere veche care nu mai stă în picioare
+
+    def test_arhiva_nu_se_schimba_la_alegere(self):
+        A = {self.Z + "13": TestDeducere3h.rand(.1), self.Z + "14": TestDeducere3h.rand(.1), self.Z + "15": TestDeducere3h.rand(.2)}; P = {self.Z + "15": ("d", .4)}; a0, p0 = json.dumps(A), dict(P)
+        o.edr_ultima(self.rasp({13: .3}, {15: .9}), A, P); self.assertEqual((json.dumps(A), P), (a0, p0))
 
 
 def ceas_obs():
