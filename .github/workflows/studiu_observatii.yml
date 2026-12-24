@@ -1,0 +1,52 @@
+name: Studiul observațiilor pierdute (doar citește)
+
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [studiu_observatii.py]
+
+permissions:
+  contents: read
+
+jobs:
+  studiu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      # starea reală se citește; în acest flux nu există niciun pas care să o salveze sau să o șteargă
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set complet de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: python studiu_observatii.py
