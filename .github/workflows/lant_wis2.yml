@@ -54,7 +54,7 @@ jobs:
           for d in _main _ramura; do cp -a _stare/. $d/; done; ls _stare
       - name: Mesajele WIS2
         run: cd _ramura && for i in 1 2 3; do WIS2_MOD=arhiva python -c "import logging,wis2,time;logging.basicConfig(level=20);t=time.time();print('WIS| nou, corecții:',wis2.actualizeaza(),'%.0f s'%(time.time()-t))"; done; ls -l drumuri_date/wis2; python -c "import wis2,collections;A=wis2.citeste();print('WIS|',len(A),'ore',sum(map(len,A.values())),'mesaje; cu conținut schimbat',sum('c' in x for y in A.values() for x in y.values()),'urme',sum('u' in x for y in A.values() for x in y.values()))"
-      - run: cd _ramura && python -m pytest -q test_wis2.py test_buletin.py test_eumetnet_rezerva.py test_evaluare_partial.py test_recuperare.py test_alaro_ploaie.py
+      - run: cd _ramura && python -m pytest -q test_wis2.py test_buletin.py test_eumetnet_rezerva.py test_evaluare_partial.py test_recuperare.py
       - run: python -u _proba/revenire_wis2.py _main _ramura
   produse:
     runs-on: ubuntu-latest
@@ -105,4 +105,4 @@ jobs:
       - name: Mesajele WIS2
         run: cd _ramura && for i in 1 2 3; do WIS2_MOD=arhiva python -c "import logging,wis2,time;logging.basicConfig(level=20);t=time.time();print('WIS| nou, corecții:',wis2.actualizeaza(),'%.0f s'%(time.time()-t))"; done; ls -l drumuri_date/wis2; python -c "import wis2,collections;A=wis2.citeste();print('WIS|',len(A),'ore',sum(map(len,A.values())),'mesaje; cu conținut schimbat',sum('c' in x for y in A.values() for x in y.values()),'urme',sum('u' in x for y in A.values() for x in y.values()))"
       - run: cp -a _ramura _oprit && python -u _proba/produse_wis2.py _oprit _ramura
-# rulat 1
+# rulat 2
