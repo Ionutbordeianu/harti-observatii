@@ -36,3 +36,28 @@ for b in (o.EDR, o.EDR2):
         t = sorted(set(re.findall(r"20\d\d-\d\d-\d\dT\d\d:\d\d", x.decode("utf-8", "replace")))); print("- %s: %s; stații %s; ore %s; %s" % (nume, c, len(j["features"]) if "features" in j else "–", (t[0] + " … " + t[-1]) if t else "–", x[:160] if c != 200 else ""))
         if nume.startswith("stații") and j.get("features"):
             i = j["features"][0]["id"]; c, x = cere(b + "/locations/" + i); t = sorted(set(re.findall(r"20\d\d-\d\d-\d\dT\d\d:\d\d", x.decode("utf-8", "replace")))); print("    exemplu %s: %s; %s" % (i, c, (t[0] + " … " + t[-1]) if t else "–"))
+
+# când EUMETNET revine: ce perioade de ploaie raportează stațiile la orele sinoptice, după ore cu ploaie și fără (lipsurile din arhivă, 13–23.12)
+c, x = cere(o.EDR + "/locations?bbox=20.2,43.6,29.9,48.4")
+if c == 200:
+    import collections
+    N, ex = collections.Counter(), []
+    for f in json.loads(x)["features"]:
+        c, y = cere(o.EDR + "/locations/" + f["id"])
+        if c != 200:
+            N["necitite"] += 1; continue
+        P = collections.defaultdict(dict)
+        for cov in json.loads(y).get("coverages", []):
+            T_ = cov["domain"]["axes"]["t"]["values"]
+            for k, q in cov["ranges"].items():
+                if k.startswith("precipitation_amount:"):
+                    for t, v in zip(T_, q["values"]):
+                        if v is not None:
+                            P[t[:13]][k.rsplit(":", 1)[1]] = v
+        for t in sorted(P):
+            h = int(t[11:]); z = [P.get("%s%02d" % (t[:11], h - i), {}).get("PT1H") for i in (1, 2)] if h % 3 == 0 and h else None
+            if z and None not in z:
+                N["sinoptic, %s: %s" % ("după ploaie" if any(a > 0 for a in z) else "după uscat", "+".join(sorted(P[t])) or "nimic")] += 1
+                if any(a > 0 for a in z) and len(ex) < 25:
+                    ex.append((f["id"][-5:], t[5:], z, P[t]))
+    print("\nPLOAIA SINOPTICĂ BRUTĂ", dict(N)); [print("  ", *a) for a in ex]
