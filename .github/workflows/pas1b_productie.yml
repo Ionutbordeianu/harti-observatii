@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  BAZA: "51774382851"
+  BAZA: "51789225093"
 jobs:
   bilant:
     runs-on: ubuntu-latest
@@ -16,17 +16,19 @@ jobs:
       # codul din producție, exact versiunea integrată; scripturile de verificare vin separat din ramura de probă
       - uses: actions/checkout@v4
         with:
-          ref: 81cbe9332d46ab2242fa691027de91a30a77e125
+          ref: 5ef0c28a4637f9d95cf686800fd7eff943aa6aee
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           path: _proba
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with: {path: _vechi, ref: 81cbe9332d46ab2242fa691027de91a30a77e125, persist-credentials: false}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
       - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
-      - run: cp _proba/copie_stare.py _proba/bilant_1b.py .
+      - run: cp _proba/copie_stare.py _proba/bilant_1b.py _proba/dupa_integrare.py .
       # starea reală se citește; în acest flux nu există niciun pas care să o salveze sau să o șteargă
       - name: Starea rulărilor anterioare
         uses: actions/cache/restore@v4
@@ -74,4 +76,7 @@ jobs:
       - name: Bilanțul
         if: ${{ env.BAZA != '' }}
         run: (cd _baza && sha256sum --quiet -c SHA256SUMS.txt) && python -u bilant_1b.py _baza
-# rulat 2026-12-25T13:02:32Z
+      - name: Integritatea oficială după PR 32
+        if: ${{ !cancelled() && env.BAZA != '' }}
+        run: python -u dupa_integrare.py _baza _vechi
+# rulat 2026-12-25T13:17:23Z
