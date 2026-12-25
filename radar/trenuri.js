@@ -1,0 +1,1 @@
+window.TRENURI={"t": "2026-12-25T12:50Z", "vant": "2026-12-25T12:00", "praguri": {"win_min": 120, "r_km": 10.0, "n": 3, "span_min": 20, "vstat_ms": 5.0}, "zone": [], "celule": [{"id": 813, "lat": 44.1058, "lon": 27.2527, "amonte": {"ms": 6.4, "spre": 6}, "stationar": false}]};

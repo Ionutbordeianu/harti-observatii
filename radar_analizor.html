@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Analizor radar ANM: fiecare radar pe fiecare elevație (reflectivitate, viteză Doppler, ZDR, KDP, RhoHV), secțiuni verticale, celule convective cu traiectorii.">
+<title>Analizor radar · 7 radare ANM</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<style>
+:root{color-scheme:light;--bg:#fff;--panel:#f6f8fa;--line:#d9dee3;--ink:#111417;--muted:#566370;--accent:#0b7f8f;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body)}
+header{display:flex;align-items:baseline;gap:16px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font:600 18px var(--body);margin:0}.sub{color:var(--muted);font-size:13px}header a{color:var(--accent);font-size:13px}header .lk{margin-left:auto;display:flex;gap:14px}
+main{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:calc(100vh - 52px)}
+aside{border-right:1px solid var(--line);padding:12px;background:var(--panel)}
+h2{font:600 11px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}h2:first-child{margin-top:0}
+button,select{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:6px;font:13px var(--body);cursor:pointer}
+select{width:100%;padding:5px 6px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.b{padding:6px 4px;text-align:center}.b[aria-pressed=true]{background:#dcf0f3;border-color:#9fd0d8;color:#06424b;font-weight:600}
+.b:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:6px;align-items:center;font-size:13px;margin:6px 0}
+.wide{width:100%;padding:7px 8px;margin:3px 0;text-align:left}.wide[aria-pressed=true]{background:#dcf0f3;border-color:#9fd0d8;color:#06424b;font-weight:600}
+.note{color:var(--muted);font-size:12px}
+#right{display:grid;grid-template-rows:minmax(460px,calc(100vh - 190px)) auto auto auto;min-width:0}
+#wrap{position:relative;min-height:0}#map{position:absolute;inset:0}
+#leg{display:flex;align-items:center;gap:8px;padding:6px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);flex-wrap:wrap}
+.sw{display:inline-flex;align-items:center;gap:4px;margin-right:6px}.sw i{width:16px;height:10px;display:inline-block;border-radius:2px}
+#hov{position:absolute;pointer-events:none;background:rgba(255,255,255,.96);box-shadow:0 2px 8px rgba(0,0,0,.18);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font:12px/1.5 var(--mono);display:none;z-index:4;white-space:nowrap}
+#hov .m{color:var(--muted)}
+#msg{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(255,255,255,.96);box-shadow:0 2px 8px rgba(0,0,0,.15);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;display:none;z-index:3;max-width:90%}
+#sec,#cel{border-top:1px solid var(--line);padding:10px 12px;display:none}
+#sec canvas{width:100%;height:320px;display:block;background:#fff}
+.hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px}.hd b{font-size:14px}.hd .x{margin-left:auto}
+#celt{overflow-x:auto}#right>*{min-width:0}table{border-collapse:collapse;font-size:13px}td,th{padding:3px 8px;border-bottom:1px solid var(--line);text-align:left}
+.maplibregl-popup-content{font:12px/1.5 var(--body)}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}aside{border-right:0;border-bottom:1px solid var(--line);order:2}#right{order:1;grid-template-rows:62vh auto auto auto}#sec canvas{height:260px}}
+
+/* 20.12.2026: panoul cu parametri e o fereastră separată, cu derulare proprie (ca la Satelit): nu mai întinde rândurile
+   grilei (spațiul gol de sub hartă), iar conținutul rămâne vizibil lângă hartă la derularea paginii */
+aside{contain:size;padding:0!important;overflow:visible}
+.asin{position:sticky;top:0;max-height:min(100vh,100%);overflow-y:auto;padding:12px;box-sizing:border-box}
+@media (max-width:900px){aside{contain:none;overflow:visible}.asin{position:static;max-height:none}}
+</style>
+</head>
+<body>
+<header><h1>Analizor radar</h1><span class="sub">fiecare radar ANM pe fiecare elevație · secțiuni verticale · celule convective</span>
+<span class="lk"><a href="radar.html">Radar</a><a href="portal.html">Portal</a></span></header>
+<main>
+<aside><div class="asin">
+ <h2>Radarul</h2><select id="rad"></select>
+ <div class="note" id="rinfo"></div>
+ <h2>Produsul</h2><div class="grid" id="prods"></div>
+ <h2>Elevația</h2><div class="grid" id="els"></div>
+ <div class="row"><label for="op">Opacitate</label><input type="range" id="op" min="20" max="100" value="85" style="flex:1"></div>
+ <h2>Instrumente</h2>
+ <button class="wide" id="tsec" aria-pressed="false">Secțiune verticală: trage o linie pe hartă</button>
+ <button class="wide" id="tanim" aria-pressed="false">Animație: ultimele volume ale radarului</button>
+ <div id="animbar" style="display:none;margin:4px 0 6px"><button class="b" id="aprev">‹</button> <button class="b" id="aplay">❚❚</button> <button class="b" id="anext">›</button>
+  <label class="row" style="display:inline-flex">Viteza <select id="aspd"><option value="1500">lentă</option><option value="800" selected>normală</option><option value="400">rapidă</option></select></label>
+  <p class="note" id="ainfo"></p></div>
+ <label class="row"><input type="checkbox" id="tmz" checked> Rotație: maximele de forfecare (M)</label>
+ <p class="note" id="azinfo"></p>
+ <p class="note">Clic pe hartă (în afara celulelor): toate produsele pe toate elevațiile din acel punct.</p>
+ <label class="row"><input type="checkbox" id="tcel" checked> Celule convective și traiectorii</label>
+ <p class="note" id="cinfo"></p>
+ <h2>Despre date</h2>
+ <p class="note">Volumele ANM complete (12 elevații, 0,5°–19,5°, porți de 250 m până la 230 km), cu valorile brute din fișiere: fără filtrarea ecourilor de sol făcută pentru compozitul paginii Radar. Se actualizează la 5 minute. Porțile sunt așezate pe hartă cu înălțimea fasciculului pe Pământul cu raza efectivă 4/3.</p>
+</div></aside>
+<div id="right">
+ <div id="wrap"><div id="map"></div><div id="hov"></div><div id="msg"></div></div>
+ <div id="leg"></div>
+ <section id="sec"><div class="hd"><b>Secțiune verticală</b><span class="note" id="secinfo"></span><button class="x" id="secx">Închide</button></div><canvas id="secc"></canvas><p class="note" id="secnote"></p></section>
+ <section id="cel"><div class="hd"><b>Celulele convective</b><span class="note" id="celinfo"></span></div><div id="celt"></div></section>
+</div>
+</main>
+<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+<script>
+"use strict";
+const RE=6371000*4/3;                         // raza efectivă a Pământului (propagare standard, 4/3)
+const NAMES={MED:'Medgidia',BAR:'Bârnova',BUC:'București',BOB:'Bobohalma',CRA:'Craiova',ORA:'Oradea',TIM:'Timișoara'};
+const PRODS=[['dbz','Reflectivitate','dBZ','dbz'],['v','Viteză radială','m/s','vrad'],['zdr','ZDR','dB','zdr'],['kdp','KDP','°/km','kdp'],['rho','RhoHV','','rho'],['az','Rotație (forfecare azimutală)','10⁻³ s⁻¹','azsh']];
+let S=null,map=null,code='BUC',prod='dbz',elv=0.5,VOL=null,secMode=false,secPts=[],secLine=null,CEL=null;
+const $=id=>document.getElementById(id);
+const nf=(x,d)=>x.toFixed(d).replace('.',',').replace('-','−');
+const fmt=new Intl.DateTimeFormat('ro-RO',{timeZone:'Europe/Bucharest',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+function hex(h){return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]}
+function lut(k){const p=k==='azsh'?AZPAL:S.pal[k];return {bp:p[0],rgb:p[1].map(hex)}}
+function color(L,v,signed){if(!signed&&v<L.bp[0])return null;let k=0;while(k+1<L.bp.length&&v>=L.bp[k+1])k++;return L.rgb[k]}
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+async function gunzip(r){return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}
+
+// ---------- volumul unui radar (radar/vol_COD.dat: 'RVL1' + lungime + antet JSON + matrice) ----------
+async function loadVol(c,tag){const r=await fetch(tag?'radar/vol_'+c+'_'+tag+'.dat':'radar/vol_'+c+'.dat?v='+Math.floor(Date.now()/120000));if(!r.ok)throw new Error('volumul radarului nu e publicat încă ('+r.status+')');
+ const b=await gunzip(r);const dv=new DataView(b);if(String.fromCharCode(...new Uint8Array(b,0,4))!=='RVL1')throw new Error('format necunoscut');
+ const hl=dv.getUint32(4,true);const h=JSON.parse(new TextDecoder().decode(new Uint8Array(b,8,hl)));let off=8+hl;h.sets={};
+ for(const f of h.f){const [key,el,nr,nb,rs,r0,g,o,nod,und,dt,ni]=f;const n=nr*nb;const a=dt==='u1'?new Uint8Array(b,off,n):new Uint16Array(b.slice(off,off+2*n));off+=n*(dt==='u1'?1:2);
+  (h.sets[key]=h.sets[key]||[]).push({el,nr,nb,rs,r0,g,o,nod,und,ni,a})}
+ for(const k in h.sets)h.sets[k].sort((x,y)=>x.el-y.el);return h}
+// valoarea unei porți: null = fără date, -Infinity = sub pragul de detecție (fără ecou)
+function gate(t,ia,ib){if(ib<0||ib>=t.nb)return null;const v=t.a[ia*t.nb+ib];if(t.nod!=null&&v===t.nod)return null;if(t.und!=null&&v===t.und)return -Infinity;return v*t.g+t.o}
+// geometria fasciculului (Doviak & Zrnić): distanța pe sol s și elevația θ → distanța oblică r și înălțimea h față de antenă
+function slantFromGround(s,el){const th=el*Math.PI/180,ph=s/RE;const c=Math.cos(th+ph);if(c<=0)return null;return {r:RE*Math.sin(ph)/c,h:RE*Math.cos(th)/c-RE}}
+// azimutul și distanța pe sol (sferă) de la radar la un punct
+function azDist(la0,lo0,la,lo){const p=Math.PI/180,f1=la0*p,f2=la*p,dl=(lo-lo0)*p;
+ const s=2*6371000*Math.asin(Math.sqrt(Math.sin((f2-f1)/2)**2+Math.cos(f1)*Math.cos(f2)*Math.sin(dl/2)**2));
+ const az=(Math.atan2(Math.sin(dl)*Math.cos(f2),Math.cos(f1)*Math.sin(f2)-Math.sin(f1)*Math.cos(f2)*Math.cos(dl))/p+360)%360;return {az,s}}
+function dest(la0,lo0,az,s){const p=Math.PI/180,d=s/6371000,f1=la0*p,b=az*p;const f2=Math.asin(Math.sin(f1)*Math.cos(d)+Math.cos(f1)*Math.sin(d)*Math.cos(b));
+ return [lo0+Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(f1),Math.cos(d)-Math.sin(f1)*Math.sin(f2))/p,f2/p]}
+const tiltsOf=()=>VOL?(prod==='az'?azTilts():(VOL.sets[prod]||[])):[];
+// ---------- rotația: forfecarea azimutală din viteza radială (LLSD, Smith & Elmore 2004, 22nd Conf. Severe Local Storms;
+// Mahalik et al. 2019, Wea. Forecasting 34). Pe fiecare poartă: planul V = a + b·x + c·y prin cele mai mici pătrate pe o
+// fereastră de ~2,5 km pe azimut × 750 m pe rază (x = distanța pe arc, crește în sensul acelor de ceas; y = pe rază);
+// b = ∂V/∂x (s⁻¹), pozitiv = ciclonic. Porțile cu |V − V_centru| > limita Nyquist (valori pliate) nu intră în potrivire;
+// cel puțin jumătate din fereastră trebuie să aibă date.
+const AZPAL=[[-20,-10,-6,-3,3,6,10,15,20],['#1f4fa8','#3d7ed6','#8fb9ea','#ffffff','#ffd84a','#ff9a1f','#e8401c','#b3006b','#5c0070']];
+const AZNOD=-9999,AZ_DBZ=20,AZ_RHO=0.8,AZ_SPK=8;let AZC=null;
+function azTilts(){if(!VOL||!VOL.sets.v)return [];if(AZC&&AZC.vol===VOL)return AZC.t;AZC={vol:VOL,t:VOL.sets.v.filter(t=>t.el<=3.5).map(t=>({el:t.el,nr:t.nr,nb:t.nb,rs:t.rs,r0:t.r0,g:1,o:0,nod:AZNOD,und:null,src:t,a:null}))};return AZC.t}
+function azCompute(T){if(T.a)return T.a;const t=T.src,nr=t.nr,nb=t.nb,da=2*Math.PI/nr,kr=Math.max(1,Math.round(375/t.rs));
+ const V=new Float32Array(nr*nb);for(let i=0;i<nr*nb;i++){const x=t.a[i];V[i]=(t.nod!=null&&x===t.nod)||(t.und!=null&&x===t.und)?NaN:x*t.g+t.o}
+ // controlul calității (ca la produsele NSSL/MRMS de rotație): viteza intră doar în porțile cu ecou de precipitații,
+ // reflectivitate ≥ AZ_DBZ și RhoHV ≥ AZ_RHO pe aceeași elevație (fără ecouri de sol, insecte sau zgomot de fond)
+ const Zt=(VOL.sets.dbz||[]).find(x=>Math.abs(x.el-t.el)<0.15),Rt=(VOL.sets.rho||[]).find(x=>Math.abs(x.el-t.el)<0.15);
+ if(Zt)for(let ia=0;ia<nr;ia++){const iz=Math.floor((ia+0.5)*Zt.nr/nr)%Zt.nr,ir=Rt?Math.floor((ia+0.5)*Rt.nr/nr)%Rt.nr:0;
+  for(let ib=0;ib<nb;ib++){const k=ia*nb+ib;if(!(V[k]===V[k]))continue;const r=t.r0+(ib+0.5)*t.rs;
+   const z=gate(Zt,iz,Math.floor((r-Zt.r0)/Zt.rs));if(z===null||z<AZ_DBZ){V[k]=NaN;continue}
+   if(Rt){const q=gate(Rt,ir,Math.floor((r-Rt.r0)/Rt.rs));if(q!==null&&q!==-Infinity&&q<AZ_RHO)V[k]=NaN}}}
+ // porți izolate (zgomot, ținte punctuale): eliminate dacă diferă cu peste AZ_SPK m/s de mediana vecinilor 3 × 3
+ {const W=V.slice(),b=[];for(let ia=0;ia<nr;ia++)for(let ib=1;ib<nb-1;ib++){const k=ia*nb+ib,v=W[k];if(!(v===v))continue;b.length=0;
+   for(let d=-1;d<=1;d++){const ja=((ia+d)%nr+nr)%nr;for(let e=-1;e<=1;e++){if(!d&&!e)continue;const x=W[ja*nb+ib+e];if(x===x)b.push(x)}}
+   if(b.length<4){V[k]=NaN;continue}b.sort((x,y)=>x-y);const md=b.length%2?b[b.length>>1]:(b[b.length/2-1]+b[b.length/2])/2;if(Math.abs(v-md)>AZ_SPK)V[k]=NaN}}
+ const out=new Float32Array(nr*nb).fill(AZNOD),ni=t.ni||null;
+ for(let ib=0;ib<nb;ib++){const r=t.r0+(ib+0.5)*t.rs;if(r<5000)continue;const ka=Math.min(12,Math.max(1,Math.round(1250/(r*da))));const need=((2*ka+1)*(2*kr+1))/2;
+  for(let ia=0;ia<nr;ia++){const vc=V[ia*nb+ib];if(!(vc===vc))continue;let n=0,sx=0,sy=0,sv=0,sxx=0,syy=0,sxy=0,sxv=0,syv=0;
+   for(let da_=-ka;da_<=ka;da_++){const ja=((ia+da_)%nr+nr)%nr;for(let dr=-kr;dr<=kr;dr++){const jb=ib+dr;if(jb<0||jb>=nb)continue;const v=V[ja*nb+jb];if(!(v===v))continue;if(ni&&Math.abs(v-vc)>ni)continue;
+     const x=(t.r0+(jb+0.5)*t.rs)*da_*da,y=dr*t.rs;n++;sx+=x;sy+=y;sv+=v;sxx+=x*x;syy+=y*y;sxy+=x*y;sxv+=x*v;syv+=y*v}}
+   if(n<need||n<4)continue;
+   // ecuațiile normale pentru V = a + b x + c y, rezolvate pentru b (regula lui Cramer)
+   const m=[[n,sx,sy],[sx,sxx,sxy],[sy,sxy,syy]],q=[sv,sxv,syv];const det=M3(m);if(Math.abs(det)<1e-9)continue;
+   const mb=[[m[0][0],q[0],m[0][2]],[m[1][0],q[1],m[1][2]],[m[2][0],q[2],m[2][2]]];out[ia*nb+ib]=1000*M3(mb)/det}}
+ T.a=out;return out}
+function M3(m){return m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0])}
+function azMax(){const TT=azTilts(),T=TT[0];if(!T)return [];const a=azCompute(T),out=[];const da=360/T.nr;const T2=TT[1],a2=T2?azCompute(T2):null;
+ for(let ib=0;ib<T.nb;ib++){const r=T.r0+(ib+0.5)*T.rs;if(r>150000)break;for(let ia=0;ia<T.nr;ia++){const v=a[ia*T.nb+ib];if(v<6)continue;
+   let mx=true;for(let p=-2;p<=2&&mx;p++)for(let q=-2;q<=2;q++){const j=((ia+p)%T.nr+T.nr)%T.nr,k=ib+q;if(k<0||k>=T.nb||(!p&&!q))continue;if(a[j*T.nb+k]>v){mx=false;break}}
+   // rotația reală (mezociclonul) are extindere pe verticală: maximul trebuie confirmat pe elevația următoare, în
+   // ±2 km, cu cel puțin jumătate din valoare (ca stratul 0–2 km al produselor NSSL)
+   if(mx&&a2){let c=-1e9;const j0=Math.floor((ia+0.5)*T2.nr/T.nr);for(let p=-3;p<=3;p++)for(let q=-8;q<=8;q++){const j=((j0+p)%T2.nr+T2.nr)%T2.nr,k=Math.floor((r-T2.r0)/T2.rs)+q;if(k<0||k>=T2.nb)continue;const x=a2[j*T2.nb+k];if(x>c)c=x}if(c<0.5*v)mx=false}
+   if(mx){const th=T.el*Math.PI/180,h=Math.sqrt(r*r+RE*RE+2*r*RE*Math.sin(th))-RE;const [lo,la]=dest(VOL.lat,VOL.lon,(ia+0.5)*da,RE*Math.asin(r*Math.cos(th)/(RE+h)));out.push({v,lo,la,r,az:(ia+0.5)*da})}}}
+ out.sort((x,y)=>y.v-x.v);const sel=[];for(const p of out){if(sel.every(q=>Math.hypot((p.la-q.la)*111,(p.lo-q.lo)*78)>8))sel.push(p);if(sel.length>=8)break}return sel}
+function curTilt(){const T=tiltsOf();if(!T.length)return null;let b=T[0];for(const t of T)if(Math.abs(t.el-elv)<Math.abs(b.el-elv))b=t;return b}
+function valAt(t,la,lo){const {az,s}=azDist(VOL.lat,VOL.lon,la,lo);const g=slantFromGround(s,t.el);if(!g)return null;
+ return {az,s,h:g.h+VOL.h,r:g.r,v:gate(t,Math.floor(az/(360/t.nr))%t.nr,Math.floor((g.r-t.r0)/t.rs))}}
+
+// ---------- imaginea PPI pe hartă (Mercator) ----------
+const merc=lat=>Math.log(Math.tan(Math.PI/4+lat*Math.PI/360));const imerc=y=>360/Math.PI*Math.atan(Math.exp(y))-90;
+const BLANK='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+let GEO=null;   // azimutul și distanța pe sol pentru pixelii imaginii (o dată pe radar)
+function geoFor(){const N=900,span=235000;const la0=VOL.lat,lo0=VOL.lon;const dla=span/110574,dlo=span/(111320*Math.cos(la0*Math.PI/180));
+ const B=[lo0-dlo,la0-dla,lo0+dlo,la0+dla];const yT=merc(B[3]),yB=merc(B[1]);const AZ=new Float32Array(N*N),SD=new Float32Array(N*N);
+ for(let r=0;r<N;r++){const la=imerc(yT+(yB-yT)*(r+0.5)/N);for(let c=0;c<N;c++){const lo=B[0]+(B[2]-B[0])*(c+0.5)/N;const q=azDist(la0,lo0,la,lo);AZ[r*N+c]=q.az;SD[r*N+c]=q.s}}
+ return {N,B,AZ,SD,key:VOL.code}}
+function drawPPI(){const t=curTilt();if(!t||!map||!map.getSource('ppi'))return;if(!GEO||GEO.key!==VOL.code)GEO=geoFor();
+ const P=PRODS.find(p=>p[0]===prod);const L=lut(P[3]);const signed=prod==='v'||prod==='az';const {N,AZ,SD}=GEO;if(prod==='az')azCompute(t);
+ const cv=document.createElement('canvas');cv.width=N;cv.height=N;const ctx=cv.getContext('2d');const im=ctx.createImageData(N,N);const px=im.data;
+ const th=t.el*Math.PI/180,ct=Math.cos(th),da=360/t.nr;
+ for(let i=0;i<N*N;i++){const ph=SD[i]/RE;const c=Math.cos(th+ph);if(c<=0)continue;const r=RE*Math.sin(ph)/c;const ib=Math.floor((r-t.r0)/t.rs);if(ib<0||ib>=t.nb)continue;
+  const v=gate(t,Math.floor(AZ[i]/da)%t.nr,ib);if(v===null||v===-Infinity)continue;const col=color(L,v,signed);if(!col)continue;const o=i*4;px[o]=col[0];px[o+1]=col[1];px[o+2]=col[2];px[o+3]=255}
+ ctx.putImageData(im,0,0);const B=GEO.B;map.getSource('ppi').updateImage({url:cv.toDataURL(),coordinates:[[B[0],B[3]],[B[2],B[3]],[B[2],B[1]],[B[0],B[1]]]});
+ map.setPaintProperty('ppi','raster-opacity',+$('op').value/100);legend();info()}
+function legend(){const P=PRODS.find(p=>p[0]===prod);const pal=P[3]==='azsh'?AZPAL:S.pal[P[3]];const t=curTilt();
+ let h=pal[0].map((b,i)=>`<span class="sw"><i style="background:${pal[1][i]}"></i>${String(b).replace('.',',')}</span>`).join('')+(P[2]?'<span>'+P[2]+'</span>':'');
+ if(prod==='v')h+=' <span>· viteză radială brută (pozitiv = se depărtează de radar)'+(t&&t.ni?'; peste ±'+nf(t.ni,1)+' m/s (limita Nyquist din fișier) valorile se pliază':'; limita Nyquist nu e în fișier')+'</span>';
+ if(prod==='dbz')h+=' <span>· valori brute, cu ecourile de sol</span>';
+ if(prod==='az')h+=' <span>· din viteza Doppler, metoda derivatelor locale prin cele mai mici pătrate (LLSD, Smith &amp; Elmore 2004; fereastră ~2,5 km × 750 m; doar în ecourile ≥ 20 dBZ cu RhoHV ≥ 0,8, fără porțile izolate); pozitiv = rotație ciclonică. Praguri orientative: ≥ 6 = rotație de urmărit, ≥ 10 = rotație puternică (Mahalik et al. 2019). Peste ~150 km fasciculul e prea lat pentru mezocicloni mici.</span>';
+ $('leg').innerHTML=h}
+function info(){const t=curTilt();if(!VOL||!t)return;const g=slantFromGround(230000,t.el);
+ $('rinfo').innerHTML=`${VOL.name}: volumul de la ${fmt.format(new Date(VOL.t))} · elevația ${nf(t.el,1)}° · fasciculul la 230 km: ~${nf((g.h+VOL.h)/1000,1)} km`}
+
+// ---------- panoul ----------
+function buildUI(){$('rad').innerHTML=Object.entries(NAMES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');$('rad').value=code;
+ $('rad').onchange=()=>{code=$('rad').value;openRadar(true)};
+ $('prods').innerHTML=PRODS.map(p=>`<button class="b" id="p-${p[0]}">${p[1]}</button>`).join('');
+ PRODS.forEach(p=>$('p-'+p[0]).onclick=()=>{prod=p[0];syncUI();drawPPI();if(secPts.length===2)section()});
+ $('op').oninput=()=>map&&map.getLayer('ppi')&&map.setPaintProperty('ppi','raster-opacity',+$('op').value/100);
+ $('tsec').onclick=()=>{secMode=!secMode;secPts=[];$('tsec').setAttribute('aria-pressed',secMode);$('tsec').textContent=secMode?'Clic pe hartă: începutul, apoi capătul liniei':'Secțiune verticală: trage o linie pe hartă';map.getCanvas().style.cursor=secMode?'crosshair':''};
+ $('secx').onclick=()=>{$('sec').style.display='none';secPts=[];setLine([])};
+ $('tcel').onchange=()=>showCells();$('tmz').onchange=()=>showRot();
+ $('tanim').onclick=()=>ANIM.on?animStop():animStart();$('aplay').onclick=()=>{if(ANIM.timer)animPause();else animPlay()};
+ $('aprev').onclick=()=>{animPause();animShow(ANIM.i-1)};$('anext').onclick=()=>{animPause();animShow(ANIM.i+1)};$('aspd').onchange=()=>{if(ANIM.timer){animPause();animPlay()}}}
+// ---------- animația: ultimele volume păstrate ale radarului (radar/vol_index.js) ----------
+const ANIM={on:false,vols:[],i:0,timer:null,live:null};
+async function animStart(){const m=$('msg');try{await loadScript('radar/vol_index.js?v='+Math.floor(Date.now()/60000))}catch(e){}
+ const tags=((window.VOL_INDEX||{})[code]||[]).slice(-6);if(tags.length<2){$('ainfo').textContent='Nu sunt încă destule volume păstrate pentru '+NAMES[code]+' (se strâng la fiecare actualizare).';$('animbar').style.display='block';return}
+ m.textContent='Se încarcă '+tags.length+' volume ale radarului '+NAMES[code]+'…';m.style.display='block';
+ try{ANIM.vols=await Promise.all(tags.map(t=>loadVol(code,t)))}catch(e){m.textContent='Volumele pentru animație nu se pot încărca ('+e.message+').';return}
+ m.style.display='none';ANIM.live=VOL;ANIM.on=true;$('tanim').setAttribute('aria-pressed','true');$('tanim').textContent='Oprește animația (revine la volumul cel mai nou)';$('animbar').style.display='block';animShow(0);animPlay()}
+function animShow(i){const n=ANIM.vols.length;if(!n)return;ANIM.i=(i%n+n)%n;VOL=ANIM.vols[ANIM.i];GEO=GEO&&GEO.key===VOL.code?GEO:null;syncUI();drawPPI();if(secPts.length===2)section();
+ $('ainfo').innerHTML='Volumul '+(ANIM.i+1)+' din '+n+': <b>'+fmt.format(new Date(VOL.t))+'</b>'}
+function animPlay(){animPause();ANIM.timer=setInterval(()=>animShow(ANIM.i+1),+$('aspd').value);$('aplay').textContent='❚❚'}
+function animPause(){if(ANIM.timer)clearInterval(ANIM.timer);ANIM.timer=null;$('aplay').textContent='▶'}
+function animStop(){animPause();ANIM.on=false;ANIM.vols=[];if(ANIM.live)VOL=ANIM.live;ANIM.live=null;$('tanim').setAttribute('aria-pressed','false');$('tanim').textContent='Animație: ultimele volume ale radarului';$('animbar').style.display='none';syncUI();drawPPI();showRot();if(secPts.length===2)section()}
+function syncUI(){PRODS.forEach(p=>{const b=$('p-'+p[0]);b.setAttribute('aria-pressed',p[0]===prod);b.disabled=!(VOL&&VOL.sets[p[0]==='az'?'v':p[0]])});
+ const T=tiltsOf();const t=curTilt();$('els').innerHTML=T.map((x,i)=>`<button class="b" data-i="${i}" aria-pressed="${x===t}">${nf(x.el,1)}°</button>`).join('');
+ [...$('els').children].forEach(b=>b.onclick=()=>{elv=T[+b.dataset.i].el;syncUI();drawPPI()})}
+async function openRadar(move){if(ANIM.on){if(!move)return;animPause();ANIM.on=false;ANIM.vols=[];ANIM.live=null;$('tanim').setAttribute('aria-pressed','false');$('tanim').textContent='Animație: ultimele volume ale radarului';$('animbar').style.display='none'}const m=$('msg');m.textContent='Se încarcă volumul radarului '+NAMES[code]+'…';m.style.display='block';
+ try{VOL=await loadVol(code);GEO=null;m.style.display='none'}catch(e){m.textContent=e.message;VOL=null;syncUI();return}
+ if(!VOL.sets[prod==='az'?'v':prod])prod='dbz';AZC=null;syncUI();drawPPI();setTimeout(showRot,30);if(secPts.length===2)section();
+ if(move)map.easeTo({center:[VOL.lon,VOL.lat],zoom:Math.max(map.getZoom(),6.2)})}
+
+// ---------- valoarea la mouse ----------
+function hover(e){const hv=$('hov');const t=curTilt();if(!VOL||!t){hv.style.display='none';return}
+ const q=valAt(t,e.lngLat.lat,e.lngLat.lng);if(!q||q.s>232000){hv.style.display='none';return}const P=PRODS.find(p=>p[0]===prod);
+ const vs=q.v===null?'fără date':q.v===-Infinity?'fără ecou':nf(q.v,prod==='rho'?3:prod==='kdp'||prod==='zdr'?2:1)+(P[2]?' '+P[2]:'');
+ hv.innerHTML=`${P[1]}: <b>${vs}</b><br><span class="m">azimut ${nf(q.az,0)}° · ${nf(q.s/1000,1)} km de radar<br>fasciculul la ${nf(q.h/1000,2)} km (elevația ${nf(t.el,1)}°)</span>`;
+ hv.style.display='block';const r=$('wrap').getBoundingClientRect();let x=e.point.x+14,y=e.point.y+14;if(x+250>r.width)x=e.point.x-260;hv.style.left=x+'px';hv.style.top=y+'px'}
+
+// ---------- secțiunea verticală (pseudo-RHI) ----------
+function setLine(pts){if(!map.getSource('secl'))return;map.getSource('secl').setData({type:'FeatureCollection',features:pts.length?[{type:'Feature',geometry:pts.length>1?{type:'LineString',coordinates:pts}:{type:'Point',coordinates:pts[0]}}]:[]})}
+function secValue(T,s,az,z,bw){// valoarea în punctul de la distanța s pe sol, azimutul az, înălțimea z (m deasupra mării)
+ const H=z-VOL.h;const ph=s/RE;const th=Math.atan2((RE+H)*Math.cos(ph)-RE,(RE+H)*Math.sin(ph))*180/Math.PI;const r=Math.sqrt((RE+H)**2+RE**2-2*RE*(RE+H)*Math.cos(ph));
+ const at=t=>gate(t,Math.floor(az/(360/t.nr))%t.nr,Math.floor((r-t.r0)/t.rs));
+ if(th<T[0].el-bw/2||th>T[T.length-1].el+bw/2)return undefined;   // sub primul fascicul sau deasupra ultimului
+ let k=0;while(k+1<T.length&&T[k+1].el<=th)k++;const a=T[k],b=T[k+1];
+ if(Math.abs(th-a.el)<=bw/2&&(!b||th-a.el<=b.el-th))return at(a);if(b&&Math.abs(b.el-th)<=bw/2)return at(b);
+ if(!b)return undefined;if(b.el-a.el>2.5)return undefined;           // între fascicule depărtate: fără interpolare
+ const va=at(a),vb=at(b);if(va===null||vb===null)return null;if(va===-Infinity||vb===-Infinity)return va===-Infinity&&vb===-Infinity?-Infinity:undefined;
+ const w=(th-a.el)/(b.el-a.el);return va*(1-w)+vb*w}
+function section(){if(!VOL||secPts.length<2)return;if(prod==='az')tiltsOf().forEach(azCompute);const T=tiltsOf();if(!T.length)return;const P=PRODS.find(p=>p[0]===prod);const L=lut(P[3]);const signed=prod==='v';
+ const [A,B]=secPts;const dAB=azDist(A[1],A[0],B[1],B[0]);const len=dAB.s;const n=Math.max(2,Math.round(len/500));const ZM=15000,dz=250,nz=ZM/dz;const bw=VOL.bw||1;
+ $('sec').style.display='block';const cv=$('secc');const W=cv.clientWidth*devicePixelRatio,Hh=cv.clientHeight*devicePixelRatio;cv.width=W;cv.height=Hh;const ctx=cv.getContext('2d');
+ const ml=46*devicePixelRatio,mb=28*devicePixelRatio,mt=8*devicePixelRatio,mr=10*devicePixelRatio;const pw=W-ml-mr,ph=Hh-mt-mb;
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,W,Hh);ctx.fillStyle='#eef1f3';ctx.fillRect(ml,mt,pw,ph);
+ const relief=RELIEF;let hmax=0;
+ for(let i=0;i<n;i++){const [lo,la]=dest(A[1],A[0],dAB.az,len*(i+0.5)/n);const q=azDist(VOL.lat,VOL.lon,la,lo);const zg=relief?reliefAt(la,lo):0;
+  for(let j=0;j<nz;j++){const z=(j+0.5)*dz;let col=null;
+   if(z<zg){col=[150,120,90]}
+   else if(q.s<=232000){const v=secValue(T,q.s,q.az,z,bw);if(v===undefined)col=[226,229,232];else if(v!==null&&v!==-Infinity){col=color(L,v,signed);if(col)hmax=Math.max(hmax,z)}}
+   else col=[226,229,232];
+   if(col){ctx.fillStyle=`rgb(${col[0]},${col[1]},${col[2]})`;ctx.fillRect(ml+pw*i/n,mt+ph*(1-(j+1)/nz),Math.ceil(pw/n)+1,Math.ceil(ph/nz)+1)}}}
+ // axele
+ ctx.fillStyle='#566370';ctx.strokeStyle='#c7ced4';ctx.font=(11*devicePixelRatio)+'px IBM Plex Sans,system-ui,sans-serif';ctx.textAlign='right';ctx.textBaseline='middle';
+ for(let km=0;km<=15;km+=3){const y=mt+ph*(1-km*1000/ZM);ctx.beginPath();ctx.moveTo(ml,y);ctx.lineTo(ml+pw,y);ctx.stroke();ctx.fillText(km+' km',ml-4,y)}
+ ctx.textAlign='center';ctx.textBaseline='top';const stp=len>200000?50:len>80000?20:10;for(let km=0;km<=len/1000;km+=stp){const x=ml+pw*km*1000/len;ctx.fillText(km+' km',x,mt+ph+5)}
+ const iso=FR&&FR.iso&&FR.iso.h0;if(iso!=null&&iso>0){const y=mt+ph*(1-iso/ZM);ctx.setLineDash([6,4]);ctx.strokeStyle='#d0302a';ctx.lineWidth=1.5*devicePixelRatio;ctx.beginPath();ctx.moveTo(ml,y);ctx.lineTo(ml+pw,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#d0302a';ctx.textAlign='left';ctx.textBaseline='bottom';ctx.fillText('0 °C (ICON, media zonei)',ml+4,y-2)}
+ $('sec').style.display='block';
+ $('secinfo').textContent=`${P[1]} · radarul ${VOL.name} · ${nf(len/1000,0)} km · volumul de la ${fmt.format(new Date(VOL.t))}`;
+ $('secnote').innerHTML='Pseudo-RHI: în fiecare punct, valoarea elevației al cărei fascicul (lățimea '+nf(bw,1)+'°) trece prin el; între două fascicule cu cel mult 2,5° între ele, interpolare liniară; între fasciculele mai depărtate, sub primul și deasupra ultimului (19,5°): gri, fără date. Maro: relieful (grilă de 4 km).'+(hmax?' Ecou până la ~'+nf(hmax/1000,1)+' km.':'')}
+
+// ---------- relieful pe grila de 1 km (radar/relief_1km.dat) ----------
+let RELIEF=null;
+async function loadRelief(){try{const r=await fetch('radar/relief_1km.dat');if(!r.ok)return;const b=await gunzip(r);const dv=new DataView(b);const hl=dv.getUint32(4,true);
+ const h=JSON.parse(new TextDecoder().decode(new Uint8Array(b,8,hl)));h.z=new Int16Array(b.slice(8+hl,8+hl+2*h.h*h.w));RELIEF=h}catch(e){RELIEF=null}}
+function reliefAt(la,lo){const R=RELIEF;if(!R)return 0;const i=Math.round((la-R.lat0)/R.dlat),j=Math.round((lo-R.lon0)/R.dlon);if(i<0||j<0||i>=R.h||j>=R.w)return 0;return Math.max(0,R.z[i*R.w+j])}
+
+// ---------- celulele convective ----------
+function circlePoly(lat,lon,km){const pts=[];for(let a=0;a<=360;a+=10){const r=a*Math.PI/180;pts.push([lon+km*Math.sin(r)/(111.32*Math.cos(lat*Math.PI/180)),lat+km*Math.cos(r)/110.57])}return pts}
+async function loadCells(){try{await loadScript('radar/celule.js?v='+Math.floor(Date.now()/120000));CEL=window.CELULE||null}catch(e){CEL=null}showCells()}
+function showCells(){if(!map||!map.getSource('cc'))return;const on=$('tcel').checked&&CEL;const fc={type:'FeatureCollection',features:[]},tr={type:'FeatureCollection',features:[]},co={type:'FeatureCollection',features:[]},lb={type:'FeatureCollection',features:[]};
+ if(on)for(const c of CEL.cells){if(c.contur&&c.contur.length>=3)fc.features.push({type:'Feature',properties:{id:c.id},geometry:{type:'Polygon',coordinates:[[...c.contur,c.contur[0]]]}});
+  if(c.hist.length>1)tr.features.push({type:'Feature',properties:{k:'h'},geometry:{type:'LineString',coordinates:c.hist.map(h=>[h[2],h[1]])}});
+  if(c.kmh>0.5){tr.features.push({type:'Feature',properties:{k:'f'},geometry:{type:'LineString',coordinates:[[c.lon,c.lat],...c.fc.map(f=>[f[2],f[1]])]}});
+   for(const f of c.fc)co.features.push({type:'Feature',properties:{L:f[0]},geometry:{type:'Polygon',coordinates:[circlePoly(f[1],f[2],f[3])]}})}
+  lb.features.push({type:'Feature',properties:{t:c.id+' · '+nf(c.zmax,0)+' dBZ',id:c.id},geometry:{type:'Point',coordinates:[c.lon,c.lat]}})}
+ map.getSource('cc').setData(fc);map.getSource('ct').setData(tr);map.getSource('co').setData(co);map.getSource('cl').setData(lb);
+ if(!CEL){$('cinfo').textContent='Celulele nu sunt publicate încă.';$('cel').style.display='none';return}
+ const cn=CEL.cone||{};$('cinfo').innerHTML=`${CEL.cells.length} ${CEL.cells.length===1?'celulă':'celule'} ≥ ${CEL.prag} dBZ (cel puțin ${CEL.minkm2} km²) la ${fmt.format(new Date(CEL.t))}. Linia continuă: urma din ultima oră; linia punctată și cercurile: pozițiile la +15…+60 min, cu raza ${Object.values(cn)[0]&&Object.values(cn)[0][2]==='verificare'?'erorii verificate (percentila 80)':'de pornire, până se strâng 20 de verificări'}.`;
+ $('cel').style.display=on&&CEL.cells.length?'block':'none';
+ if(on&&CEL.cells.length){$('celinfo').textContent='la '+fmt.format(new Date(CEL.t));const cols=[['id','Nr.'],['zmax','dBZ max'],['area','Arie km²'],['vil','VIL kg/m²'],['mesh','MESH mm'],['poh','POH %'],['et','Vârf 18 dBZ km'],['kmh','km/h'],['dir','Spre']];
+  $('celt').innerHTML='<table><tr>'+cols.map(c=>'<th>'+c[1]+'</th>').join('')+'</tr>'+CEL.cells.slice(0,30).map(c=>'<tr>'+cols.map(k=>'<td>'+(c[k[0]]==null?'–':k[0]==='dir'?brg(c.dir):typeof c[k[0]]==='number'?nf(c[k[0]],k[0]==='et'?1:0):c[k[0]])+'</td>').join('')+'</tr>').join('')+'</table>'}}
+function brg(d){return ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSV','SV','VSV','V','VNV','NV','NNV'][Math.round(((d%360)+360)%360/22.5)%16]}
+function cellPopup(e){const id=e.features[0].properties.id;const c=CEL&&CEL.cells.find(x=>x.id===id);if(!c)return;
+ const f=k=>c[k]==null?'–':nf(c[k],k==='et'?1:0);
+ new maplibregl.Popup().setLngLat([c.lon,c.lat]).setHTML(`<b>Celula ${c.id}</b> · ${nf(c.zmax,0)} dBZ · ${c.area} km²<br>VIL ${f('vil')} kg/m² · MESH ${f('mesh')} mm · POH ${f('poh')} %<br>vârful ecoului de 18 dBZ ${f('et')} km<br>`+(c.kmh>0.5?`spre ${brg(c.dir)} cu ${nf(c.kmh,0)} km/h (${c.vs==='urmă'?'din urma ei':'din câmpul de deplasare'})`:'staționară')+`<br>urmărită de ${c.hist.length} imagini`).addTo(map)}
+
+// ---------- rotația pe hartă ----------
+function showRot(){if(!map||!map.getSource('mz'))return;const on=$('tmz').checked&&VOL&&VOL.sets.v;let P=[];
+ if(on){try{P=azMax()}catch(e){P=[]}}
+ map.getSource('mz').setData({type:'FeatureCollection',features:P.map(p=>({type:'Feature',properties:{v:p.v},geometry:{type:'Point',coordinates:[p.lo,p.la]}}))});
+ const T=azTilts()[0];
+ $('azinfo').innerHTML=!on?'':!T?'Radarul nu are viteză Doppler în acest volum.':
+  (P.length?'Maxime de rotație ≥ 6·10⁻³ s⁻¹ pe elevația '+nf(T.el,1)+'°, confirmate pe elevația următoare, până la 150 km: '+P.map(p=>'<b>'+nf(p.v,1)+'</b> la '+nf(p.r/1000,0)+' km, azimut '+nf(p.az,0)+'°').join('; ')+'. Verifică pe produsul „Rotație” și pe viteză (cupluri apropiere–depărtare).':
+   'Nicio rotație ≥ 6·10⁻³ s⁻¹ pe elevația '+nf(T.el,1)+'° până la 150 km.')}
+// ---------- profilul vertical într-un punct (toate produsele, toate elevațiile) ----------
+function profile(ll){if(!VOL)return;const {az,s}=azDist(VOL.lat,VOL.lon,ll.lat,ll.lng);if(s>232000)return;
+ const ks=PRODS.filter(p=>p[0]==='az'?VOL.sets.v:VOL.sets[p[0]]);const els=[...new Set(ks.flatMap(p=>(p[0]==='az'?azTilts():VOL.sets[p[0]]).map(t=>t.el)))].sort((a,b)=>a-b);
+ const dec={dbz:1,v:1,zdr:2,kdp:2,rho:3,az:1};
+ let h='<b>'+VOL.name+'</b>: azimut '+nf(az,0)+'° · '+nf(s/1000,1)+' km<div style="max-height:260px;overflow:auto"><table style="font-size:11.5px;border-collapse:collapse"><tr><th>Elev.</th><th>Înălțime</th>'+ks.map(p=>'<th style="padding:0 4px">'+(p[0]==='az'?'Rotație':p[1].split(' ')[0])+'</th>').join('')+'</tr>';
+ for(const el of els){const g=slantFromGround(s,el);if(!g)continue;h+='<tr><td>'+nf(el,1)+'°</td><td>'+nf((g.h+VOL.h)/1000,2)+' km</td>';
+  for(const p of ks){const T=(p[0]==='az'?azTilts():VOL.sets[p[0]]).find(t=>t.el===el);let c='';
+   if(T){if(p[0]==='az')azCompute(T);const v=gate(T,Math.floor(az/(360/T.nr))%T.nr,Math.floor((g.r-T.r0)/T.rs));c=v===null?'–':v===-Infinity?'·':nf(v,dec[p[0]])}
+   h+='<td style="text-align:right;padding:0 4px">'+c+'</td>'}h+='</tr>'}
+ h+='</table></div><span style="color:#566370">– fără date · sub pragul de detecție; înălțimea = centrul fasciculului deasupra mării; valori brute din volumul ANM</span>';
+ new maplibregl.Popup({maxWidth:'560px'}).setLngLat(ll).setHTML(h).addTo(map)}
+
+// ---------- harta ----------
+let FR=null;
+async function init(){await loadScript('radar/frames.js?t='+Date.now());S=window.RADAR_STATE;FR=S.frames[S.frames.length-1]||null;
+ buildUI();loadScript('radar/harta_ro.js?v=4').catch(()=>{});loadRelief();
+ let style;try{style=await fetch('https://tiles.openfreemap.org/styles/bright').then(r=>r.json());style.layers=style.layers.filter(l=>!['transportation','transportation_name','aeroway'].includes(l['source-layer'])&&!(l['source-layer']==='place'&&/village|hamlet|suburb|other/.test(l.id)))}catch(e){style={version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#eef0ec'}}]}}
+ map=new maplibregl.Map({container:'map',style,center:[26.1,45.9],zoom:5.6,attributionControl:{compact:true,customAttribution:'Radar © ANM (CC BY 4.0) · OpenFreeMap'}});
+ map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-left');
+ map.on('load',()=>{const first=(map.getStyle().layers.find(l=>l.type==='symbol')||{}).id;
+  map.addSource('ppi',{type:'image',url:BLANK,coordinates:[[20,48],[21,48],[21,47],[20,47]]});
+  map.addLayer({id:'ppi',type:'raster',source:'ppi',paint:{'raster-opacity':0.85,'raster-resampling':'nearest','raster-fade-duration':0}},first);
+  map.addSource('rings',{type:'geojson',data:{type:'FeatureCollection',features:Object.values(S.radar_pos||{}).map(r=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:circlePoly(r[0],r[1],230)}}))}});
+  map.addLayer({id:'rings',type:'line',source:'rings',paint:{'line-color':'#0b6e8a','line-width':1,'line-dasharray':[3,2],'line-opacity':0.6}});
+  for(const [id,tp,paint] of [['co','fill',{'fill-color':'#7a1fa2','fill-opacity':0.08}],['cc','fill',{'fill-color':'#111417','fill-opacity':0.06}]])map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features:[]}}),map.addLayer({id,type:tp,source:id,paint});
+  map.addLayer({id:'co-l',type:'line',source:'co',paint:{'line-color':'#7a1fa2','line-width':1,'line-opacity':0.7}});
+  map.addLayer({id:'cc-l',type:'line',source:'cc',paint:{'line-color':'#111417','line-width':1.6}});
+  map.addSource('ct',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  map.addLayer({id:'ct',type:'line',source:'ct',paint:{'line-color':['case',['==',['get','k'],'h'],'#111417','#7a1fa2'],'line-width':2,'line-dasharray':['case',['==',['get','k'],'h'],['literal',[1,0]],['literal',[2,1.5]]]}});
+  map.addSource('cl',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  map.addLayer({id:'cl',type:'symbol',source:'cl',layout:{'text-field':['get','t'],'text-font':['Noto Sans Bold'],'text-size':11,'text-offset':[0,-1.2]},paint:{'text-color':'#111417','text-halo-color':'#fff','text-halo-width':1.5}});
+  map.addSource('mz',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  map.addLayer({id:'mz',type:'circle',source:'mz',paint:{'circle-radius':['case',['>=',['get','v'],10],9,7],'circle-color':'rgba(0,0,0,0)','circle-stroke-color':['case',['>=',['get','v'],10],'#b3006b','#e8401c'],'circle-stroke-width':2.5}});
+  map.addLayer({id:'mz-l',type:'symbol',source:'mz',layout:{'text-field':'M','text-font':['Noto Sans Bold'],'text-size':11},paint:{'text-color':'#b3006b','text-halo-color':'#fff','text-halo-width':1.5}});
+  map.addSource('secl',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  map.addLayer({id:'secl',type:'line',source:'secl',paint:{'line-color':'#d0302a','line-width':2.5}});
+  map.addLayer({id:'secp',type:'circle',source:'secl',paint:{'circle-radius':5,'circle-color':'#d0302a'}});
+  map.on('mousemove',hover);map.on('mouseout',()=>$('hov').style.display='none');
+  map.on('click','cc',cellPopup);map.on('click','cl',cellPopup);
+  map.on('click',e=>{if(secMode)return;if(map.queryRenderedFeatures(e.point,{layers:['cc','cl']}).length)return;profile(e.lngLat)});
+  map.on('click',e=>{if(!secMode)return;secPts.push([e.lngLat.lng,e.lngLat.lat]);setLine(secPts);
+   if(secPts.length===2){secMode=false;$('tsec').setAttribute('aria-pressed','false');$('tsec').textContent='Secțiune verticală: trage o linie pe hartă';map.getCanvas().style.cursor='';section();$('sec').scrollIntoView({behavior:'smooth',block:'nearest'})}});
+  openRadar(true);loadCells();
+  setInterval(()=>{openRadar();loadCells()},5*60000)})}
+init();
+</script>
+<!-- statistici vizite (GoatCounter, fără cookie-uri) -->
+<script>window.goatcounter={path:function(p){return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches?'[aplicatie] ':'')+p}};
+window.addEventListener('appinstalled',function(){var f=function(){if(window.goatcounter.count)goatcounter.count({path:'instalare-aplicatie',title:'Aplicație instalată',event:true});else setTimeout(f,500)};f()});</script>
+<script data-goatcounter="https://meteogalati.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</body>
+</html>

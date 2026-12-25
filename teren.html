@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Note de teren · starea drumului</title>
+<style>
+:root{--b:#1d5fd6;--l:#c9d3df;--m:#56636e}
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#14202b;font:17px/1.45 system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:14px 14px 40px}
+h1{font-size:22px;margin:4px 0 2px}h2{font-size:17px;margin:22px 0 8px}
+.m{color:var(--m);font-size:14.5px}
+.c{background:#fff;border:1px solid var(--l);border-radius:14px;padding:14px;margin-top:12px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{font:600 16px system-ui,sans-serif;min-height:50px;border-radius:12px;border:1px solid var(--l);background:#fff;color:#14202b;padding:8px 10px;cursor:pointer}
+.g button[aria-pressed=true]{background:var(--b);border-color:var(--b);color:#fff}
+.p{background:var(--b);border-color:var(--b);color:#fff;width:100%}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid #f6a800;outline-offset:2px}
+label{display:block;margin-top:10px;font-weight:600;font-size:15px}
+input[type=text],input[type=datetime-local],input[type=number]{width:100%;font:17px system-ui,sans-serif;padding:11px;border:1px solid var(--l);border-radius:10px;margin-top:4px;background:#fff;color:#14202b}
+.k{display:flex;gap:10px;align-items:center;font-weight:500}.k input{width:24px;height:24px}
+li{list-style:none;border-top:1px solid var(--l);padding:10px 0;display:flex;gap:8px;justify-content:space-between;align-items:flex-start}ul{margin:0;padding:0}
+li button{min-height:40px;font-size:14px;color:#a3211a}
+#msg{min-height:24px;margin-top:10px;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<h1>Note de teren</h1>
+<div class="m">Ce vezi acum pe carosabil. Notele rămân în telefon, și fără internet, până le trimiți tu.</div>
+
+<div class="c">
+ <h2 style="margin-top:0">1. Locul</h2>
+ <button id="gps" style="width:100%">Ia locul din telefon (GPS)</button>
+ <div class="m" id="gpst" style="margin-top:6px" aria-live="polite">Fără GPS, nota nu poate fi comparată cu harta.</div>
+ <label for="loc">Strada sau reperul</label><input type="text" id="loc" maxlength="80" placeholder="ex. Strada Tecuci, la pasaj" autocomplete="off">
+ <label class="k"><input type="checkbox" id="pod"> pe pod sau pasaj</label>
+ <label for="ora">Ora</label><input type="datetime-local" id="ora">
+</div>
+
+<div class="c"><h2 style="margin-top:0">2. Carosabilul</h2><div class="g" id="st"></div>
+ <label for="tc">Temperatura carosabilului, dacă e măsurată (°C)</label><input type="text" inputmode="text" id="tc" maxlength="6" placeholder="ex. −1,5"></div>
+
+<div class="c"><h2 style="margin-top:0">3. Ce s-a făcut</h2><div class="g" id="iv"></div>
+ <label for="ob">Observații</label><input type="text" id="ob" maxlength="140" placeholder="fără nume de persoane" autocomplete="off"></div>
+
+<button class="p" id="save" style="margin-top:14px">Salvează nota</button>
+<div id="msg" role="status"></div>
+
+<h2 id="lt">Note salvate</h2>
+<ul id="list"></ul>
+<div class="g" style="margin-top:12px"><button id="send" class="p">Trimite notele</button><button id="copy">Copiază textul</button></div>
+<p class="m">Trimiterea deschide lista de aplicații a telefonului (WhatsApp, email). Textul se lipește apoi în discuția cu Claude. Fiecare notă conține și ce arăta harta drumurilor în acel loc și moment.</p>
+</main>
+<script>
+const ST=[['uscat','Uscat'],['umed','Umed'],['alunecos','Umed, alunecos'],['gheata','Gheață'],['bruma','Brumă'],['polei','Polei'],['zloata','Zăpadă topită'],['zapada','Zăpadă']];
+const IV=[['nimic','Nimic'],['sare','Sare'],['antiderapant','Nisip / antiderapant'],['plug','Plug'],['plug+sare','Plug + sare'],['nestiut','Nu știu']];
+const $=i=>document.getElementById(i),KEY='noteTeren';
+let N=[],pos=null,sel={st:null,iv:null},touched=false;
+try{N=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){}
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(N));return true}catch(e){return false}};
+const p2=n=>String(n).padStart(2,'0'),loc=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'T'+p2(d.getHours())+':'+p2(d.getMinutes());
+const say=(t,bad)=>{$('msg').textContent=t;$('msg').style.color=bad?'#a3211a':'#14693a'};
+const dec=(x,n)=>x==null?'':x.toFixed(n).replace('.',',').replace('-','−');
+function group(id,L){L.forEach(([k,n])=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.setAttribute('aria-pressed','false');
+ b.onclick=()=>{sel[id]=k;[...$(id).children].forEach(x=>x.setAttribute('aria-pressed',x===b))};$(id).appendChild(b)})}
+group('st',ST);group('iv',IV);
+$('ora').value=loc(new Date());$('ora').oninput=()=>{touched=true};
+$('gps').onclick=()=>{if(!navigator.geolocation){$('gpst').textContent='Telefonul nu oferă locația. Scrie strada mai jos.';return}
+ $('gpst').textContent='Se caută locul…';
+ navigator.geolocation.getCurrentPosition(p=>{pos={la:+p.coords.latitude.toFixed(5),lo:+p.coords.longitude.toFixed(5),ac:Math.round(p.coords.accuracy)};
+  $('gpst').textContent='Loc luat: '+dec(pos.la,4)+' N, '+dec(pos.lo,4)+' E (±'+pos.ac+' m)'+(pos.ac>300?'. Precizie slabă: mai încearcă o dată, afară.':'')},
+  e=>{$('gpst').textContent=e.code===1?'Locația nu e permisă pentru această pagină. O poți permite din setările browserului sau scrii strada mai jos.':'Locul nu a putut fi găsit. Mai încearcă o dată.'},{enableHighAccuracy:true,timeout:20000,maximumAge:0})};
+
+// ---------- ce arăta harta în acel loc și moment (se ia din aceleași fișiere ca paginile Drumuri) ----------
+const js=t=>JSON.parse(t.slice(t.indexOf('=')+1).trim().replace(/;\s*$/,''));
+async function get(u){const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);return r}
+async function dat(u){const buf=await new Response((await get(u)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ const hl=new DataView(buf).getUint32(4,true),h=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,8,hl)));let off=8+hl;const n=h.h*h.w,F={};
+ for(const [nm,sc] of h.f){F[nm]={a:new Int16Array(buf.slice(off,off+2*n)),sc};off+=2*n}
+ return {h:h.h,w:h.w,v:(nm,i,j)=>{if(!F[nm]||i<0||j<0||i>=h.h||j>=h.w)return null;const x=F[nm].a[i*h.w+j];return x<=-32767?null:x/F[nm].sc}}}
+const near=(L,t)=>{let b=null,d=1e18;for(const l of L){const q=Math.abs(Date.parse(l.t)-t);if(q<d){d=q;b=l}}return d<=20*60000?b:null};
+// celula locului; dacă acolo nu e drum, cea mai apropiată dintre cele 8 vecine
+function cell(D,y,x,has){let b=null,bd=9;for(let di=-1;di<=1;di++)for(let dj=-1;dj<=1;dj++){const i=Math.floor(y)+di,j=Math.floor(x)+dj;if(!has(i,j))continue;
+  const d=di||dj?Math.hypot(i+.5-y,j+.5-x):0;if(d<bd){bd=d;b=[i,j]}}return b}
+async function harta(la,lo,t,pod){const q='?t='+Date.now();
+ try{const G=js(await (await get('drumuri/index.js'+q)).text()),R=G.r500,l=R&&near(R.leads,t);
+  if(l){const y=(R.north-la)/R.dlat,x=(lo-R.west)/R.dlon;if(y>=0&&x>=0&&y<R.h&&x<R.w){const D=await dat('drumuri/'+l.f+'?v='+encodeURIComponent(G.updated));
+    for(const s of pod?['p','']:['']){const c=cell(D,y,x,(i,j)=>(D.v('in',i,j)??0)>=1&&D.v('rs'+(s||'t'),i,j)!==null);
+     if(c)return {r:'500m'+(s?' pod':''),t:l.t,an:G.an,st:G.stari[D.v('st'+s,...c)],ts:D.v('rs'+(s||'t'),...c),ta:D.v('ta',...c),rec:G.recom[D.v('rec'+s,...c)]}}}}}catch(e){}
+ const T=js(await (await get('drumuri_tara/index.js'+q)).text()),l=near(T.leads,t);if(!l)return null;
+ const D=await dat('drumuri_tara/'+l.f+'?v='+encodeURIComponent(T.updated));
+ const c=cell(D,(T.north-la)*T.ky/T.res,(lo-T.west)*T.kx/T.res,(i,j)=>D.v('rst',i,j)!==null);if(!c)return null;
+ return {r:'2km',t:l.t,an:T.an,st:T.stari[D.v('st',...c)],ts:D.v('rst',...c),ta:D.v('ta',...c),rec:T.recom[D.v('rec',...c)]}}
+
+const name=(L,k)=>(L.find(x=>x[0]===k)||[,k])[1];
+const clean=s=>s.replace(/[|\n\r]+/g,' ').trim();
+$('save').onclick=async()=>{
+ if(!sel.st){say('Alege starea carosabilului.',1);return}
+ const lo=clean($('loc').value);if(!pos&&!lo){say('Ia locul din GPS sau scrie strada.',1);return}
+ if(!touched)$('ora').value=loc(new Date());
+ const t=new Date($('ora').value).getTime();if(!isFinite(t)){say('Ora nu e completă.',1);return}if(t>Date.now()+3e5){say('Ora notei este în viitor.',1);return}
+ let tc=null;const tv=$('tc').value.trim();if(tv){tc=Number(tv.replace(',','.').replace(/[−–]/g,'-'));if(!isFinite(tc)||tc<-40||tc>70){say('Temperatura nu e un număr valid.',1);return}}
+ const n={id:Date.now(),t,pos,lo,pod:$('pod').checked,st:sel.st,iv:sel.iv,tc,ob:clean($('ob').value),h:null,s:0};
+ N.unshift(n);if(!store()){N.shift();say('Telefonul nu a putut salva nota. Verifică dacă browserul e în mod privat.',1);return}
+ $('save').disabled=true;say('Notă salvată. Se citește harta…');
+ let m='Notă salvată.';
+ if(pos&&Math.abs(Date.now()-t)<=20*60000){try{n.h=await harta(pos.la,pos.lo,t,n.pod);store();if(n.h)m='Notă salvată. Harta arăta aici: '+n.h.st+', '+dec(n.h.ts,1)+' °C.';else m='Notă salvată. Harta nu are drum în acest loc.'}catch(e){m='Notă salvată, dar harta nu a putut fi citită (fără internet).'}}
+ say(m);$('save').disabled=false;
+ sel={st:null,iv:null};document.querySelectorAll('.g button[aria-pressed]').forEach(b=>b.setAttribute('aria-pressed','false'));
+ pos=null;touched=false;for(const i of ['loc','tc','ob'])$(i).value='';$('pod').checked=false;$('ora').value=loc(new Date());$('gpst').textContent='Pentru nota următoare, ia din nou locul.';list()};
+const f=new Intl.DateTimeFormat('ro-RO',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+function list(){const u=$('list');u.textContent='';const un=N.filter(n=>!n.s).length;$('lt').textContent='Note salvate: '+N.length+(un?' (netrimise: '+un+')':'');
+ for(const n of N){const li=document.createElement('li'),d=document.createElement('div'),b=document.createElement('button');
+  const h=document.createElement('b');h.textContent=name(ST,n.st)+(n.iv?' · '+name(IV,n.iv):'');const m=document.createElement('div');m.className='m';
+  m.textContent=f.format(new Date(n.t))+' · '+(n.lo||dec(n.pos.la,4)+' N, '+dec(n.pos.lo,4)+' E')+(n.pod?' · pod':'')+(n.s?' · trimisă':'');d.append(h,m);
+  b.textContent='Șterge';b.setAttribute('aria-label','Șterge nota de la '+f.format(new Date(n.t)));b.onclick=()=>{if(b.dataset.c){N=N.filter(x=>x!==n);store();list()}else{b.dataset.c=1;b.textContent='Sigur?';setTimeout(()=>{delete b.dataset.c;b.textContent='Șterge'},3000)}};
+  li.append(d,b);u.appendChild(li)}
+ $('send').disabled=$('copy').disabled=!un}
+const line=n=>[new Date(n.t).toISOString().slice(0,16)+'Z',n.pos?n.pos.la+','+n.pos.lo+' ±'+n.pos.ac+'m':'fără GPS',n.lo||'-',n.pod?'pod':'drum',n.st,n.iv||'-',n.tc==null?'-':n.tc+'C',n.ob||'-',
+ n.h?'harta '+n.h.r+' '+n.h.t+' analiza '+n.h.an+': '+n.h.st+'; carosabil '+n.h.ts+'C; aer '+n.h.ta+'C; '+n.h.rec:'harta -'].join(' | ');
+const text=L=>'NOTE DE TEREN (ora UTC | loc | reper | drum/pod | stare | intervenție | temp. măsurată | observații | harta)\n'+L.slice().reverse().map(line).join('\n');
+const done=L=>{L.forEach(n=>n.s=1);store();list()};
+$('copy').onclick=async()=>{const L=N.filter(n=>!n.s);try{await navigator.clipboard.writeText(text(L));done(L);say('Textul e copiat. Lipește-l în discuție.')}catch(e){say('Copierea nu a mers în acest browser. Folosește „Trimite notele”.',1)}};
+$('send').onclick=async()=>{const L=N.filter(n=>!n.s);if(!navigator.share){$('copy').click();return}try{await navigator.share({text:text(L)});done(L);say('Notele au fost trimise.')}catch(e){if(e.name!=='AbortError')say('Trimiterea nu a mers. Încearcă „Copiază textul”.',1)}};
+list();
+</script>
+</body>
+</html>
