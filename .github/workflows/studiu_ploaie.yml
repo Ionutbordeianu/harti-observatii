@@ -30,7 +30,7 @@ jobs:
           ref: alaro-ploaie-pe-ora
           path: harti-meteo
           persist-credentials: false
-      - run: cp _proba/sonda_ploaie.py _proba/aduna_ploaie.py harti-meteo/alaro_harti.py .
+      - run: cp _proba/sonda_ploaie.py _proba/aduna_ploaie.py _proba/proba_4_6h.py harti-meteo/alaro_harti.py .
       # starea reală se citește; în acest flux nu există niciun pas care să o salveze sau să o șteargă
       - name: Starea rulărilor anterioare
         uses: actions/cache/restore@v4
@@ -60,5 +60,5 @@ jobs:
           path: _produse
           key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
           restore-keys: produse-v2-
-      - run: python -u aduna_ploaie.py
-# rulat 2026-12-25T07:46:09Z
+      - run: python -u proba_4_6h.py
+# rulat 2026-12-25T08:05:48Z
