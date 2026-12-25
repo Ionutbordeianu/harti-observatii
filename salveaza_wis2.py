@@ -14,7 +14,7 @@ while True:
     K += re.findall(r"<Key>([^<]+)</Key><LastModified>([^<]+)</LastModified>", s); m = re.search(r"<NextContinuationToken>([^<]+)", s)
     if not m: break
     t = m.group(1)
-K = [x for x in K if x[0].endswith(".bufr4")]
+K = [x for x in K if "/synop/WIGOS_" in x[0]]
 print("fișiere:", len(K), collections.Counter(re.sub(r"[^/]*$", "", k) for k, _ in K)); os.makedirs("wis2", exist_ok=True)
 def salv(x):
     p = "wis2/" + x[0].rsplit("/", 1)[1]; b = ia(H + urllib.parse.quote(x[0])); open(p, "wb").write(b); return p
