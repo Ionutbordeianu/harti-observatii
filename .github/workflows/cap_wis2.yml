@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with: {ref: f02327c62cdd26bd4b343c2b731ff3d49df72331, persist-credentials: false}
+        with: {ref: 98d36b0265bd6f2e93498cbcdfe5858209d73ebc, persist-credentials: false}
       - uses: actions/checkout@v4
         with: {path: _proba, persist-credentials: false}
       - uses: actions/setup-python@v5
@@ -43,4 +43,4 @@ jobs:
           key: stare-${{ github.run_id }}
           restore-keys: stare-
       - run: python -u cap_wis2.py
-# rulat 2
+# rulat 3
