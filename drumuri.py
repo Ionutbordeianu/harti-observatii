@@ -205,7 +205,7 @@ def mfield(k, h, name):
     meta = rg._SMR[k]["meta"]; g = meta["grid"]
     suf, h0, ore = "", None, None
     if name in ("prectot", "lssnow"):                  # ALARO: cantitatea orei, nu cumulul de la începutul rulării împărțit la orele scurse
-        h, h0, ore = rg.sm_interval(meta, h - 0.01) or (h, None, None); suf = rg.sm_ora(mi, meta, h0)
+        h, h0, ore = rg.sm_interval(meta, h - 0.01) or (h, None, None); suf = rg.sm_set(mi, meta)
     p = os.path.join(rg.CACHE, "nwpd_%s_%s_h%03d_%s%s.npy" % (rg.SM_MODELS[mi][0], run, h, name, suf))
     a = None
     if os.path.exists(p):
@@ -217,6 +217,10 @@ def mfield(k, h, name):
             o = citeste(h); o0 = citeste(h0) if h0 is not None else None
         except Exception:
             o = None
+        if o is not None and ore is not None:
+            for hh, x in ((h, o), (h0, o0)):
+                if x and "prectot" in x:
+                    rg.sm_verifica(mi, meta, hh, x["prectot"])
         if o is not None:
             def dec(n, o=o):
                 f = o[n]

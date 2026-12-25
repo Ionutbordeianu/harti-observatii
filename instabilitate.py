@@ -262,7 +262,7 @@ def precip_hour(mi, run, sub, vt, base):
     h, h0, ore = x
 
     def camp(hh):
-        return dec(jload(rg._sm_text(mi, "%s/h%02d.js" % (run, hh), sub), 2)["f"]["prectot"], g["h"], g["w"])
+        return dec(rg.sm_verifica(mi, meta, hh, jload(rg._sm_text(mi, "%s/h%02d.js" % (run, hh), sub), 2)["f"]["prectot"]), g["h"], g["w"])
     try:
         P = (camp(h) if h0 is None else np.maximum(camp(h) - camp(h0), 0.0)) / ore
     except Exception:

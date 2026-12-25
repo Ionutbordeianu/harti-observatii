@@ -3370,10 +3370,18 @@ def sm_interval(meta, lt):
     return None
 
 
-def sm_ora(mi, meta, h0):
-    """sufixul câmpurilor de ploaie orară ALARO păstrate pe disc: cele vechi, din cumul, au numele fără el și nu se mai citesc, nici după ce
-       pagina trece aceeași rulare la formatul 7 (intervale de o oră)"""
-    return "_ora" if h0 is not None or SM_MODELS[mi][0] == "ALARO" and meta.get("format", 0) >= 7 else ""
+def sm_set(mi, meta):
+    """ALARO: sufixul care leagă un câmp de ploaie păstrat pe disc de setul din care vine. Aceeași rulare poate fi publicată din nou, în alt
+       format (6: cumul rafinat, 7: ore rafinate) sau cu alte date; fiecare publicare are fișierele ei. Celelalte modele rămân cum erau"""
+    return "_ora_f%s_%s" % (meta.get("format", 0), re.sub(r"\D", "", str(meta.get("updated", ""))) or "0") if SM_MODELS[mi][0] == "ALARO" else ""
+
+
+def sm_verifica(mi, meta, h, f):
+    """intervalul din fișierul orei trebuie să fie cel din meta.js; altfel sunt din publicări diferite și nu se amestecă"""
+    q = [float(x) for x in meta["pint"][meta["hours"].index(h)]]
+    if SM_MODELS[mi][0] == "ALARO" and "p1" in f and [float(f["p1"]), float(f["p2"])] != q:
+        raise ValueError("ALARO +%d h: intervalul din fișier (%s–%s) nu este cel din meta.js (%g–%g)" % (h, f["p1"], f["p2"], *q))
+    return f
 
 
 def sm_rate(k, t):
@@ -3386,14 +3394,14 @@ def sm_rate(k, t):
         return None
     h, h0, ore = x
     if h not in R["h"]:
-        p = os.path.join(CACHE, "nwp_%s_%s_h%03d%s.npy" % (SM_MODELS[mi][0], run, h, sm_ora(mi, meta, h0)))
+        p = os.path.join(CACHE, "nwp_%s_%s_h%03d%s.npy" % (SM_MODELS[mi][0], run, h, sm_set(mi, meta)))
         F = np.load(p).astype(np.float32) if os.path.exists(p) else None
         if F is not None and F.shape == (PH, PW):                    # (câmp decupat pe fereastra de acum)
             R["h"][h] = F
         else:
             def camp(hh):
                 o = json.loads(_sm_text(mi, "%s/h%02d.js" % (run, hh), sub).split("=", 2)[2].rstrip().rstrip(";"))
-                f = o["f"]["prectot"]
+                f = sm_verifica(mi, meta, hh, o["f"]["prectot"])
                 return (_unpack_med(f["d"], g["h"], g["w"]) + f["k0"]) * f["st"]
             P = camp(h) if h0 is None else np.maximum(camp(h) - camp(h0), 0.0)
             F = np.maximum(bilinear(P / ore, R["fj"], R["fi"]), 0.0).astype(np.float32)
