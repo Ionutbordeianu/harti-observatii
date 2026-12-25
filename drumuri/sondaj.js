@@ -1,0 +1,1 @@
+window.SONDAJ={"ok": false, "motiv": "sondajul de la București–Băneasa nu este disponibil acum", "detalii": ["25.12 00Z wsgi: HTTP Error 503: Too Busy", "24.12 12Z wsgi: HTTP Error 503: Too Busy", "24.12 00Z wsgi: HTTP Error 503: Too Busy", "23.12 12Z wsgi: HTTP Error 503: Too Busy"], "actualizat": "2026-12-25T06:24Z"};
