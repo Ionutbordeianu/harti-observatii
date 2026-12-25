@@ -1,0 +1,27 @@
+name: Auditul ALARO (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/audit_alaro.yml]
+permissions:
+  contents: read
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {ref: 8d30e3da279b7226abd68a2895b03c1bf08cde73, path: _ramura, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {ref: 81cbe9332d46ab2242fa691027de91a30a77e125, path: _main, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {repository: Ionutbordeianu/harti-meteo, ref: 72d7137971a89152fc2ce8f25074c2836950cb2c, path: _harti, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs pytest
+      - run: git -C _ramura rev-parse HEAD; git -C _harti rev-parse HEAD
+      - run: cd _ramura && python -m pytest -v test_alaro_ploaie.py test_recuperare.py test_evaluare_partial.py test_eumetnet_rezerva.py test_audit_local.py test_buletin.py
+      - run: cd _harti && python -m pytest -v test_ploaie.py
+      - run: python -u compara_alaro.py
