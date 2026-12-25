@@ -137,6 +137,25 @@ class Legaturi(unittest.TestCase):
         for v in "TWGP":
             self.assertIsNone(evaluare.obs_value({"2026-12-24T12": self.R}, self.T, v)); self.assertIsNotNone(evaluare.obs_value({"2026-12-24T12": self.R[:9]}, self.T, v))
 
+    def test_in_update_store(self):
+        """WIS2 vine după buletin; o eroare a lui nu oprește salvarea arhivei"""
+        import os
+        import tempfile
+        import obs_harti as o
+        for eroare in (None, OSError("oprit")):
+            ord_ = []
+            with tempfile.TemporaryDirectory() as d:
+                open(os.path.join(d, "stations.js"), "w").write('window.OBS_ST={"st":[]};'); h = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H"); c = os.path.join(d, "a.json"); json.dump({"0-20000-0-15310": {h: EUM}}, open(c, "w"))
+
+                def pune(S, st):
+                    ord_.append("wis2"); self.assertEqual(st, ["0-20000-0-15310"])
+                    if eroare:
+                        raise eroare
+                    S[st[0]]["2099-01-01T00"] = self.R; return 1
+                with mock.patch.multiple(o, STORE=c, HERE=d, DATA=d, edr_all=lambda *a: ({}, 1), reparare=dict), mock.patch.object(buletin, "complete", lambda *a, **k: ord_.append("buletin")), mock.patch.object(w, "completeaza", pune):
+                    o.update_store()
+                S = json.load(open(c)); self.assertEqual(ord_, ["buletin", "wis2"]); self.assertEqual(S["0-20000-0-15310"].get("2099-01-01T00"), None if eroare else self.R); self.assertEqual(S["0-20000-0-15310"][h], EUM)
+
     def test_eumetnet_inlocuieste_wis2(self):
         import obs_harti
         self.assertEqual(obs_harti.merge_row(self.R, EUM), EUM); json.dumps(self.R)

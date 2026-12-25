@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 import buletin
+import wis2
 import obs_harti as o
 
 NOW = datetime(2026, 12, 24, 13, 30, tzinfo=timezone.utc)
@@ -178,7 +179,7 @@ class TestArhiva(unittest.TestCase):
             json.dump(S, f)
 
     def ruleaza(self, a, b, bul=None):
-        with mock.patch.object(o, "http", Retea(a, b)), mock.patch.object(buletin, "complete", bul or (lambda *x, **_: 0)):
+        with mock.patch.object(o, "http", Retea(a, b)), mock.patch.object(buletin, "complete", bul or (lambda *x, **_: 0)), mock.patch.object(wis2, "completeaza", lambda *a: 0):
             r = o.update_store()
         with open(self.p) as f:
             self.assertEqual(json.load(f), r)
