@@ -1,0 +1,64 @@
+name: Studiul ploii 4–6 h (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/studiu_ploaie.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  studiu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # codul din producție, exact versiunea integrată; scripturile de verificare vin separat din ramura de probă
+      - uses: actions/checkout@v4
+        with:
+          ref: 81cbe9332d46ab2242fa691027de91a30a77e125
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: _proba
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - uses: actions/checkout@v4
+        with:
+          repository: Ionutbordeianu/harti-meteo
+          ref: alaro-ploaie-pe-ora
+          path: harti-meteo
+          persist-credentials: false
+      - run: cp _proba/sonda_ploaie.py harti-meteo/alaro_harti.py .
+      # starea reală se citește; în acest flux nu există niciun pas care să o salveze sau să o șteargă
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set complet de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: python -u sonda_ploaie.py
+# rulat 2026-12-25T07:43:48Z
