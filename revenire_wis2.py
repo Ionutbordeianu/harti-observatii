@@ -78,6 +78,7 @@ if sys.argv[1] == "copil":
     copil(sys.argv[2], int(sys.argv[3]), sys.argv[4]); sys.exit()
 M, B = map(os.path.abspath, sys.argv[1:3]); rau = 0
 for k, nume in enumerate(PASI):
+    while datetime.now(timezone.utc).minute >= 56: __import__("time").sleep(20)      # main și ramura, în aceeași oră
     r = []
     for cod in (M, B):
         x = subprocess.run([sys.executable, os.path.abspath(__file__), "copil", cod, str(k), os.path.join(B, "drumuri_date/wis2/arhiva.json")], capture_output=True, text=True, env={**os.environ, "WIS2_MOD": "produse"})
