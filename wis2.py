@@ -81,7 +81,7 @@ def elemente(b):
         while i < len(D):
             d = D[i]; i += 1
             if d >= 100000:                            # 1XX000 + 0310YY: următoarele XX elemente, de câte ori spune mesajul
-                k = d // 1000 % 100; ori = citeste(TAB[D[i]][2]); i += 1
+                k = d // 1000 % 100; ori = citeste(TAB[D[i]][2]); out.append((D[i], ori)); i += 1
                 for _ in range(ori):
                     parcurge(D[i:i + k])
                 i += k; continue
