@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {path: _proba, persist-credentials: false}
       - uses: actions/checkout@v4
-        with: {path: _ramura, ref: 87f9bdcd881566730230efaa97cdf9fef0f5b017, persist-credentials: false}
+        with: {path: _ramura, ref: 76d770c96fbba67531c434fde0106807e284eea1, persist-credentials: false}
       - uses: actions/checkout@v4
         with: {path: _main, ref: 5ef0c28a4637f9d95cf686800fd7eff943aa6aee, persist-credentials: false}
       - uses: actions/setup-python@v5
@@ -63,7 +63,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {path: _proba, persist-credentials: false}
       - uses: actions/checkout@v4
-        with: {path: _ramura, ref: 87f9bdcd881566730230efaa97cdf9fef0f5b017, persist-credentials: false}
+        with: {path: _ramura, ref: 76d770c96fbba67531c434fde0106807e284eea1, persist-credentials: false}
       - uses: actions/checkout@v4
         with: {path: _main, ref: 5ef0c28a4637f9d95cf686800fd7eff943aa6aee, persist-credentials: false}
       - uses: actions/setup-python@v5
@@ -105,4 +105,4 @@ jobs:
       - name: Mesajele WIS2
         run: cd _ramura && for i in 1 2 3; do WIS2_MOD=arhiva python -c "import logging,wis2,time;logging.basicConfig(level=20);t=time.time();print('WIS| nou, corecții:',wis2.actualizeaza(),'%.0f s'%(time.time()-t))"; done; ls -l drumuri_date/wis2; python -c "import wis2,collections;A=wis2.citeste();print('WIS|',len(A),'ore',sum(map(len,A.values())),'mesaje; cu conținut schimbat',sum('c' in x for y in A.values() for x in y.values()),'urme',sum('u' in x for y in A.values() for x in y.values()))"
       - run: cp -a _ramura _oprit && python -u _proba/produse_wis2.py _oprit _ramura; c=$?; for d in _oprit _ramura; do echo "PRO| jurnal Drumuri $d"; tail -45 $d/drumuri.log | cut -c1-170 | sed "s/^/PRO|   /"; done; exit $c
-# rulat 4
+# rulat 76d770c
