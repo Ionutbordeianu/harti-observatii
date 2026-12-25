@@ -8,6 +8,8 @@ T = "_copie_siguranta"; L = []
 for s, n in ((e.ED, "drumuri_date/evaluare"), (e.OUTE, "drumuri_date/evaluare_pagina")):
     shutil.copytree(s, os.path.join(T, n))
 shutil.copy2(o.STORE, T)
+if os.path.isdir(e.ED + "_proba"):
+    shutil.copytree(e.ED + "_proba", os.path.join(T, "drumuri_date/evaluare_proba"))
 for r, _, F in os.walk(T):
     for f in F:
         p = os.path.join(r, f); L.append((os.path.relpath(p, T), hashlib.sha256(open(p, "rb").read()).hexdigest()))
