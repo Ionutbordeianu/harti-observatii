@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  BAZA: "51797135718"
+  BAZA: "51804074917"
 jobs:
   bilant:
     runs-on: ubuntu-latest
@@ -79,4 +79,4 @@ jobs:
       - name: Integritatea oficială după PR 32
         if: ${{ !cancelled() && env.BAZA != '' }}
         run: python -u dupa_integrare.py _baza _vechi
-# rulat 2026-12-25T15:03:49Z
+# rulat 2026-12-25T15:12:46Z
