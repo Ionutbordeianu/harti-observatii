@@ -9,6 +9,7 @@ import html
 import json
 import logging
 import math
+import os
 import re
 import unicodedata
 import urllib.request
@@ -17,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 URL = "https://www.meteoromania.ro/wp-json/meteoapi/v2/starea-vremii"
 MARK = "buletin"
 LAG_H = 2
+ZILE_ARHIVA = 5                      # cât se țin temperaturile puse deoparte; evaluare.py le folosește după 30 de ore
 MIN_ST = 100                         # stații potrivite; mai puține = buletin incomplet sau schimbat, nu se folosește
 DIRS = {d: i * 22.5 for i, d in enumerate(("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSV", "SV", "VSV",
                                            "V", "VNV", "NV", "NNV"))}
@@ -98,9 +100,38 @@ def fetch():
         return json.loads(r.read().decode("utf-8"))
 
 
-def complete(store, stations, now=None, get=fetch):
-    """Adaugă în store ultima oră din buletin dacă EUMETNET e în urmă. Întoarce câte stații a completat."""
+def pastreaza(cale, data, stations, now):
+    """Temperatura fiecărei ore din buletin, pusă deoparte pentru recuperare (evaluare.py), oricare ar fi starea EUMETNET. Fără ea, prima
+       oră a fiecărei opriri se pierdea: buletinul are doar ora curentă, iar completarea pornește abia după LAG_H ore."""
+    t, rows, _ = parse(data, stations)
+    if len(rows) < MIN_ST or not timedelta(0) <= now - t <= timedelta(hours=3):
+        return 0
+    try:
+        with open(cale, encoding="utf-8") as fh:
+            B = json.load(fh)
+    except (OSError, ValueError):
+        B = {}
+    lim = (now - timedelta(days=ZILE_ARHIVA)).strftime("%Y-%m-%dT%H")
+    B = {h: x for h, x in B.items() if h >= lim}; B[t.strftime("%Y-%m-%dT%H")] = {s: r[2] for s, r in rows.items()}
+    os.makedirs(os.path.dirname(cale), exist_ok=True)
+    with open(cale + ".tmp", "w", encoding="utf-8") as fh:
+        json.dump(B, fh, separators=(",", ":"))
+    os.replace(cale + ".tmp", cale)
+    return len(rows)
+
+
+def complete(store, stations, now=None, get=fetch, arhiva=None):
+    """Adaugă în store ultima oră din buletin dacă EUMETNET e în urmă. Întoarce câte stații a completat. arhiva: fișierul în care
+       se pune deoparte, la fiecare oră, temperatura din buletin; nu schimbă nimic din ce se publică."""
     now = now or datetime.now(timezone.utc)
+    if arhiva:
+        data = None
+        try:
+            data = get(); pastreaza(arhiva, data, stations, now)
+        except Exception as e:
+            log.warning("buletinul nu a putut fi pus deoparte (%s)", e)
+        if data is not None:
+            get = lambda: data
     last = last_full(store)
     if last > (now - timedelta(hours=LAG_H)).strftime("%Y-%m-%dT%H"):
         return 0                                     # EUMETNET e la zi: buletinul nici nu se cere

@@ -84,6 +84,9 @@ VARS = ("T", "W", "G", "P")
 THR = (0.1, 1.0)                                      # praguri pentru precipitații (mm/h)
 OBS_DELAY_H = 2                                       # o oră se verifică după ce măsurătorile au avut timp să sosească
 GIVE_UP_H = 30                                        # după atât, o prognoză fără măsurătoare se renunță
+REC_ZILE = 30                                         # cât se păstrează prognozele rămase fără măsurătoare (fișierele n_…)
+REC_CERERI = 5                                        # de câte ori se cere de la Ogimet o valoare (stație, oră, variabilă) care lipsește
+REC_PAUZA = (1, 3, 6, 12)                             # orele de așteptare înainte de a doua, a treia … cerere
 EVID_ZILE = 14                                        # cât se ține minte ce s-a încheiat: peste cele 12 zile ale arhivei orare
                                                       # (obs_harti.py, DAYS + 2), deci cât mai există cu ce compara
 KEEP_DAYS = 400                                       # arhiva zilnică (an + o marjă)
@@ -771,6 +774,12 @@ def uneste(L):
         o[v] = np.full(K * NS, np.nan, np.float32); o[v][u] = val[q][prima]; o[v] = o[v].reshape(K, NS)
         m = np.zeros(K * NS, np.int64); m[u] = cand[q][prima]; o["cand"][:, iv] = m.reshape(K, NS)
     o["done"] = o["gata"].all(axis=(1, 2))
+    if any(d.get("fara") is not None for d in L):     # perechi închise care așteaptă încă arhivarea (vezi verify)
+        o["fara"] = np.zeros((K, len(VARS), NS), bool)
+        for d, (r, c) in zip(L, loc):
+            if d.get("fara") is not None:
+                for iv in range(len(VARS)):
+                    np.logical_or.at(o["fara"], (r, iv, c), d["fara"][:, iv])
     return o
 
 
@@ -885,6 +894,164 @@ def evid_porneste():
     evid_scrie(ED, {"rulari": {}, "statii": {}})
 
 
+# ---------------- prognozele rămase fără măsurătoare și recuperarea lor, SEPARAT de statisticile oficiale ----------------
+# n_<rularea>.npz: perechile la care evaluarea a renunțat (GIVE_UP_H), în aceeași formă ca p_…; gata = recuperată.
+# recuperat.json (și copia): {ziua: {sursa: {„sursă|nume|variabilă|grupă”: sume}}}. weights, ranking, summarize și pagina nu îl citesc.
+REC = ("recuperat.json", "recuperat_copie.json")
+
+
+def rec_citeste():
+    """sumele recuperate; {} = niciuna încă; None = ambele fișiere stricate (atunci nu se recuperează și nu se scrie nimic peste ele)"""
+    exista = False
+    for nm in REC:
+        p = os.path.join(ED, nm)
+        if os.path.exists(p):
+            exista = True
+            try:
+                with open(p, encoding="utf-8") as fh:
+                    R = json.load(fh)
+                if isinstance(R, dict) and not any(suma_gresita(k, a) for z in R.values() for s in z.values() for k, a in s.items()):
+                    return R
+            except Exception as e:
+                log.warning("%s nu poate fi citit (%s)", nm, e)
+    if exista:
+        log.error("sumele recuperate sunt stricate în ambele exemplare: recuperarea se oprește, statisticile oficiale continuă")
+        return None
+    return {}
+
+
+def ora_oprita(store, h):
+    """True dacă la ora h temperatura, vântul sau ploaia au venit de la EUMETNET la mai puțin de jumătate din stații (oprire). Stațiile
+       care lipsesc obișnuit (3–5 din 160) nu înseamnă oprire: pentru ele nu se păstrează prognoze și nu se cere nimic"""
+    t = datetime.strptime(h, "%Y-%m-%dT%H").replace(tzinfo=timezone.utc)
+    R = [r for w, r in store.items() if not w.startswith("_")]      # fără proveniența ploii (obs_harti.PROV)
+    return any(sum(obs_value(r, t, v) is not None for r in R) < 0.5 * max(1, len(R)) for v in "TWP")
+
+
+def rec_pastreaza(rl, d, R):
+    """(calea, fișierul) cu perechile din R (termen × variabilă × stație), unite cu ce s-a păstrat deja pentru rulare"""
+    k = np.nonzero(R.any(axis=(1, 2)))[0]
+    n = {"ids": d["ids"], "vt": d["vt"][k], "lead": d["lead"][k], "pdur": d["pdur"][k], "cand": d["cand"][k], "done": np.zeros(len(k), bool), "gata": np.zeros((len(k),) + R.shape[1:], bool)}
+    for iv, v in enumerate(VARS):
+        n[v] = np.where(R[k, iv], d[v][k], np.nan).astype(np.float32)
+    p = os.path.join(ED, "n_%s.npz" % rl)
+    if os.path.exists(p):
+        try:
+            v = citeste(p)
+        except Exception as e:                        # fișier stricat: rămâne alături, pentru verificare, și se începe altul
+            log.warning("%s nu poate fi citit (%s)", os.path.basename(p), e); os.replace(p, p + ".stricat"); v = None
+        n = uneste([v, n] if v else [n]); n["done"] = np.zeros(len(n["vt"]), bool)
+    return p, n
+
+
+def rec_fisiere(noi, now):
+    """{calea: fișierul} cu prognozele păstrate: cele de pe disc și cele de acum; și căile de șters (prea vechi sau stricate)"""
+    F, sterge, lim = dict(noi), [], ep_h(now - timedelta(days=REC_ZILE))
+    for nm in sorted(os.listdir(ED)):
+        p = os.path.join(ED, nm)
+        if nm.startswith("n_") and nm.endswith(".npz") and p not in F:
+            try:
+                d = citeste(p)
+            except Exception as e:
+                log.warning("%s nu poate fi citit (%s); se lasă pe loc", nm, e); continue
+            if len(d["vt"]) and d["vt"].max() >= lim:
+                F[p] = d
+            else:
+                sterge.append(p)
+    return F, sterge
+
+
+def rec_ogimet(F, store, now):
+    """Măsurătorile Ogimet pentru perechile păstrate, {ora: {stația: {"T", "W", "P"}}}. Evidența (ogimet.json) este pe stație, oră și variabilă:
+         {ora: {stația: {"v": {variabila: valoarea}, "n": {variabila: de câte ori s-a cerut}, "u": ora ultimei cereri, "fel": starea ploii}}}
+       O valoare primită nu se mai cere și nu se înlocuiește. Una lipsă se cere de cel mult REC_CERERI ori, tot mai rar. Cel mult o cerere la
+       o evaluare, numai pentru ore de oprire și stațiile Ogimet, și numai dacă sursa e activată (ogimet.ACTIV)."""
+    import ogimet
+    if not ogimet.ACTIV:                              # oprită: nici cereri, nici valori rămase dintr-o perioadă în care a fost pornită
+        return {}
+    p = os.path.join(ED, "ogimet.json"); C = load_json(p, {}); C = C if isinstance(C, dict) else {}
+    lim, ultima, acum = hkey(now - timedelta(days=REC_ZILE)), hkey(now - timedelta(hours=3)), ep_h(now)
+    C = {h: x for h, x in C.items() if h >= lim and isinstance(x, dict)}
+    if ogimet.ACTIV:
+        cer = set()
+        for d in F.values():
+            o = ~d["gata"] & cu_prognoza(d); ids = [str(i) for i in d["ids"]]; col = [n for n, i in enumerate(ids) if i in ogimet.STATII]
+            for var in "TWP":
+                for k, n in zip(*np.nonzero(o[:, VARS.index(var)][:, col])):
+                    cer.add((hkey(from_ep_h(d["vt"][k])), ids[col[n]], var))
+
+        def de_cerut(h, sid, var):
+            x = C.get(h, {}).get(sid, {}); n = x.get("n", {}).get(var, 0)
+            return var not in x.get("v", {}) and n < REC_CERERI and (n == 0 or acum - x.get("u", 0) >= REC_PAUZA[n - 1])
+        cer = sorted(c for c in cer if lim <= c[0] <= ultima and de_cerut(*c)); opr = {h: ora_oprita(store, h) for h in {c[0] for c in cer}}
+        cer = [c for c in cer if opr[c[0]]]
+        if cer:
+            h2 = hkey(datetime.strptime(cer[0][0], "%Y-%m-%dT%H") + timedelta(hours=47)); cer = [c for c in cer if c[0] <= h2]; ore, fel = {}, {}
+            try:
+                M = ogimet.descarca(hkey(datetime.strptime(cer[0][0], "%Y-%m-%dT%H") - timedelta(hours=2)), cer[-1][0]); ore, fel = ogimet.ore(M, {c[0] for c in cer})
+            except Exception as e:
+                log.warning("Ogimet: %s", e)
+            nou = 0
+            for h, sid, var in cer:
+                x = C.setdefault(h, {}).setdefault(sid, {"v": {}, "n": {}}); y = ore.get(h, {}).get(sid, {}); x["n"][var] = x["n"].get(var, 0) + 1; x["u"] = acum
+                if y.get(var) is not None:
+                    x["v"][var] = y[var]; nou += 1
+                if var == "P" and "fel" in y:
+                    x["fel"] = y["fel"]
+            save_json(p, C); log.info("Ogimet: %d valori cerute (%s … %s), %d primite; ploaia: %s", len(cer), cer[0][0], cer[-1][0], nou, fel)
+    return {h: {sid: x.get("v", {}) for sid, x in y.items()} for h, y in C.items()}
+
+
+def rec_valoare(store, O, B, sid, t, var):
+    """(măsurătoarea, sursa): EUMETNET venit târziu, apoi Ogimet (T, vânt, ploaie), apoi buletinul ANM (numai temperatura)"""
+    v = obs_value(store.get(sid), t, var); h = hkey(t)
+    if v is not None:
+        return v, "eumetnet_tarziu"
+    if var in "TWP" and O.get(h, {}).get(sid, {}).get(var) is not None:
+        return O[h][sid][var], "ogimet"
+    if var == "T":
+        r = (store.get(sid) or {}).get(h); v = r[2] if r and len(r) > 9 else (B.get(h) or {}).get(sid)
+        if v is not None:
+            return v, "buletin"
+    return None, None
+
+
+def rec_numara(noi, store, now):
+    """Numără, o singură dată, perechile păstrate a căror măsurătoare există acum. Întoarce (fișierele de scris, de șters, alte
+       fișiere json); totul se salvează în aceeași tranzacție cu evaluarea, deci perechea nu poate fi numărată fără să fie și închisă."""
+    F, sterge = rec_fisiere(noi, now); R = rec_citeste()
+    if R is None or not F:
+        return list(noi.items()), sterge, {}
+    O, B = rec_ogimet(F, store, now), load_json(os.path.join(ED, "buletin_ore.json"), {})
+    n, memo, scrie = {}, {}, dict(noi)
+    for p, d in F.items():
+        src, name = os.path.basename(p).split("_")[1:3]; ids = tuple(str(x) for x in d["ids"]); G, Q = d["gata"], cu_prognoza(d); schimbat = False
+        for k in range(len(d["vt"])):
+            t = from_ep_h(d["vt"][k]); lab = bucket(src, int(d["lead"][k]))
+            for iv, var in enumerate(VARS):
+                if lab is None or not (Q[k, iv] & ~G[k, iv]).any():
+                    continue
+                c = (ids, int(d["vt"][k]), var)
+                if c not in memo:
+                    x = [rec_valoare(store, O, B, i, t, var) for i in ids]; memo[c] = (np.array([a for a, _ in x], float), np.array([b or "" for _, b in x]))
+                o, s = memo[c]; m = Q[k, iv] & ~G[k, iv] & np.isfinite(o)
+                for q in sorted(set(s[m])):
+                    j = m & (s == q); f = d[var][k][j].astype(float)
+                    add(R.setdefault(t.strftime("%Y-%m-%d"), {}).setdefault(q, {}).setdefault("%s|%s|%s|%s" % (src, name, var, lab), blank(var)), var, f - o[j], f, o[j])
+                    n[q, var] = n.get((q, var), 0) + int(j.sum())
+                G[k, iv] |= m; schimbat |= bool(m.any())
+        if schimbat:
+            scrie[p] = d
+    for p in [p for p, d in scrie.items() if (d["gata"] | ~cu_prognoza(d)).all()]:
+        del scrie[p]                                  # tot fișierul e recuperat; evidența oficială îl ține închis mai departe
+        if os.path.exists(p):
+            sterge.append(p)
+    if n:
+        log.info("recuperate separat, în afara statisticilor oficiale: %s", ", ".join("%s %s %d" % (a, b, x) for (a, b), x in sorted(n.items())))
+    R = {z: x for z, x in R.items() if z >= (now - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")}
+    return list(scrie.items()), sterge, {nm: R for nm in REC} if n else {}
+
+
 def evid_curata(E, now):
     lim = ep_h(now - timedelta(days=EVID_ZILE))
     E["rulari"] = {rl: r for rl, r in E["rulari"].items() if any(t[0] >= lim for t in r["t"])}
@@ -902,19 +1069,36 @@ def lim_refacere():
     return load_json(os.path.join(ED, "refacut.json"), {}).get("lim", 0)
 
 
-def comite(scrie, sterge, days, hours, E):
+def comite(scrie, sterge, days, hours, E, auxiliare=()):
     """Salvează starea prognozelor, sumele (zile.json, ore.json) și evidența (evidenta.json) ca un singur pas. Tot ce e nou se scrie întâi deoparte, în
        „_tranzactie”; abia apoi apare, printr-o singură redenumire, tranzactie.json. Oprire înainte de el: nu s-a schimbat
-       nimic și comparațiile se refac. Oprire după el: rularea următoare duce mutarea la capăt (aplica_tranzactia)."""
+       nimic și comparațiile se refac. Oprire după el: rularea următoare duce mutarea la capăt (aplica_tranzactia).
+       auxiliare: variantele fișierelor de recuperare, în ordinea preferinței, fiecare o funcție → (fișiere npz, de șters, json, p_… de scris,
+       p_… care nu se mai șterg). O eroare la scrierea lor trece la varianta următoare; salvarea oficială nu depinde de ele."""
     aplica_tranzactia()                               # curăță resturile; o tranzacție încheiată nu poate exista aici
     T = os.path.join(ED, "_tranzactie"); os.makedirs(T)
     for p, d in scrie:
         with open(os.path.join(T, os.path.basename(p)), "wb") as fh:
             np.savez_compressed(fh, **d)
     save_json(os.path.join(T, "zile.json"), days); save_json(os.path.join(T, "ore.json"), hours)
-    ev = evid_scrie(T, E)
+    ev = evid_scrie(T, E); p_scrise = {os.path.basename(p) for p, _ in scrie}; sterse = {os.path.basename(p) for p in sterge}
+    for varianta in auxiliare:
+        try:
+            a, b, alte, inapoi, pastreaza = varianta(); nume = []
+            for p, d in list(a) + list(inapoi):
+                nume.append(os.path.basename(p))
+                with open(os.path.join(T, nume[-1] + ".aux"), "wb") as fh:
+                    np.savez_compressed(fh, **d)
+            for nm, x in alte.items():
+                nume.append(nm); save_json(os.path.join(T, nm + ".aux"), x)
+            for nm in nume:
+                os.replace(os.path.join(T, nm + ".aux"), os.path.join(T, nm))
+        except Exception as e:                        # manifestul nu există încă: nimic nu e publicat
+            log.error("fișierele de recuperare nu au putut fi scrise (%s: %s); evaluarea oficială continuă", type(e).__name__, e, exc_info=True); continue
+        ev += [nm for nm in nume if nm not in p_scrise]; sterse = (sterse | {os.path.basename(p) for p in b}) - {os.path.basename(p) for p in pastreaza}
+        break
     save_json(os.path.join(ED, "tranzactie.json"), {"scrie": [os.path.basename(p) for p, _ in scrie] + ["zile.json", "ore.json"] + ev,
-                                                    "sterge": [os.path.basename(p) for p in sterge]})
+                                                    "sterge": sorted(sterse)})
     aplica_tranzactia()
 
 
@@ -952,6 +1136,14 @@ def verify(store, days, hours):
         if k not in memo:
             memo[k] = np.array([obs_value(store[i], t, var) if store.get(i) else None for i in ids], dtype=float)
         return memo[k]
+    # o rulare reintrodusă după ce evidența ei a expirat (EVID_ZILE) ar părea nouă: perechile atât de vechi nu se mai păstrează pentru recuperare
+    lim_e = ep_h(now - timedelta(days=EVID_ZILE))
+    opriri, pastrate = {}, {}
+
+    def oprita(h):
+        if h not in opriri:
+            opriri[h] = ora_oprita(store, h)
+        return opriri[h]
     grupe = {}
     for nm in sorted(os.listdir(ED)) if os.path.isdir(ED) else []:
         if not (nm.startswith("p_") and nm.endswith(".npz")):
@@ -976,7 +1168,9 @@ def verify(store, days, hours):
         sterge += [os.path.join(ED, nm) for nm in bune[1:]]
         ids = tuple(str(x) for x in d["ids"])
         near = near_galati(ids) if src == "radar" else None
-        g0 = G.copy()
+        g0 = G.copy(); fara = np.zeros(G.shape, bool)
+        if d.get("fara") is not None and d["fara"].shape == G.shape:
+            fara |= d["fara"]; nou = True             # închise data trecută, dar arhiva lor nu a putut fi scrisă atunci
         ev = evid_scoate(E, rl)
         if ev:
             evid_pune(G, ids, list(zip(d["vt"].tolist(), d["lead"].tolist())), ev)
@@ -1015,7 +1209,12 @@ def verify(store, days, hours):
                             add(dz.setdefault("radar|galati|P|" + lb, blank(var)), var, f[loc] - o[loc], f[loc], o[loc])
                 n_new += int(m.sum())
             if now > t + timedelta(hours=GIVE_UP_H):
+                if lab is not None and d["vt"][k] >= lim_e and oprita(hkey(t)):
+                    fara[k] |= F[k] & ~G[k]           # se renunță la ele în statisticile oficiale; prognoza se păstrează (n_…)
                 G[k] |= F[k]
+        d.pop("fara", None)
+        if fara.any():
+            pastrate[rl] = (p, d, fara, G)
         if (G | ~F).all():
             evid_noteaza(E, rl, d, G); sterge.append(p)
         elif (G != g0).any() or nou:
@@ -1028,7 +1227,20 @@ def verify(store, days, hours):
     for k in [k for k in hours if k < lim_h]:
         del hours[k]
     evid_curata(E, now)
-    comite(scrie, sterge, days, hours, E)
+    def noi():
+        return dict(rec_pastreaza(rl, d, R) for rl, (_, d, R, _) in pastrate.items())
+
+    def cu_recuperare():
+        a, b, alte = rec_numara(noi(), store, now)
+        return a, b, alte, [], []
+
+    def numai_arhiva():                               # fără numărare: perechile rămân de recuperat la rularea următoare
+        return list(noi().items()), [], {}, [], []
+
+    def in_asteptare():                               # nici arhiva nu se poate scrie: fișierul p_… rămâne, cu perechile închise și marcate
+        L = [(p, dict(d, gata=G, done=G.all(axis=(1, 2)), fara=R)) for p, d, R, G in pastrate.values()]
+        return [], [], {}, L, [p for p, _ in L]
+    comite(scrie, sterge, days, hours, E, (cu_recuperare, numai_arhiva, in_asteptare))
     return n_new
 
 

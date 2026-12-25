@@ -112,7 +112,7 @@ class TestAdrese(unittest.TestCase):
         r = o.edr_parse({"type": "CoverageCollection", "coverages": [
             c("precipitation_amount:1.5:sum:PT1H", [z + "14", z + "16", z + "17", z + "19", z + "20", z + "22", z + "23", a + "01", a + "02"], [0.0] * 7 + [0.4, 0.1]),
             c("precipitation_amount:1.5:sum:PT3H", [z + "15", z + "18", z + "21", a + "00"], [0.0] * 4), c("precipitation_amount:1.5:sum:PT12H", [z + "18"], [0.0])]})
-        self.assertEqual(len(r), 13); self.assertEqual((r[a + "00"][4], r[a + "01"][4], r[a + "02"][4], r[z + "15"][4]), (0.0, 0.4, 0.1, 0.0))
+        r, c3 = o.fara_3h(r); self.assertEqual(o.deduce_3h(r, c3), 0); self.assertEqual(len(r), 13); self.assertEqual((r[a + "00"][4], r[a + "01"][4], r[a + "02"][4], r[z + "15"][4]), (0.0, 0.4, 0.1, 0.0))
 
     def test_valori_nenumerice(self):
         j = cov(ore("2026-12-24T13")); j["coverages"][0]["ranges"]["air_temperature:2.0:point:PT0S"]["values"] = ["x", float("nan"), True]
@@ -178,7 +178,7 @@ class TestArhiva(unittest.TestCase):
             json.dump(S, f)
 
     def ruleaza(self, a, b, bul=None):
-        with mock.patch.object(o, "http", Retea(a, b)), mock.patch.object(buletin, "complete", bul or (lambda *x: 0)):
+        with mock.patch.object(o, "http", Retea(a, b)), mock.patch.object(buletin, "complete", bul or (lambda *x, **_: 0)):
             r = o.update_store()
         with open(self.p) as f:
             self.assertEqual(json.load(f), r)
@@ -197,7 +197,7 @@ class TestArhiva(unittest.TestCase):
 
     def test_ambele_oprite_buletinul_ramane(self):
         A = {IDS[0]: {self.h(3): [2.0, 6.0, 9.0, 90.0, 0.7, 8.0, 6.0, None, None]}}; self.scrie(A); chemat = []
-        self.assertEqual(self.ruleaza(None, None, lambda *x: chemat.append(1) or 0), A); self.assertEqual(chemat, [1])
+        self.assertEqual(self.ruleaza(None, None, lambda *x, **_: chemat.append(1) or 0), A); self.assertEqual(chemat, [1])
 
 
 if __name__ == "__main__":

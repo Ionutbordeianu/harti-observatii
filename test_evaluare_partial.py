@@ -28,6 +28,7 @@ class Baza(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); self.d = d.name
         for x in (mock.patch.object(e, "ED", self.d), mock.patch.object(e, "copie_lim", return_value=0),
+                  mock.patch("ogimet.descarca", side_effect=OSError("fără rețea în teste")),
                   mock.patch.object(e, "stations", return_value=(IDS, np.array([28.0, 28.1, 23.0]), np.array([45.4, 45.3, 46.0]), IDS))):
             x.start(); self.addCleanup(x.stop)
         self.t = H0 - timedelta(hours=5); self.k = e.hkey(self.t); self.days, self.hours = {}, {}
