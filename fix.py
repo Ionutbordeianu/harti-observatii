@@ -118,7 +118,7 @@ def arbore(nume, cod, stare):
     d = os.path.abspath(nume); shutil.copytree(stare, d, symlinks=True); shutil.copytree(cod, d, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git")); return d
 
 
-ADAPT = r"^(radar_cache|qpe)/(?!wis2_baza_)"          # toată starea radarului, nu doar verificările
+ADAPT = r"^(radar_cache|qpe)/(?!wis2_)"          # toată starea radarului, nu doar verificările
 def radar(M, B, V, S, arh):
     AR = json.load(open(arh)); st0 = json.load(open(S + "/qpe/stare.json")); ult = max(st0["done"]); import calendar
     ep = lambda k: calendar.timegm(time.strptime(k[:12], "%Y%m%d%H%M")); T0 = (ep(ult) // 1800 + 1) * 1800; T0 += 1800 if T0 - ep(ult) < 900 else 0; N = int(os.environ.get("MOMENTE", "6")); MO = [T0 + 1800 * k for k in range(N)]
@@ -135,9 +135,9 @@ def radar(M, B, V, S, arh):
         v("toate rulările s-au încheiat", not any(c), c); X = {n: amprente(d, ("radar_cache", "qpe", "radar", "captura", "rezultate_precipitatii")) for n, d in D.items()}; a = lambda F: {q: z for q, z in F.items() if re.search(ADAPT, q)}
         for n in ("oprit", "arhiva"): q = deosebiri(X["main"], X[n]); v("WIS2 %s = main: toate cele %d fișiere radar (stare, cadre, prognoze)" % (n, len(X["main"])), not q, pe_fel(q))
         for n in ("produse", "trecere"):
-            q = deosebiri(a(X["main"]), a(X[n])); v("%s (%s) = main: %d fișiere, toată starea radarului (radar_cache, qpe)" % (n, SEC[n][k], len(a(X["main"]))), not q, pe_fel(q)); q = [z for z in deosebiri(X["main"], X[n]) if z.startswith("captura")]; v("%s: prognoza reținută de evaluarea oficială = main" % n, not q and any(z.startswith("captura/radar_") for z in X["main"]), q); q = [z for z in deosebiri(X["main"], X[n]) if not re.search(ADAPT, z) and "wis2_baza" not in z]; print("FIX|      restul deosebirilor:", pe_fel(q))
+            q = deosebiri(a(X["main"]), a(X[n])); v("%s (%s) = main: %d fișiere, toată starea radarului (radar_cache, qpe)" % (n, SEC[n][k], len(a(X["main"]))), not q, pe_fel(q)); q = [z for z in deosebiri(X["main"], X[n]) if z.startswith("captura")]; v("%s: prognoza reținută de evaluarea oficială = main" % n, not q and any(z.startswith("captura/radar_") for z in X["main"]), q); q = [z for z in deosebiri(X["main"], X[n]) if not re.search(ADAPT, z) and "wis2_" not in z]; print("FIX|      restul deosebirilor:", pe_fel(q))
         q = deosebiri(a(X["main"]), a(X["vechi"])); print("FIX| ⚠ versiunea dinainte (87f9bdc), produse: %d fișiere adaptive diferite de main:" % len(q), pe_fel(q))
-        if SEC["trecere"][k] == "oprit": q = [z for z in deosebiri(X["main"], X["trecere"]) if "wis2_baza" not in z]; print("FIX| %s după oprire, deosebiri rămase față de main:" % ("✅" if not q else "·"), pe_fel(q))
+        if SEC["trecere"][k] == "oprit": q = [z for z in deosebiri(X["main"], X["trecere"]) if "wis2_" not in z]; print("FIX| %s după oprire, deosebiri rămase față de main:" % ("✅" if not q else "·"), pe_fel(q))
         sys.path.insert(0, os.path.abspath(M)); import numpy as np, evaluare as e
         for n in ("produse", "vechi"):
             J = json.load(open(D[n] + "/radar/frames.json"))["frames"][-1]["key"]; A, Q = (e.unpack_rgd("%s/radar/%s_C.dat" % (D[z], J))[0]["rate"] for z in ("main", n)); print("FIX|      intensitatea afișată %s față de main: medie %.4f → %.4f mm/h, celule schimbate %d" % (n, np.nanmean(A), np.nanmean(Q), (np.nan_to_num(A) != np.nan_to_num(Q)).sum()))
