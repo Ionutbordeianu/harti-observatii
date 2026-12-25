@@ -256,7 +256,7 @@ function loadScript(src){return new Promise((ok,no)=>{const s=document.createEle
 // ---------- 1. modelele de pe paginile de hărți (zonele de meteogramă mg/m_x_y.js) ----------
 // Aceeași rulare poate fi publicată din nou, în alt format: adresele poartă publicarea, iar seria trebuie să aibă intervalele din meta.js.
 const vers=m=>encodeURIComponent((m.format||"")+"-"+(m.updated||m.run||""));
-async function zona(u,meta){const V=vers(meta),bun=T=>!(meta.format>=7||T.pint)||JSON.stringify(T.pint)===JSON.stringify(meta.pint);
+async function zona(u,meta){const V=vers(meta),bun=T=>T.rev===meta.rev&&(!(meta.format>=7||T.pint)||JSON.stringify(T.pint)===JSON.stringify(meta.pint));
  for(const r of [V,V+"-"+Date.now()]){const T=afterKey(await txt(u+"?r="+r));if(bun(T))return T}
  throw new Error("rularea a fost publicată din nou între timp")}
 // Rulările ALARO cu ploaia cumulată de la începutul rulării au intervalele (0,1], (0,2], (0,3] …: se trece la cantitatea dintre două termene.

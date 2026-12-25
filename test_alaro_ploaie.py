@@ -84,10 +84,10 @@ class Evaluare(unittest.TestCase):
         G = {"w": 4, "h": 3, "lon0": 20.0, "lat0": 43.0, "dlon": 1.0, "dlat": 1.0}
         with tempfile.TemporaryDirectory() as d:
             for q in etape:
-                hh = [b for _, b in q["pint"]]; meta = {"hours": hh, "pint": q["pint"], "grid": G, "format": q["fmt"], "updated": q.get("upd", "2026-12-24T10:00:00Z"), **({"pint_raw": q["raw"]} if "raw" in q else {})}
+                hh = [b for _, b in q["pint"]]; meta = {"hours": hh, "pint": q["pint"], "grid": G, "format": q["fmt"], "updated": q.get("upd", "2026-12-24T10:00:00Z"), **({"rev": q["rev"]} if "rev" in q else {}), **({"pint_raw": q["raw"]} if "raw" in q else {})}
                 F = {"runs.js": "x=" + json.dumps([{"run": run, "h1": hh[-1]}]), run + "/meta.js": "x=" + json.dumps(meta)}
                 for h, p, (a, b) in zip(hh, q["P"], q.get("pfis", q["pint"])):
-                    F["%s/h%02d.js" % (run, h)] = "window.M=window.M||{};window.M[%d]=" % h + json.dumps({"f": {"t2m": camp(280), "u10": camp(2), "v10": camp(0), "prectot": dict(camp(p), p1=a, p2=b)}}) + ";"
+                    F["%s/h%02d.js" % (run, h)] = "window.M=window.M||{};window.M[%d]=" % h + json.dumps({**({"rev": q.get("revfis", q["rev"])} if "rev" in q else {}), "f": {"t2m": camp(280), "u10": camp(2), "v10": camp(0), "prectot": dict(camp(p), p1=a, p2=b)}}) + ";"
 
                 def http(u, **k):
                     n = u.split("/data/")[1].split("?")[0]; self.cereri.append(n)
@@ -95,7 +95,7 @@ class Evaluare(unittest.TestCase):
                         raise OSError("lipsă")
                     return F[n].encode()
                 with mock.patch.object(e, "ED", d), mock.patch.object(e, "http", http), mock.patch.object(e, "MODELS", (("ALARO", "harti-meteo"),)), mock.patch.object(e, "field", lambda f, h, w: np.full((h, w), f["k0"] * f["st"])):
-                    for f in (e.capture_models, e.capture_alaro_orar):
+                    for f in (e.capture_models, e.capture_alaro_orar):     # aici în același dosar, ca să se compare seriile; în main() proba are dosarul ei
                         f(["a", "b"], np.array([21.0, 22.0]), np.array([44.0, 44.0]), 9e18)
                 r = {}
                 for f in sorted(os.listdir(d)):
@@ -144,6 +144,45 @@ class Evaluare(unittest.TestCase):
         """meta nou, ore vechi din cache: seria de probă nu le ia; le reia după ce se împrospătează"""
         f7 = dict(fmt=7, pint=ore(1, 5), raw=cumul(5), P=ORA); r = self.reten(dict(f7, P=CUM, pfis=cumul(5)), f7); self.assertEqual(r[0].get(e.ALARO_ORAR), {1: .2}); self.assertEqual(r[1][e.ALARO_ORAR], dict(enumerate(ORA, 1)))
 
+    def test_oficialul_refuza_fisierele_altei_publicari(self):
+        """auditul, runda 2: meta nou cu ore vechi și invers, la captura oficială: termenul nu se reține și nu se marchează; după împrospătare vine valoarea bună"""
+        o, c = ore(6, 8), [[0, 6], [0, 7], [0, 8]]; f7 = dict(fmt=7, pint=o, raw=o, P=[.2, .4, .6]); bun = {6: .2, 7: .4, 8: .6}
+        r = self.reten(dict(f7, P=[6, 7, 8], pfis=c), f7); self.assertEqual([x.get("ALARO") for x in r], [None, bun]); self.assertEqual([x.get(e.ALARO_ORAR) for x in r], [None, bun])
+        f6 = dict(fmt=6, pint=c, P=[6, 7, 8]); r = self.reten(dict(f6, P=[.2, .4, .6], pfis=o), f6); self.assertEqual([x.get("ALARO") for x in r], [None, {6: None, 7: None, 8: None}])
+        a = dict(f7, rev="7-B"); r = self.reten(dict(a, P=[6, 7, 8], revfis="7-A"), dict(a, lipsa={7}), a); self.assertEqual([x.get("ALARO") for x in r], [None, {6: .2}, bun])      # aceleași intervale: numai rev le deosebește
+        r = self.reten(dict(f7, rev="7-B", revfis=None), dict(f7, rev="7-B")); self.assertEqual([x.get("ALARO") for x in r], [None, bun])                                           # fișier fără rev sub un meta cu rev
+
+    def test_proba_nu_atinge_evaluarea_oficiala(self):
+        """auditul, runda 2: main() cu și fără probă dă aceleași fișiere oficiale; proba pornește după scrierea lor, în dosarul ei, și nu dă ponderi la a cincea zi"""
+        acum = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0); t = acum - timedelta(hours=8); ids = ["a", "b"]; rez = {}; ordine = []
+        zile = {(acum - timedelta(days=d)).strftime("%Y-%m-%d"): {"modele|%s|P|1–6 h" % m: [1000, 10.0, s, 50.0, 0, 0, 0, 1000, 0, 0, 0, 1000] for m, s in (("ALARO", 40.0), ("ICON", 20.0))} for d in range(2, 6)}
+
+        def prinde(nume, val):
+            def f(*a):
+                ordine.append(nume)
+                if nume:
+                    e.save_pending("modele", nume, t.strftime("%Y%m%d%H") + "_001", ids, [e.ep_h(t) + 1], [1], {"P": np.array([[val, val]])}, [1])
+            return f
+        for caz in ("fara", "cu", "eroare"):
+            ordine.clear()
+            with tempfile.TemporaryDirectory() as d:
+                E, O, P = (os.path.join(d, x) for x in ("evaluare", "pagina", "proba")); os.makedirs(E); e.save_json(os.path.join(E, "zile.json"), zile)
+
+                def orar(*a):
+                    self.assertTrue(os.path.exists(os.path.join(O, "ponderi.js"))); self.assertEqual(e.ED, P); prinde(e.ALARO_ORAR, .4)()
+                    if caz == "eroare":
+                        raise RuntimeError("probă")
+                with mock.patch.multiple(e, ED=E, OUTE=O, PROBA=P, STORE=os.path.join(d, "a.json"), stations=lambda: (ids, np.zeros(2), np.zeros(2), ids), obs_value=lambda s, tt, v: .2 if v == "P" else None, repara=lambda a, b: (a, b), copie_lim=lambda: 0,
+                                         capture_radar=prinde("", 0), capture_drumuri=prinde("", 0), capture_openmeteo=prinde("ICON", .1), capture_models=prinde("ALARO", .3), capture_raw=prinde("", 0), capture_imgw=prinde("", 0),
+                                         capture_alaro_orar=orar, **({"proba_alaro": lambda *a: None} if caz == "fara" else {})):
+                    e.save_json(e.STORE, {i: {"x": 1} for i in ids}); e.main(); self.assertEqual(e.ED, E)
+                    rez[caz] = {n: re.sub(r'"updated": "[^"]*"', "", open(os.path.join(x, n), encoding="utf-8").read()) for x in (E, O) for n in os.listdir(x) if n.endswith((".json", ".js"))}
+                    rez[caz]["fisiere"] = sorted(os.listdir(E))
+                    if caz == "cu":
+                        self.assertIn(e.ALARO_ORAR, open(os.path.join(P, "zile.json"), encoding="utf-8").read()); self.assertEqual(ordine[-1], e.ALARO_ORAR)
+        self.assertEqual(rez["fara"], rez["cu"]); self.assertEqual(rez["fara"], rez["eroare"]); self.assertNotIn("ALARO orar", json.dumps(rez["cu"], ensure_ascii=False)); self.assertIn("ALARO", rez["cu"]["zile.json"])
+        z4 = {k: v for k, v in list(zile.items())}; self.assertEqual(e.weights(z4)["var"], {})
+
     def test_nu_intra_in_ponderi_si_clasament(self):
         self.assertNotIn(e.ALARO_ORAR, e.ALL_MODELS); z = {}
         for d in range(1, 9):
@@ -159,7 +198,7 @@ class Radar(unittest.TestCase):
         for pint, P, asteptat in (([[0, k] for k in range(1, 6)], CUM, ORA), ([[k - 1, k] for k in range(1, 6)], ORA, ORA), ([[0, 1], [1, 2], [2, 5]], [.2, .1, 3], [.2, .1, 1, 1, 1])):
             hh = [b for _, b in pint]; k = (1, "x", "data"); text = {("x/h%02d.js" % h): "w=window.M||{};window.M[%d]=" % h + json.dumps({"f": {"prectot": camp(p)}}) + ";" for h, p in zip(hh, P)}      # fără p1/p2: pagini foarte vechi
             with tempfile.TemporaryDirectory() as d, mock.patch.object(r, "CACHE", d), mock.patch.dict(r._SMR, {k: {"meta": {"pint": pint, "hours": hh, "grid": g}, "base": baza, "h": {}, "fj": 0, "fi": 0}}), \
-                    mock.patch.object(r, "_sm_text", lambda mi, rel, sub="data": text[rel]), mock.patch.object(r, "_unpack_med", lambda x, h, w: np.zeros((h, w))), mock.patch.object(r, "bilinear", lambda a, j, i: np.asarray(a)):
+                    mock.patch.object(r, "_sm_text", lambda mi, rel, sub="data", ver="": text[rel]), mock.patch.object(r, "_unpack_med", lambda x, h, w: np.zeros((h, w))), mock.patch.object(r, "bilinear", lambda a, j, i: np.asarray(a)):
                 self.assertEqual([round(float(r.sm_rate(k, baza + timedelta(hours=h, minutes=30)).mean()), 2) for h in range(5)], asteptat); self.assertIsNone(r.sm_rate(k, baza + timedelta(hours=5)))
                 self.assertTrue(os.listdir(d) and all("_ora_f0_0" in x for x in os.listdir(d)))
                 for f in os.listdir(d):                                        # numele noi sunt recunoscute la curățare
@@ -175,7 +214,7 @@ class Radar(unittest.TestCase):
             for calc in ([], ["lssnow"]):
                 k = (1, "2026122400", "data"); meta = {"pint": pint, "hours": hh, "grid": g, "derived": calc, **(extra or {})}
                 with tempfile.TemporaryDirectory() as d, mock.patch.object(r, "CACHE", d), mock.patch.dict(r._SMR, {k: {"meta": meta, "base": baza, "h": {}, "fj": 0, "fi": 0}}), \
-                        mock.patch.object(r, "_sm_text", lambda mi, rel, sub="data": text[rel]), mock.patch.object(r, "_unpack_med", lambda x, h, w: np.zeros((h, w))), mock.patch.object(r, "bilinear", lambda a, j, i, **q: np.asarray(a)):
+                        mock.patch.object(r, "_sm_text", lambda mi, rel, sub="data", ver="": text[rel]), mock.patch.object(r, "_unpack_med", lambda x, h, w: np.zeros((h, w))), mock.patch.object(r, "bilinear", lambda a, j, i, **q: np.asarray(a)):
                     yield r, k, meta, baza, x, d
 
     def test_drumuri(self):
@@ -207,13 +246,13 @@ class Radar(unittest.TestCase):
             for fmt, upd, pint, P, Z, *fis in E:
                 text = {"2026122400/h%02d.js" % q[1]: "w=window.M||{};window.M[1]=" + json.dumps({"f": {"prectot": dict(camp(p), p1=f[0], p2=f[1]), "lssnow": dict(camp(z), p1=f[0], p2=f[1])}}) + ";" for q, p, z, f in zip(pint, P, Z, (fis or [pint])[0])}
                 meta = {"pint": pint, "hours": [q[1] for q in pint], "grid": g, "derived": ["lssnow"], "format": fmt, "updated": upd}; dr._MF.clear(); rez = []
-                with mock.patch.object(r, "CACHE", d), mock.patch.dict(r._SMR, {k: {"meta": meta, "base": baza, "h": {}, "fj": 0, "fi": 0}}), mock.patch.object(r, "_sm_text", lambda mi, rel, sub="data": text[rel]), \
+                with mock.patch.object(r, "CACHE", d), mock.patch.dict(r._SMR, {k: {"meta": meta, "base": baza, "h": {}, "fj": 0, "fi": 0}}), mock.patch.object(r, "_sm_text", lambda mi, rel, sub="data", ver="": text[rel]), \
                         mock.patch.object(r, "_unpack_med", lambda x, h, w: np.zeros((h, w))), mock.patch.object(r, "bilinear", lambda a, j, i, **q: np.asarray(a)), mock.patch.object(ins, "meta_of", lambda *a: meta), mock.patch.object(ins, "dec", lambda f, h, w: np.full((h, w), f["k0"] * f["st"])):
                     for f in (lambda: r.sm_rate(k, baza + timedelta(hours=1.5)), lambda: dr.mfield(k, 2, "prectot"), lambda: dr.mfield(k, 2, "lssnow"), lambda: ins.precip_hour(*k, baza + timedelta(hours=2), baza)):
                         try:
                             x = f(); rez.append(None if x is None else round(float(np.mean(x)), 2))
                         except ValueError as er:
-                            self.assertIn("nu este cel din meta.js", str(er)); rez.append(None)
+                            self.assertIn("meta.js", str(er)); rez.append(None)
                 out.append(rez)
         dr._MF.clear(); return out
 
@@ -229,6 +268,29 @@ class Radar(unittest.TestCase):
         c, o = [[0, 1], [0, 2]], [[0, 1], [1, 2]]
         for M, bun in (((7, "2026-12-24T12:00:00Z", o, [10, 14], [5, 7], c), (7, "2026-12-24T12:00:00Z", o, [10, 0], [5, 0])), ((6, "2026-12-24T10:00:00Z", c, [10, 0], [5, 0], o), (6, "2026-12-24T10:00:00Z", c, [10, 14], [5, 7]))):
             r = self.etape(M, bun); self.assertEqual(r[0], [None] * 4); self.assertEqual(r[1], [0, 0, 0, 0] if bun[0] == 7 else [4, 4, 2, 4])
+
+    def test_memoria_urmareste_publicarea(self):
+        """auditul, runda 2: aceeași rulare republicată în timpul procesului: meta și câmpurile se iau din nou"""
+        import drumuri as dr, instabilitate as ins, radar_galati as r
+        baza = datetime(2026, 12, 24, tzinfo=timezone.utc); g = {"w": 4, "h": 3, "lat0": 43, "lon0": 20, "dlat": 1, "dlon": 1}; k = (1, "2026122400", "data"); cer = []; out = []
+        S = {6: ([[0, h] for h in range(1, 9)], [10] + [14] * 7), 7: ([[h - 1, h] for h in range(1, 9)], [10] + [0] * 7)}; stare = [6]
+
+        def text(mi, rel, sub="data", ver=""):
+            cer.append(rel + ver); f = stare[0]; u = "2026-12-24T1%d:00:00Z" % f; pint, P = S[f]
+            if sub != "data":
+                raise OSError("lipsă")
+            if rel == "runs.js":
+                return "x=" + json.dumps([{"run": "2026122400", "updated": u, "h0": 1, "h1": 8}])
+            if rel.endswith("meta.js"):
+                return "x=" + json.dumps({"pint": pint, "hours": list(range(1, 9)), "grid": g, "format": f, "updated": u, "rev": "r%d" % f, "derived": []})
+            h = int(rel[-5:-3]); return "w=window.M||{};window.M[1]=" + json.dumps({"rev": "r%d" % f, "f": {"prectot": dict(camp(P[h - 1]), p1=pint[h - 1][0], p2=h)}}) + ";"
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(r, "CACHE", d), mock.patch.dict(r._SMR, clear=True), mock.patch.dict(ins._META, clear=True), mock.patch.dict(ins._UPD, clear=True), mock.patch.object(r, "_sm_text", text), \
+                mock.patch.object(r, "_unpack_med", lambda x, h, w: np.zeros((h, w))), mock.patch.object(r, "bilinear", lambda a, j, i, **q: np.asarray(a)), mock.patch.object(ins, "dec", lambda f, h, w: np.full((h, w), f["k0"] * f["st"])):
+            dr._MF.clear()
+            for f in (6, 7, 6):
+                stare[0] = f; r.sm_runs(1, baza + timedelta(hours=1)); ins.runs_for(1, baza + timedelta(hours=1), baza + timedelta(hours=6))
+                out.append([round(float(np.mean(x)), 2) for x in (r.sm_rate(k, baza + timedelta(hours=1.5)), dr.mfield(k, 2, "prectot"), ins.precip_hour(*k, baza + timedelta(hours=2), baza))])
+        dr._MF.clear(); self.assertEqual(out, [[4] * 3, [0] * 3, [4] * 3]); self.assertTrue(all("?r=" in c for c in cer if "runs.js" not in c), cer)
 
     def test_celelalte_modele_pastreaza_numele(self):
         import radar_galati as r

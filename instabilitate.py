@@ -179,19 +179,20 @@ def runs_for(mi, t_first, t_last):
         base = datetime.strptime(r["run"], "%Y%m%d%H").replace(tzinfo=timezone.utc)
         h0, h1 = r.get("h0", 1), r.get("h1", 72)
         if base + timedelta(hours=h0) <= t_first and base + timedelta(hours=h1) >= t_last and r["run"] not in [o[0] for o in out]:
-            out.append((r["run"], sub, base))
+            out.append((r["run"], sub, base)); _UPD[mi, r["run"]] = r.get("updated")
         if len(out) >= LAG:
             break
     return out
 
 
-_META = {}
+_META, _UPD = {}, {}                   # _UPD: publicarea fiecărei rulări, din runs.js
 
 
 def meta_of(mi, run, sub):
-    k = (mi, run)
+    k = (mi, run, _UPD.get((mi, run)))
     if k not in _META:
-        _META[k] = jload(rg._sm_text(mi, run + "/meta.js", sub))
+        v = rg.sm_ver(mi, {"updated": k[2]})
+        _META[k] = jload(rg._sm_text(mi, run + "/meta.js", sub, **({"ver": v} if v else {})))
     return _META[k]
 
 
@@ -262,7 +263,7 @@ def precip_hour(mi, run, sub, vt, base):
     h, h0, ore = x
 
     def camp(hh):
-        return dec(rg.sm_verifica(mi, meta, hh, jload(rg._sm_text(mi, "%s/h%02d.js" % (run, hh), sub), 2)["f"]["prectot"]), g["h"], g["w"])
+        return dec(rg.sm_verifica(mi, meta, hh, jload(rg._sm_text(mi, "%s/h%02d.js" % (run, hh), sub, rg.sm_ver(mi, meta)), 2))["prectot"], g["h"], g["w"])
     try:
         P = (camp(h) if h0 is None else np.maximum(camp(h) - camp(h0), 0.0)) / ore
     except Exception:

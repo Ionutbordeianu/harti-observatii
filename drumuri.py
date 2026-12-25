@@ -198,7 +198,7 @@ _MF = {}
 
 def mfield(k, h, name):
     """câmpul `name` al rulării k la ora h, pe grila modelului (float32); precipitațiile: mm/h pe intervalul orei"""
-    key = (k, h, name)
+    key = (k, rg._SMR[k].get("upd"), h, name)
     if key in _MF:
         return _MF[key]
     mi, run, sub = k
@@ -212,15 +212,11 @@ def mfield(k, h, name):
         a = np.load(p).astype(np.float32)
     else:
         def citeste(hh):
-            return json.loads(rg._sm_text(mi, "%s/h%02d.js" % (run, hh), sub).split("=", 2)[2].rstrip().rstrip(";"))["f"]
+            return rg.sm_verifica(mi, meta, hh, json.loads(rg._sm_text(mi, "%s/h%02d.js" % (run, hh), sub, rg.sm_ver(mi, meta)).split("=", 2)[2].rstrip().rstrip(";")))
         try:
             o = citeste(h); o0 = citeste(h0) if h0 is not None else None
         except Exception:
             o = None
-        if o is not None and ore is not None:
-            for hh, x in ((h, o), (h0, o0)):
-                if x and "prectot" in x:
-                    rg.sm_verifica(mi, meta, hh, x["prectot"])
         if o is not None:
             def dec(n, o=o):
                 f = o[n]
