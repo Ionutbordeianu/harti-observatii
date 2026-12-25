@@ -72,6 +72,11 @@ IMGW_GRID = (("ALARO IMGW", "alaro4k0"), ("AROME IMGW", "arome2k0"), ("ICON IMGW
 IMGW_GRIB = (("ALARO IMGW GRIB", "ALARO"), ("AROME IMGW GRIB", "AROME"))
 IMGW_MODELS = [m for m, _ in IMGW_GRID] + [m for m, _ in IMGW_GRIB]
 IMGW_MID = np.array([0, .15, .35, .75, 1.5, 3.5, 7.5, 12.5, 22.5, 30.0])    # mijlocul clasei 0…9 (mm/h)
+# Ploaia orară ALARO, în probă: are dosarul ei (evaluare_proba, lângă cel oficial), cu evidența și sumele ei, scrise după ce evaluarea oficială s-a încheiat. Două serii, după proveniență, care nu se amestecă:
+# „ALARO orar” = interval de o oră rafinat pe relief (formatul 7 sau rulări date de ANM deja pe oră); „ALARO orar f6” = diferența a două cumuluri
+# deja rafinate (formatul 6). După trecerea paginii la formatul 7, a doua nu mai primește rulări noi.
+ALARO_ORAR, ALARO_ORAR6 = "ALARO orar", "ALARO orar f6"
+PROBA_S, PROBA_LIM_S = 60, 420      # secunde: timpul probei; proba nu mai pornește dacă evaluarea oficială a trecut de 7 minute (limita procesului e 10)
 RAW_DAYS = 8                                          # la prima rulare se refac și rulările din ultimele 8 zile
 POND_MIN_N = 3000                                     # comparații pe model și parametru (≈ o zi și jumătate de rulări)
 POND_MIN_DAYS = 5                                     # zile distincte cu comparații, înainte de ponderile după eroare
@@ -264,6 +269,23 @@ def save_pending(src, name, issue, ids, vt, lead, vals, pdur):
 
 
 # ---------------- 1. modelele ----------------
+def ore_oficiale(name, meta):
+    """{ora: durata intervalului dat de model}. Oficial se compară numai ploaia dată pe o singură oră. La ALARO contează intervalul dat de ANM
+       (pint_raw), nu cel publicat: orele obținute prin diferență nu intră în statisticile oficiale până la aprobarea ponderilor. Fără
+       pint_raw, la formatul 7, rămâne sigură numai prima oră a rulării"""
+    P = meta["pint"]
+    if name == "ALARO" and meta.get("format", 0) >= 7:
+        P = meta.get("pint_raw") or [(0, b) for _, b in P]
+    return {h: int(round(b - a)) for h, (a, b) in zip(meta["hours"], P)}
+
+
+def ora_alaro(base, run, meta, h):
+    """fișierul orei, verificat că vine din aceeași publicare cu meta.js; altfel eroare, ca la un fișier lipsă: ora se reia la rularea următoare"""
+    from radar_galati import set_comun
+    o = js_obj(http(base + "%s/h%02d.js?r=%s-%s" % (run, h, meta.get("format"), re.sub(r"\D", "", str(meta.get("updated", "")))), timeout=90).decode("utf-8")); set_comun(meta, h, o)
+    return o["f"]
+
+
 def capture_models(ids, slon, slat, deadline):
     done = load_json(os.path.join(ED, "capturat_modele.json"), {})
     now = datetime.now(timezone.utc)
@@ -283,7 +305,7 @@ def capture_models(ids, slon, slat, deadline):
             if done.get(key, {}).get("gata") or ref < now - timedelta(days=3) or time.time() > deadline:
                 continue
             try:
-                meta = js_obj(http(base + run + "/meta.js").decode("utf-8"))
+                meta = js_obj(http(base + run + "/meta.js" + ("?r=%s" % re.sub(r"\D", "", str(r.get("updated", ""))) if name == "ALARO" else "")).decode("utf-8"))
             except Exception as e:
                 log.info("%s %s: meta.js nu poate fi citit (%s)", name, run, e)
                 continue
@@ -298,11 +320,12 @@ def capture_models(ids, slon, slat, deadline):
                 done[key] = {"gata": True, "h": sorted(have)}
                 continue
             vt, lead, pdur, V = [], [], [], {v: [] for v in VARS}
+            orar = ore_oficiale(name, meta)
             for h, a, b in todo:
                 if time.time() > deadline:
                     break
                 try:
-                    o = js_obj(http(base + "%s/h%02d.js" % (run, h), timeout=90).decode("utf-8"))["f"]
+                    o = ora_alaro(base, run, meta, h) if name == "ALARO" else js_obj(http(base + "%s/h%02d.js" % (run, h), timeout=90).decode("utf-8"))["f"]
                 except Exception as e:
                     log.info("%s %s +%dh: nu poate fi citit (%s)", name, run, h, e)
                     break
@@ -318,10 +341,10 @@ def capture_models(ids, slon, slat, deadline):
                     gs = None
                 pr = np.maximum(field(o["prectot"], g["h"], g["w"]), 0) if "prectot" in o else None
                 pick = lambda A: np.where(ok, A[jjc, iic], np.nan) if A is not None else np.full(len(ids), np.nan)
-                vt.append(ep_h(ref) + h); lead.append(h); pdur.append(int(round(b - a)))
+                vt.append(ep_h(ref) + h); lead.append(h); pdur.append(orar[h])
                 V["T"].append(pick(t2)); V["W"].append(pick(ws)); V["G"].append(pick(gs))
                 # precipitațiile modelului = totalul intervalului (a, b] (ore de la rulare); se compară doar cele orare
-                V["P"].append(pick(pr) if pr is not None and int(round(b - a)) == 1 else np.full(len(ids), np.nan))
+                V["P"].append(pick(pr) if pr is not None and orar[h] == 1 else np.full(len(ids), np.nan))
                 have.add(h)
             if vt:
                 save_pending("modele", name, "%s_%03d" % (run, min(lead)), ids, vt, lead, {k: np.array(v) for k, v in V.items()}, pdur)
@@ -331,6 +354,67 @@ def capture_models(ids, slon, slat, deadline):
     lim = (now - timedelta(days=4)).strftime("%Y%m%d%H")
     done = {k: v for k, v in done.items() if k.split("_")[1] >= lim}
     save_json(os.path.join(ED, "capturat_modele.json"), done)
+
+
+def capture_alaro_orar(ids, slon, slat, deadline):
+    """ploaia orară ALARO, în probă, cu evidența ei (capturat_alaro_orar.json): o oră care nu a putut fi citită se reia la rularea următoare,
+       fără legătură cu reținerea oficială"""
+    p = os.path.join(ED, "capturat_alaro_orar.json"); done = load_json(p, {}); now = datetime.now(timezone.utc); base = SITE + dict(MODELS).get("ALARO", "") + "/data/"
+    try:
+        runs = js_obj(http(base + "runs.js?t=%d" % time.time()).decode("utf-8")) if "ALARO" in dict(MODELS) else []
+    except Exception as e:
+        log.info("%s: lista rulărilor nu poate fi citită (%s)", ALARO_ORAR, e); return
+    for r in runs:
+        run = r["run"]; ref = datetime.strptime(run, "%Y%m%d%H").replace(tzinfo=timezone.utc); C, erori = {}, 0
+        if ref < now - timedelta(days=3) or time.time() > deadline:
+            continue
+        try:
+            meta = js_obj(http(base + run + "/meta.js?t=%d" % time.time()).decode("utf-8"))
+        except Exception as e:
+            log.info("%s %s: meta.js nu poate fi citit (%s)", ALARO_ORAR, run, e); continue
+        g, P = meta["grid"], dict(zip(meta["hours"], map(tuple, meta["pint"]))); cumul = lambda h: h - 1 in P and P[h] == (P[h - 1][0], P[h - 1][1] + 1)
+        serie = ALARO_ORAR6 if meta.get("format", 0) < 7 and any(map(cumul, P)) else ALARO_ORAR
+        have = set(done.get(run, {}).get(serie, [])); todo = [h for h in sorted(P) if h <= MAX_LEAD_H and h not in have and (cumul(h) or P[h][1] - P[h][0] == 1)]
+        ii = np.round((slon - g["lon0"]) / g["dlon"]).astype(int); jj = np.round((slat - g["lat0"]) / g["dlat"]).astype(int); ok = (ii >= 0) & (ii < g["w"]) & (jj >= 0) & (jj < g["h"])
+
+        def ploaia(h):
+            if h not in C:
+                f = ora_alaro(base, run, meta, h)["prectot"]
+                C[h] = np.where(ok, np.maximum(field(f, g["h"], g["w"]), 0)[np.clip(jj, 0, g["h"] - 1), np.clip(ii, 0, g["w"] - 1)], np.nan)
+            return C[h]
+        L = []
+        for h in todo:
+            if time.time() > deadline or erori >= 3:
+                break
+            try:
+                L.append((h, np.maximum(ploaia(h) - ploaia(h - 1), 0) if cumul(h) else ploaia(h)))
+            except Exception as e:
+                erori += 1; log.info("%s %s +%dh: se reia la rularea următoare (%s)", serie, run, h, e)
+        if L:
+            save_pending("modele", serie, "%s_%03d" % (run, L[0][0]), ids, [ep_h(ref) + h for h, _ in L], [h for h, _ in L], {"P": np.array([x for _, x in L])}, [1] * len(L))
+            done.setdefault(run, {})[serie] = sorted(have | {h for h, _ in L})
+    lim = (now - timedelta(days=4)).strftime("%Y%m%d%H"); save_json(p, {k: v for k, v in done.items() if k >= lim})
+
+
+def proba_alaro(ids, slon, slat, store, t_start):
+    """ploaia orară ALARO, reținută și verificată în dosarul ei: aceleași funcții ca oficialul, alte fișiere. Rulează după ce evaluarea
+       oficială și-a scris rezultatele, cu timpul ei, deci nu poate schimba comparațiile, zilele, ponderile sau capturile oficiale"""
+    global ED
+    if time.time() - t_start > PROBA_LIM_S:
+        log.info("proba ALARO: amânată, evaluarea oficială a durat prea mult"); return
+    oficial, ED = ED, ED + "_proba"
+    try:
+        os.makedirs(ED, exist_ok=True); aplica_tranzactia(); evid_porneste()
+        days, hours = load_json(os.path.join(ED, "zile.json"), {}), load_json(os.path.join(ED, "ore.json"), {})
+        capture_alaro_orar(ids, slon, slat, time.time() + PROBA_S)
+        n = verify(store, days, hours); S = {k.split("|")[1]: [0, 0.0] for v in days.values() for k in v}
+        for k, a in ((k, a) for v in days.values() for k, a in v.items()):
+            S[k.split("|")[1]][0] += a[0]; S[k.split("|")[1]][1] += a[2]
+        log.info("proba ALARO, în afara evaluării oficiale: %d comparații noi, %d zile; %s", n, len(days), "; ".join("%s: %d comparații, MSE %.2f" % (m, a[0], a[1] / max(a[0], 1)) for m, a in sorted(S.items())))
+    except Exception:
+        log.exception("proba ALARO a eșuat; evaluarea oficială nu e afectată")
+    finally:
+        ED = oficial
 
 
 # ---------------- 1b. modelele prin Open-Meteo (GFS, UKMO, ARPEGE) ----------------
@@ -1539,6 +1623,7 @@ def main():
              "egale (prea puține date: %d zile)" % pond["zile"])
     log.info("evaluare: %d comparații noi; arhiva are %d zile (de la %s); %d prognoze în așteptare; %.0f s",
              n, len(days), first, meta["asteptare"], time.time() - t_start)
+    proba_alaro(ids, slon, slat, store, t_start)
 
 
 if __name__ == "__main__":

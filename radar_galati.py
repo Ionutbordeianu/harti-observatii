@@ -3308,7 +3308,7 @@ SM_LAGN = 2                      # rulări folosite din fiecare model (cea mai n
 SM_LAGW = 0.5                    # ponderea rulării anterioare față de cea nouă
 
 
-def _sm_text(mi, rel, sub="data"):
+def _sm_text(mi, rel, sub="data", ver=""):
     """sub = "data" (rulările lungi, publicate) sau "scurt" (rulările intermediare, doar pe acest calculator)"""
     name, d, url = SM_MODELS[mi]
     p = os.path.join(os.path.dirname(HERE), d, sub, *rel.split("/"))
@@ -3316,7 +3316,7 @@ def _sm_text(mi, rel, sub="data"):
         return open(p, encoding="utf-8").read()
     if sub != "data":
         raise FileNotFoundError(p)
-    req = urllib.request.Request(url + rel, headers={"User-Agent": "HartiMeteo/2.0"})
+    req = urllib.request.Request(url + rel + ver, headers={"User-Agent": "HartiMeteo/2.0"})
     with urllib.request.urlopen(req, timeout=60) as r:
         return r.read().decode("utf-8")
 
@@ -3341,9 +3341,9 @@ def sm_runs(mi, t):
         k = (mi, r["run"], sub)
         if any(k2[1] == k[1] for k2 in keys):
             continue
-        if k not in _SMR:
+        if k not in _SMR or _SMR[k]["upd"] != r.get("updated", "?"):      # rulare nouă sau publicată din nou: câmpurile din memorie se iau de la capăt
             try:
-                meta = json.loads(_sm_text(mi, r["run"] + "/meta.js", sub).split("=", 1)[1].rstrip().rstrip(";"))
+                meta = json.loads(_sm_text(mi, r["run"] + "/meta.js", sub, **({"ver": sm_ver(mi, r)} if sm_ver(mi, r) else {})).split("=", 1)[1].rstrip().rstrip(";"))
             except Exception as e:
                 log.info("prognoza 0–6 h: %s %s nu poate fi citit (%s)", SM_MODELS[mi][0], r["run"], e)
                 continue
@@ -3356,28 +3356,70 @@ def sm_runs(mi, t):
     return keys
 
 
+def sm_interval(meta, lt):
+    """(ora fișierului, ora de scăzut sau None, durata) pentru intervalul de precipitații care conține termenul lt (ore). Rulările ALARO cu
+       ploaia cumulată de la începutul rulării au intervalele (0,1], (0,2] …: cantitatea orei e diferența a două termene, nu cumulul
+       împărțit la toate orele scurse"""
+    ant = None
+    for (a, b), h in zip(meta["pint"], meta["hours"]):
+        cumul = ant is not None and a == ant[0] and b > ant[1]
+        a1 = ant[1] if cumul else a
+        if a1 <= lt < b:
+            return h, (ant[2] if cumul else None), float(b - a1)
+        ant = (a, b, h)
+    return None
+
+
+def sm_set(mi, meta):
+    """ALARO: sufixul care leagă un câmp de ploaie păstrat pe disc de setul din care vine. Aceeași rulare poate fi publicată din nou, în alt
+       format (6: cumul rafinat, 7: ore rafinate) sau cu alte date; fiecare publicare are fișierele ei. Celelalte modele rămân cum erau"""
+    return "_ora_f%s_%s" % (meta.get("format", 0), re.sub(r"\D", "", str(meta.get("updated", ""))) or "0") if SM_MODELS[mi][0] == "ALARO" else ""
+
+
+def sm_ver(mi, meta):
+    """ALARO: versiunea publicării, pentru adresa fișierelor (ca să nu vină din cache-ul altei publicări)"""
+    return "?r=%s-%s" % (meta.get("format", 0), re.sub(r"\D", "", str(meta.get("updated", "")))) if SM_MODELS[mi][0] == "ALARO" else ""
+
+
+def set_comun(meta, h, o):
+    """fișierul orei h (obiectul întreg) trebuie să vină din aceeași publicare cu meta.js: același „rev”, iar la paginile fără rev același interval
+       de precipitații. Altfel ridică ValueError: datele din publicări diferite nu se amestecă"""
+    f = (o.get("f") or {}).get("prectot") or {}; q = [float(x) for x in meta["pint"][meta["hours"].index(h)]]
+    if o.get("rev") != meta.get("rev"):
+        raise ValueError("ALARO +%d h: fișierul e din altă publicare (%s) decât meta.js (%s)" % (h, o.get("rev"), meta.get("rev")))
+    if "p1" in f and [float(f["p1"]), float(f["p2"])] != q or f and "p1" not in f and meta.get("format", 0) >= 7:
+        raise ValueError("ALARO +%d h: intervalul din fișier (%s–%s) nu este cel din meta.js (%g–%g)" % (h, f.get("p1"), f.get("p2"), *q))
+
+
+def sm_verifica(mi, meta, h, o):
+    if SM_MODELS[mi][0] == "ALARO":
+        set_comun(meta, h, o)
+    return o["f"]
+
+
 def sm_rate(k, t):
     """intensitatea medie (mm/h) a intervalului de ieșire care conține t, pe fereastra paginii (NaN în afara modelului);
        câmpurile decodate se păstrează pe disc (radar_cache/nwp_*), ca rulările următoare să nu le decodeze din nou"""
     mi, run, sub = k
     R = _SMR[k]; meta = R["meta"]; g = meta["grid"]
-    lt = (t - R["base"]).total_seconds() / 3600.0
-    for (a, b), h in zip(meta["pint"], meta["hours"]):
-        if a <= lt < b:
-            if h not in R["h"]:
-                p = os.path.join(CACHE, "nwp_%s_%s_h%03d.npy" % (SM_MODELS[mi][0], run, h))
-                F = np.load(p).astype(np.float32) if os.path.exists(p) else None
-                if F is not None and F.shape == (PH, PW):            # (câmp decupat pe fereastra de acum)
-                    R["h"][h] = F
-                else:
-                    o = json.loads(_sm_text(mi, "%s/h%02d.js" % (run, h), sub).split("=", 2)[2].rstrip().rstrip(";"))
-                    f = o["f"]["prectot"]
-                    P = (_unpack_med(f["d"], g["h"], g["w"]) + f["k0"]) * f["st"]
-                    F = np.maximum(bilinear(P / float(b - a), R["fj"], R["fi"]), 0.0).astype(np.float32)
-                    R["h"][h] = F
-                    np.save(p, F.astype(np.float16))
-            return R["h"][h]
-    return None
+    x = sm_interval(meta, (t - R["base"]).total_seconds() / 3600.0)
+    if x is None:
+        return None
+    h, h0, ore = x
+    if h not in R["h"]:
+        p = os.path.join(CACHE, "nwp_%s_%s_h%03d%s.npy" % (SM_MODELS[mi][0], run, h, sm_set(mi, meta)))
+        F = np.load(p).astype(np.float32) if os.path.exists(p) else None
+        if F is not None and F.shape == (PH, PW):                    # (câmp decupat pe fereastra de acum)
+            R["h"][h] = F
+        else:
+            def camp(hh):
+                f = sm_verifica(mi, meta, hh, json.loads(_sm_text(mi, "%s/h%02d.js" % (run, hh), sub, sm_ver(mi, meta)).split("=", 2)[2].rstrip().rstrip(";")))["prectot"]
+                return (_unpack_med(f["d"], g["h"], g["w"]) + f["k0"]) * f["st"]
+            P = camp(h) if h0 is None else np.maximum(camp(h) - camp(h0), 0.0)
+            F = np.maximum(bilinear(P / ore, R["fj"], R["fi"]), 0.0).astype(np.float32)
+            R["h"][h] = F
+            np.save(p, F.astype(np.float16))
+    return R["h"][h]
 
 
 def sm_cleanup(keep):

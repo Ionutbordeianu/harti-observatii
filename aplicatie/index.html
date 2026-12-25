@@ -254,13 +254,26 @@ function wpct(x,w,p){const n=x.length;if(!n)return null;if(n===1)return x[0];let
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>no(new Error("nu se poate încărca "+src));document.head.appendChild(s)})}
 
 // ---------- 1. modelele de pe paginile de hărți (zonele de meteogramă mg/m_x_y.js) ----------
+// Aceeași rulare poate fi publicată din nou, în alt format: adresele poartă publicarea, iar seria trebuie să aibă intervalele din meta.js.
+const vers=m=>encodeURIComponent((m.format||"")+"-"+(m.updated||m.run||""));
+async function zona(u,meta){const V=vers(meta),bun=T=>T.rev===meta.rev&&(!(meta.format>=7||T.pint)||JSON.stringify(T.pint)===JSON.stringify(meta.pint));
+ for(const r of [V,V+"-"+Date.now()]){const T=afterKey(await txt(u+"?r="+r));if(bun(T))return T}
+ throw new Error("rularea a fost publicată din nou între timp")}
+// Rulările ALARO cu ploaia cumulată de la începutul rulării au intervalele (0,1], (0,2], (0,3] …: se trece la cantitatea dintre două termene.
+// Intervalele obișnuite rămân neschimbate. Ninsoarea calculată din temperatură (meta.derived) păstrează partea ei din cantitatea intervalului.
+function peInterval(meta,S){const p=meta.pint;if(!S.prectot||!p.some(([a,b],n)=>n&&a===p[n-1][0]&&b>p[n-1][1]))return p;
+ const c=S.prectot.map(x=>Math.max(0,x)),z=S.lssnow&&S.lssnow.map(x=>Math.max(0,x)),calc=(meta.derived||[]).includes("lssnow"),q=[];
+ S.prectot=c.slice();if(z)S.lssnow=z.slice();
+ p.forEach(([a,b],n)=>{if(!n||a!==p[n-1][0]||b<=p[n-1][1]){q.push([a,b]);return}
+  q.push([p[n-1][1],b]);const d=Math.max(0,c[n]-c[n-1]);S.prectot[n]=d;
+  if(z)S.lssnow[n]=calc?(c[n]>0?d*Math.min(1,z[n]/c[n]):0):Math.min(d,Math.max(0,z[n]-z[n-1]))});return q}
 async function siteModel(repo){
  const runs=afterEq(await txt(SITE+repo+"/data/runs.js?t="+Math.floor(Date.now()/600000)));const run=runs[0].run;
- const meta=afterEq(await txt(SITE+repo+"/data/"+run+"/meta.js"));const G=meta.grid,MG=meta.mg||{step:3,tile:16};
+ const meta=afterEq(await txt(SITE+repo+"/data/"+run+"/meta.js?r="+encodeURIComponent(runs[0].updated||"")));const G=meta.grid,MG=meta.mg||{step:3,tile:16};
  const i=Math.round((LOC.lon-G.lon0)/G.dlon),j=Math.round((LOC.lat-G.lat0)/G.dlat);if(i<0||j<0||i>=G.w||j>=G.h)throw new Error("localitatea e în afara grilei");
  const MGW=Math.ceil(G.w/MG.step),MGH=Math.ceil(G.h/MG.step);const mi=Math.min(MGW-1,Math.round(i/MG.step)),mj=Math.min(MGH-1,Math.round(j/MG.step));
  const tx=Math.floor(mi/MG.tile),ty=Math.floor(mj/MG.tile),key=tx+"_"+ty;
- const T=afterKey(await txt(SITE+repo+"/data/"+run+"/mg/m_"+key+".js"));const li=mi-tx*MG.tile,lj=mj-ty*MG.tile,nh=meta.hours.length,sl=T.tw*T.th,tmp=new Float32Array(sl);
+ const T=await zona(SITE+repo+"/data/"+run+"/mg/m_"+key+".js",meta);const li=mi-tx*MG.tile,lj=mj-ty*MG.tile,nh=meta.hours.length,sl=T.tw*T.th,tmp=new Float32Array(sl);
  const S={};for(const name in T.v){const f=T.v[name];const zz=await gunzipB64(f.d);const s=[];for(let n=0;n<nh;n++){unMED(zz,n*sl,T.tw,T.th,f.k0,f.st,tmp);s.push(tmp[lj*T.tw+li])}S[name]=s}
  const r0=Date.UTC(+run.slice(0,4),+run.slice(4,6)-1,+run.slice(6,8),+run.slice(8,10))/1000;
  const t2=S.t2m.slice();if(median(t2)>150)for(let n=0;n<nh;n++)t2[n]-=273.15;          // ALARO: kelvin
@@ -268,7 +281,7 @@ async function siteModel(repo){
  const gs=S.gust?S.gust.map((g,n)=>Math.max(g*3.6,ws[n])):(S.ug?S.ug.map((u,n)=>Math.max(Math.hypot(u,S.vg[n])*3.6,ws[n])):null);
  // seria orară: temperatura, vântul și rafala interpolate liniar între termene; precipitațiile intervalului (a,b] împărțite egal pe ore
  const out={run:r0,src:repo,pt:[G.lon0+mi*MG.step*G.dlon,G.lat0+mj*MG.step*G.dlat],h:{}};
- const hrs=meta.hours,pint=meta.pint;
+ const hrs=meta.hours,pint=peInterval(meta,S);
  const put=(k,t,v)=>{(out.h[t]=out.h[t]||{})[k]=v};
  // ninsoarea paginilor de model e în mm apă; ca la Open-Meteo, 1 mm apă = 0,7 cm de zăpadă proaspătă
  const mslp=S.mslp?(median(S.mslp)>2000?S.mslp.map(x=>x/100):S.mslp):null;

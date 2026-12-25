@@ -198,22 +198,27 @@ _MF = {}
 
 def mfield(k, h, name):
     """câmpul `name` al rulării k la ora h, pe grila modelului (float32); precipitațiile: mm/h pe intervalul orei"""
-    key = (k, h, name)
+    key = (k, rg._SMR[k].get("upd"), h, name)
     if key in _MF:
         return _MF[key]
     mi, run, sub = k
     meta = rg._SMR[k]["meta"]; g = meta["grid"]
-    p = os.path.join(rg.CACHE, "nwpd_%s_%s_h%03d_%s.npy" % (rg.SM_MODELS[mi][0], run, h, name))
+    suf, h0, ore = "", None, None
+    if name in ("prectot", "lssnow"):                  # ALARO: cantitatea orei, nu cumulul de la începutul rulării împărțit la orele scurse
+        h, h0, ore = rg.sm_interval(meta, h - 0.01) or (h, None, None); suf = rg.sm_set(mi, meta)
+    p = os.path.join(rg.CACHE, "nwpd_%s_%s_h%03d_%s%s.npy" % (rg.SM_MODELS[mi][0], run, h, name, suf))
     a = None
     if os.path.exists(p):
         a = np.load(p).astype(np.float32)
     else:
+        def citeste(hh):
+            return rg.sm_verifica(mi, meta, hh, json.loads(rg._sm_text(mi, "%s/h%02d.js" % (run, hh), sub, rg.sm_ver(mi, meta)).split("=", 2)[2].rstrip().rstrip(";")))
         try:
-            o = json.loads(rg._sm_text(mi, "%s/h%02d.js" % (run, h), sub).split("=", 2)[2].rstrip().rstrip(";"))["f"]
+            o = citeste(h); o0 = citeste(h0) if h0 is not None else None
         except Exception:
             o = None
         if o is not None:
-            def dec(n):
+            def dec(n, o=o):
                 f = o[n]
                 return ((rg._unpack_med(f["d"], g["h"], g["w"]) + f["k0"]) * f["st"]).astype(np.float32), f
             try:
@@ -244,7 +249,15 @@ def mfield(k, h, name):
                 elif name in ("prectot", "lssnow"):
                     a, f = dec(name)
                     p1 = float(f.get("p1", h - 1)); p2 = float(f.get("p2", h))
-                    a = np.maximum(a, 0) / max(p2 - p1, 1.0)
+                    a = np.maximum(a, 0)
+                    if o0 is not None:                 # cumul: diferența față de ora dinainte, ca în alaro_harti.pe_interval
+                        c = a if name == "prectot" else np.maximum(dec("prectot")[0], 0); d = np.maximum(c - np.maximum(dec("prectot", o0)[0], 0), 0)
+                        if name == "lssnow":           # calculată din temperatura orei: partea ei din cantitate; altfel diferența cumulului de zăpadă
+                            a = d * np.clip(a / np.maximum(c, 1e-6), 0, 1) if "lssnow" in meta.get("derived", ()) else np.minimum(np.maximum(a - np.maximum(dec(name, o0)[0], 0), 0), d)
+                        else:
+                            a = d
+                        p1, p2 = 0.0, ore
+                    a = a / max(p2 - p1, 1.0)
             except KeyError:
                 a = None
         if a is not None:

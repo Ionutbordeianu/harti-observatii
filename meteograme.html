@@ -155,18 +155,31 @@ function unMED(z,off,w,h,k0,st,out){const x=new Int32Array(w*h),Z=z.length/2;
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){const q=j*w+i,zz=z[off+q]|(z[Z+off+q]<<8),r=(zz>>>1)^-(zz&1);let p;
   if(j===0)p=i?x[q-1]:0;else if(i===0)p=x[q-w];else{const a=x[q-1],b=x[q-w],c=x[q-w-1],mx=a>b?a:b,mn=a<b?a:b;p=c>=mx?mn:(c<=mn?mx:a+b-c)}
   x[q]=r+p;out[q]=(x[q]+k0)*st}return out}
+// Aceeași rulare poate fi publicată din nou, în alt format: adresele poartă publicarea, iar seria trebuie să aibă intervalele din meta.js.
+const vers=m=>encodeURIComponent((m.format||"")+"-"+(m.updated||m.run||""));
+async function zona(u,meta){const V=vers(meta),bun=T=>T.rev===meta.rev&&(!(meta.format>=7||T.pint)||JSON.stringify(T.pint)===JSON.stringify(meta.pint));
+ for(const r of [V,V+"-"+Date.now()]){const T=afterKey(await txt(u+"?r="+r));if(bun(T))return T}
+ throw new Error("rularea a fost publicată din nou între timp")}
+// Rulările ALARO cu ploaia cumulată de la începutul rulării au intervalele (0,1], (0,2], (0,3] …: se trece la cantitatea dintre două termene.
+// Intervalele obișnuite rămân neschimbate. Ninsoarea calculată din temperatură (meta.derived) păstrează partea ei din cantitatea intervalului.
+function peInterval(meta,S){const p=meta.pint;if(!S.prectot||!p.some(([a,b],n)=>n&&a===p[n-1][0]&&b>p[n-1][1]))return p;
+ const c=S.prectot.map(x=>Math.max(0,x)),z=S.lssnow&&S.lssnow.map(x=>Math.max(0,x)),calc=(meta.derived||[]).includes("lssnow"),q=[];
+ S.prectot=c.slice();if(z)S.lssnow=z.slice();
+ p.forEach(([a,b],n)=>{if(!n||a!==p[n-1][0]||b<=p[n-1][1]){q.push([a,b]);return}
+  q.push([p[n-1][1],b]);const d=Math.max(0,c[n]-c[n-1]);S.prectot[n]=d;
+  if(z)S.lssnow[n]=calc?(c[n]>0?d*Math.min(1,z[n]/c[n]):0):Math.min(d,Math.max(0,z[n]-z[n-1]))});return q}
 const med=a=>{const b=a.filter(x=>isFinite(x)).sort((x,y)=>x-y);return b.length?b[b.length>>1]:null};
 // seria orară în aceeași formă ca răspunsul Open-Meteo: temperatura, vântul, rafala, presiunea și nebulozitatea
 // interpolate liniar între termenele modelului; precipitațiile și ninsoarea intervalului împărțite egal pe ore
 async function siteDet(repo){const base=location.origin+"/"+repo+"/data/";
  const runs=afterEq(await txt(base+"runs.js?t="+Math.floor(Date.now()/600000)));const run=runs[0].run;
- const meta=afterEq(await txt(base+run+"/meta.js"));const G=meta.grid,MG=meta.mg||{step:3,tile:16};
+ const meta=afterEq(await txt(base+run+"/meta.js?r="+encodeURIComponent(runs[0].updated||"")));const G=meta.grid,MG=meta.mg||{step:3,tile:16};
  const i=Math.round((LOC.lon-G.lon0)/G.dlon),j=Math.round((LOC.lat-G.lat0)/G.dlat);if(i<0||j<0||i>=G.w||j>=G.h)throw new Error("localitatea e în afara grilei modelului");
  const MGW=Math.ceil(G.w/MG.step),MGH=Math.ceil(G.h/MG.step),mi=Math.min(MGW-1,Math.round(i/MG.step)),mj=Math.min(MGH-1,Math.round(j/MG.step));
- const tx=Math.floor(mi/MG.tile),ty=Math.floor(mj/MG.tile);const T=afterKey(await txt(base+run+"/mg/m_"+tx+"_"+ty+".js"));
+ const tx=Math.floor(mi/MG.tile),ty=Math.floor(mj/MG.tile);const T=await zona(base+run+"/mg/m_"+tx+"_"+ty+".js",meta);
  const li=mi-tx*MG.tile,lj=mj-ty*MG.tile,nh=meta.hours.length,sl=T.tw*T.th,tmp=new Float32Array(sl),S={};
  for(const name in T.v){const f=T.v[name];const zz=await gunzipB64(f.d);const a=[];for(let n=0;n<nh;n++){unMED(zz,n*sl,T.tw,T.th,f.k0,f.st,tmp);a.push(tmp[lj*T.tw+li])}S[name]=a}
- const r0=Date.UTC(+run.slice(0,4),+run.slice(4,6)-1,+run.slice(6,8),+run.slice(8,10))/1000,hrs=meta.hours,pint=meta.pint,h0=pint[0][0]+1,h1=hrs[nh-1];
+ const r0=Date.UTC(+run.slice(0,4),+run.slice(4,6)-1,+run.slice(6,8),+run.slice(8,10))/1000,hrs=meta.hours,pint=peInterval(meta,S),h0=pint[0][0]+1,h1=hrs[nh-1];
  const t2=S.t2m.map(x=>x),K=med(t2)>150;if(K)for(let n=0;n<nh;n++)t2[n]-=273.15;                   // ALARO: kelvin
  const ws=S.u10.map((u,n)=>Math.hypot(u,S.v10[n])*3.6);
  const MS=new Set(meta.missing||[]);   // set redus ANM: rafalele lipsă nu se înlocuiesc cu vântul mediu
