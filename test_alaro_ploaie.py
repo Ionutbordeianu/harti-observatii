@@ -138,7 +138,7 @@ class Radar(unittest.TestCase):
             for _ in "12":                                                      # a doua oară din fișierele păstrate
                 dr._MF.clear()
                 for h in meta["hours"]:
-                    self.assertAlmostEqual(float(dr.mfield(k, h, "prectot").mean()), x[h - 1], 2); self.assertAlmostEqual(float(dr.mfield(k, h, "lssnow").mean()), x[h - 1] / 2, 2)
+                    self.assertAlmostEqual(float(dr.mfield(k, h, "prectot").mean()), x[h - 1], 2); self.assertAlmostEqual(float(dr.mfield(k, h, "lssnow").mean()), x[h - 1] / 2, delta=.011)      # pasul de împachetare: 0,02
         dr._MF.clear()
 
     def test_instabilitate(self):
