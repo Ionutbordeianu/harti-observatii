@@ -1,0 +1,19 @@
+name: Surse de observații (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/proba_surse.yml]
+permissions:
+  contents: read
+jobs:
+  surse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install --quiet numpy eccodes
+      - run: python -u proba_surse.py
+# rulat 1
