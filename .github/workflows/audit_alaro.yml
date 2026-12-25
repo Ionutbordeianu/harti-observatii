@@ -26,6 +26,7 @@ jobs:
       - run: test "$(git -C _ramura rev-parse HEAD)" = fbb39bcfd7bcbe8b35cb1f4785fd695706717a96 && test "$(git -C _harti rev-parse HEAD)" = dae632ec5806e0e22ec5f89b549dded2f3db29d4 && echo "SHA verificate"
       - run: cd _ramura && python -m pytest -v test_alaro_ploaie.py test_recuperare.py test_evaluare_partial.py test_eumetnet_rezerva.py test_audit_local.py test_buletin.py
       - run: cd _harti && python -m pytest -v test_ploaie.py
+      - run: python -u izolare_proba.py _main _ramura
       - run: python -u compara_alaro.py
       - run: for d in . _main _ramura; do mkdir -p $d/data; curl -sSf https://ionutbordeianu.github.io/harti-observatii/data/stations.js -o $d/data/stations.js; done
       - run: python -u compara_captura.py
