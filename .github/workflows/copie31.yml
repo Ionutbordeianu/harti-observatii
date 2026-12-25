@@ -1,0 +1,81 @@
+name: Copie unică înainte de PR 31
+on:
+  push:
+    branches: [backup/pr31-stare-20261225]
+    paths: [.github/workflows/copie31.yml]
+permissions:
+  contents: read
+jobs:
+  copie:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/cache/restore@v4
+        id: source
+        with:
+          path: _produse
+          key: copie-pr31-${{ github.run_id }}
+          restore-keys: produse-v2-
+          fail-on-cache-miss: true
+      - run: |
+          echo "Source ${{ steps.source.outputs.cache-matched-key }}"
+          cd _produse
+          test -s complet
+          cd drumuri_date/evaluare
+          test ! -f tranzactie.json
+          python - <<'PY'
+          import json, pathlib, zipfile
+          P = pathlib.Path
+          for f in ('../../arhiva_orara.json','evidenta.json','evidenta_copie.json','evidenta_activa.json','zile.json','ore.json'):
+              print(f,len(json.loads(P(f).read_bytes())))
+          assert P('evidenta.json').read_bytes()==P('evidenta_copie.json').read_bytes()
+          import hashlib
+          assert hashlib.sha256(P('evidenta.json').read_bytes()).hexdigest()==json.loads(P('evidenta_activa.json').read_bytes())['sha256']
+          files=list(P('.').glob('p_*.npz'))
+          print('prognoze',len(files))
+          assert len(files)>=176
+          for f in files:
+              with zipfile.ZipFile(f) as z: assert z.testzip() is None
+          PY
+          cd ../..
+          test "$(( $(date +%s) - $(cat complet) ))" -lt 1800
+          tar czf ../stare.tar.gz complet arhiva_orara.json drumuri_date/evaluare drumuri_date/evaluare_pagina
+          cd ..
+          tar tzf stare.tar.gz >/dev/null
+          mkdir copie
+          sha256sum stare.tar.gz | tee copie/SHA256SUMS
+          split -b 40M -d -a 4 stare.tar.gz copie/stare.part
+          echo "Cache ${{ steps.source.outputs.cache-matched-key }} main 00527945f2147224e6f3d3eeb462304b030c272c" > copie/source.txt
+      - name: Cheie temporară pentru depozitul privat
+        run: |
+          ssh-keygen -q -t ed25519 -N '' -C "backup-pr31-$GITHUB_RUN_ID" -f "$RUNNER_TEMP/cle"
+          cat "$RUNNER_TEMP/cle.pub"
+          curl -fsS https://api.github.com/meta | jq -r '.ssh_keys[] | "github.com "+.' > "$RUNNER_TEMP/hosts"
+      - name: Transfer și restaurare
+        run: |
+          set -euo pipefail
+          export GIT_SSH_COMMAND="ssh -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile=$RUNNER_TEMP/hosts -o StrictHostKeyChecking=yes -i $RUNNER_TEMP/cle"
+          trap 'rm -f "$RUNNER_TEMP/cle"' EXIT
+          dest=git@github.com:Ionutbordeianu/harti-observatii-backup.git
+          for i in {1..90}; do
+            if git ls-remote "$dest" > refs.txt 2>/dev/null; then break; fi
+            sleep 10
+          done
+          git ls-remote "$dest" > refs.txt
+          test ! -s refs.txt
+          test "$(curl -sS -o /dev/null -w '%{http_code}' https://api.github.com/repos/Ionutbordeianu/harti-observatii-backup)" = 404
+          git init -b main copie
+          git -C copie add .
+          git -C copie -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Stare înainte de PR 31'
+          git -C copie push "$dest" HEAD:refs/heads/main
+          git clone -b main "$dest" verificare
+          test "$(git -C copie rev-parse HEAD)" = "$(git -C verificare rev-parse HEAD)"
+          cd verificare
+          cat stare.part* > stare.tar.gz
+          sha256sum -c ../copie/SHA256SUMS
+          mkdir extras
+          tar xzf stare.tar.gz -C extras
+          for item in complet arhiva_orara.json drumuri_date/evaluare drumuri_date/evaluare_pagina; do
+            diff -qr "../_produse/$item" "extras/$item"
+          done
+          echo "Restaurare integrală verificată"
