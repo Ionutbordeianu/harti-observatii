@@ -12,8 +12,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - uses: actions/setup-python@v5
-        with: {python-version: '3.12'}
-      - run: pip install --quiet numpy eccodes
-      - run: python -u proba_surse.py
-# rulat 1
+      - run: python3 -u chei_wis2.py
+# rulat 2
