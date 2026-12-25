@@ -174,11 +174,11 @@ def actualizeaza(cale=None, now=None, get=ia):
     prea = (now + timedelta(minutes=5)).strftime("%Y-%m-%dT%H"); lim = (now - timedelta(days=ZILE)).strftime("%Y-%m-%dT%H")
     for (s, t), V in lista(limita, get).items():
         x = A.get(t, {}).get(s); (v, et) = V[-1]; alt = len({e for _, e in V}) > 1
-        if not lim <= t <= prea or x and v <= tuple(x["v"]):
+        if not lim <= t <= prea or x and (v < tuple(x["v"]) or v == tuple(x["v"]) and et == x["e"]):
             continue
         if x and x["e"] == et:                         # aceeași versiune, retrimisă: conținut identic
             x["v"] = list(v); schimbat = True; continue
-        cer.append((t, s, v, et, alt or bool(x)))
+        cer.append((t, s, v, et, alt or bool(x) or v[1] > 0))     # v[1]: retransmisie, deci corecție, chiar dacă prima versiune a expirat
     cer.sort(reverse=True); rele = []
 
     def una(q):
@@ -249,6 +249,41 @@ def vedere(store, cale=None):
                         out[sid] = dict(store[sid])
                     out[sid][t] = r
     return out
+
+
+def prefix():
+    """prefixul fișierelor păstrate care depind de WIS2: au numele lor, deci la oprire produsele se întorc la fișierele de bază, nu la valori rămase"""
+    return "wis2_" if MOD == "produse" else ""
+
+
+def cale_stare(p, citire=False):
+    """fișierul de stare al produselor: cu WIS2, alături de cel de bază. La citire, cel de bază când al WIS2 lipsește sau e mai vechi (WIS2 a fost oprit între timp)"""
+    d, n = os.path.split(p); q = os.path.join(d, prefix() + n)
+    if citire and q != p and os.path.exists(p) and not (os.path.exists(q) and os.path.getmtime(q) >= os.path.getmtime(p)):
+        return p
+    return q
+
+
+def cale_baza(dosar, cadru):
+    """intensitățile unui cadru radar fără WIS2 (radar_galati.scrie_baza), când cele afișate îl folosesc"""
+    return os.path.join(dosar, "wis2_baza_%s.dat" % cadru)
+
+
+CAPTURA_DRUMURI = os.path.join(HERE, "drumuri_date", "wis2_captura")   # prognoza drumurilor calculată fără WIS2, pentru evaluarea oficială
+
+
+def incearca():
+    """actualizarea care nu poate opri produsul: fără WIS2 rămân arhiva de bază și mesajele deja salvate"""
+    try:
+        return actualizeaza()
+    except Exception as e:
+        log.warning("WIS2 nu a putut fi actualizat (%s: %s)", type(e).__name__, e)
+
+
+def cale_ora(dosar, ora):
+    """analiza orară radar + pluviometre (AAAALLZZHH) pentru produse"""
+    p = os.path.join(dosar, "ora_%s.npz" % ora); q = cale_stare(p)
+    return q if os.path.exists(q) else p
 
 
 def arhiva_produse(cale):

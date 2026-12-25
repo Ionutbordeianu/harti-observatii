@@ -657,6 +657,13 @@ def capture_radar(ids, slon, slat):
     t0 = datetime.strptime(f["t"], "%Y-%m-%dT%H:%MZ").replace(tzinfo=timezone.utc)
     N, _ = unpack_rgd(os.path.join(out, "%s_N.dat" % f["key"]))
     C, _ = unpack_rgd(os.path.join(out, "%s_C.dat" % f["key"]))
+    if f.get("wis2"):                                  # imaginea afișată folosește WIS2: se evaluează valorile de bază, aceleași ca fără WIS2
+        try:
+            for k, A in unpack_rgd(os.path.join(HERE, "radar_cache", "wis2_baza_%s.dat" % f["key"]))[0].items():
+                (C if k == "rate" else N)[k] = A
+        except (OSError, ValueError) as e:
+            log.warning("radar: valorile fără WIS2 ale cadrului %s lipsesc (%s); prognoza nu se evaluează", f["key"], e)
+            return
     r, c = cells_radar(slon, slat, state)
     ok = r >= 0
     pick = lambda A: np.where(ok, A[np.clip(r, 0, A.shape[0] - 1), np.clip(c, 0, A.shape[1] - 1)], np.nan)
@@ -722,6 +729,15 @@ def capture_drumuri(ids, slon, slat):
     if meta["updated"] <= last:
         return
     leads = meta.get("leads") or []
+    if meta.get("wis2"):                               # la fel la drumuri: prognoza calculată fără WIS2 în aceeași rulare
+        dd = os.path.join(HERE, "drumuri_date", "wis2_captura")
+        try:
+            baza = js_obj(open(os.path.join(dd, "index.js"), encoding="utf-8").read())
+        except (OSError, ValueError):
+            baza = {}
+        leads = baza.get("leads") if baza.get("updated") == meta["updated"] else None
+        if not leads:
+            log.warning("drumuri: prognoza fără WIS2 de la %s lipsește; nu se evaluează", meta["updated"])
     if not leads:
         return
     t0 = datetime.strptime(leads[0]["t"], "%Y-%m-%dT%H:%MZ").replace(tzinfo=timezone.utc)

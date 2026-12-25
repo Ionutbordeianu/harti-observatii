@@ -102,6 +102,9 @@ if mode == "drumuri":
     import cloud_patch
     from radar_galati import refresh_stations
     refresh_stations(datetime.now(timezone.utc))
+    if os.path.exists("wis2.py"):                    # numai aici și la observații: radarul nu așteaptă WIS2
+        import wis2
+        wis2.incearca()
     # 1. drumurile
     if os.path.exists("drumuri.py") and due("_ultima_drum.txt", 14):
         if run("drumuri.py", 8 * 60) == 0:

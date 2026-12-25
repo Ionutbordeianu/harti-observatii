@@ -24,6 +24,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import radar_galati as rg          # noqa: E402
+import wis2                         # noqa: E402
 # două hărți, aceeași fizică: DRUM_ZONA=galati (implicit) — Galați: 500 m până la 10 km și 1 km până la 60 km, cu podurile și
 # inundațiile locale; DRUM_ZONA=tara — toată România, celule de 2 km (drumurile naționale și județene)
 TARA = os.environ.get("DRUM_ZONA", "galati") == "tara"
@@ -518,9 +519,41 @@ def stations(brut=False):
     if "st" not in _ST:
         _ST["st"] = json.loads(open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))["st"]
         _ST["brut"] = json.load(open(os.path.join(HERE, "arhiva_orara.json"), encoding="utf-8"))
-        import wis2
         _ST["store"] = wis2.vedere(_ST["brut"])       # analiza: valorile lipsă din WIS2
-    return _ST["st"], _ST["brut" if brut else "store"]
+    return _ST["st"], _ST["brut" if brut or _ST.get("baza") else "store"]
+
+
+def ora_statiilor(store):
+    """ultima oră cu temperatura la cel puțin 40 de stații"""
+    cnt = {}
+    for v in store.values():
+        for k, r in v.items():
+            if len(r) > 2 and r[2] is not None:
+                cnt[k] = cnt.get(k, 0) + 1
+    return datetime.strptime(sorted(k for k, c in cnt.items() if c >= 40)[-1], "%Y-%m-%dT%H").replace(tzinfo=timezone.utc)
+
+
+class FaraWis2:
+    """analiza și prognoza de aici se calculează numai din arhiva de bază, ca și cum WIS2 ar fi oprit"""
+    def __enter__(self):
+        self.mod = wis2.MOD; wis2.MOD = "oprit"; _ST["baza"] = True
+
+    def __exit__(self, *a):
+        wis2.MOD = self.mod; _ST.pop("baza", None)
+
+
+def captura_baza(now, Fb, updated):
+    """prognoza fără WIS2 la termenele paginii, pentru evaluarea oficială: aceleași câmpuri și aceeași rotunjire ca în fișierele publicate"""
+    d = wis2.CAPTURA_DRUMURI; os.makedirs(d, exist_ok=True); leads = []
+    with FaraWis2():
+        for F in forecast_series(now, Fb)[1]:
+            nm = "d_%03d.dat" % F["L"]
+            with open(os.path.join(d, nm), "wb") as fh:
+                fh.write(pack([("ta", F["T"], 10), ("u", F["U"], 10), ("g", F["G"] * 3.6, 10), ("rain", F["rain"], 100), ("snow", F["snow"], 100)], NY, NX))
+            leads.append({"t": F["t"].strftime("%Y-%m-%dT%H:%MZ"), "f": nm})
+    with open(os.path.join(d, "index.js.tmp"), "w", encoding="utf-8") as fh:
+        fh.write("window.DRUM=" + json.dumps({"updated": updated, "leads": leads}) + ";\n")
+    put(os.path.join(d, "index.js.tmp"), os.path.join(d, "index.js"))
 
 
 def st_uv(r, comp):
@@ -743,6 +776,9 @@ def forecast_series(t0, an):
         _, N = read_pack(os.path.join(rg.OUT, "%s_N.dat" % key))
     except Exception:
         N = {}
+    if _ST.get("baza") and fr.get("wis2"):            # fără fișierul de bază, eroarea oprește captura
+        for k, a in read_pack(wis2.cale_baza(rg.CACHE, key))[1].items():
+            (C if k == "rate" else N)[k] = a
     imgw=None
     try:
         from imgw_shadow import RoadRain
@@ -1013,9 +1049,9 @@ def rain_history(H, new, path=PLOI, deadline=None):
     """ploaia orară (mm în ora încheiată la h) pentru orele H−11 … H: din rularea curentă, din fișierul păstrat
        și, pentru orele lipsă (prima rulare), din analizele orare refăcute (cât permite deadline, dacă e dat)"""
     have = {}; cor = set()
-    are_pluv = lambda h: os.path.exists(os.path.join(rg.RES, "ora_%s.npz" % h.strftime("%Y%m%d%H")))
+    are_pluv = lambda h: os.path.exists(wis2.cale_ora(rg.RES, h.strftime("%Y%m%d%H")))
     try:
-        with np.load(path) as d:
+        with np.load(wis2.cale_stare(path, True)) as d:
             if "cor" in d.files:
                 cor = {datetime.strptime(str(k), "%Y%m%d%H").replace(tzinfo=timezone.utc) for k in d["cor"]}
             for k in d.files:
@@ -1049,7 +1085,7 @@ def rain_history(H, new, path=PLOI, deadline=None):
     np.savez_compressed(path + ".tmp.npz", cor=np.array([h.strftime("%Y%m%d%H") for h in sorted(cor) if h in keep], dtype="U10"),
                         **{"h_" + h.strftime("%Y%m%d%H"): np.round(a, 2).astype(np.float16)
                                               for h, a in keep.items()})
-    put(path + ".tmp.npz", path)
+    put(path + ".tmp.npz", wis2.cale_stare(path))
     out = [(h, keep[h]) for h in want if h in keep]
     if not out or out[-1][0] != H:
         return []
@@ -1118,7 +1154,7 @@ def main():
     roads = {"teren": dm.Road(idx.size, "teren", 5.0, doy), "pod": dm.Road(idx_b.size, "pod", 5.0, doy)}
     ts = None
     try:
-        S0 = np.load(STATE)
+        S0 = np.load(wis2.cale_stare(STATE, True))
         if S0["idx"].shape == idx.shape and (S0["idx"] == idx).all() and S0["idx_b"].shape == idx_b.shape:
             ts = datetime.strptime(str(S0["t"]), "%Y-%m-%dT%H").replace(tzinfo=timezone.utc)
             if Hlast - ts > timedelta(hours=SPIN_H) or ts > Hlast:
@@ -1147,7 +1183,7 @@ def main():
         log.warning("troiene: stratul de zăpadă nu a putut fi citit (%s)", e)
     drift = dtr.Drift(idx.size)
     try:
-        S1 = np.load(STATE_TR)
+        S1 = np.load(wis2.cale_stare(STATE_TR, True))
         if str(S1["t"]) == ts.strftime("%Y-%m-%dT%H") and S1["idx"].shape == idx.shape and (S1["idx"] == idx).all():
             drift.load({k: S1[k] for k in drift.state_dict()})
     except Exception:
@@ -1155,7 +1191,7 @@ def main():
     roads5 = None
     if P5 is not None:
         try:
-            S5 = np.load(STATE5)
+            S5 = np.load(wis2.cale_stare(STATE5, True))
             if (str(S5["t"]) == ts.strftime("%Y-%m-%dT%H") and S5["i5"].shape == i5.shape and (S5["i5"] == i5).all()
                     and S5["i5b"].shape == i5_b.shape and (S5["i5b"] == i5_b).all()):
                 roads5 = {"teren": dm.Road(i5.size, "teren", 5.0, doy), "pod": dm.Road(i5_b.size, "pod", 5.0, doy)}
@@ -1208,20 +1244,26 @@ def main():
         rain_h[H] = rain_known(Fb)
     np.savez_compressed(STATE + ".tmp.npz", t=H.strftime("%Y-%m-%dT%H"), idx=idx, idx_b=idx_b,
                         **{k + "_" + k2: v for k, r in roads.items() for k2, v in r.state_dict().items()})
-    put(STATE + ".tmp.npz", STATE)
+    put(STATE + ".tmp.npz", wis2.cale_stare(STATE))
     np.savez_compressed(STATE_TR + ".tmp.npz", t=H.strftime("%Y-%m-%dT%H"), idx=idx, **drift.state_dict())
-    put(STATE_TR + ".tmp.npz", STATE_TR)
+    put(STATE_TR + ".tmp.npz", wis2.cale_stare(STATE_TR))
     if roads5 is not None:
         np.savez_compressed(STATE5 + ".tmp.npz", t=H.strftime("%Y-%m-%dT%H"), i5=i5, i5b=i5_b,
                             **{k + "_" + k2: v for k, r in roads5.items() for k2, v in r.state_dict().items()})
-        put(STATE5 + ".tmp.npz", STATE5)
+        put(STATE5 + ".tmp.npz", wis2.cale_stare(STATE5))
     log.info("analize orare integrate: %d (până la %s UTC; stații %d; precipitații %s)", nh, H.strftime("%d.%m %H"), Fa["n"], Fa["src"])
+    # verificarea modelelor și prognoza evaluată oficial țin de ultima oră a arhivei de bază, nu de ora în plus adusă de WIS2
+    Hb, F0 = H, None
+    if wis2.MOD == "produse":
+        Hb = min(H, ora_statiilor(stations(brut=True)[1]))
+        with FaraWis2():
+            F0 = analysis_hour(Hb)
     # 2. prognoza: de la ultima analiză la acum și 12 h înainte
     try:
         if not os.path.exists(VERIF):                  # prima dată: și ultimele 36 de ore, din 3 în 3 ore
             for hb in range(36, 0, -3):
-                verify_models(H - timedelta(hours=hb))
-        ver = verify_models(H)
+                verify_models(Hb - timedelta(hours=hb))
+        ver = verify_models(Hb)
     except Exception as e:
         log.warning("verificarea modelelor a eșuat (%s); rămân ponderi egale", e)
         ver = None
@@ -1390,7 +1432,7 @@ def main():
             ob = [h for h, _ in obs_rain if h > t_ - timedelta(hours=d_)]
             gal["inund_max"] = {"lat": round(float(GL.ravel()[c]), 3), "lon": round(float(GO.ravel()[c]), 3), "mm": round(float(fz["ffp"][c]), 1),
                                 "h": d_, "t": t_.strftime("%Y-%m-%dT%H:%MZ"), "ore_obs": len(ob), "ore_pluv": sum(h in PLUV for h in ob)}
-    meta = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "frame": tf.strftime("%Y-%m-%dT%H:%MZ"), "an": H.strftime("%Y-%m-%dT%H:00Z"), "an_src": an_src(store, H),
+    meta = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "frame": tf.strftime("%Y-%m-%dT%H:%MZ"), "an": H.strftime("%Y-%m-%dT%H:00Z"), "an_src": an_src(store, H), **({"wis2": True} if wis2.MOD == "produse" else {}),
             "leads": files, "stari": dm.STARI, "stari_col": dm.STARI_COL, "recom": dm.RECOM, "recom_col": dm.RECOM_COL,
             "bounds": rg.BOUNDS, "center": rg.CENTER, "kx": rg.KX, "ky": rg.KY, "half": rg.HALF, "galati": gal,
             # centrul geometric al municipiului (centroidul poligonului OSM) și cele două zone (cercuri)
@@ -1410,6 +1452,11 @@ def main():
             "troiene": {"zapada_sursa": snowc.src or [], "zapada_ok": snowc.data is not None, "fetch_m": dtr.FETCH_M,
                         "zona_max_cm": [int(round(float(sn["tro"]["D"].max() * 100))) if sn["tro"]["D"].size else 0
                                         for (F, sn) in snaps]}}
+    if wis2.MOD == "produse":
+        try:
+            captura_baza(now, F0, meta["updated"])
+        except Exception as e:
+            log.warning("prognoza de bază pentru evaluare nu a putut fi scrisă (%s): nu va fi evaluată", e)
     with open(os.path.join(OUTD, "index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.DRUM=" + json.dumps(meta, ensure_ascii=False) + ";\n")
     put(os.path.join(OUTD, "index.js.tmp"), os.path.join(OUTD, "index.js"))
@@ -1559,7 +1606,7 @@ def main_tara():
     roads = {"teren": dm.Road(idx.size, "teren", 5.0, doy)}
     ts = None
     try:
-        S0 = np.load(STATE)
+        S0 = np.load(wis2.cale_stare(STATE, True))
         if S0["idx"].shape == idx.shape and (S0["idx"] == idx).all():
             ts = datetime.strptime(str(S0["t"]), "%Y-%m-%dT%H").replace(tzinfo=timezone.utc)
             if Hlast - ts > timedelta(hours=SPIN_H) or ts > Hlast:
@@ -1581,7 +1628,7 @@ def main_tara():
     else:
         Fa = analysis_hour(ts)
     try:
-        verify_models(Hlast, update=False)            # ponderile modelelor din verificarea hărții Galațiului
+        verify_models(min(Hlast, ora_statiilor(stations(brut=True)[1])), update=False)            # ponderile modelelor din verificarea hărții Galațiului
     except Exception as e:
         log.warning("țara: ponderile modelelor nu au putut fi citite (%s); ponderi egale", e)
         _W.clear()
@@ -1593,7 +1640,7 @@ def main_tara():
         log.warning("țara, troiene: stratul de zăpadă nu a putut fi citit (%s)", e)
     drift = dtr.Drift(idx.size)
     try:
-        S1 = np.load(STATE_TR)
+        S1 = np.load(wis2.cale_stare(STATE_TR, True))
         if str(S1["t"]) == ts.strftime("%Y-%m-%dT%H") and S1["idx"].shape == idx.shape and (S1["idx"] == idx).all():
             drift.load({k: S1[k] for k in drift.state_dict()})
     except Exception:
@@ -1609,9 +1656,9 @@ def main_tara():
     def save_state(H):
         np.savez_compressed(STATE + ".tmp.npz", t=H.strftime("%Y-%m-%dT%H"), idx=idx,
                             **{"teren_" + k2: v for k2, v in roads["teren"].state_dict().items()})
-        put(STATE + ".tmp.npz", STATE)
+        put(STATE + ".tmp.npz", wis2.cale_stare(STATE))
         np.savez_compressed(STATE_TR + ".tmp.npz", t=H.strftime("%Y-%m-%dT%H"), idx=idx, **drift.state_dict())
-        put(STATE_TR + ".tmp.npz", STATE_TR)
+        put(STATE_TR + ".tmp.npz", wis2.cale_stare(STATE_TR))
     # 1. analizele orare; la pornirea de la zero se continuă la rulările următoare dacă timpul nu ajunge
     H = ts; nh = 0
     new_rain = {}                                   # ploaia orară analizată în această rulare (inundațiile pe țară)

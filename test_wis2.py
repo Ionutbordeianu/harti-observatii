@@ -151,6 +151,14 @@ class Corectii(Baza):
     def test_retransmisie_identica(self):
         self.ia(("", 10, self.P1)); self.assertEqual(self.ia(("", 10, self.P1), ("-1798126800.0", 190, self.P1)), (0, 0)); self.assertEqual(self.cer, []); self.assertEqual(self.v()[4], 1.4)
 
+    def test_corectie_cu_aceeasi_data(self):
+        """conținut schimbat cu aceeași dată și același nume: se citește din nou, o singură dată"""
+        self.ia(("", 10, self.P1)); self.assertEqual(self.ia(("", 10, self.P2)), (0, 1)); self.assertEqual(self.v()[4], 0.8); self.assertEqual(self.ia(("", 10, self.P2)), (0, 0))
+
+    def test_retragere_vazuta_dupa_expirarea_primei_versiuni(self):
+        """rămâne doar retransmisia fără valori: e corecție, deci valoarea din buletin nu se mai folosește"""
+        self.ia(("-1798113600.123456", 30, mesaj())); r = self.v([4, None, 6, 190, None, 4, None, None, None, "buletin"]); self.assertIsNone(r[0]); self.assertIsNone(r[2])
+
     def test_corectie_necitita(self):
         """corecția care nu se poate citi: rămâne valoarea de dinainte și se cere din nou"""
         self.ia(("", 10, self.P1))
@@ -224,10 +232,11 @@ class Revenirea(Baza):
 
 class Izolarea(Baza):
     def test_evaluarea_nu_foloseste_wis2(self):
-        """evaluare.py și buletin.py nu știu de WIS2; chiar și un rând al vederii, dat din greșeală, nu este numărat oficial"""
-        d = os.path.dirname(os.path.abspath(__file__))
-        for f in ("evaluare.py", "buletin.py", "instabilitate.py"):
-            self.assertNotIn("wis2", open(os.path.join(d, f), encoding="utf-8").read())
+        """buletin.py și instabilitate.py nu știu de WIS2, evaluare.py îl ocolește; chiar și un rând al vederii, dat din greșeală, nu este numărat oficial"""
+        d = os.path.dirname(os.path.abspath(__file__)); citit = lambda f: open(os.path.join(d, f), encoding="utf-8").read()
+        for f in ("buletin.py", "instabilitate.py"):
+            self.assertNotIn("wis2", citit(f))
+        self.assertNotIn("import wis2", citit("evaluare.py"))
         import evaluare
         self.ia(("", 10, mesaj(V=3.0, R=12.0, T=5.0, P=1.4))); T = datetime(2026, 12, 24, 12, tzinfo=timezone.utc)
         for x in (None, [4, None, 6, 190, None, 4, None, None, None]):
@@ -239,20 +248,61 @@ class Izolarea(Baza):
                 self.assertEqual(evaluare.rec_valoare(S, {}, {}, SID, T, v), (6, "eumetnet_tarziu") if x and v == "T" else (14.4, "eumetnet_tarziu") if x and v == "W" else (None, None))
 
     def test_update_store(self):
-        """arhiva EUMETNET se scrie la fel cu WIS2 pornit, oprit sau stricat; WIS2 se actualizează după salvarea ei"""
+        """arhiva EUMETNET se scrie fără să aștepte WIS2; o eroare WIS2 nu oprește produsul"""
         import obs_harti as o
-        h = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=1); hk = h.strftime("%Y-%m-%dT%H"); rez = []
-        for fel in ("pornit", "eroare", "oprit"):
-            c = os.path.join(self.d, "arhiva.json"); json.dump({SID: {}}, open(c, "w")); open(os.path.join(self.d, "stations.js"), "w").write('window.OBS_ST={"st":[]};')
+        h = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=1); hk = h.strftime("%Y-%m-%dT%H"); r = [4, None, 6, 190, None, 4, None, None, None]
+        c = os.path.join(self.d, "arhiva.json"); json.dump({SID: {}}, open(c, "w")); open(os.path.join(self.d, "stations.js"), "w").write('window.OBS_ST={"st":[]};')
+        with mock.patch.multiple(o, STORE=c, HERE=self.d, DATA=self.d, edr_all=lambda *a: ({SID: {hk: list(r)}}, 1), reparare=dict), mock.patch.object(buletin, "complete", lambda *a, **k: 0), mock.patch.object(w, "actualizeaza", side_effect=OSError("oprit")) as m:
+            S = o.update_store(); m.assert_not_called(); self.assertIsNone(w.incearca()); m.assert_called_once()
+        self.assertEqual(json.load(open(c)), S); self.assertEqual(S[SID], {hk: r})
 
-            def act():
-                self.assertIn(hk, open(c).read()); rez.append("wis2")
-                if fel == "eroare":
-                    raise OSError("oprit")
-            with mock.patch.multiple(o, STORE=c, HERE=self.d, DATA=self.d, edr_all=lambda *a: ({SID: {hk: [4, None, 6, 190, None, 4, None, None, None]}}, 1), reparare=dict), mock.patch.object(buletin, "complete", lambda *a, **k: 0), mock.patch.object(w, "actualizeaza", act if fel != "oprit" else lambda: None):
-                S = o.update_store()
-            self.assertEqual(json.load(open(c)), S); self.assertEqual(S[SID], {hk: [4, None, 6, 190, None, 4, None, None, None]})
-        self.assertEqual(rez, ["wis2", "wis2"])
+    def test_fisierele_de_stare(self):
+        """produsele cu WIS2 au fișierele lor; la oprire se citesc cele de bază, neatinse, iar la repornire nu se reia o stare mai veche decât cea de bază"""
+        p = os.path.join(self.d, "stare.npz"); q = os.path.join(self.d, "wis2_stare.npz"); self.assertEqual((w.cale_stare(p), w.cale_stare(p, True)), (q, q))
+        for f, t in ((p, 100), (q, 200)):
+            open(f, "w").close(); os.utime(f, (t, t))
+        self.assertEqual(w.cale_stare(p, True), q); os.utime(p, (300, 300)); self.assertEqual(w.cale_stare(p, True), p)
+        for m in ("oprit", "arhiva"):
+            with mock.patch.object(w, "MOD", m):
+                self.assertEqual((w.cale_stare(p), w.cale_stare(p, True), w.cale_ora(self.d, "x")), (p, p, os.path.join(self.d, "ora_x.npz")))
+
+    def test_radarul_invata_din_baza(self):
+        """WIS2 schimbă numai intensitatea afișată: probabilitățile, reflectivitatea și valorile de bază rămân; la același factor nu se schimbă nimic"""
+        import numpy as np
+        import radar_galati as g
+        F = lambda v: np.full(g.GLAT.shape, v, np.float32); prob = {("p", 30): F(40)}; C = {"rate": F(2)}
+        for lag in (False, True):
+            C = {"rate": F(2)}; nc = {"fc": [F(1)], "prob": prob, "fz": [F(20)], "lag": lag, "r0": C["rate"]}
+            with mock.patch.object(g, "yw_factor", lambda now, produse=False: (F(.25 if produse else .5), "h", 5, 1)), mock.patch.object(g, "nowcast_lag", lambda nc, C: {"fc": [C["rate"] / 2], "p": None}):
+                y, b = g.afisare_wis2(C, nc, None, (F(.5), "h", 3, 1), ACUM)
+            self.assertEqual((C["rate"].max(), nc["fc"][0].max(), b["rate"].min(), b["fc"][0].min(), y[2]), (1, .5, 2, 1, 5)); self.assertIs(nc["prob"], prob); self.assertEqual(nc["fz"][0].max(), 20)
+        with mock.patch.object(g, "yw_factor", lambda now, produse=False: (F(.5), "h", 3, 1)):
+            self.assertIsNone(g.afisare_wis2(C, nc, None, (F(.5), "h", 3, 1), ACUM)[1])
+
+    def test_prognoza_evaluata_este_cea_de_baza(self):
+        """un cadru radar sau o prognoză de drum cu WIS2 nu intră în evaluare; intră valorile fără WIS2 sau, dacă lipsesc, nimic"""
+        import numpy as np
+        import evaluare as e
+        import drumuri as dr
+        cadru = {"key": "202612241200", "t": "2026-12-24T12:00Z", "nowcast": True, "wis2": True}; n = 2 * e.HALF + 1; G = lambda v: np.full((n, n), v, float)
+        for x in ("radar", "radar_cache", "drumuri", "drumuri_date/wis2_captura", "ev"):
+            os.makedirs(os.path.join(self.d, x))
+        scrie = lambda f, t: open(os.path.join(self.d, f), "wb").write(t if isinstance(t, bytes) else t.encode())
+        P = lambda **k: dr.pack([(a, G(v), 100) for a, v in k.items()], n, n); js = lambda k: "window.X=" + json.dumps(k) + ";"
+        scrie("radar/frames.js", js({"frames": [cadru]})); scrie("radar/202612241200_N.dat", P(**{"f%d" % k: 9 for k in range(10, 121, 10)})); scrie("radar/202612241200_C.dat", P(rate=9))
+        L = [{"t": "2026-12-24T%02d:00Z" % h, "f": "d_%d.dat" % h} for h in (12, 13)]; scrie("drumuri/index.js", js({"updated": "u1", "wis2": True, "leads": L}))
+        for x in L:
+            scrie("drumuri/" + x["f"], P(ta=9, u=9, g=9, rain=9, snow=0)); scrie("drumuri_date/wis2_captura/" + x["f"], P(ta=1, u=1, g=1, rain=1, snow=0))
+        S = []; lon, lat = np.array([28.0]), np.array([45.4])
+        with mock.patch.multiple(e, HERE=self.d, ED=os.path.join(self.d, "ev"), save_pending=lambda *a: S.append(a), cells_radar=lambda *a: (np.array([5]), np.array([5]))):
+            e.capture_radar(["a"], lon, lat); e.capture_drumuri(["a"], lon, lat); self.assertEqual(S, [])
+            scrie("radar_cache/wis2_baza_202612241200.dat", P(rate=1, **{"f%d" % k: 1 for k in range(10, 121, 10)})); scrie("drumuri_date/wis2_captura/index.js", js({"updated": "u1", "leads": L}))
+            e.capture_radar(["a"], lon, lat); e.capture_drumuri(["a"], lon, lat)
+        self.assertEqual([x[0] for x in S], ["radar", "drumuri"])
+        for x in S:
+            for v, y in x[6].items():
+                y = y[np.isfinite(y)]; self.assertTrue(set(np.round(y, 3)) <= {1.0, 3.6}, (x[0], v, y))
+            self.assertTrue(np.isfinite(x[6]["P"]).any())
 
     def test_sursa_afisata(self):
         import drumuri

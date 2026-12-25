@@ -1147,7 +1147,7 @@ def met_points(lat, lon, h):
     if "st" not in _MET:
         _MET["st"] = None
         try:
-            store = wis2.arhiva_produse(os.path.join(HERE, "arhiva_orara.json"))
+            store = json.load(open(os.path.join(HERE, "arhiva_orara.json"), encoding="utf-8"))
             st = json.loads(open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))["st"]
             keys = sorted({k for v in store.values() for k in v})
             for key in keys[::-1][:3]:
@@ -1514,7 +1514,7 @@ def adjust_hour_1km(a, key):
        (metoda aleasă prin validare încrucișată: factor mediu, conditional merging, kriging cu derivă radar sau doar
        kriging, cu sau fără masca uscată a radarului); componentele netede de pe grila comună se aduc biliniar pe grila de 1 km, structura rămâne a radarului.
        Fără analiză pentru acea oră (pluviometrele vin la 15–40 min după oră): radarul singur."""
-    p = os.path.join(RES, "ora_%s.npz" % key)
+    p = wis2.cale_ora(RES, key)
     if not os.path.exists(p):
         return a, None
     try:
@@ -4200,7 +4200,7 @@ def wx_analysis_st(models):
     """analiza de acum ca în INCA: câmpul ansamblului de modele + abaterile stațiilor ANM (ultima oră cu ≥ 40 de stații
        din arhiva orară, reîmprospătată de radar la fiecare sfert de oră), interpolate IDW; temperatura cu corecția
        de altitudine stație ↔ relief (−6,5 °C/km). La stație, analiza reproduce măsurătoarea."""
-    store = wis2.arhiva_produse(os.path.join(HERE, "arhiva_orara.json"))
+    store = json.load(open(os.path.join(HERE, "arhiva_orara.json"), encoding="utf-8"))
     st = json.loads(open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))["st"]
     cnt = {}
     for v in store.values():
@@ -4683,8 +4683,9 @@ def yw_snow():
         return None
 
 
-def yw_factor(now):
-    """factorul folosit (varianta „fază: log, 3 ore, ≤1, nu pe ninsoare” din test_yw.py, aleasă 14.12.2026):
+def yw_factor(now, produse=False):
+    """produse: pluviometrele lipsă se iau din WIS2 (numai pentru ce se afișează); altfel numai arhiva de bază, ca verificările adaptive să nu depindă de WIS2.
+       factorul folosit (varianta „fază: log, 3 ore, ≤1, nu pe ninsoare” din test_yw.py, aleasă 14.12.2026):
        - factorul fiecărei ore doar din stațiile fără ninsoare (T ≥ 0 °C): pe ninsoare, vântul deviază fulgii peste
          pluviometru, care prinde mai puțin decât cade (WMO-SPICE; Kochendorfer et al. 2017, 2018);
        - media logaritmilor pe ultimele 3 ore cu pluviometre, apoi limitarea la 0,1…1 (ca în test);
@@ -4697,7 +4698,7 @@ def yw_factor(now):
     got = []
     h = he
     for _ in range(3):
-        r = yw_factor_1(h)
+        r = yw_factor_1(h, produse)
         if r is None or not re.fullmatch(r"\d{10}", str(r[1])):
             if not got and r is not None:
                 got = [r]                                 # rezerva pe 24 h (fără precipitații la stații)
@@ -4722,12 +4723,12 @@ def yw_factor(now):
     return (F, got[0][1], got[0][2], mfb)
 
 
-def yw_factor_1(now):
+def yw_factor_1(now, produse=False):
     """factorul ultimei ore cu pluviometre la sau înainte de ora lui `now`, doar din stațiile fără ninsoare
        (T ≥ 0 °C): (factorul pe grila completă, ora, stațiile folosite, factorul mediu, log-factorul nelimitat) sau
        None. Ca în test_yw.py (factors, only = T ≥ 0 °C): sub 6 stații fără ninsoare sau sub 3 cu precipitații → factor 1."""
     try:
-        store = wis2.arhiva_produse(os.path.join(HERE, "arhiva_orara.json"))
+        store = json.load(open(os.path.join(HERE, "arhiva_orara.json"), encoding="utf-8"))
         st = json.loads(open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))["st"]
     except Exception as e:
         log.info("corecția intensității cu pluviometrele: date indisponibile (%s)", e)
@@ -4735,11 +4736,13 @@ def yw_factor_1(now):
     lon = np.array([s[2] for s in st], float); lat = np.array([s[3] for s in st], float)
     rr = np.array([int(np.argmin(np.abs(GLAT[:, 0] - la))) for la in lat]); cc = np.array([int(np.argmin(np.abs(GLON[0, :] - lo))) for lo in lon])
     ins = in_zone(lat, lon)
+    if produse:
+        store = wis2.vedere(store)
     he = now.replace(minute=0, second=0, microsecond=0)
     for back in range(0, 4):
         k = (he - timedelta(hours=back)).strftime("%Y%m%d%H")
-        if k in _YW:
-            return _YW[k]
+        if (k, produse) in _YW:
+            return _YW[k, produse]
         p = k1_path(k)
         if not os.path.exists(p):
             continue
@@ -4755,14 +4758,14 @@ def yw_factor_1(now):
         wet = ok & ((R > 0.1) | (G > 0.1))
         if ok.sum() < 12 or wet.sum() < 3:
             res = yw_mfb24(he, store, st, rr, cc, ins)
-            _YW[k] = res
+            _YW[k, produse] = res
             return res
         T = yw_station_vals(store, st, k, 2)
         okf = ok & np.isfinite(T) & (T >= 0.0)
         wetf = okf & ((R > 0.1) | (G > 0.1))
         if okf.sum() < 6 or wetf.sum() < 3:
             res = (np.ones(GLAT.shape, np.float32), k, 0, 1.0, np.zeros(GLAT.shape, np.float32))
-            _YW[k] = res
+            _YW[k, produse] = res
             log.info("corecția intensității cu pluviometrele: ora %s UTC, sub 6 stații fără ninsoare sau sub 3 cu precipitații → factor 1", k[8:10])
             return res
         mfb_l = math.log((G[wetf].sum() + 0.1) / (R[wetf].sum() + 0.1))
@@ -4780,7 +4783,7 @@ def yw_factor_1(now):
         LF = np.where(np.isfinite(LF), LF, mfb_l).astype(np.float32)          # departe de stații: factorul mediu
         F = np.exp(np.clip(LF, math.log(0.1), math.log(YW_MAX))).astype(np.float32)
         res = (F, k, int(wetf.sum()), mfb, LF)
-        _YW[k] = res
+        _YW[k, produse] = res
         log.info("corecția intensității cu pluviometrele (ca RADOLAN YW): ora %s UTC, %d stații fără ninsoare cu precipitații, factor mediu %.2f, local %.2f…%.2f",
                  k[8:10], int(wetf.sum()), mfb, float(F.min()), float(F.max()))
         return res
@@ -6102,17 +6105,68 @@ def cells_track(m, t, C, Hz, mot):
     return len(cells)
 
 
+def factor_afisat(now, yw):
+    """(factorul cu pluviometrele WIS2, raportul față de cel de bază) sau (yw, None) când sunt la fel"""
+    yp = yw_factor(now, True)
+    if yp is None:
+        return yw, None
+    Q = (yp[0] / (yw[0] if yw is not None else 1.0)).astype(np.float32)
+    return (yw, None) if yw is not None and (Q == 1.0).all() else (yp, Q)
+
+
+def afisare_wis2(C, nc, ext, yw, now):
+    """trece intensitățile afișate de la factorul arhivei de bază (yw) la cel cu pluviometrele WIS2; probabilitățile și reflectivitatea rămân. Întoarce
+       (factorul afișat, valorile de bază pentru evaluare sau None dacă WIS2 nu schimbă nimic)"""
+    yp, Q = factor_afisat(now, yw)
+    if Q is None:
+        return yw, None
+    baza = {"rate": C["rate"], "fc": list(nc["fc"]) if nc and nc.get("fc") else None}
+    x = lambda F, q: np.where(np.isfinite(F), F * q, np.nan).astype(np.float32)
+    C["rate"] = x(C["rate"], Q)
+    if nc and nc.get("fc"):
+        if nc.get("lag"):                              # extrapolarea imaginii afișate, ca la factorul de bază
+            nc["fc"] = nowcast_lag(nc, C)["fc"]; nc["r0"] = C["rate"]
+        else:
+            nc["fc"] = [x(F, Q) for F in nc["fc"]]
+    if ext:
+        for k in ("f", "C"):
+            for L in list(ext.get(k) or {}):
+                ext[k][L] = x(ext[k][L], Q[PSL])
+    return yp, baza
+
+
+def scrie_baza(key, baza, C, nc, t, Hz, ext):
+    """intensitatea și tipul la sol fără WIS2, scrise ca în cadrul publicat: din ele se rețin prognozele evaluate (evaluare.py, drumuri.py)"""
+    F = [("rate", baza["rate"][PSL], 100)]
+    if baza["fc"]:
+        nb = dict(nc, fc=baza["fc"]); ty = fc_surface_types(C, nb, t, Hz, ext)
+        for L in range(10, nc.get("hz", 120) + 1, 10):
+            if L // NC_DT <= len(baza["fc"]):
+                F.append(("f%d" % L, baza["fc"][L // NC_DT - 1][PSL], 100))
+                if L in ty:
+                    F.append(("t%d" % L, ty[L], 1))
+    p = wis2.cale_baza(CACHE, key)
+    with open(p + ".tmp", "wb") as fh:
+        fh.write(pack(F, 0, 0, PH, PW))
+    os.replace(p + ".tmp", p)
+    for nm in sorted(nm for nm in os.listdir(CACHE) if re.fullmatch(r"wis2_baza_\d{12}\.dat", nm))[:-N_PASTRATE]:
+        os.remove(os.path.join(CACHE, nm))
+
+
 # ---------------- cadre pentru momentele recuperate ----------------
 def light_frame(m, C, per):
     """cadrul paginii pentru un moment recuperat după o întrerupere (doar observația: imaginile, buletinul,
        cumulele; fără prognoză, deplasare sau produse de volum complet, care au sens doar pentru momentul curent)"""
-    t = ts_time(m + "0000")
+    t = ts_time(m + "0000"); cu_wis2 = False
     # intensitatea afișată pe aceeași scară ca imaginea curentă (13.12.2026: cadrele recuperate ieșeau fără evaporare
     # și fără corecția cu pluviometrele, de 2–3 ori mai mari la aceeași reflectivitate, iar intensitatea „sărea” pe pagină)
     if evap_use() and "rate_ev" in C:
         C["rate"] = C["rate_ev"]
     try:
-        yw = yw_factor(t)
+        yw = yw_factor(t); Q = None
+        if wis2.MOD == "produse":
+            yw, Q = factor_afisat(t, yw)
+        cu_wis2 = Q is not None
         if yw is not None:
             C["rate"] = np.where(np.isfinite(C["rate"]), C["rate"] * yw[0], np.nan).astype(np.float32)
     except Exception as e:
@@ -6128,7 +6182,7 @@ def light_frame(m, C, per):
                            "wl": v["wl"], "ml": v.get("ml"), "fixed": v.get("fixed_km2")} for k, v in per.items()},
             "motion": None, "met": C.get("met_key"), "arrows": [], "nowcast": False,
             "nc_why": "moment recuperat ulterior: prognoza se calculează doar pentru imaginea cea mai nouă",
-            "verif": None, "hazard": False, "iso": None, "recovered": True,
+            "verif": None, "hazard": False, "iso": None, "recovered": True, **({"wis2": True} if cu_wis2 else {}),
             "a1": a1h.strftime("%Y-%m-%dT%H:%MZ") if a1 is not None else None,
             "a24": a24h.strftime("%Y-%m-%dT%H:%MZ") if a24 is not None else None, "q": dict(ACC_ADJ)}
 
@@ -6194,7 +6248,7 @@ def refresh_stations(now):
         if os.path.exists(mark) and time.time() - os.path.getmtime(mark) < 5 * 60:
             return
         store_p = os.path.join(HERE, "arhiva_orara.json")
-        store = wis2.arhiva_produse(store_p)
+        store = json.load(open(store_p, encoding="utf-8"))
         def newest_full(stv):            # ultima oră cu T și Td la cel puțin 15 stații (ca în met_points)
             cnt = {}
             for v in stv.values():
@@ -6213,7 +6267,7 @@ def refresh_stations(now):
                 return
         open(mark, "w").write(now.isoformat())
         import obs_harti
-        st = wis2.vedere(obs_harti.update_store())
+        st = obs_harti.update_store()
         newest2 = newest_full(st)
         _MET.clear()
         log.info("stații: arhiva orară reîmprospătată pentru tipul la sol (ultima oră %s → %s, %d stații)",
@@ -6377,6 +6431,8 @@ def main():
         state = {"frames": []}
     if state.get("format") != 2:
         state = {"frames": []}
+    if wis2.MOD != "produse":                         # după oprire, cadrele corectate cu WIS2 nu mai rămân pe pagină
+        state["frames"] = [f for f in state["frames"] if not f.get("wis2")]
     # 1. ce volume există la ANM
     with ThreadPoolExecutor(len(RCODES)) as ex:
         lists = dict(zip(RCODES, ex.map(lambda c: _safe(listing, c, default={}), RCODES)))
@@ -6734,6 +6790,14 @@ def main():
     elif nc is not None and nc.get("from_nwp"):
         # fără ecouri de extrapolat: pagina Radar nu mai arată modelele drept „prognoză radar”
         nc = {"mot": None, "fc": None, "why": nc.get("why") or "fără precipitații de extrapolat"}
+    # WIS2 intră abia aici: verificările, calibrarea, garda și prognozele salvate pentru ele sunt deja scrise, din arhiva de bază. De aici se schimbă numai
+    # intensitățile afișate; probabilitățile rămân cele calibrate. Fără WIS2 (sau cu modul oprit) nu se execută nimic
+    baza = None
+    if wis2.MOD == "produse":
+        try:
+            yw, baza = afisare_wis2(C, nc, ext, yw, now)
+        except Exception as e:
+            log.warning("corecția afișată din WIS2 a eșuat (%s); rămâne cea de bază", e)
     try:                                              # pagina „Precipitații 0–8 h” (la :00 și :30)
         mg_write(m, t, ext, nc, yw)
     except Exception as e:
@@ -6823,6 +6887,11 @@ def main():
         except Exception as e:
             log.info("cumulul de 24 h în prognoză: contextul nu a putut fi pregătit (%s)", e); a24ctx = None
         write_nowcast(key, nc, Hz, ftyp, ext, wx, a24ctx, nc.get("hz", 120) if nc else 120)
+    if baza:
+        try:
+            scrie_baza(key, baza, C, nc, t, Hz, ext)
+        except Exception as e:
+            log.warning("valorile de bază pentru evaluare nu au putut fi scrise (%s): prognoza nu va fi evaluată", e)
     lat = None
     try:
         lat = lat_record(key, t, now)
@@ -6849,7 +6918,7 @@ def main():
              "hazard": Hz is not None, "wx": bool(wx) or bool(wx0), "yw": {"h": yw[1], "n": yw[2]} if yw else None, "iso": iso and {"h0": round(float(np.mean([p[2] for p in iso["pts"]]))), "h20": round(float(np.mean([p[3] for p in iso["pts"]])))},
              "a1": a1h.strftime("%Y-%m-%dT%H:%MZ") if a1 is not None else None,
              "a24": a24h.strftime("%Y-%m-%dT%H:%MZ") if a24 is not None else None, "n24": n24, "q": dict(ACC_ADJ),
-             "lat": lat, "cal": sorted("%s+%d" % k for k in NL_PCAL_SRC)}
+             **({"wis2": True} if baza else {}), "lat": lat, "cal": sorted("%s+%d" % k for k in NL_PCAL_SRC)}
     try:                                              # punctualitatea cadrelor, pentru audit
         if lat:
             import audit_local

@@ -606,11 +606,6 @@ def update_store():
         json.dump(store, fh, separators=(",", ":"))
     os.replace(tmp, STORE)
     log.info("observații orare: %d stații citite din %d", len(got), n_ids)
-    try:                                              # după salvare: arhiva de mai sus nu depinde de WIS2, care are arhiva lui
-        import wis2
-        wis2.actualizeaza()
-    except Exception as e:
-        log.warning("WIS2 nu a putut fi actualizat (%s: %s)", type(e).__name__, e)
     return store
 
 
@@ -1349,10 +1344,11 @@ HQ_WET_KM = 3.0                  # a măsurat precipitații (≥ 0,1 mm): radaru
                                  # false peste pluviometrele uscate vecine (eroarea la cele uscate de 6 ori mai mare)
 
 
-def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None):
+def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None, baza=False):
     """R = radarul orar (mm) pe grila comună, G = pluviometrele (mm, NaN = lipsă) → (câmp, metodă) sau None"""
     G = np.asarray(G, dtype=np.float64)
-    p = os.path.join(RES_DIR, "ora_%s.npz" % key.replace("-", "").replace("T", ""))
+    import wis2
+    p0 = os.path.join(RES_DIR, "ora_%s.npz" % key.replace("-", "").replace("T", "")); p = p0 if baza else wis2.cale_stare(p0)
     j, i = gauge_cells(slon, slat)
     Rs = R[j, i].astype(np.float64)
     ok = np.isfinite(G) & np.isfinite(Rs)
@@ -1365,14 +1361,17 @@ def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None):
     wr_ = ok & (Rs >= HQ_DRY) & np.isfinite(Ta)
     cold = bool(wr_.sum() >= 3 and np.median(Ta[wr_]) <= 1.0)
     sig = "v3 %d %.1f %.1f %d" % (n, float(G[ok].sum()), float(Rs[ok].sum()), cold)
-    try:
-        with np.load(p) as d:
-            if str(d["sig"]) == sig:
-                P0 = d["P"].astype(np.float32)
-                bad = speckle_mask(P0, gauge_protect(slon, slat, G))   # analize păstrate dinainte de filtrul de ecouri izolate
-                return (ring_fill(P0, bad) if bad.any() else P0), str(d["method"])
-    except Exception:
-        pass
+    for q in dict.fromkeys((p0, p)):                  # fișierul de bază e bun și cu WIS2, dacă are aceleași pluviometre
+        try:
+            with np.load(q) as d:
+                if str(d["sig"]) == sig:
+                    P0 = d["P"].astype(np.float32)
+                    bad = speckle_mask(P0, gauge_protect(slon, slat, G))   # analize păstrate dinainte de filtrul de ecouri izolate
+                    if q != p and os.path.exists(p):
+                        os.remove(p)
+                    return (ring_fill(P0, bad) if bad.any() else P0), str(d["method"])
+        except Exception:
+            pass
     g, r = G[ok], Rs[ok]
     x, y = _km(np.asarray(slon)[ok], np.asarray(slat)[ok])
     KG = Kriging(x, y, g); KR = Kriging(x, y, r)
@@ -1493,7 +1492,7 @@ def cleanup_results(days):
     lim4 = (datetime.now(timezone.utc) - timedelta(hours=96)).strftime("%Y%m%d%H")
     if os.path.isdir(RES_DIR):
         for nm in os.listdir(RES_DIR):
-            m = re.match(r"ora_(\d{10})\.npz$", nm)
+            m = re.match(r"(?:wis2_)?ora_(\d{10})\.npz$", nm)
             if m and m.group(1) < lim4:
                 os.remove(os.path.join(RES_DIR, nm))
     for d_, pre in ((QPE_DIR, "ro_"), (RCACHE, "")):
@@ -1634,8 +1633,10 @@ def update():
             store = json.load(open(STORE, encoding="utf-8"))
         except Exception:
             store = {}
+    baza = store
     try:
         import wis2
+        wis2.incearca()
         store = wis2.vedere(store)                    # hărțile: valorile lipsă din WIS2; arhiva de pe disc rămâne numai EUMETNET și buletin
     except Exception as e:
         log.warning("WIS2 nu a putut fi folosit (%s: %s)", type(e).__name__, e)
@@ -1919,6 +1920,10 @@ def update():
             R = np.where(srcm == 1, o, np.where(srcm == 2, a, np.nan)).astype(np.float32)
             try:
                 hq = hourly_qpe(R, slon, slat, gp, key, verbose=k <= 3, T=ta)
+                if store is not baza:                  # și analiza de bază, ca fără WIS2: la ea se întorc produsele după oprire
+                    rb = [baza.get(s["id"], {}).get(key) for s in st]; cb = lambda n: [(x[n] if x and len(x) > n and x[n] is not None else np.nan) for x in rb]
+                    if str((cb(4), cb(2))) != str((gp, ta)):
+                        hourly_qpe(R, slon, slat, cb(4), key, T=cb(2), baza=True)
             except Exception as ex_:
                 log.warning("ora %s: îmbinarea cu pluviometrele a eșuat (%s)", key, ex_)
                 hq = None
