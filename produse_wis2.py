@@ -47,17 +47,19 @@ def camp(d, h, f):
 import radar_galati as rg
 la, lo = np.array([x[3] for x in O["produse"]["st"]], float), np.array([x[2] for x in O["produse"]["st"]], float); G = None
 def grila(j, f, g):
-    q = j["f"].get(f); return None if q is None else (rg._unpack_med(q["d"], g["h"], g["w"]) + q["k0"]) * q["st"]
+    q = j["f"].get(f)
+    if q is None: return None
+    A = (rg._unpack_med(q["d"], g["h"], g["w"]) + q["k0"]) * q["st"]; return np.where(A <= o.MISSING + .5, np.nan, A)       # −99 = celulă fără valoare, nu ploaie
 for m, d in D.items():
     mt = js(d + "/data/meta.js"); g = mt["grid"]; jj = np.round((la - g["lat0"]) / g["dlat"]).astype(int); ii = np.round((lo - g["lon0"]) / g["dlon"]).astype(int); run0 = datetime.strptime(mt["run"], "%Y%m%d%H"); T = {}; H = collections.Counter()
     for h in mt["hours"]:
         j = camp(d, h, 0)
         if not j: continue
         if j.get("day") in O[m]["d"] and "p24" in j["f"] and j["day"] not in T:
-            A = grila(j, "p24", g); r = O[m]["d"][j["day"]].get("r") or [None] * len(la); a = np.array([np.nan if z is None else z for z in r], float); ok = np.isfinite(a); e = np.abs(A[jj, ii][ok] - a[ok]); e = e[e < 900]; T[j["day"]] = "%d st., dif. max %s, total stații %.1f, grilă în aceleași puncte %.1f" % (len(e), round(float(e.max()), 2) if len(e) else "–", np.nansum(a[ok]), A[jj, ii][ok][np.abs(A[jj, ii][ok]) < 900].sum())
+            A = grila(j, "p24", g); r = O[m]["d"][j["day"]].get("r") or [None] * len(la); a = np.array([np.nan if z is None else z for z in r], float); ok = np.isfinite(a); e = np.abs(A[jj, ii][ok] - a[ok]); e = e[np.isfinite(e)]; T[j["day"]] = "%d st., dif. max %s, total stații %.1f, grilă în aceleași puncte %.1f" % (len(e), round(float(e.max()), 2) if len(e) else "–", np.nansum(a[ok]), A[jj, ii][ok][np.isfinite(A[jj, ii][ok])].sum())
         k = (run0 + timedelta(hours=h)).strftime("%Y-%m-%dT%H"); f = "pr" if "pr" in j["f"] else "p1"
         if f in j["f"] and "2026-12-24T03" <= k and k in O["produse"]["h"]:
-            A = grila(j, f, g)[jj, ii]; a = np.array([np.nan if z is None else z for z in O["produse"]["h"][k]["pr"]], float); ok = np.isfinite(a) & (np.abs(A) < 900); H["ore"] += 1; H["stații, mm"] += float(a[ok].sum()); H["harta în aceleași puncte, mm"] += float(A[ok].sum()); H["eroare absolută, mm"] += float(np.abs(A[ok] - a[ok]).sum()); H["valori"] += int(ok.sum())
+            A = grila(j, f, g)[jj, ii]; a = np.array([np.nan if z is None else z for z in O["produse"]["h"][k]["pr"]], float); ok = np.isfinite(a) & np.isfinite(A); H["ore"] += 1; H["stații, mm"] += float(a[ok].sum()); H["harta în aceleași puncte, mm"] += float(A[ok].sum()); H["eroare absolută, mm"] += float(np.abs(A[ok] - a[ok]).sum()); H["valori"] += int(ok.sum())
     print("PRO| harta zilei față de stații, WIS2 %s:" % m, {z: t for z, t in sorted(T.items()) if z >= "2026-12-21"}); print("PRO| hărțile orare din 24.12 03 UTC față de pluviometrele WIS2, WIS2 %s:" % m, {k: round(z, 1) for k, z in H.items()})
 print("PRO| sursele hărților:", {m: collections.Counter("%s:%s" % kv for h in js(d + "/data/meta.js")["hours"] for kv in ((camp(d, h, 0) or {}).get("src") or {}).items() if kv[0] in ("p24", "pr", "p1", "t")).most_common(12) for m, d in D.items()})
 # 4. Drumuri, Inundații, Instabilitate, radar: starea scrisă
