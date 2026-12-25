@@ -12,5 +12,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - run: python3 -u chei_wis2.py
-# rulat 2
+      - run: python3 -u sursa_wis2.py
+# rulat 3
