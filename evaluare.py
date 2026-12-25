@@ -72,11 +72,11 @@ IMGW_GRID = (("ALARO IMGW", "alaro4k0"), ("AROME IMGW", "arome2k0"), ("ICON IMGW
 IMGW_GRIB = (("ALARO IMGW GRIB", "ALARO"), ("AROME IMGW GRIB", "AROME"))
 IMGW_MODELS = [m for m, _ in IMGW_GRID] + [m for m, _ in IMGW_GRIB]
 IMGW_MID = np.array([0, .15, .35, .75, 1.5, 3.5, 7.5, 12.5, 22.5, 30.0])    # mijlocul clasei 0…9 (mm/h)
-# Ploaia orară ALARO, în probă: are dosarul, evidența și sumele ei (PROBA), scrise după ce evaluarea oficială s-a încheiat. Două serii, după proveniență, care nu se amestecă:
+# Ploaia orară ALARO, în probă: are dosarul ei (evaluare_proba, lângă cel oficial), cu evidența și sumele ei, scrise după ce evaluarea oficială s-a încheiat. Două serii, după proveniență, care nu se amestecă:
 # „ALARO orar” = interval de o oră rafinat pe relief (formatul 7 sau rulări date de ANM deja pe oră); „ALARO orar f6” = diferența a două cumuluri
 # deja rafinate (formatul 6). După trecerea paginii la formatul 7, a doua nu mai primește rulări noi.
 ALARO_ORAR, ALARO_ORAR6 = "ALARO orar", "ALARO orar f6"
-PROBA = os.path.join(HERE, "drumuri_date", "evaluare_proba"); PROBA_S, PROBA_LIM_S = 60, 420      # secunde: timpul probei; proba nu mai pornește dacă evaluarea oficială a trecut de 7 minute (limita procesului e 10)
+PROBA_S, PROBA_LIM_S = 60, 420      # secunde: timpul probei; proba nu mai pornește dacă evaluarea oficială a trecut de 7 minute (limita procesului e 10)
 RAW_DAYS = 8                                          # la prima rulare se refac și rulările din ultimele 8 zile
 POND_MIN_N = 3000                                     # comparații pe model și parametru (≈ o zi și jumătate de rulări)
 POND_MIN_DAYS = 5                                     # zile distincte cu comparații, înainte de ponderile după eroare
@@ -397,12 +397,12 @@ def capture_alaro_orar(ids, slon, slat, deadline):
 
 
 def proba_alaro(ids, slon, slat, store, t_start):
-    """ploaia orară ALARO, reținută și verificată în dosarul ei (PROBA): aceleași funcții ca oficialul, alte fișiere. Rulează după ce evaluarea
+    """ploaia orară ALARO, reținută și verificată în dosarul ei: aceleași funcții ca oficialul, alte fișiere. Rulează după ce evaluarea
        oficială și-a scris rezultatele, cu timpul ei, deci nu poate schimba comparațiile, zilele, ponderile sau capturile oficiale"""
     global ED
     if time.time() - t_start > PROBA_LIM_S:
         log.info("proba ALARO: amânată, evaluarea oficială a durat prea mult"); return
-    oficial, ED = ED, PROBA
+    oficial, ED = ED, ED + "_proba"
     try:
         os.makedirs(ED, exist_ok=True); aplica_tranzactia(); evid_porneste()
         days, hours = load_json(os.path.join(ED, "zile.json"), {}), load_json(os.path.join(ED, "ore.json"), {})

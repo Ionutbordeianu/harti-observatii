@@ -166,13 +166,13 @@ class Evaluare(unittest.TestCase):
         for caz in ("fara", "cu", "eroare"):
             ordine.clear()
             with tempfile.TemporaryDirectory() as d:
-                E, O, P = (os.path.join(d, x) for x in ("evaluare", "pagina", "proba")); os.makedirs(E); e.save_json(os.path.join(E, "zile.json"), zile)
+                E, O, P = (os.path.join(d, x) for x in ("evaluare", "pagina", "evaluare_proba")); os.makedirs(E); e.save_json(os.path.join(E, "zile.json"), zile)
 
                 def orar(*a):
                     self.assertTrue(os.path.exists(os.path.join(O, "ponderi.js"))); self.assertEqual(e.ED, P); prinde(e.ALARO_ORAR, .4)()
                     if caz == "eroare":
                         raise RuntimeError("probă")
-                with mock.patch.multiple(e, ED=E, OUTE=O, PROBA=P, STORE=os.path.join(d, "a.json"), stations=lambda: (ids, np.zeros(2), np.zeros(2), ids), obs_value=lambda s, tt, v: .2 if v == "P" else None, repara=lambda a, b: (a, b), copie_lim=lambda: 0,
+                with mock.patch.multiple(e, ED=E, OUTE=O, STORE=os.path.join(d, "a.json"), stations=lambda: (ids, np.zeros(2), np.zeros(2), ids), obs_value=lambda s, tt, v: .2 if v == "P" else None, repara=lambda a, b: (a, b), copie_lim=lambda: 0,
                                          capture_radar=prinde("", 0), capture_drumuri=prinde("", 0), capture_openmeteo=prinde("ICON", .1), capture_models=prinde("ALARO", .3), capture_raw=prinde("", 0), capture_imgw=prinde("", 0),
                                          capture_alaro_orar=orar, **({"proba_alaro": lambda *a: None} if caz == "fara" else {})):
                     e.save_json(e.STORE, {i: {"x": 1} for i in ids}); e.main(); self.assertEqual(e.ED, E)
