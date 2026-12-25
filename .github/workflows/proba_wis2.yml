@@ -38,7 +38,10 @@ jobs:
             _ultima_inund.txt
           key: stare-${{ github.run_id }}
           restore-keys: stare-
-      - run: cp arhiva_orara.json wis2/ && (cd wis2 && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt && wc -l SHA256SUMS.txt)
-      - uses: actions/upload-artifact@v4
+      - run: python -u compara_wis2.py
+      - if: ${{ !cancelled() }}
+        run: cp arhiva_orara.json wis2/ && (cd wis2 && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt && wc -l SHA256SUMS.txt)
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
         with: {name: wis2_romania, path: wis2, retention-days: 90}
-# rulat 2
+# rulat 3
