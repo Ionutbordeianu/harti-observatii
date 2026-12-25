@@ -1,0 +1,26 @@
+name: Maximul ALARO și meteogramele, formatul 7 (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/maxim_f7.yml]
+permissions:
+  contents: read
+jobs:
+  maxim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - run: |
+          for x in "nou gh-pages" "vechi backup/pr1-pages-20261225" "cod main"; do set -- $x; git clone -q --depth 1 -b $2 https://github.com/Ionutbordeianu/harti-meteo.git /tmp/$1; echo "MAX| $1 $(git -C /tmp/$1 log -1 --format='%H %cI')"; done
+          git clone -q --depth 1 https://github.com/Ionutbordeianu/harti-observatii.git /tmp/obs
+          cd /tmp/cod && python -u $GITHUB_WORKSPACE/_proba/maxim_f7.py /tmp/nou /tmp/vechi /tmp/obs 2026122300
+      - if: ${{ !cancelled() }}
+        run: npm install --no-save --ignore-scripts --prefix /tmp/pw playwright-core@1.62.1 >/dev/null && NODE_PATH=/tmp/pw/node_modules CHROME=$(which google-chrome) node _proba/pagini_det.cjs
+# rulat 1
