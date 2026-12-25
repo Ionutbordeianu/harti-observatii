@@ -1,0 +1,16 @@
+name: Notificările WIS2 ale ANM (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/asculta_wis2.yml]
+permissions:
+  contents: read
+jobs:
+  asculta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: pip install --quiet paho-mqtt && python3 -u asculta_wis2.py
+# rulat 1
