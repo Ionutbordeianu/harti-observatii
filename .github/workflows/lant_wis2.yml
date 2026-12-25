@@ -1,0 +1,108 @@
+name: WIS2 - revenirea EUMETNET și produsele, pe copia reală (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/lant_wis2.yml]
+permissions:
+  contents: read
+jobs:
+  revenire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _ramura, ref: 87f9bdcd881566730230efaa97cdf9fef0f5b017, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: 5ef0c28a4637f9d95cf686800fd7eff943aa6aee, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs pytest
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set complet de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - name: Starea reală, copiată în fiecare arbore
+        run: |
+          rm -rf .git; mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_ramura|_main|_stare|_produse)$'); do mv "$x" _stare/; done
+          cp _main/schimb.py . && python -c "from pathlib import Path; import schimb,os; os.replace('_produse','_stare/_produse') if os.path.exists('_produse') else 0; print('produse:', schimb.apply_products('_stare'))"
+          for d in _main _ramura; do cp -a _stare/. $d/; done; ls _stare
+      - name: Mesajele WIS2
+        run: cd _ramura && for i in 1 2 3; do WIS2_MOD=arhiva python -c "import logging,wis2,time;logging.basicConfig(level=20);t=time.time();print('WIS| nou, corecții:',wis2.actualizeaza(),'%.0f s'%(time.time()-t))"; done; ls -l drumuri_date/wis2; python -c "import wis2,collections;A=wis2.citeste();print('WIS|',len(A),'ore',sum(map(len,A.values())),'mesaje; cu conținut schimbat',sum('c' in x for y in A.values() for x in y.values()),'urme',sum('u' in x for y in A.values() for x in y.values()))"
+      - run: cd _ramura && python -m pytest -q test_wis2.py test_buletin.py test_eumetnet_rezerva.py test_evaluare_partial.py test_recuperare.py test_alaro_ploaie.py
+      - run: python -u _proba/revenire_wis2.py _main _ramura
+  produse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _ramura, ref: 87f9bdcd881566730230efaa97cdf9fef0f5b017, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: 5ef0c28a4637f9d95cf686800fd7eff943aa6aee, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs pytest
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set complet de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - name: Starea reală, copiată în fiecare arbore
+        run: |
+          rm -rf .git; mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_ramura|_main|_stare|_produse)$'); do mv "$x" _stare/; done
+          cp _main/schimb.py . && python -c "from pathlib import Path; import schimb,os; os.replace('_produse','_stare/_produse') if os.path.exists('_produse') else 0; print('produse:', schimb.apply_products('_stare'))"
+          for d in _ramura; do cp -a _stare/. $d/; done; ls _stare
+      - name: Mesajele WIS2
+        run: cd _ramura && for i in 1 2 3; do WIS2_MOD=arhiva python -c "import logging,wis2,time;logging.basicConfig(level=20);t=time.time();print('WIS| nou, corecții:',wis2.actualizeaza(),'%.0f s'%(time.time()-t))"; done; ls -l drumuri_date/wis2; python -c "import wis2,collections;A=wis2.citeste();print('WIS|',len(A),'ore',sum(map(len,A.values())),'mesaje; cu conținut schimbat',sum('c' in x for y in A.values() for x in y.values()),'urme',sum('u' in x for y in A.values() for x in y.values()))"
+      - run: cp -a _ramura _oprit && python -u _proba/produse_wis2.py _oprit _ramura
+# rulat 1
