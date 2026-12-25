@@ -1,0 +1,77 @@
+name: Copia completă înainte de integrare (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/copie_completa.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  copie:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set complet de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - name: Codul și paginile publicate, din ambele depozite
+        run: |
+          mkdir _git
+          for r in harti-observatii harti-meteo; do
+            git clone -q https://github.com/Ionutbordeianu/$r.git --branch main --single-branch _c && git -C _c bundle create $PWD/_git/$r-main.bundle main && git -C _c rev-parse HEAD > _git/$r-main.sha && rm -rf _c
+            git clone -q --depth 1 -b gh-pages https://github.com/Ionutbordeianu/$r.git _c && git -C _c rev-parse HEAD > _git/$r-pages.sha && git -C _c rev-parse 'HEAD^{tree}' > _git/$r-pages.tree && git -C _c archive HEAD | zstd -q -3 -T0 -o _git/$r-pages.tar.zst && rm -rf _c
+          done; head _git/*.sha
+      - name: Niciun jeton în copie
+        run: "! grep -rlEa 'gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}' --exclude-dir=_git . "
+      - name: Arhiva și amprentele
+        run: |
+          shopt -s nullglob dotglob; mkdir _copie; L=(); for x in *; do case $x in _git|_copie) ;; *) L+=("$x");; esac; done; printf '%s\n' "${L[@]}"
+          find "${L[@]}" -type f -print0 | sort -z | xargs -0 sha256sum > _copie/stare.sha256; wc -l _copie/stare.sha256; du -sh "${L[@]}"
+          tar cf - "${L[@]}" | zstd -q -3 -T0 -o _copie/stare.tar.zst; mv _git/* _copie/; (cd _copie && sha256sum * > /tmp/S && mv /tmp/S SHA256SUMS.txt && cat SHA256SUMS.txt && ls -l)
+      - uses: actions/upload-artifact@v4
+        with: {name: copie_completa, path: _copie, retention-days: 90, compression-level: 0}
+  restaurare:
+    needs: copie
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: copie_completa, path: _copie}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy
+      - run: |
+          cd _copie; sha256sum -c SHA256SUMS.txt; mkdir ../_stare; zstd -dcq stare.tar.zst | tar x -C ../_stare; (cd ../_stare && sha256sum --quiet -c ../_copie/stare.sha256 && echo "toate fișierele stării sunt identice: $(wc -l < ../_copie/stare.sha256)")
+          for r in harti-observatii harti-meteo; do
+            git clone -q $r-main.bundle -b main ../_cod_$r; test "$(git -C ../_cod_$r rev-parse HEAD)" = "$(cat $r-main.sha)" && echo "cod $r $(cat $r-main.sha)"
+            mkdir ../_pag_$r; zstd -dcq $r-pages.tar.zst | tar x -C ../_pag_$r; cd ../_pag_$r; git init -q .; git add -A -f; T=$(git write-tree); cd ../_copie; test "$T" = "$(cat $r-pages.tree)" && echo "pagini $r $(cat $r-pages.sha), arbore identic"
+          done
+      - run: cp _proba/verifica_copia.py _cod_harti-observatii/ && cd _cod_harti-observatii && python verifica_copia.py ../_stare ../_pag_harti-observatii ../_pag_harti-meteo
+# rulat 1
