@@ -1,0 +1,44 @@
+name: Observații ANM prin WIS2 - OMM (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/proba_wis2.yml]
+permissions:
+  contents: read
+jobs:
+  wis2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install --quiet numpy eccodes
+      - run: python -u salveaza_wis2.py
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - run: cp arhiva_orara.json wis2/ && (cd wis2 && find . -type f ! -name SHA256SUMS.txt | sort | xargs sha256sum > SHA256SUMS.txt && wc -l SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with: {name: wis2_romania, path: wis2, retention-days: 90}
+# rulat 1
