@@ -597,6 +597,11 @@ def update_store():
                          arhiva=os.path.join(HERE, "drumuri_date", "evaluare", "buletin_ore.json"))
     except Exception as e:
         log.warning("buletinul ANM nu a putut fi folosit (%s)", e)
+    try:                                              # orele fără EUMETNET, complete (și rafala, ploaia), din rețeaua OMM (wis2.py)
+        import wis2
+        wis2.completeaza(store, sorted(w for w, r in store.items() if r and w.startswith("0-20000-0-15")))
+    except Exception as e:
+        log.warning("WIS2 nu a putut fi folosit (%s: %s)", type(e).__name__, e)
     lim = (datetime.now(timezone.utc) - timedelta(days=DAYS + 2)).strftime("%Y-%m-%dT%H")
     for wsi in list(store):
         store[wsi] = {t: v for t, v in store[wsi].items() if t >= lim}
