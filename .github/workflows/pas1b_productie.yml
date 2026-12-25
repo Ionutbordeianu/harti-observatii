@@ -1,0 +1,77 @@
+name: Pasul 1b în producție (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/pas1b_productie.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  BAZA: ""
+jobs:
+  bilant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # codul din producție, exact versiunea integrată; scripturile de verificare vin separat din ramura de probă
+      - uses: actions/checkout@v4
+        with:
+          ref: 81cbe9332d46ab2242fa691027de91a30a77e125
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: _proba
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - run: cp _proba/copie_stare.py _proba/bilant_1b.py .
+      # starea reală se citește; în acest flux nu există niciun pas care să o salveze sau să o șteargă
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set complet de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - name: Copia stării și răspunsul EUMETNET
+        run: python -u copie_stare.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: copie_evaluare
+          path: _copie_siguranta
+          retention-days: 90
+      - name: Copia de dinainte
+        if: ${{ env.BAZA != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: copie_evaluare
+          path: _baza
+          run-id: ${{ env.BAZA }}
+          github-token: ${{ github.token }}
+      - name: Bilanțul
+        if: ${{ env.BAZA != '' }}
+        run: (cd _baza && sha256sum --quiet -c SHA256SUMS.txt) && python -u bilant_1b.py _baza
+# rulat 2026-12-25T07:41:40Z
