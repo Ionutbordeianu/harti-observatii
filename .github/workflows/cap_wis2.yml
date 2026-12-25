@@ -1,0 +1,46 @@
+name: Ramura WIS2 pe arhiva reală (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/cap_wis2.yml]
+permissions:
+  contents: read
+jobs:
+  cap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: a4702638f48e16e693a73e2aab295c698bdc356b, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs pytest
+      - run: python -m pytest -q test_wis2.py test_buletin.py test_eumetnet_rezerva.py test_evaluare_partial.py
+      - run: pip install --quiet eccodes
+      - run: cp _proba/salveaza_wis2.py _proba/cap_wis2.py .
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - run: python -u cap_wis2.py
+# rulat 1
