@@ -256,17 +256,20 @@ def precip_hour(mi, run, sub, vt, base):
     """intensitatea medie (mm/h) a modelului în ora care se încheie la vt, pe grila comună"""
     meta = meta_of(mi, run, sub); g = meta["grid"]
     lt = (vt - base).total_seconds() / 3600.0 - 0.5
-    for (a, b), h in zip(meta["pint"], meta["hours"]):
-        if a <= lt < b:
-            try:
-                f = jload(rg._sm_text(mi, "%s/h%02d.js" % (run, h), sub), 2)["f"]["prectot"]
-            except Exception:
-                return None
-            P = dec(f, g["h"], g["w"]) / float(b - a)
-            yy = (ULAT[:, None] - g["lat0"]) / g["dlat"] + 0 * ULON[None, :]
-            xx = (ULON[None, :] - g["lon0"]) / g["dlon"] + 0 * ULAT[:, None]
-            return np.maximum(rg.bilinear(P, yy, xx, edge=True), 0.0)
-    return None
+    x = rg.sm_interval(meta, lt)                       # ALARO: cantitatea orei, nu cumulul de la începutul rulării împărțit la orele scurse
+    if x is None:
+        return None
+    h, h0, ore = x
+
+    def camp(hh):
+        return dec(jload(rg._sm_text(mi, "%s/h%02d.js" % (run, hh), sub), 2)["f"]["prectot"], g["h"], g["w"])
+    try:
+        P = (camp(h) if h0 is None else np.maximum(camp(h) - camp(h0), 0.0)) / ore
+    except Exception:
+        return None
+    yy = (ULAT[:, None] - g["lat0"]) / g["dlat"] + 0 * ULON[None, :]
+    xx = (ULON[None, :] - g["lon0"]) / g["dlon"] + 0 * ULAT[:, None]
+    return np.maximum(rg.bilinear(P, yy, xx, edge=True), 0.0)
 
 
 def env_at(mi, run, sub, base, vt):

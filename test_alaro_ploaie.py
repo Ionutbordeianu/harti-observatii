@@ -119,6 +119,50 @@ class Radar(unittest.TestCase):
                 for f in os.listdir(d):                                        # numele noi sunt recunoscute la curățare
                     self.assertTrue(re.match(r"nwp_([A-Za-z]+)_(\d{10})_h\d{3}(?:_\w+)?\.npy$", f.replace("_x_", "_2026122400_")))
 
+    def cazuri(self, extra=None):
+        """rulări de probă pentru drumuri.py și instabilitate.py: cumul, ore, pași mixți → ploaia fiecărei ore"""
+        import radar_galati as r
+        baza = datetime(2026, 12, 24, tzinfo=timezone.utc); g = {"w": 4, "h": 3, "lat0": 43, "lon0": 20, "dlat": 1, "dlon": 1}
+        for pint, P, x in (([[0, n] for n in range(1, 6)], CUM, ORA), ([[n - 1, n] for n in range(1, 6)], ORA, ORA), ([[0, 1], [1, 2], [2, 5]], [.2, .1, 3], [.2, .1, None, None, 1])):
+            hh = [b for _, b in pint]; Z = [p / 2 for p in P]                    # ninsoarea: jumătate din cantitate
+            text = {("2026122400/h%02d.js" % h): "w=window.M||{};window.M[%d]=" % h + json.dumps({"f": {"prectot": dict(camp(p), p1=q[0], p2=q[1]), "lssnow": dict(camp(z), p1=q[0], p2=q[1])}}) + ";" for h, p, z, q in zip(hh, P, Z, pint)}
+            for calc in ([], ["lssnow"]):
+                k = (1, "2026122400", "data"); meta = {"pint": pint, "hours": hh, "grid": g, "derived": calc, **(extra or {})}
+                with tempfile.TemporaryDirectory() as d, mock.patch.object(r, "CACHE", d), mock.patch.dict(r._SMR, {k: {"meta": meta, "base": baza, "h": {}, "fj": 0, "fi": 0}}), \
+                        mock.patch.object(r, "_sm_text", lambda mi, rel, sub="data": text[rel]), mock.patch.object(r, "_unpack_med", lambda x, h, w: np.zeros((h, w))), mock.patch.object(r, "bilinear", lambda a, j, i, **q: np.asarray(a)):
+                    yield r, k, meta, baza, x, d
+
+    def test_drumuri(self):
+        import drumuri as dr
+        for r, k, meta, baza, x, d in self.cazuri():
+            for _ in "12":                                                      # a doua oară din fișierele păstrate
+                dr._MF.clear()
+                for h in meta["hours"]:
+                    self.assertAlmostEqual(float(dr.mfield(k, h, "prectot").mean()), x[h - 1], 2); self.assertAlmostEqual(float(dr.mfield(k, h, "lssnow").mean()), x[h - 1] / 2, 2)
+        dr._MF.clear()
+
+    def test_instabilitate(self):
+        import instabilitate as ins
+        for r, k, meta, baza, x, d in self.cazuri():
+            with mock.patch.object(ins, "meta_of", lambda *a: meta), mock.patch.object(ins, "dec", lambda f, h, w: np.full((h, w), f["k0"] * f["st"])):
+                for h in meta["hours"]:
+                    self.assertAlmostEqual(float(ins.precip_hour(*k, baza + timedelta(hours=h), baza).mean()), x[h - 1], 2)
+                self.assertIsNone(ins.precip_hour(*k, baza + timedelta(hours=9), baza))
+
+    def test_campurile_vechi_nu_se_mai_citesc(self):
+        """aceeași rulare: codul vechi a păstrat pe disc cumulul împărțit; nici acum, nici după formatul 7 al paginii nu se refolosește"""
+        import drumuri as dr
+        for extra in (None, {"format": 7}):
+            for r, k, meta, baza, x, d in self.cazuri(extra):
+                if len(x) != len(meta["hours"]) or (extra is None and meta["pint"][1][0]):
+                    continue
+                for h in meta["hours"][1:]:
+                    np.save(os.path.join(d, "nwp_ALARO_2026122400_h%03d.npy" % h), np.full((r.PH, r.PW), 99, np.float16)); np.save(os.path.join(d, "nwpd_ALARO_2026122400_h%03d_prectot.npy" % h), np.full((3, 4), 99, np.float16))
+                dr._MF.clear()
+                for h in meta["hours"][1:]:
+                    self.assertAlmostEqual(float(r.sm_rate(k, baza + timedelta(hours=h - .5)).mean()), x[h - 1], 2); self.assertAlmostEqual(float(dr.mfield(k, h, "prectot").mean()), x[h - 1], 2)
+        dr._MF.clear()
+
 
 if __name__ == "__main__":
     unittest.main()

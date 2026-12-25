@@ -3370,6 +3370,12 @@ def sm_interval(meta, lt):
     return None
 
 
+def sm_ora(mi, meta, h0):
+    """sufixul câmpurilor de ploaie orară ALARO păstrate pe disc: cele vechi, din cumul, au numele fără el și nu se mai citesc, nici după ce
+       pagina trece aceeași rulare la formatul 7 (intervale de o oră)"""
+    return "_ora" if h0 is not None or SM_MODELS[mi][0] == "ALARO" and meta.get("format", 0) >= 7 else ""
+
+
 def sm_rate(k, t):
     """intensitatea medie (mm/h) a intervalului de ieșire care conține t, pe fereastra paginii (NaN în afara modelului);
        câmpurile decodate se păstrează pe disc (radar_cache/nwp_*), ca rulările următoare să nu le decodeze din nou"""
@@ -3380,8 +3386,7 @@ def sm_rate(k, t):
         return None
     h, h0, ore = x
     if h not in R["h"]:
-        # „_ora”: diferența a două termene; câmpurile vechi, din cumul, au numele fără el și nu se mai citesc
-        p = os.path.join(CACHE, "nwp_%s_%s_h%03d%s.npy" % (SM_MODELS[mi][0], run, h, "" if h0 is None else "_ora"))
+        p = os.path.join(CACHE, "nwp_%s_%s_h%03d%s.npy" % (SM_MODELS[mi][0], run, h, sm_ora(mi, meta, h0)))
         F = np.load(p).astype(np.float32) if os.path.exists(p) else None
         if F is not None and F.shape == (PH, PW):                    # (câmp decupat pe fereastra de acum)
             R["h"][h] = F
