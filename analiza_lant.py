@@ -16,9 +16,11 @@ exact = pe(lambda k: (S6[:, k:k + 6] / H(k)[None, :, None]).sum(1)); print("23.1
 vechi[z23] = exact[z23]; jos[z23] = exact[z23]; sus[z23] = exact[z23]
 nou = pe(lambda k: S7[:, k + 5]); nou[z23] = pe(lambda k: S7[:, k:k + 6].sum(1))[z23]
 F["producția de azi (lanț complet, formatul 6)"] = vechi; F["  aceeași, pagini orare, limita de jos"] = jos; F["  aceeași, pagini orare, limita de sus"] = sus; F["corectat (lanț complet, formatul 7)"] = nou
-F["corectat, cititorul din PR pe formatul 6"] = pe(lambda k: np.clip(S6[:, k + 5] - S6[:, k - 1], 0, None)); F["corectat, cumul brut (raportul dinainte)"] = pe(lambda k: C[:, k + 5] - C[:, k - 1])
+cit6 = pe(lambda k: np.clip(S6[:, k + 5] - S6[:, k - 1], 0, None)); cit6[z23] = pe(lambda k: np.clip(np.diff(S6[:, k - 1:k + 6], axis=1), 0, None).sum(1))[z23]      # pe pagini orare cititorul adună diferențele pozitive ale fiecărei ore
+F["corectat, cititorul din PR pe formatul 6"] = cit6; F["corectat, cumul brut (raportul dinainte)"] = pe(lambda k: C[:, k + 5] - C[:, k - 1])
 for m, nm in enumerate(M): F[nm] = pe(lambda k: P[m][:, k:k + 6].sum(1))
 part = pe(lambda k: np.nansum(Y[:, k:k + 6], 1)); tot = pe(lambda k: np.isfinite(Y[:, k:k + 6]).all(1)); com = np.logical_and.reduce([np.isfinite(x) for x in F.values()])
+far = lambda h, fa: "%.0f%%" % (100 * fa / (h + fa)) if h + fa else "–"      # fără nicio prognoză de ploaie FAR nu e definit
 csi = lambda c: c[..., 0] / np.maximum(c[..., :3].sum(-1), 1)
 def boot(x, y):
     i = rng.integers(0, len(x), (10000, len(x))); d = csi(x[i].sum(1)) - csi(y[i].sum(1)); return "%+.3f [%+.3f; %+.3f]" % (csi(x.sum(0)) - csi(y.sum(0)), *np.percentile(d, [2.5, 97.5]))
@@ -26,9 +28,9 @@ print("rulări %d (%s … %s), cazuri comune %d" % (len(R), R[0], R[-1], com.sum
 for thr in (.1, .5, 1, 5):
     da, nu = com & (part >= thr - 1e-6), com & tot & (part < thr - 1e-6); D = {}; print("\n≥ %g mm în 6 h: cu ploaie %d, fără %d" % (thr, da.sum(), nu.sum()))
     for nm, x in F.items():
-        f = x >= thr - 1e-6; c = np.array([[(f & da)[n].sum(), (~f & da)[n].sum(), (f & nu)[n].sum()] for n in range(len(R))], float); D[nm] = c; h, mi, fa = c.sum(0); print("  %-44s POD %3.0f%%  FAR %3.0f%%  CSI %.3f  (%d/%d, false %d)" % (nm, 100 * h / (h + mi), 100 * fa / max(h + fa, 1), csi(c.sum(0)), h, h + mi, fa))
+        f = x >= thr - 1e-6; c = np.array([[(f & da)[n].sum(), (~f & da)[n].sum(), (f & nu)[n].sum()] for n in range(len(R))], float); D[nm] = c; h, mi, fa = c.sum(0); print("  %-44s POD %3.0f%%  FAR %4s  CSI %.3f  (%d/%d, false %d)" % (nm, 100 * h / (h + mi), far(h, fa), csi(c.sum(0)), h, h + mi, fa))
     n = list(D); print("  ΔCSI corectat (lanț complet) față de: producția %s | limita de jos %s | limita de sus %s | ICON %s | cititorul pe formatul 6 %s" % tuple(boot(D[n[3]], D[k]) for k in (n[0], n[1], n[2], "ICON", n[4])))
 o = Y[z23]; ok = np.isfinite(o) & np.isfinite(S6[z23]) & np.isfinite(S7[z23]) & ((np.arange(1, 31) % 3 > 0)[:, None]) & (np.arange(1, 31) >= 5)[:, None]; r6 = S6[z23] / np.arange(1, 31)[:, None]; print("\n23.12, oră cu oră (+5…+30, fără orele sinoptice), cazuri %d; exact algoritmul din producție" % ok.sum())
 for thr in (.1, .5):
     for nm, x in (("producția", r6), ("corectat", S7[z23]), ("ICON", P[M.index("ICON")][z23])):
-        f, w = (x >= thr - 1e-6) & ok, (o >= thr - 1e-6) & ok; h, mi, fa = (f & w).sum(), (~f & w).sum(), (f & ~w & ok).sum(); print("  ≥%g mm/h %-10s POD %3.0f%% FAR %3.0f%% CSI %.3f (%d/%d)" % (thr, nm, 100 * h / max(h + mi, 1), 100 * fa / max(h + fa, 1), h / max(h + mi + fa, 1), h, h + mi))
+        f, w = (x >= thr - 1e-6) & ok, (o >= thr - 1e-6) & ok; h, mi, fa = (f & w).sum(), (~f & w).sum(), (f & ~w & ok).sum(); print("  ≥%g mm/h %-10s POD %3.0f%% FAR %4s CSI %.3f (%d/%d)" % (thr, nm, 100 * h / max(h + mi, 1), far(h, fa), h / max(h + mi + fa, 1), h, h + mi))
