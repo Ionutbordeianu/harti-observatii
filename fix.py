@@ -149,15 +149,23 @@ def radar(M, B, V, S, arh):
 
 PASI = (("obs_harti.py", {}), ("drumuri.py", {}), ("drumuri.py", {"DRUM_ZONA": "tara"}), ("inundatii_tara.py", {}), ("evaluare.py", {}))
 def moduri(M, B, S):
-    SEC = {"main": ["oprit"] * 3, "arhiva": ["arhiva"] * 3, "produse": ["produse"] * 3, "trecere": ["produse", "oprit", "oprit"], "invers": ["oprit", "produse", "oprit"], "pauza_t": ["", "oprit", "oprit"], "pauza_i": ["oprit", "", "oprit"]}      # pauza_*: codul din main, cu drumurile neactualizate la pasul în care celălalt arbore are WIS2 pornit
+    SEC = {"main": ["oprit"] * 3, "arhiva": ["arhiva"] * 3, "produse": ["produse"] * 3, "trecere": ["produse", "oprit", "oprit"], "invers": ["oprit", "produse", "oprit"], "pauza_t": ["", "oprit", "oprit"], "pauza_i": ["oprit", "", "oprit"]}      # pauza_*: codul din main, rulat la fel la fiecare pas, dar cu starea drumurilor readusă la cea dinaintea pasului în care celălalt arbore are WIS2 pornit: exact ce trebuie să lase în urmă WIS2
+    SEC = {n: x for n, x in SEC.items() if n in os.environ.get("ARBORI", " ".join(SEC)).split()}; STARE = [a + "/" + b for a, L in (("drumuri_date", ("stare_drum_v2", "stare_troiene", "stare_drum_500m_v2", "ploaie_ore")), ("drumuri_date/tara", ("stare_drum_v2", "stare_troiene", "ploaie_ore_tara"))) for b in (x + ".npz" for x in L)]
     D = {n: arbore("T_" + n, M if n == "main" or n.startswith("pauza") else B, S) for n in SEC}; T0 = int(time.time()) // 60 * 60; doar = ("data", "arhiva_orara.json", "drumuri", "drumuri_date", "rezultate_precipitatii", "inundatii", "radar_cache")
     OF = r"^arhiva_orara\.json$|^drumuri_date/(evaluare|evaluare_pagina|evaluare_proba)/|^drumuri_date/verif_modele\.json$|^radar_cache/(nl_|verif|inst_)"
     for k in range(3):
         T = T0 + 2100 * k; print("FIX| ===== pasul %d, ceas %s UTC" % (k + 1, time.strftime("%d.%m %H:%M", time.gmtime(T))), {n: s[k] for n, s in SEC.items()})
+        PZ = [n for n in SEC if not SEC[n][k]]
+        for n in PZ:
+            for f in STARE:
+                if os.path.exists(D[n] + "/" + f): shutil.copy2(D[n] + "/" + f, D[n] + "/" + f + ".inainte")
         for sc, ex_ in PASI:
             c = [ruleaza(D["main"], "oprit", T, sc, "1", ex_)]
-            with ThreadPoolExecutor(4) as ex: c += list(ex.map(lambda n: ruleaza(D[n], SEC[n][k] or "oprit", T, sc, "0", ex_) if SEC[n][k] or sc in ("obs_harti.py", "evaluare.py") else 0, [n for n in SEC if n != "main"]))
+            with ThreadPoolExecutor(4) as ex: c += list(ex.map(lambda n: ruleaza(D[n], SEC[n][k] or "oprit", T, sc, "0", ex_), [n for n in SEC if n != "main"]))
             v("%s%s: toate rulările s-au încheiat" % (sc, " (țara)" if ex_ else ""), not any(c), c)
+        for n in PZ:
+            for f in STARE:
+                p = D[n] + "/" + f; os.replace(p + ".inainte", p) if os.path.exists(p + ".inainte") else os.path.exists(p) and os.remove(p)
         X = {n: {q: z for q, z in amprente(d, doar).items()} for n, d in D.items()}; o = lambda F: {q: z for q, z in F.items() if re.search(OF, q)}
         for n in SEC:
             if n == "main" or n.startswith("pauza"): continue
@@ -167,7 +175,9 @@ def moduri(M, B, S):
             elif SEC[n][k] == "oprit": print("FIX| %s %s:" % ("✅" if not q else "·", "după oprire, " + T_), pe_fel(q)); ultim = q
             else: print("FIX| ", T_ + ":", pe_fel(q))
             if SEC[n][k] == "oprit" and "produse" in SEC[n][:k]:
-                p = "pauza_t" if n == "trecere" else "pauza_i"; q = [z for z in deosebiri(X[p], X[n]) if not re.search(r"(^|/)wis2_", z)]; v("%s: după oprire, toate cele %d fișiere sunt ca în main cu aceeași pauză a drumurilor" % (n, len(X[p])), not q, "%d %s" % (len(q), pe_fel(q)) if q else "")
+                p = "pauza_t" if n == "trecere" else "pauza_i"; q = [z for z in deosebiri(X[p], X[n]) if not re.search(r"(^|/)wis2_", z)]
+                c = [z for z in q if "/nwpd_" in z]; print("FIX|      câmpuri de model decodate, păstrate ca să nu fie citite din nou: %d numai într-un arbore, %d cu alt conținut" % (sum((z in X[p]) != (z in X[n]) for z in c), sum(z in X[p] and z in X[n] for z in c))); q = [z for z in q if z not in c or z in X[p] and z in X[n]]
+                v("%s: după oprire, toate cele %d fișiere sunt ca în main cu starea drumurilor dinaintea WIS2" % (n, len(X[p])), not q, "%d %s" % (len(q), pe_fel(q)) if q else "")
                 w = [z for z in X[n] if re.search(r"(^|/)wis2_", z)]; print("FIX|      fișiere WIS2 rămase pe disc, necitite cu WIS2 oprit:", len(w), pe_fel(w))
 
 
