@@ -4645,7 +4645,7 @@ def yw_station_vals(store, st, k, idx):
 _YWS = {}
 
 
-def yw_snow():
+def yw_snow(produse=False):
     """unde ninge la sol (T < 0 °C) pe toată grila: aceeași temperatură ca tipul precipitației (met_points: analiza
        de pe hartă sau stațiile ANM aduse la relief); o dată pe oră de stații (păstrată în radar_cache). Unde nu e
        temperatură (departe de stații), corecția se aplică, ca în test_yw.py."""
@@ -4661,6 +4661,8 @@ def yw_snow():
         if key in _YWS:
             return _YWS[key]
         p = os.path.join(CACHE, "yw_ninsoare.npz")
+        if produse:                               # aceeași mască (temperatura nu vine din WIS2), dar starea de bază nu primește un fișier în plus
+            p = wis2.cale_stare(p)
         try:
             with np.load(p) as d:
                 if str(d["key"]) == key and d["snow"].shape == GLAT.shape:
@@ -4714,7 +4716,7 @@ def yw_factor(now, produse=False):
         return None
     lf = np.clip(np.mean([g[4] for g in got], 0), math.log(0.1), math.log(YW_MAX))
     F = np.exp(lf).astype(np.float32)
-    snow = yw_snow()
+    snow = yw_snow(produse)
     if snow is not None:
         F = np.where(snow, np.float32(1.0), F).astype(np.float32)
     mfb = float(np.exp(np.mean([math.log(max(g[3], 1e-6)) for g in got])))
