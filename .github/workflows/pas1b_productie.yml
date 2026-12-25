@@ -79,4 +79,4 @@ jobs:
       - name: Integritatea oficială după PR 32
         if: ${{ !cancelled() && env.BAZA != '' }}
         run: python -u dupa_integrare.py _baza _vechi
-# rulat 2026-12-25T17:49:36Z
+# rulat 2026-12-25T18:16:37Z
