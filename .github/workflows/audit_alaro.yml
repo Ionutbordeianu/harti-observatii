@@ -27,6 +27,7 @@ jobs:
       - run: cd _ramura && python -m pytest -v test_alaro_ploaie.py test_recuperare.py test_evaluare_partial.py test_eumetnet_rezerva.py test_audit_local.py test_buletin.py
       - run: cd _harti && python -m pytest -v test_ploaie.py
       - run: python -u compara_alaro.py
+      - run: for d in . _main _ramura; do mkdir -p $d/data; curl -sSf https://ionutbordeianu.github.io/harti-observatii/data/stations.js -o $d/data/stations.js; done
       - run: python -u compara_captura.py
   pagina:
     runs-on: ubuntu-latest
@@ -76,4 +77,5 @@ jobs:
         with: {python-version: '3.14'}
       - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs pytest
       - run: test "$(git -C _ramura rev-parse HEAD)" = 137e065ead41bc06eab116125b1e66535c6ca041 && test "$(git -C _harti rev-parse HEAD)" = 087f33d0d420de3bd59648920739b497d5267c43 && echo "SHA verificate"
+      - run: for d in . _main _ramura; do mkdir -p $d/data; curl -sSf https://ionutbordeianu.github.io/harti-observatii/data/stations.js -o $d/data/stations.js; done
       - run: cp _main/*.py _main/*.js* _main/*.npy . 2>/dev/null; git checkout -q -- lant_alaro.py; python -u lant_alaro.py
