@@ -1,14 +1,21 @@
-"""Observațiile orare ale stațiilor ANM din rețeaua OMM (WIS2), rezervă pentru orele pe care EUMETNET nu le aduce.
+"""Observațiile orare ale stațiilor ANM din rețeaua OMM (WIS2), pentru valorile pe care EUMETNET nu le aduce.
 
-25.12.2026: EUMETNET a rămas la 24.12, 02 UTC, dar ANM trimite mai departe fiecare oră, pentru toate cele 160 de stații, în WIS2 (date „core”, fără
-restricții de folosire). Cache-ul global de pe AWS (Met Office / NOAA) păstrează fișierele cel puțin o zi. Regulile:
-  - se completează numai o stație și o oră fără rând EUMETNET (lipsă sau rând din buletin, care nu are rafală și ploaie); un rând EUMETNET nu se atinge;
-  - rândul are 10 coloane, ultima „wis2”: când EUMETNET revine, îl înlocuiește. evaluare.py nu numără oficial asemenea rânduri, deci ponderile nu se schimbă;
-  - ANM retrimite uneori ora, corectată, sub alt nume: se folosește ultima versiune publicată, întreagă. Un mesaj fără temperatură nu se folosește;
-  - ce nu este raportat rămâne lipsă, niciodată zero; stația și ora din mesaj trebuie să fie cele din numele fișierului;
-  - mesajele sunt BUFR 4 cu șablonul 301150 + 307096; orice alt șablon se refuză, nu se ghicește.
-Valorile sunt la 0,1 (EUMETNET rotunjește vântul la 1 m/s, direcția la 10°, ploaia de la 1 mm în sus la mm întregi)."""
+25.12.2026: EUMETNET a rămas la 24.12, 02 UTC, dar ANM trimite mai departe fiecare oră, pentru toate cele 160 de stații, în WIS2 (politica de date „core”).
+Cache-ul global de pe AWS (Met Office / NOAA, pentru OMM) ține fișierele 24–48 h.
+
+Două arhive, care nu se amestecă:
+  - arhiva_orara.json rămâne numai a EUMETNET și a buletinului, scrisă exact ca înainte. evaluare.py citește numai de aici, deci statisticile, ponderile și
+    recuperarea separată nu văd WIS2;
+  - ARHIVA (aici) ține, pentru fiecare stație și oră, un singur mesaj WIS2, întreg: ultima versiune publicată. La o corecție se înlocuiește tot, inclusiv cu
+    lipsuri; valori din două versiuni nu se combină niciodată.
+Produsele citesc `vedere(arhiva)`: o copie în care fiecare variabilă vine de la EUMETNET dacă el are o valoare (și 0 măsurat este o valoare), altfel din WIS2, altfel
+din buletin. Rândul atins are a zecea coloană „wis2:” și literele variabilelor luate de aici (vezi din_wis2). Vederea nu se scrie nicăieri: EUMETNET revenit, parțial sau
+total, repornirea și corecțiile nu pot pierde sau aduna nimic, fiindcă ea se reface de fiecare dată din cele două arhive.
+
+Ce nu este raportat rămâne lipsă, niciodată zero. Valorile sunt la 0,1 (EUMETNET rotunjește vântul la 1 m/s, direcția la 10°, ploaia de la 1 mm în sus la mm întregi)."""
+import json
 import logging
+import os
 import re
 import time
 import urllib.parse
@@ -16,13 +23,18 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+ARHIVA = os.path.join(HERE, "drumuri_date", "wis2", "arhiva.json")    # în memoria rulărilor, odată cu drumuri_date (lista de căi nu se schimbă)
+# „oprit”: nicio cerere, vederea = arhiva; „arhiva”: numai adună mesajele; „produse”: le și folosesc hărțile
+MOD = os.environ.get("WIS2_MOD", "oprit")
 URL = "https://wis2globalcache.s3.amazonaws.com/"
 PREFIX = "data/ro-meteoromania/data/core/weather/surface-based-observations/synop/WIGOS_"
-MARK = "wis2"
-ORE = 36                             # cât în urmă se caută orele lipsă
-INTARZIERE_H = 2                     # o oră mai nouă se cere numai dacă EUMETNET e oprit (ca în buletin.py)
-BUGET_S = 90                         # tot ce ține de WIS2; ce nu încape se reia la rularea următoare
-NUME = re.compile(r"WIGOS_(?:0-20000-0-(15\d{3})|0-642-20000-(15\d{3}))_(\d{8})T(\d\d)0000")
+MARK = "wis2:"
+ZILE = 12                            # cât se păstrează (ca arhiva orară)
+BUGET_S = 45                         # tot ce ține de WIS2 la o rulare; ce nu încape se ia la următoarea, întâi orele noi
+NUME = re.compile(r"WIGOS_(0-20000-0-15\d{3}|0-642-20000-15\d{3})_(\d{8})T(\d\d)0000(?:[._-]|$)")
+# variabilele care se iau împreună din aceeași sursă: litera, coloanele din rândul arhivei. Direcția nu se ia separat de viteză
+UNITATI = (("V", (0, 3)), ("R", (1,)), ("T", (2,)), ("P", (4,)), ("U", (5,)), ("M", (6,)))      # vânt, rafala orei, temperatura, ploaia, punctul de rouă, rafala maximă
 log = logging.getLogger("obs")
 
 SABLON = (301150, 307096)
@@ -93,77 +105,159 @@ def elemente(b):
 
 
 def rand(b):
-    """(stația „15xxx”, „AAAA-LL-ZZTHH”, rândul din arhivă sau None dacă mesajul nu are temperatură)"""
+    """(stația „15xxx”, „AAAA-LL-ZZTHH”, [valorile, ca primele 7 coloane din arhivă] sau None dacă mesajul nu are nicio măsurătoare, urme de ploaie)"""
     E = elemente(b); una = lambda d: next((v for x, v in E if x == d), None); per = None; R = {}
     for d, v in E:
         if d in (4024, 4025):
             per = v
         elif d in (11001, 11002, 11041, 13011) and v is not None and (d, per) not in R:
             R[d, per] = v
-    if una(4005) != 0:
-        raise ValueError("nu e o oră fixă")
-    ora = "%04d-%02d-%02dT%02d" % tuple(int(una(d)) for d in (4001, 4002, 4003, 4004)); st = "%02d%03d" % (una(1001), una(1002)); intre = lambda v, a, z, n=1: round(v, n) if v is not None and a <= v <= z else None
-    t = una(12101); td = una(12103); t = None if t is None else intre(t - 273.15, -45, 48); td = None if td is None else intre(td - 273.15, -60, 40)
-    w, wd, g, pr = intre(R.get((11002, -10)), 0, 75), intre(R.get((11001, -10)), 0, 360), intre(R.get((11041, -60)), 0, 100), R.get((13011, -1))
-    pr = 0.0 if pr is not None and -.11 < pr < 0 else intre(pr, 0, 150)              # −0,1 = urme, sub 0,1 mm
-    return st, ora, None if t is None else [w, g, t, wd, pr, td, g, None, None, MARK]
+    if una(4005) != 0 or una(1001) != 15:
+        raise ValueError("nu e o oră fixă a unei stații din România")
+    ora = "%04d-%02d-%02dT%02d" % tuple(int(una(d)) for d in (4001, 4002, 4003, 4004)); st = "%02d%03d" % (una(1001), una(1002)); intre = lambda v, a, z: round(v, 1) if v is not None and a <= v <= z else None
+    t, td = ((None if x is None else x - 273.15) for x in (una(12101), una(12103))); w, wd, g = intre(R.get((11002, -10)), 0, 75), intre(R.get((11001, -10)), 0, 360), intre(R.get((11041, -60)), 0, 100)
+    pr = R.get((13011, -1)); urme = pr is not None and -.11 < pr < 0                 # −0,1 = urme, sub 0,1 mm: cantitatea 0, marcată
+    r = [w, g, intre(t, -45, 48), wd if w is not None else None, 0.0 if urme else intre(pr, 0, 150), intre(td, -60, 40), g]
+    return st, ora, None if all(x is None for x in r) else r, urme
 
 
-def ia(rel, timp=20):
+def ia(rel, timp=15):
     with urllib.request.urlopen(urllib.request.Request(URL + rel, headers={"User-Agent": "harti-observatii (github.com/Ionutbordeianu/harti-observatii)"}), timeout=timp) as r:
         return r.read()
 
 
+def versiune(k, lm):
+    """ordinea versiunilor: ora la care cache-ul a primit mesajul (LastModified), apoi secunda din numele retransmisiei. Mesajul BUFR nu are alt număr de
+       versiune: ANM lasă updateSequenceNumber 0 și la corecții"""
+    m = re.search(r"-(\d{10}\.\d+)\.bufr4$", k)
+    return lm, float(m[1]) if m else 0.0, k
+
+
 def lista(limita, get=ia):
-    """{(„15xxx”, „AAAA-LL-ZZTHH”): cheia ultimei versiuni publicate}"""
+    """{(„15xxx”, „AAAA-LL-ZZTHH”): [(versiunea, etag), …], cea mai nouă ultima}. Lista neterminată e o eroare: din ea nu se poate ști care e ultima versiune"""
     out, tok = {}, ""
     while True:
         if time.time() > limita:
             raise TimeoutError("lista WIS2 nu s-a terminat la timp")
         x = get("?list-type=2&max-keys=1000&prefix=" + PREFIX + ("&continuation-token=" + urllib.parse.quote(tok, safe="") if tok else "")).decode("utf-8")
-        for k, lm in re.findall(r"<Key>([^<]+)</Key><LastModified>([^<]+)</LastModified>", x):
+        for k, lm, et in re.findall(r"<Key>([^<]+)</Key><LastModified>([^<]+)</LastModified><ETag>([^<]+)</ETag>", x):
             m = NUME.match(k.rsplit("/", 1)[1])
             if m:
-                q = (m[1] or m[2], "%s-%s-%sT%s" % (m[3][:4], m[3][4:6], m[3][6:], m[4])); out[q] = max(out.get(q, ("", "")), (lm, k))
+                out.setdefault((m[1][-5:], "%s-%s-%sT%s" % (m[2][:4], m[2][4:6], m[2][6:], m[3])), []).append((versiune(k, lm), et.replace("&quot;", "").strip('"')))
         m = re.search(r"<NextContinuationToken>([^<]+)<", x)
         if not m:
-            return {q: k for q, (_, k) in out.items()}
+            return {q: sorted(v) for q, v in out.items()}
         tok = m[1]
 
 
-def lipsa(store, statii, now):
-    """(stația, ora) fără rând EUMETNET și încă neluate din WIS2; orele mai noi de INTARZIERE_H numai dacă EUMETNET e oprit"""
-    from buletin import last_full
-    h = now.replace(minute=0, second=0, microsecond=0); f = "%Y-%m-%dT%H"; oprit = last_full(store) <= (now - timedelta(hours=INTARZIERE_H)).strftime(f)
-    ore = [(h - timedelta(hours=i)).strftime(f) for i in range(0 if oprit else INTARZIERE_H + 1, ORE + 1)]
-    return [(s, t) for t in ore for s in statii if not (store.get(s) or {}).get(t) or len(store[s][t]) > 9 and store[s][t][9] != MARK]
+def citeste(cale=None):
+    """{ora: {„15xxx”: {"v": versiunea, "e": etag, "r": valorile sau None, "u": urme, "c": ora a avut și alt conținut înainte}}}"""
+    cale = cale or ARHIVA
+    try:
+        with open(cale, encoding="utf-8") as fh:
+            A = json.load(fh)
+        if not isinstance(A, dict) or not all(isinstance(x, dict) and (x["r"] is None or len(x["r"]) == 7) for y in A.values() for x in y.values()):
+            raise ValueError("alt format")
+        return A
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        log.warning("arhiva WIS2 nu poate fi citită (%s: %s); se reface din cache", type(e).__name__, e); return {}
 
 
-def completeaza(store, statii, now=None, get=ia):
-    """Pune în store orele lipsă. statii: ID-urile din arhivă (0-20000-0-15xxx). Întoarce câte rânduri a pus"""
-    now = now or datetime.now(timezone.utc); limita = time.time() + BUGET_S; cer = lipsa(store, statii, now)
-    if not cer:
-        return 0
-    L = lista(limita, get); cer = [(s, t, L[s[-5:], t]) for s, t in cer if (s[-5:], t) in L]; rele = []
+def actualizeaza(cale=None, now=None, get=ia):
+    """Aduce în arhiva WIS2 mesajele noi și corecțiile celor salvate. O versiune mai veche nu înlocuiește niciodată una mai nouă; un mesaj care nu poate fi citit
+       lasă ce era și se cere din nou. Întoarce (mesaje noi, corecții)"""
+    if MOD == "oprit":
+        return 0, 0
+    cale = cale or ARHIVA; now = now or datetime.now(timezone.utc); limita = time.time() + BUGET_S; A = citeste(cale); cer = []; schimbat = False
+    prea = (now + timedelta(minutes=5)).strftime("%Y-%m-%dT%H"); lim = (now - timedelta(days=ZILE)).strftime("%Y-%m-%dT%H")
+    for (s, t), V in lista(limita, get).items():
+        x = A.get(t, {}).get(s); (v, et) = V[-1]; alt = len({e for _, e in V}) > 1
+        if not lim <= t <= prea or x and v <= tuple(x["v"]):
+            continue
+        if x and x["e"] == et:                         # aceeași versiune, retrimisă: conținut identic
+            x["v"] = list(v); schimbat = True; continue
+        cer.append((t, s, v, et, alt or bool(x)))
+    cer.sort(reverse=True); rele = []
 
     def una(q):
-        s, t, k = q
+        t, s, v, et, alt = q
         if time.time() > limita:
             return None
         try:
-            st, ora, r = rand(get(urllib.parse.quote(k)))
-            if (st, ora) != (s[-5:], t):
+            st, ora, r, urme = rand(get(urllib.parse.quote(v[2])))
+            if (st, ora) != (s, t):
                 raise ValueError("mesajul este al stației %s, ora %s" % (st, ora))
-            return r
+            return {"v": list(v), "e": et, "r": r, **({"u": 1} if urme else {}), **({"c": 1} if alt else {})}
         except Exception as e:
             rele.append("%s %s: %s" % (s, t, e)); return None
     with ThreadPoolExecutor(16) as ex:
         R = list(ex.map(una, cer))
-    n = 0
-    for (s, t, _), r in zip(cer, R):
-        if r:
-            store.setdefault(s, {})[t] = r; n += 1
-    if n or rele:
-        log.warning("WIS2 (OMM): %d ore-stație completate din %d disponibile (%s … %s); ploaia la %d, rafala la %d%s", n, len(cer), min((t for _, t, _ in cer), default="–"), max((t for _, t, _ in cer), default="–"),
-                    sum(1 for r in R if r and r[4] is not None), sum(1 for r in R if r and r[1] is not None), "; necitite %d, de ex. %s" % (len(rele), rele[0]) if rele else "")
-    return n
+    noi = cor = 0
+    for (t, s, *_), x in zip(cer, R):
+        if x:
+            y = A.setdefault(t, {}); cor += s in y; noi += s not in y; y[s] = x
+    vechi = [t for t in A if t < lim]
+    for t in vechi:
+        del A[t]
+    if noi or cor or vechi or schimbat:
+        os.makedirs(os.path.dirname(cale), exist_ok=True)
+        with open(cale + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(A, fh, separators=(",", ":"))
+        os.replace(cale + ".tmp", cale)
+    if noi or cor or rele:
+        log.info("WIS2 (OMM): %d mesaje noi, %d corecții; ultima oră %s; amânate %d%s", noi, cor, max(A, default="–"), len(cer) - noi - cor - len(rele), "; necitite %d, de ex. %s" % (len(rele), rele[0]) if rele else "")
+    return noi, cor
+
+
+def din_wis2(r, litera):
+    """True dacă variabila (V vânt, R rafala, T temperatura, P ploaia, U punctul de rouă, M rafala maximă) din rândul vederii vine din WIS2"""
+    return bool(r) and len(r) > 9 and isinstance(r[9], str) and r[9].startswith(MARK) and litera in r[9][len(MARK):]
+
+
+def rand_unit(x, w):
+    """rândul vederii pentru o stație și o oră: x = rândul din arhivă (sau None), w = mesajul WIS2"""
+    buletin = bool(x) and len(x) > 9; r = (list(x[:9]) if x else []) + [None] * (9 - min(9, len(x or []))); v = w["r"] or [None] * 7; lit = ""
+    for q, col in UNITATI:
+        if r[col[0]] is not None and not buletin:
+            continue                                   # EUMETNET are o valoare: rămâne a lui, și direcția ei
+        if v[col[0]] is not None:
+            for c in col:
+                r[c] = v[c]
+            lit += q
+        elif buletin and w.get("c") and r[col[0]] is not None:
+            for c in col:                              # ultima versiune ANM nu mai are valoarea: nu se folosește nici cea din buletin
+                r[c] = None
+            lit += "-"
+    return r + [MARK + lit] if lit else x
+
+
+def vedere(store, cale=None):
+    """arhiva orară pentru produse, completată din WIS2. store nu se modifică. Nu se dă funcțiilor care numără oficial sau scriu arhiva"""
+    if MOD != "produse":
+        return store
+    W = citeste(cale); out = dict(store)
+    for t, y in W.items():
+        for s, w in y.items():
+            for sid in ("0-20000-0-" + s, "0-642-20000-" + s):
+                if sid not in store:
+                    continue
+                x = store[sid].get(t); r = rand_unit(x, w)
+                if r is not x:
+                    if out[sid] is store[sid]:
+                        out[sid] = dict(store[sid])
+                    out[sid][t] = r
+    return out
+
+
+def arhiva_produse(cale):
+    """vederea peste arhiva orară de pe disc"""
+    with open(cale, encoding="utf-8") as fh:
+        return vedere(json.load(fh))
+
+
+def majoritar(rows, litera="T"):
+    """True dacă la mai mult de jumătate din rândurile cu măsurătoare variabila vine din WIS2"""
+    c = dict((q, k[0]) for q, k in UNITATI)[litera]; ok = [r for r in rows if r and len(r) > c and r[c] is not None]
+    return bool(ok) and 2 * sum(din_wis2(r, litera) for r in ok) > len(ok)

@@ -14,7 +14,6 @@ from unittest import mock
 import numpy as np
 
 import buletin
-import wis2
 import evaluare as e
 import obs_harti as o
 import ogimet as og
@@ -358,7 +357,7 @@ class BazaDeducere:
                 got[t] = o.merge_row(x, got[t]) if t in got else x
         c = os.path.join(d, "arhiva_orara.json")
         with mock.patch.object(o, "STORE", c), mock.patch.object(o, "edr_all", lambda *a: ({self.W: got}, 1)), mock.patch.object(o, "reparare", dict), mock.patch.object(o, "HERE", d), \
-                mock.patch.object(buletin, "complete", lambda *a, **b: 0), mock.patch.object(wis2, "completeaza", lambda *a: 0), ceas_obs():
+                mock.patch.object(buletin, "complete", lambda *a, **b: 0), ceas_obs():
             o.update_store()
         S = json.load(open(c)); x = json.dumps({w: r for w, r in S.items() if w != o.PROV}); self.assertNotIn(o.TREI_ORE, x); self.assertNotIn(o.INVALID, x); return S
 
@@ -628,7 +627,7 @@ class TestArhivaInvalidare(unittest.TestCase):
         rows = o.edr_parse({"coverages": [v("precipitation_amount:1.4:sum:PT1H", {k[0]: .5, k[1]: .8}), v("precipitation_amount:1.4:sum:PT3H", {k[2]: 1.0}), v("air_temperature:2.0:point:PT0S", {k[2]: 3.0})]})
         with tempfile.TemporaryDirectory() as d:
             c = os.path.join(d, "arhiva_orara.json"); json.dump({w: {k[2]: self.R(0.0), k[3]: self.R(0.0)}}, open(c, "w"))
-            with mock.patch.object(o, "STORE", c), mock.patch.object(o, "edr_all", lambda *a: ({w: rows}, 1)), mock.patch.object(o, "reparare", dict), mock.patch.object(o, "HERE", d), mock.patch.object(buletin, "complete", lambda *a, **b: 0), mock.patch.object(wis2, "completeaza", lambda *a: 0):
+            with mock.patch.object(o, "STORE", c), mock.patch.object(o, "edr_all", lambda *a: ({w: rows}, 1)), mock.patch.object(o, "reparare", dict), mock.patch.object(o, "HERE", d), mock.patch.object(buletin, "complete", lambda *a, **b: 0):
                 o.update_store()
             A = json.load(open(c))[w]; self.assertNotIn(o.INVALID, open(c).read())
         self.assertEqual((A[k[2]][4], A[k[2]][2], A[k[3]][4], A[k[0]][4], A[k[1]][4]), (None, 3.0, 0.0, .5, .8))

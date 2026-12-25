@@ -597,11 +597,6 @@ def update_store():
                          arhiva=os.path.join(HERE, "drumuri_date", "evaluare", "buletin_ore.json"))
     except Exception as e:
         log.warning("buletinul ANM nu a putut fi folosit (%s)", e)
-    try:                                              # orele fără EUMETNET, complete (și rafala, ploaia), din rețeaua OMM (wis2.py)
-        import wis2
-        wis2.completeaza(store, sorted(w for w, r in store.items() if r and w.startswith("0-20000-0-15")))
-    except Exception as e:
-        log.warning("WIS2 nu a putut fi folosit (%s: %s)", type(e).__name__, e)
     lim = (datetime.now(timezone.utc) - timedelta(days=DAYS + 2)).strftime("%Y-%m-%dT%H")
     for wsi in list(store):
         store[wsi] = {t: v for t, v in store[wsi].items() if t >= lim}
@@ -611,6 +606,11 @@ def update_store():
         json.dump(store, fh, separators=(",", ":"))
     os.replace(tmp, STORE)
     log.info("observații orare: %d stații citite din %d", len(got), n_ids)
+    try:                                              # după salvare: arhiva de mai sus nu depinde de WIS2, care are arhiva lui
+        import wis2
+        wis2.actualizeaza()
+    except Exception as e:
+        log.warning("WIS2 nu a putut fi actualizat (%s: %s)", type(e).__name__, e)
     return store
 
 
@@ -1507,7 +1507,10 @@ def cleanup_results(days):
 def hour_src(rows):
     """sursa valorilor de la stații ale unei ore: „statii” sau, dacă vin mai ales din buletinul ANM, „statii-buletin”"""
     from buletin import from_buletin
+    import wis2
     ok = [x for x in rows if x and len(x) > 2 and x[2] is not None]
+    if wis2.majoritar(ok):
+        return "statii-wis2"
     return "statii-buletin" if ok and 2 * sum(map(from_buletin, ok)) > len(ok) else "statii"
 
 
@@ -1631,6 +1634,11 @@ def update():
             store = json.load(open(STORE, encoding="utf-8"))
         except Exception:
             store = {}
+    try:
+        import wis2
+        store = wis2.vedere(store)                    # hărțile: valorile lipsă din WIS2; arhiva de pe disc rămâne numai EUMETNET și buletin
+    except Exception as e:
+        log.warning("WIS2 nu a putut fi folosit (%s: %s)", type(e).__name__, e)
     try:
         quick_hours(store, st, zf)
     except Exception:

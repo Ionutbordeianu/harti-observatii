@@ -48,6 +48,7 @@ try:
     import cloud_patch  # noqa: F401  publicare robustă pe GitHub: arbori mari pe bucăți, reîncercări (vezi cloud_patch.py)
 except ImportError:
     pass
+import wis2
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
@@ -1146,7 +1147,7 @@ def met_points(lat, lon, h):
     if "st" not in _MET:
         _MET["st"] = None
         try:
-            store = json.load(open(os.path.join(HERE, "arhiva_orara.json"), encoding="utf-8"))
+            store = wis2.arhiva_produse(os.path.join(HERE, "arhiva_orara.json"))
             st = json.loads(open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))["st"]
             keys = sorted({k for v in store.values() for k in v})
             for key in keys[::-1][:3]:
@@ -4199,7 +4200,7 @@ def wx_analysis_st(models):
     """analiza de acum ca în INCA: câmpul ansamblului de modele + abaterile stațiilor ANM (ultima oră cu ≥ 40 de stații
        din arhiva orară, reîmprospătată de radar la fiecare sfert de oră), interpolate IDW; temperatura cu corecția
        de altitudine stație ↔ relief (−6,5 °C/km). La stație, analiza reproduce măsurătoarea."""
-    store = json.load(open(os.path.join(HERE, "arhiva_orara.json"), encoding="utf-8"))
+    store = wis2.arhiva_produse(os.path.join(HERE, "arhiva_orara.json"))
     st = json.loads(open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))["st"]
     cnt = {}
     for v in store.values():
@@ -4726,7 +4727,7 @@ def yw_factor_1(now):
        (T ≥ 0 °C): (factorul pe grila completă, ora, stațiile folosite, factorul mediu, log-factorul nelimitat) sau
        None. Ca în test_yw.py (factors, only = T ≥ 0 °C): sub 6 stații fără ninsoare sau sub 3 cu precipitații → factor 1."""
     try:
-        store = json.load(open(os.path.join(HERE, "arhiva_orara.json"), encoding="utf-8"))
+        store = wis2.arhiva_produse(os.path.join(HERE, "arhiva_orara.json"))
         st = json.loads(open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))["st"]
     except Exception as e:
         log.info("corecția intensității cu pluviometrele: date indisponibile (%s)", e)
@@ -6193,7 +6194,7 @@ def refresh_stations(now):
         if os.path.exists(mark) and time.time() - os.path.getmtime(mark) < 5 * 60:
             return
         store_p = os.path.join(HERE, "arhiva_orara.json")
-        store = json.load(open(store_p, encoding="utf-8"))
+        store = wis2.arhiva_produse(store_p)
         def newest_full(stv):            # ultima oră cu T și Td la cel puțin 15 stații (ca în met_points)
             cnt = {}
             for v in stv.values():
@@ -6212,7 +6213,7 @@ def refresh_stations(now):
                 return
         open(mark, "w").write(now.isoformat())
         import obs_harti
-        st = obs_harti.update_store()
+        st = wis2.vedere(obs_harti.update_store())
         newest2 = newest_full(st)
         _MET.clear()
         log.info("stații: arhiva orară reîmprospătată pentru tipul la sol (ultima oră %s → %s, %d stații)",

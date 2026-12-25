@@ -344,7 +344,7 @@ async function init(){const pb=document.getElementById('prods');
  document.getElementById('op').oninput=()=>show();
  document.getElementById('wani').onchange=()=>{windOn();legend()};
  splitter();
- document.getElementById('upd').textContent='actualizat '+fmt.format(new Date(S.updated))+' · analiza stațiilor '+fmtH.format(new Date(S.an))+(S.an_src==='buletin'?' (din buletinul ANM, fără rafale)':'');
+ document.getElementById('upd').textContent='actualizat '+fmt.format(new Date(S.updated))+' · analiza stațiilor '+fmtH.format(new Date(S.an))+(S.an_src==='wis2'?' (stații ANM prin rețeaua OMM)':S.an_src==='buletin'?' (din buletinul ANM, fără rafale)':'');
  {const h=(Date.parse(S.updated)-Date.parse(S.an))/3600000;if(h>2.5){const w=document.createElement('b');w.style.color='#b45309';w.textContent=' · ⚠ măsurători vechi de '+nf(h,0)+' h: valorile vin mai ales din modele';document.getElementById('upd').appendChild(w)}}
 
  summary();

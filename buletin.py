@@ -89,7 +89,7 @@ def last_full(store, n=40):
     c = {}
     for rows in store.values():
         for k, r in rows.items():
-            if 2 < len(r) <= 9 and r[2] is not None:  # nici buletinul, nici WIS2 (wis2.py)
+            if len(r) > 2 and r[2] is not None and not from_buletin(r):
                 c[k] = c.get(k, 0) + 1
     return max((k for k, v in c.items() if v >= n), default="")
 
@@ -145,7 +145,7 @@ def complete(store, stations, now=None, get=fetch, arhiva=None):
     for sid, r in rows.items():
         old = store.setdefault(sid, {}).get(key)
         if old and not from_buletin(old) and len(old) > 2 and old[2] is not None:
-            continue                                 # măsurătoarea completă (EUMETNET sau WIS2) are întâietate
+            continue                                 # măsurătoarea completă are întâietate
         store[sid][key] = r; n += 1
     log.warning("EUMETNET e oprit la %s UTC: ora %s UTC completată din buletinul ANM la %d stații (fără rafale și precipitații)%s",
                 last or "–", key, n, "; nepotrivite: " + ", ".join(miss) if miss else "")

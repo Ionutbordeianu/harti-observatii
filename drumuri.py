@@ -169,10 +169,13 @@ def compute_grid_bounds(lat, lon):
 
 
 def an_src(store, when):
-    """„buletin” dacă ora de analiză vine mai ales din buletinul ANM (EUMETNET oprit; vezi buletin.py), altfel „eumetnet”"""
+    """„wis2” sau „buletin” dacă ora de analiză vine mai ales de acolo (EUMETNET oprit; vezi wis2.py, buletin.py), altfel „eumetnet”"""
     from buletin import from_buletin
+    import wis2
     key = when.strftime("%Y-%m-%dT%H")
     ok = [v[key] for v in store.values() if key in v and len(v[key]) > 2 and v[key][2] is not None]
+    if wis2.majoritar(ok):
+        return "wis2"
     return "buletin" if ok and 2 * sum(map(from_buletin, ok)) > len(ok) else "eumetnet"
 
 
@@ -418,7 +421,7 @@ def verify_models(H, update=True):
     except Exception:
         V = {"seen": {}, "rec": {}}
     key = H.strftime("%Y-%m-%dT%H")
-    st, store = stations()
+    st, store = stations(brut=True)
     zw = rg.relief_grid()[rg.PSL]
     r0, c0 = GL[0, 0], GO[0, 0]; dr, dc = GL[1, 0] - GL[0, 0], GO[0, 1] - GO[0, 0]
     pts = []
@@ -510,11 +513,14 @@ def verify_models(H, update=True):
 _ST = {}
 
 
-def stations():
+def stations(brut=False):
+    """brut: numai arhiva EUMETNET și buletin (din ea se învață ponderile modelelor, neschimbate de WIS2)"""
     if "st" not in _ST:
         _ST["st"] = json.loads(open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))["st"]
-        _ST["store"] = json.load(open(os.path.join(HERE, "arhiva_orara.json"), encoding="utf-8"))
-    return _ST["st"], _ST["store"]
+        _ST["brut"] = json.load(open(os.path.join(HERE, "arhiva_orara.json"), encoding="utf-8"))
+        import wis2
+        _ST["store"] = wis2.vedere(_ST["brut"])       # analiza: valorile lipsă din WIS2
+    return _ST["st"], _ST["brut" if brut else "store"]
 
 
 def st_uv(r, comp):

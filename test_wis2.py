@@ -1,12 +1,14 @@
 """Observațiile ANM din WIS2: mesaje reale (24–25.12.2026), fără rețea."""
 import base64
+import copy
 import json
+import os
+import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 import buletin
-import evaluare
 import wis2 as w
 
 MESAJE = {
@@ -39,34 +41,35 @@ MESAJE = {
 B = {n: base64.b64decode(b) for n, b in MESAJE.items()}
 G, FR, GOL, S343, S010 = B
 ACUM = datetime(2026, 12, 25, 7, 20, tzinfo=timezone.utc)
-EUM = [1.0, None, 5.0, 90.0, 0.0, 3.0, None, None, None]
+SID, H12 = "0-20000-0-15310", "2026-12-24T12"
+VG = [2.4, 6.1, 7.3, 20.0, 1.6, 7.3, 6.1]                                          # Galați, 24.12 12 UTC, verificat cu ecCodes
 
 
-def raspuns(fis, pagini=1):
-    """cache-ul fals: fis = {nume: (ora publicării, conținutul)}"""
+def mesaj(**k):
+    """conținutul Galați cu alte valori: V, R, T, P, U; se aplică la citire (vezi Baza.setUp)"""
+    return b"M" + json.dumps(k).encode()
+
+
+def cache(fis, pagini=1):
+    """cache-ul fals: fis = {nume: (LastModified, conținutul)}; excepție = nu se poate citi"""
     K = sorted(fis); cer = []
 
     def get(rel, *a):
-        cer.append(rel)
         if rel.startswith("?"):
-            i = int(rel.split("token=")[1]) if "token=" in rel else 0; k = K[i::pagini]
-            return ("<R>" + "".join("<Contents><Key>d/%s</Key><LastModified>%s</LastModified></Contents>" % (n, fis[n][0]) for n in k) + ("<NextContinuationToken>%d</NextContinuationToken>" % (i + 1) if i + 1 < pagini else "") + "</R>").encode()
-        x = fis[rel.split("/")[-1]][1]
-        if isinstance(x, Exception):
-            raise x
-        return x
+            i = int(rel.split("token=")[1]) if "token=" in rel else 0
+            return ("<R>" + "".join("<Contents><Key>d/%s</Key><LastModified>%s</LastModified><ETag>&quot;%s&quot;</ETag></Contents>" % (n, fis[n][0], hash(fis[n][1]) if len(fis[n]) < 3 else fis[n][2]) for n in K[i::pagini]) +
+                    ("<NextContinuationToken>%d</NextContinuationToken>" % (i + 1) if i + 1 < pagini else "") + "</R>").encode()
+        n = rel.split("/")[-1]; cer.append(n)
+        if isinstance(fis[n][1], Exception):
+            raise fis[n][1]
+        return fis[n][1]
     get.cer = cer; return get
 
 
 class Mesaje(unittest.TestCase):
     def test_valori(self):
-        """verificate cu ecCodes; la Galați, 24.12 12 UTC: 7,3 °C, 1,6 mm, rafală 6,1 m/s"""
-        self.assertEqual(w.rand(B[G]), ("15310", "2026-12-24T12", [2.4, 6.1, 7.3, 20.0, 1.6, 7.3, 6.1, None, None, "wis2"]))
-        self.assertEqual(w.rand(B[FR]), ("15033", "2026-12-25T06", [1.5, 2.2, -5.8, 218.0, 0.0, -6.2, 2.2, None, None, "wis2"]))
-        self.assertEqual(w.rand(B[S343]), ("15343", "2026-12-24T00", [0.8, 1.3, -0.2, 34.0, 0.0, -0.2, 1.3, None, None, "wis2"]))
-
-    def test_mesaj_fara_masuratori(self):
-        self.assertEqual(w.rand(B[GOL]), ("15297", "2026-12-24T00", None))
+        self.assertEqual(w.rand(B[G]), ("15310", H12, VG, False)); self.assertEqual(w.rand(B[FR]), ("15033", "2026-12-25T06", [1.5, 2.2, -5.8, 218.0, 0.0, -6.2, 2.2], False))
+        self.assertEqual(w.rand(B[S343]), ("15343", "2026-12-24T00", [0.8, 1.3, -0.2, 34.0, 0.0, -0.2, 1.3], False)); self.assertEqual(w.rand(B[GOL]), ("15297", "2026-12-24T00", None, False))
 
     def test_mesaje_stricate(self):
         b = B[G]
@@ -83,90 +86,180 @@ class Mesaje(unittest.TestCase):
             for x, y in E:
                 p = y if x in (4024, 4025) else p; out.append((x, v if x == d and (per is None or p == per) else y))
             with mock.patch.object(w, "elemente", lambda b: out):
-                return w.rand(b"")[2]
-        self.assertEqual(cu(13011, -.1, -1)[4], 0.0); self.assertIsNone(cu(13011, None, -1)[4]); self.assertIsNone(cu(13011, 400, -1)[4])      # urme; lipsă rămâne lipsă, nu 0
-        self.assertIsNone(cu(12101, 400)); self.assertIsNone(cu(12101, None)); self.assertIsNone(cu(11002, 90, -10)[0]); self.assertIsNone(cu(11041, None, -60)[1])
-        with mock.patch.object(w, "elemente", lambda b: [(x, 30 if x == 4005 else y) for x, y in E]):
-            self.assertRaisesRegex(ValueError, "oră fixă", w.rand, b"")
+                return w.rand(b"")
+        self.assertEqual((cu(13011, -.1, -1)[2][4], cu(13011, -.1, -1)[3]), (0.0, True)); self.assertEqual((cu(13011, 0.0, -1)[2][4], cu(13011, 0.0, -1)[3]), (0.0, False))      # urme și zero măsurat se deosebesc
+        for v in (None, 400, -5):
+            self.assertIsNone(cu(13011, v, -1)[2][4])
+        self.assertEqual(cu(12101, 400)[2][1:3], [6.1, None]); self.assertEqual(cu(12101, None)[2][4], 1.6)                                                                     # temperatura lipsă nu ascunde ploaia
+        r = cu(11002, 90, -10)[2]; self.assertEqual((r[0], r[3]), (None, None))
+        for d, v in ((4005, 30), (1001, 16)):
+            with mock.patch.object(w, "elemente", lambda b: [(x, v if x == d else y) for x, y in E]):
+                self.assertRaises(ValueError, w.rand, b"")
 
 
-class Completare(unittest.TestCase):
-    ID = "0-20000-0-15310"; T = "2026-12-24T12"
+class Baza(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); self.d = d.name; self.c = os.path.join(d.name, "wis2", "a.json"); vechi = w.rand
 
-    def test_numai_unde_lipseste_eumetnet(self):
-        for vechi, pus in ((None, 1), ([3.0, None, 7.3, 22.5, None, 7.3, None, None, None, buletin.MARK], 1), (EUM, 0), ([None] * 9, 0)):
-            S = {self.ID: {self.T: vechi} if vechi else {"2026-12-24T01": EUM}}; get = raspuns({G: ("2026-12-24T12:10:00.000Z", B[G])})
-            self.assertEqual(w.completeaza(S, [self.ID], ACUM, get), pus); self.assertEqual(S[self.ID][self.T], w.rand(B[G])[2] if pus else vechi)
-            if pus:
-                self.assertEqual(w.completeaza(S, [self.ID], ACUM, get), 0)                                       # luat deja: nu se mai cere
-        S = {self.ID: {}}; self.assertEqual(w.completeaza(S, [], ACUM, None), 0)
+        def rand(b):
+            if b[:1] != b"M":
+                return vechi(b)
+            k = json.loads(b[1:]); r = [k.get("V"), k.get("R"), k.get("T"), 20.0 if "V" in k else None, k.get("P"), k.get("U"), k.get("R")]
+            return "15310", k.get("h", H12), None if all(x is None for x in r) else r, False
+        for p in (mock.patch.object(w, "MOD", "produse"), mock.patch.object(w, "ARHIVA", self.c), mock.patch.object(w, "rand", rand)):
+            p.start(); self.addCleanup(p.stop)
 
-    def test_eumetnet_la_zi_nu_cere_nimic(self):
-        h = lambda i: "2026-12-2%dT%02d" % divmod(5 * 24 + 7 - i, 24)
-        S = {"0-20000-0-%d" % (15000 + i): {h(k): EUM for k in range(0, w.ORE + 1)} for i in range(60)}
+    N = "WIGOS_0-20000-0-15310_20261224T120000%s.bufr4"
+
+    def ia(self, *fis, **k):
+        """actualizează din cache-ul cu versiunile date: (sufixul, minutul primirii, conținutul)"""
+        get = cache({self.N % s: ("2026-12-24T%02d:%02d:00.000Z" % divmod(720 + m, 60), b) for s, m, b in fis}, **k); r = w.actualizeaza(now=ACUM, get=get); self.cer = get.cer; return r
+
+    def v(self, x=None):
+        """rândul din vedere pentru Galați, 12 UTC, dacă arhiva EUMETNET are rândul x"""
+        S = {SID: {H12: x} if x else {}}; c = copy.deepcopy(S); r = w.vedere(S)[SID].get(H12); self.assertEqual(S, c, "arhiva nu se modifică"); return r
+
+
+class Corectii(Baza):
+    P1, P2 = mesaj(T=3.2, P=1.4, V=3.0, R=12.0, U=3.0), mesaj(T=3.5, P=0.8, V=2.0, R=9.0, U=3.1)
+
+    def test_corectia_unei_ore_salvate(self):
+        """auditul: prima versiune T 3,2 și P 1,4, a doua T 3,5 și P 0,8, sosită după salvare"""
+        self.assertEqual(self.ia(("", 10, self.P1)), (1, 0)); self.assertEqual(self.v()[:6], [3.0, 12.0, 3.2, 20.0, 1.4, 3.0]); self.assertEqual(self.ia(("", 10, self.P1)), (0, 0)); self.assertEqual(self.cer, [])
+        self.assertEqual(self.ia(("", 10, self.P1), ("-1798126800.0", 190, self.P2)), (0, 1)); self.assertEqual(self.v()[:6], [2.0, 9.0, 3.5, 20.0, 0.8, 3.1])
+
+    def test_retragerile(self):
+        """ultima versiune câștigă întreagă: fiecare valoare retrasă dispare, celelalte sunt ale versiunii noi"""
+        for nou, asteptat in ((mesaj(P=0.8, V=2.0, R=9.0), [2.0, 9.0, None, 20.0, 0.8, None]), (mesaj(T=3.5, V=2.0, R=9.0), [2.0, 9.0, 3.5, 20.0, None, None]), (mesaj(T=3.5, P=0.8, V=2.0), [2.0, None, 3.5, 20.0, 0.8, None]), (mesaj(), None)):
+            if os.path.exists(self.c):
+                os.remove(self.c)
+            self.ia(("", 10, self.P1)); self.assertEqual(self.ia(("", 10, self.P1), ("-1798126800.0", 190, nou)), (0, 1)); r = self.v(); self.assertEqual(r and r[:6], asteptat)
+            b = [3.0, None, 3.2, 22.5, None, 3.0, None, None, None, buletin.MARK]; r = self.v(b)                             # nici buletinul, mai vechi, nu readuce temperatura retrasă
+            self.assertEqual(r[2], asteptat[2] if asteptat else None)
+
+    def test_ordinea(self):
+        """versiunile vin din listă în orice ordine; o versiune mai veche nu revine peste una nouă, nici după ce fișierul nou a expirat"""
+        a, b = ("", 10, self.P1), ("-1798126800.0", 190, self.P2)
+        for fis in ((a, b), (b, a)):
+            for pagini in (1, 2):
+                if os.path.exists(self.c):
+                    os.remove(self.c)
+                self.ia(*fis, pagini=pagini); self.assertEqual(self.v()[4], 0.8); self.assertEqual(self.cer, [self.N % "-1798126800.0"])
+        self.assertEqual(self.ia(a), (0, 0)); self.assertEqual(self.v()[4], 0.8); self.assertEqual(self.ia(), (0, 0)); self.assertEqual(self.v()[4], 0.8)
+        x, y = self.N % "-1798126800.0", self.N % "-1798126801.0"; self.assertLess(w.versiune(x, "t"), w.versiune(y, "t")); self.assertLess(w.versiune(self.N % "", "t"), w.versiune(x, "t")); self.assertLess(w.versiune(y, "t1"), w.versiune(x, "t2"))
+
+    def test_retransmisie_identica(self):
+        self.ia(("", 10, self.P1)); self.assertEqual(self.ia(("", 10, self.P1), ("-1798126800.0", 190, self.P1)), (0, 0)); self.assertEqual(self.cer, []); self.assertEqual(self.v()[4], 1.4)
+
+    def test_corectie_necitita(self):
+        """corecția care nu se poate citi: rămâne valoarea de dinainte și se cere din nou"""
+        self.ia(("", 10, self.P1))
+        for rau in (OSError("503"), b"<html>", B[S010]):
+            self.assertEqual(self.ia(("", 10, self.P1), ("-1798126800.0", 190, rau)), (0, 0)); self.assertEqual(self.v()[4], 1.4)
+        self.assertEqual(self.ia(("", 10, self.P1), ("-1798126800.0", 190, self.P2)), (0, 1)); self.assertEqual(self.v()[4], 0.8)
+
+    def test_lista_neterminata_sau_oprita(self):
+        self.ia(("", 10, self.P1)); inainte = open(self.c).read()
+        with mock.patch.object(w, "BUGET_S", -1):
+            self.assertRaises(TimeoutError, self.ia, ("-1798126800.0", 190, self.P2))
+        self.assertEqual(open(self.c).read(), inainte)
 
         def nu(*a):
             raise AssertionError("nu trebuia cerut")
-        self.assertEqual(w.completeaza(S, sorted(S), ACUM, nu), 0)
-        for r in S.values():                                                                                      # ultima oră întârzie, ca de obicei: încă se așteaptă
-            del r[h(0)]
-        self.assertEqual(w.completeaza(S, sorted(S), ACUM, nu), 0)
+        with mock.patch.object(w, "MOD", "oprit"):
+            self.assertEqual(w.actualizeaza(now=ACUM, get=nu), (0, 0)); S = {SID: {}}; self.assertIs(w.vedere(S), S)
+        with mock.patch.object(w, "MOD", "arhiva"):
+            self.assertEqual(self.ia(("", 10, self.P1), ("-1798126800.0", 190, self.P2)), (0, 1)); S = {SID: {}}; self.assertIs(w.vedere(S), S)      # adună, dar hărțile nu folosesc
 
-    def test_ultima_versiune(self):
-        """24.12, stația 15010: ora retrimisă, corectată; pe mai multe pagini ale listei"""
-        n = "WIGOS_0-20000-0-15310_20261224T120000%s.bufr4"; a, z = n % "", n % "-1798081813.0"
-        for pagini in (1, 2):
-            for t0, t1, cine in (("2026-12-24T12:10:00.000Z", "2026-12-24T15:10:00.000Z", z), ("2026-12-24T16:10:00.000Z", "2026-12-24T15:10:00.000Z", a)):
-                get = raspuns({a: (t0, B[G]), z: (t1, B[G])}, pagini); w.completeaza({self.ID: {}}, [self.ID], ACUM, get); self.assertEqual([x.split("/")[-1] for x in get.cer if x[0] != "?"], [cine])
+    def test_arhiva_stricata_se_reface(self):
+        self.ia(("", 10, self.P1)); open(self.c, "w").write("{"); self.assertEqual(self.v(), None); self.assertEqual(self.ia(("", 10, self.P1)), (1, 0)); self.assertEqual(self.v()[4], 1.4)
 
-    def test_nume_si_continut_diferit(self):
-        """mesajul altei stații sau al altei ore nu intră în arhivă; restul da"""
-        S = {self.ID: {}, "0-20000-0-15343": {}, "0-20000-0-15010": {}}
-        f = {G.replace("T12", "T13"): ("2026-12-24T13:10:00.000Z", B[G]), G: ("2026-12-24T12:10:00.000Z", B[S010]), S343: ("2026-12-24T00:10:00.000Z", B[S343]), S010: ("2026-12-24T00:10:00.000Z", OSError("503")), "altceva.json": ("x", b"")}
-        self.assertEqual(w.completeaza(S, sorted(S), ACUM, raspuns(f)), 1); self.assertEqual(S, {self.ID: {}, "0-20000-0-15343": {"2026-12-24T00": w.rand(B[S343])[2]}, "0-20000-0-15010": {}})
-
-    def test_bugetul_de_timp(self):
-        with mock.patch.object(w, "BUGET_S", -1):
-            self.assertRaises(TimeoutError, w.completeaza, {self.ID: {}}, [self.ID], ACUM, raspuns({}))
+    def test_pastrarea(self):
+        self.ia(("", 10, self.P1)); w.actualizeaza(now=ACUM + timedelta(days=w.ZILE + 1), get=cache({})); self.assertEqual(w.citeste(), {})
 
 
-class Legaturi(unittest.TestCase):
-    R = w.rand(B[G])[2]; T = datetime(2026, 12, 24, 12, tzinfo=timezone.utc)
+class Revenirea(Baza):
+    """auditul: revenirea EUMETNET. Vederea se reface din cele două arhive, deci fiecare pas de mai jos este și o repornire"""
+    def setUp(self):
+        super().setUp(); self.ia(("", 10, mesaj(V=3.0, R=12.0, T=5.0, P=1.4, U=4.0)))
 
-    def test_evaluarea_oficiala_nu_numara_wis2(self):
-        for v in "TWGP":
-            self.assertIsNone(evaluare.obs_value({"2026-12-24T12": self.R}, self.T, v)); self.assertIsNotNone(evaluare.obs_value({"2026-12-24T12": self.R[:9]}, self.T, v))
+    def test_partiala(self):
+        """EUMETNET revine fără rafală și ploaie: ale lui rămân, cele lipsă vin din WIS2, cu proveniență pe variabilă"""
+        r = self.v([4, None, 6, 190, None, 4, None, None, None]); self.assertEqual(r, [4, 12.0, 6, 190, 1.4, 4, 12.0, None, None, "wis2:RPM"])
+        self.assertEqual([w.din_wis2(r, q) for q in "VRTPUM"], [False, True, False, True, False, True])
 
-    def test_in_update_store(self):
-        """WIS2 vine după buletin; o eroare a lui nu oprește salvarea arhivei"""
-        import os
-        import tempfile
+    def test_succesiva(self):
+        pasi = (([3, None, 5, 22.5, None, 4, None, None, None, buletin.MARK], [3.0, 12.0, 5.0, 20.0, 1.4, 4.0]), ([None, None, 6, None, None, 4, None, None, None], [3.0, 12.0, 6, 20.0, 1.4, 4]), ([4, None, 6, 190, None, 4, None, None, None], [4, 12.0, 6, 190, 1.4, 4]),
+                ([4, 9, 6, 190, None, 4, 9, None, None], [4, 9, 6, 190, 1.4, 4]), ([4, 9, 6, 190, 1.0, 4, 9, None, None], [4, 9, 6, 190, 1.0, 4]))
+        for x, asteptat in pasi:
+            self.assertEqual(self.v(x)[:6], asteptat)
+        self.assertEqual(self.v(pasi[-1][0]), pasi[-1][0]); self.assertEqual(self.v(pasi[1][0])[:6], pasi[1][1])      # totală: rândul EUMETNET neatins; din nou parțială: revin valorile WIS2
+
+    def test_zero_masurat(self):
+        r = self.v([0, 0, 0, None, 0.0, 0, 0, None, None]); self.assertEqual(r, [0, 0, 0, None, 0.0, 0, 0, None, None])      # 0 este o măsurătoare; direcția lipsă la calm nu se ia din altă sursă
+
+    def test_corectie_dupa_revenirea_partiala(self):
+        x = [4, None, 6, 190, None, 4, None, None, None]; self.v(x); self.ia(("", 10, b"-"), ("-1798126800.0", 190, mesaj(V=3.0, T=5.0, P=0.8))); r = self.v(x); self.assertEqual(r, [4, None, 6, 190, 0.8, 4, None, None, None, "wis2:P"])
+
+    def test_24_de_ore_fara_pierderi_sau_dublari(self):
+        """auditul: 24 h cu 1,4 mm din WIS2, apoi EUMETNET fără ploaie: suma rămâne; apoi zero măsurat: o înlocuiește. Orele deduse din cantitatea pe 3 h nu se adună a doua oară"""
         import obs_harti as o
-        for eroare in (None, OSError("oprit")):
-            ord_ = []
-            with tempfile.TemporaryDirectory() as d:
-                open(os.path.join(d, "stations.js"), "w").write('window.OBS_ST={"st":[]};'); h = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H"); c = os.path.join(d, "a.json"); json.dump({"0-20000-0-15310": {h: EUM}}, open(c, "w"))
+        t0 = datetime(2026, 12, 24, tzinfo=timezone.utc); ore = [(t0 + timedelta(hours=k)).strftime("%Y-%m-%dT%H") for k in range(1, 25)]; n = "WIGOS_0-20000-0-15310_%s0000.bufr4"
+        w.actualizeaza(now=ACUM, get=cache({n % h.replace("-", ""): ("2026-12-25T03:00:00.000Z", mesaj(h=h, V=3.0, R=12.0, T=5.0, P=1.4 if h[-2:] == "07" else 0.1)) for h in ore})); os.path.join(self.d, "e.json")
+        suma = lambda S: round(sum(w.vedere(S)[SID][h][4] for h in ore), 6)
+        self.assertEqual(suma({SID: {}}), 3.7)
+        e = lambda p: [4, None, 6, 190, p, 4, None, None, None]; S = {SID: {h: e(None) for h in ore}}; self.assertEqual(suma(S), 3.7)
+        S[SID]["2026-12-24T07"] = e(0.0); self.assertEqual(suma(S), 2.3)
+        S = {SID: {}}; prov = {}                                                                                       # EUMETNET revine cu orele 7 și 8 și cu totalul pe 3 ore la 09: ora 9 se deduce o singură dată
+        o.ploaie_uneste(S[SID], {"2026-12-24T07": e(1.0), "2026-12-24T08": e(0.5), "2026-12-24T09": e((o.TREI_ORE, 1.7))}, prov); self.assertEqual(S[SID]["2026-12-24T09"][4], 0.2); self.assertEqual(suma(S), round(21 * .1 + 1.7, 6))
+        S = {SID: {}}; o.ploaie_uneste(S[SID], {"2026-12-24T08": e(0.5), "2026-12-24T09": e((o.TREI_ORE, 1.7))}, {}); self.assertIsNone(S[SID]["2026-12-24T09"][4])            # ora 7 lipsește la EUMETNET: totalul pe 3 ore nu se amestecă cu ora din WIS2
+        self.assertEqual(w.vedere(S)[SID]["2026-12-24T09"][4], 0.1); self.assertEqual(suma(S), round(3.7 - .1 + .5, 6))
 
-                def pune(S, st):
-                    ord_.append("wis2"); self.assertEqual(st, ["0-20000-0-15310"])
-                    if eroare:
-                        raise eroare
-                    S[st[0]]["2099-01-01T00"] = self.R; return 1
-                with mock.patch.multiple(o, STORE=c, HERE=d, DATA=d, edr_all=lambda *a: ({}, 1), reparare=dict), mock.patch.object(buletin, "complete", lambda *a, **k: ord_.append("buletin")), mock.patch.object(w, "completeaza", pune):
-                    o.update_store()
-                S = json.load(open(c)); self.assertEqual(ord_, ["buletin", "wis2"]); self.assertEqual(S["0-20000-0-15310"].get("2099-01-01T00"), None if eroare else self.R); self.assertEqual(S["0-20000-0-15310"][h], EUM)
+    def test_conflictul_pe_3_ore(self):
+        """ploaia EUMETNET contradictorie rămâne lipsă în arhiva oficială; hărțile folosesc ora măsurată din WIS2"""
+        import obs_harti as o
+        e = lambda p: [4, None, 6, 190, p, 4, None, None, None]; S = {SID: {}}; o.ploaie_uneste(S[SID], {"2026-12-24T10": e(1.0), "2026-12-24T11": e(1.0), H12: e((o.TREI_ORE, 0.0))}, {})
+        self.assertIsNone(S[SID][H12][4]); self.assertEqual(w.vedere(S)[SID][H12][4], 1.4); self.assertIsNone(S[SID][H12][4])
 
-    def test_eumetnet_inlocuieste_wis2(self):
-        import obs_harti
-        self.assertEqual(obs_harti.merge_row(self.R, EUM), EUM); json.dumps(self.R)
 
-    def test_buletinul_nu_scrie_peste_wis2_si_vede_oprirea(self):
-        S = {"s%d" % i: {"2026-12-24T12": list(self.R), "2026-12-24T02": EUM} for i in range(60)}; self.assertEqual(buletin.last_full(S), "2026-12-24T02")
-        D = {"date": "2026-12-24T14:00:00+02:00", "features": [{"geometry": {"coordinates": ["3120537.62", "5696280.99"]}, "properties": {"nume": "GALATI", "tempe": "1.0", "umezeala": 95, "vant": "calm", "actualizat": "24-12-2026&nbsp;ora&nbsp;14:00"}}]}
-        S["gl"] = {"2026-12-24T12": list(self.R)}
-        with mock.patch.object(buletin, "MIN_ST", 1):
-            self.assertEqual(buletin.complete(S, [["gl", "Galați", 28.032308, 45.472934, 69]], datetime(2026, 12, 24, 12, 25, tzinfo=timezone.utc), lambda: D), 0)
-        self.assertEqual(S["gl"]["2026-12-24T12"], self.R)
+class Izolarea(Baza):
+    def test_evaluarea_nu_foloseste_wis2(self):
+        """evaluare.py și buletin.py nu știu de WIS2; chiar și un rând al vederii, dat din greșeală, nu este numărat oficial"""
+        d = os.path.dirname(os.path.abspath(__file__))
+        for f in ("evaluare.py", "buletin.py", "instabilitate.py"):
+            self.assertNotIn("wis2", open(os.path.join(d, f), encoding="utf-8").read())
+        import evaluare
+        self.ia(("", 10, mesaj(V=3.0, R=12.0, T=5.0, P=1.4))); T = datetime(2026, 12, 24, 12, tzinfo=timezone.utc)
+        for x in (None, [4, None, 6, 190, None, 4, None, None, None]):
+            r = {H12: self.v(x)}
+            for v in "TWGP":
+                self.assertIsNone(evaluare.obs_value(r, T, v))
+            S = {SID: {H12: x} if x else {}}
+            for v in "TWGP":
+                self.assertEqual(evaluare.rec_valoare(S, {}, {}, SID, T, v), (6, "eumetnet_tarziu") if x and v == "T" else (14.4, "eumetnet_tarziu") if x and v == "W" else (None, None))
+
+    def test_update_store(self):
+        """arhiva EUMETNET se scrie la fel cu WIS2 pornit, oprit sau stricat; WIS2 se actualizează după salvarea ei"""
+        import obs_harti as o
+        h = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=1); hk = h.strftime("%Y-%m-%dT%H"); rez = []
+        for fel in ("pornit", "eroare", "oprit"):
+            c = os.path.join(self.d, "arhiva.json"); json.dump({SID: {}}, open(c, "w")); open(os.path.join(self.d, "stations.js"), "w").write('window.OBS_ST={"st":[]};')
+
+            def act():
+                self.assertIn(hk, open(c).read()); rez.append("wis2")
+                if fel == "eroare":
+                    raise OSError("oprit")
+            with mock.patch.multiple(o, STORE=c, HERE=self.d, DATA=self.d, edr_all=lambda *a: ({SID: {hk: [4, None, 6, 190, None, 4, None, None, None]}}, 1), reparare=dict), mock.patch.object(buletin, "complete", lambda *a, **k: 0), mock.patch.object(w, "actualizeaza", act if fel != "oprit" else lambda: None):
+                S = o.update_store()
+            self.assertEqual(json.load(open(c)), S); self.assertEqual(S[SID], {hk: [4, None, 6, 190, None, 4, None, None, None]})
+        self.assertEqual(rez, ["wis2", "wis2"])
+
+    def test_sursa_afisata(self):
+        import drumuri
+        import obs_harti as o
+        self.ia(("", 10, mesaj(V=3.0, R=12.0, T=5.0, P=1.4))); T = datetime(2026, 12, 24, 12, tzinfo=timezone.utc)
+        for x, a, b in ((None, "statii-wis2", "wis2"), ([4, None, 6, 190, None, 4, None, None, None], "statii", "eumetnet")):
+            S = w.vedere({SID: {H12: x} if x else {}}); self.assertEqual((o.hour_src([S[SID][H12]]), drumuri.an_src(S, T)), (a, b))
 
 
 if __name__ == "__main__":

@@ -702,7 +702,8 @@ def main():
     p5b = None; luna = (now + timedelta(hours=2)).month
     try:
         S = json.loads(open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))
-        store = json.load(open(os.path.join(HERE, "arhiva_orara.json"), encoding="utf-8"))
+        import wis2
+        store = wis2.arhiva_produse(os.path.join(HERE, "arhiva_orara.json"))
         t5 = max((o[0] for o in obs), default=tf).replace(minute=0)
         p5, ns, acop = sg.ploaie5(S["st"], store, t5, GL.ravel(), GO.ravel())
         if p5 is not None:
