@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  BAZA: "51749269751"
+  BAZA: "51767451628"
 jobs:
   bilant:
     runs-on: ubuntu-latest
@@ -74,4 +74,4 @@ jobs:
       - name: Bilanțul
         if: ${{ env.BAZA != '' }}
         run: (cd _baza && sha256sum --quiet -c SHA256SUMS.txt) && python -u bilant_1b.py _baza
-# rulat 2026-12-25T10:03:42Z
+# rulat 2026-12-25T11:00:13Z
