@@ -3952,7 +3952,7 @@ def sm_lines(sm):
     return ["Prognoză Galați +2…+6 h (%s): fără precipitații." % src]
 
 
-def mg_write(m, t, ext, nc, yw):
+def mg_write(m, t, ext, nc, yw, cu_wis2=False):
     """pagina „Precipitații 0–8 h” (în stilul MERGE), la :00 și :30: radar/mg_ultima.dat (intensitatea la +10 … +120 min
        din 10 în 10 și la +150 … +480 din 30 în 30, cumulul de la emitere la +1, +3, +6, +8 h, indicele de calitate la
        +30 … +480) și radar/mg_index.js (termenele, ponderile pe model și termen, scorurile). Aceleași valori ca pagina
@@ -4028,7 +4028,7 @@ def mg_write(m, t, ext, nc, yw):
             "qE": {str(k): (None if v is None else round(v, 3)) for k, v in (q.get("E") or {}).items()},
             "qM": {n: {str(k): (None if v is None else round(v, 3)) for k, v in d.items()} for n, d in (q.get("M") or {}).items()},
             "scores": sc, "n": V.get("n", 0), "since": V.get("since"), "yw": bool(yw), "cal": ext.get("cal"),
-            "s0": None if ext.get("s0") is None else round(ext["s0"], 3),
+            **({"wis2": True} if cu_wis2 else {}), "s0": None if ext.get("s0") is None else round(ext["s0"], 3),
             "h": PH, "w_": PW, "bounds": BOUNDS, "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     with open(os.path.join(OUT, "mg_index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.MERGE=" + json.dumps(meta, ensure_ascii=False) + ";\n")
@@ -4136,6 +4136,8 @@ def wx_analysis():
     """analiza orară de la stații (pagina de observații): {"time", "t" (°C), "g" (rafala, km/h)} pe fereastra paginii, sau None"""
     d = os.path.join(HERE, "data")
     meta = json.loads(open(os.path.join(d, "meta.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))
+    if meta.get("wis2"):                              # hărțile paginii folosesc WIS2: rezerva nu le ia, altfel ar ajunge în prognoza evaluată
+        return None
     hours = meta["hours"] if isinstance(meta["hours"], list) else json.loads(meta["hours"])
     g = meta["grid"]; base = datetime.strptime(meta["run"], "%Y%m%d%H").replace(tzinfo=timezone.utc)
     fj = (GLAT[PSL] - g["lat0"]) / g["dlat"]; fi = (GLON[PSL] - g["lon0"]) / g["dlon"]
@@ -6154,6 +6156,39 @@ def scrie_baza(key, baza, C, nc, t, Hz, ext):
         os.remove(os.path.join(CACHE, nm))
 
 
+MG_FIS = ("mg_ultima.dat", "mg_index.js")
+
+
+def mg_de_baza(d, m=None, pre=""):
+    """pagina 0–8 h din dosarul d este fără WIS2 (și, cu m, este a momentului m)"""
+    try:
+        with open(os.path.join(d, pre + "mg_index.js"), encoding="utf-8") as fh:
+            x = json.loads(fh.read().split("=", 1)[1].rstrip().rstrip(";"))
+        return not x.get("wis2") and (m is None or x["key"] == m)
+    except (OSError, ValueError, IndexError, KeyError):
+        return False
+
+
+def scoate_wis2(state, state_p):
+    """după oprirea WIS2: cadrele și pagina 0–8 h corectate cu el dispar imediat, și dacă nu există niciun volum radar nou. Fără urme WIS2 nu face nimic"""
+    scos = [f["key"] for f in state["frames"] if f.get("wis2")]
+    if scos:
+        state["frames"] = [f for f in state["frames"] if not f.get("wis2")]
+        with open(state_p + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(state, fh, ensure_ascii=False)
+        os.replace(state_p + ".tmp", state_p)
+        with open(os.path.join(OUT, "frames.js.tmp"), "w", encoding="utf-8") as fh:
+            fh.write("window.RADAR_STATE=" + json.dumps(state, ensure_ascii=False) + ";\n")
+        os.replace(os.path.join(OUT, "frames.js.tmp"), os.path.join(OUT, "frames.js"))
+        for nm in os.listdir(OUT):
+            if nm[:12] in scos and nm.endswith(".dat"):
+                os.remove(os.path.join(OUT, nm))
+        log.info("WIS2 oprit: %d cadre corectate cu el au fost scoase", len(scos))
+    if not mg_de_baza(OUT) and mg_de_baza(CACHE, pre="wis2_baza_"):
+        for nm in MG_FIS:
+            shutil.copyfile(os.path.join(CACHE, "wis2_baza_" + nm), os.path.join(OUT, nm + ".tmp")); os.replace(os.path.join(OUT, nm + ".tmp"), os.path.join(OUT, nm))
+
+
 # ---------------- cadre pentru momentele recuperate ----------------
 def light_frame(m, C, per):
     """cadrul paginii pentru un moment recuperat după o întrerupere (doar observația: imaginile, buletinul,
@@ -6435,7 +6470,7 @@ def main():
     if state.get("format") != 2:
         state = {"frames": []}
     if wis2.MOD != "produse":                         # după oprire, cadrele corectate cu WIS2 nu mai rămân pe pagină
-        state["frames"] = [f for f in state["frames"] if not f.get("wis2")]
+        scoate_wis2(state, state_p)
     # 1. ce volume există la ANM
     with ThreadPoolExecutor(len(RCODES)) as ex:
         lists = dict(zip(RCODES, ex.map(lambda c: _safe(listing, c, default={}), RCODES)))
@@ -6797,12 +6832,18 @@ def main():
     # intensitățile afișate; probabilitățile rămân cele calibrate. Fără WIS2 (sau cu modul oprit) nu se execută nimic
     baza = None
     if wis2.MOD == "produse":
+        try:                                          # pagina 0–8 h fără WIS2, păstrată pentru oprire
+            mg_write(m, t, ext, nc, yw)
+            for nm in MG_FIS if mg_de_baza(OUT, m) else ():
+                shutil.copyfile(os.path.join(OUT, nm), os.path.join(CACHE, "wis2_baza_" + nm))
+        except Exception as e:
+            log.warning("pagina „Precipitații 0–8 h” de bază nu a putut fi păstrată (%s)", e)
         try:
             C, nc, ext, yw, baza = afisare_wis2(C, nc, ext, yw, now)
         except Exception as e:
             log.warning("corecția afișată din WIS2 a eșuat (%s); rămâne cea de bază", e)
     try:                                              # pagina „Precipitații 0–8 h” (la :00 și :30)
-        mg_write(m, t, ext, nc, yw)
+        mg_write(m, t, ext, nc, yw, bool(baza))
     except Exception as e:
         log.warning("pagina „Precipitații 0–8 h” nu a putut fi scrisă (%s)", e)
     try:                                              # relația Z–R a imaginii de acum, pentru reflectivitatea după +2 h

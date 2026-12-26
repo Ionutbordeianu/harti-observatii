@@ -781,7 +781,8 @@ def forecast_series(t0, an):
     out = []
     # cel mai nou cadru radar
     st = json.load(open(os.path.join(rg.OUT, "frames.json"), encoding="utf-8"))
-    fr = st["frames"][-1]; key = fr["key"]
+    # imediat după oprirea WIS2, fără nicio imagine nouă, pagina radar poate fi goală: atunci numai modelele, de la ora rotunjită la 5 minute
+    fr = st["frames"][-1] if st["frames"] else {"key": (t0 - timedelta(minutes=t0.minute % 5)).strftime("%Y%m%d%H%M")}; key = fr["key"]
     tf = datetime.strptime(key, "%Y%m%d%H%M").replace(tzinfo=timezone.utc)
     try:
         _, C = read_pack(os.path.join(rg.OUT, "%s_C.dat" % key))

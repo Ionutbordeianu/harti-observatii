@@ -287,7 +287,7 @@ class Izolarea(Baza):
         import textwrap
         import numpy as np
         import radar_galati as g
-        sursa = inspect.getsource(g.main); i = sursa.index("    baza = None\n    if wis2.MOD"); bloc = compile(textwrap.dedent(sursa[i:sursa.index("    try:  ", i)]), "main", "exec")
+        sursa = inspect.getsource(g.main); i = sursa.index("    baza = None\n    if wis2.MOD"); bloc = compile(textwrap.dedent(sursa[i:sursa.index("\n    try:  ", i)]), "main", "exec")
         F = lambda v: np.full(g.GLAT.shape, v, np.float32); f = lambda v: np.full(g.GLAT[g.PSL].shape, v, np.float32); n = 0
         coduri = {g.afisare_wis2.__code__, g.factor_afisat.__code__}; coduri |= {c for x in list(coduri) for c in x.co_consts if inspect.iscode(c)}
 
@@ -302,7 +302,7 @@ class Izolarea(Baza):
                         if L[0] == la:
                             raise MemoryError("injectat la %d" % fr.f_lineno)
                     return urma
-            N = {**vars(g), "C": C, "nc": nc, "ext": ext, "yw": yw, "now": ACUM}; v = sys.gettrace(); sys.settrace(urma)
+            N = {**vars(g), "C": C, "nc": nc, "ext": ext, "yw": yw, "now": ACUM, "m": "x", "t": ACUM}; v = sys.gettrace(); sys.settrace(urma)
             try:
                 exec(bloc, N)
             finally:
@@ -310,13 +310,50 @@ class Izolarea(Baza):
             for (d, d0, adanc) in inainte:              # argumentele nu sunt atinse niciodată, nici la reușită
                 self.assertEqual(d.keys(), d0.keys()); self.assertTrue(all(d[k] is d0[k] for k in d)); self.assertTrue(all(len(d[k]) == len(x) and all(a is b for a, b in zip(d[k] if isinstance(x, list) else d[k].values(), x if isinstance(x, list) else x.values())) for k, x in adanc.items() if isinstance(x, (list, dict))))
             self.assertEqual((C["rate"].max(), nc["fc"][1].max(), ext["f"][180].min(), ext["C"][10].min()), (2, 3, 5, 6)); return (C, nc, ext, yw), N, L[0]
-        with mock.patch.object(g, "yw_factor", lambda now, produse=False: (F(.25), "h", 5, 1)), mock.patch.object(g, "nowcast_lag", lambda nc, C: {"fc": [C["rate"] / 2, C["rate"]]}), self.assertLogs(g.log, "WARNING"):
+        with mock.patch.object(g, "yw_factor", lambda now, produse=False: (F(.25), "h", 5, 1)), mock.patch.object(g, "nowcast_lag", lambda nc, C: {"fc": [C["rate"] / 2, C["rate"]]}), mock.patch.object(g, "mg_write", lambda *a: None), self.assertLogs(g.log, "WARNING"):
             for lag in (False, True):
                 for ce in ("line", "return"):
                     _, N, tot = ruleaza(0, lag, ce); self.assertIsNotNone(N["baza"]); self.assertEqual((N["C"]["rate"].max(), N["ext"]["f"][180].max(), N["ext"]["C"][10].max(), N["yw"][2]), (1, 2.5, 3, 5)); self.assertGreater(tot, 2)
                     for la in range(1, tot + 1):
                         O, N, _ = ruleaza(la, lag, ce); n += 1; self.assertIsNone(N["baza"], la); self.assertTrue(all(N[k] is x for k, x in zip(("C", "nc", "ext", "yw"), O)), la)
         self.assertGreater(n, 40)
+
+    def test_oprirea_fara_volum_nou(self):
+        """la prima rulare după oprire, fără nicio imagine nouă: cadrele cu WIS2 dispar din stare și de pe disc, iar pagina 0–8 h revine la varianta de bază a aceluiași moment"""
+        import radar_galati as g
+        O, C = os.path.join(self.d, "radar"), os.path.join(self.d, "cache"); os.makedirs(O); os.makedirs(C); sp = os.path.join(O, "frames.json"); js = lambda k: "window.MERGE=" + json.dumps(k) + ";\n"; scrie = lambda *p, t="": open(os.path.join(*p), "w").write(t)
+        K = [("202612241200", False), ("202612241205", True), ("202612241210", True)]; st = {"format": 2, "frames": [{"key": k, **({"wis2": True} if w_ else {})} for k, w_ in K]}; json.dump(st, open(sp, "w")); scrie(O, "frames.js", t="window.RADAR_STATE=" + json.dumps(st) + ";\n")
+        for k, _ in K:
+            for x in ("C", "N", "MED"):
+                scrie(O, "%s_%s.dat" % (k, x))
+        scrie(O, "mg_index.js", t=js({"key": "202612241200", "wis2": True})); scrie(O, "mg_ultima.dat", t="wis2"); scrie(C, "wis2_baza_mg_index.js", t=js({"key": "202612241200"})); scrie(C, "wis2_baza_mg_ultima.dat", t="baza")
+        with mock.patch.multiple(g, OUT=O, CACHE=C):
+            for _ in range(2):                         # a doua oară nu mai are ce schimba
+                g.scoate_wis2(st, sp); self.assertEqual([f["key"] for f in st["frames"]], ["202612241200"]); self.assertEqual(json.load(open(sp)), st); self.assertEqual(json.loads(open(os.path.join(O, "frames.js")).read().split("=", 1)[1].rstrip().rstrip(";")), st)
+                self.assertEqual(sorted(x for x in os.listdir(O) if x[0] == "2"), ["202612241200_%s.dat" % x for x in ("C", "MED", "N")]); self.assertEqual(open(os.path.join(O, "mg_ultima.dat")).read(), "baza"); self.assertTrue(g.mg_de_baza(O, "202612241200"))
+            os.utime(sp, (1, 1)); g.scoate_wis2(st, sp); self.assertEqual(os.path.getmtime(sp), 1, "fără urme WIS2 nu se scrie nimic")
+        import inspect
+        self.assertIn("if wis2.MOD != \"produse\":", (m := inspect.getsource(g.main))); self.assertLess(m.index("scoate_wis2(state, state_p)"), m.index("ready = ["), "înainte de a ști dacă există volume noi")
+
+    def test_rezerva_radarului_nu_ia_harta_cu_wis2(self):
+        """wx_analysis (rezerva temperaturii și rafalei) citește harta observațiilor numai dacă nu folosește WIS2"""
+        import radar_galati as g
+        os.makedirs(os.path.join(self.d, "data")); m = {"hours": [], "run": "2026122400", "grid": {"lat0": 43, "lon0": 20, "dlat": .1, "dlon": .1}}
+        with mock.patch.object(g, "HERE", self.d), mock.patch.object(g, "json", mock.Mock(wraps=json)) as j:
+            for x, n in (({}, False), ({"wis2": True}, True)):
+                open(os.path.join(self.d, "data", "meta.js"), "w").write("window.ALARO_META=" + json.dumps({**m, **x, **({"hours": [5]} if n else {})}) + ";\n"); self.assertIsNone(g.wx_analysis())      # ora 5 nu are fișier: fără marcaj citit la timp, ar da eroare
+            open(os.path.join(self.d, "data", "meta.js"), "w").write("window.ALARO_META=" + json.dumps({**m, "hours": [5]}) + ";\n"); self.assertRaises(FileNotFoundError, g.wx_analysis)
+
+    def test_analiza_orara_distinge_distributia(self):
+        """două distribuții diferite ale ploii, cu același număr de stații și aceleași sume. Cu WIS2, analiza păstrată a uneia nu este dată pentru cealaltă, nici din fișierul de bază"""
+        import numpy as np
+        import obs_harti as o
+        r = np.random.default_rng(3); lon, lat = r.uniform(22, 28, 40), r.uniform(44.2, 47.5, 40); R = np.full(o.GLON.shape, 1.0, np.float32); G1 = np.zeros(40); G1[:10] = 2.0; G2 = G1[::-1].copy(); T = np.full(40, 8.0)
+        with mock.patch.object(o, "RES_DIR", self.d):
+            b1 = o.hourly_qpe(R, lon, lat, G1, "2026-12-24T12", T=T, baza=True)[0]; b2 = o.hourly_qpe(R, lon, lat, G2, "2026-12-24T12", T=T, baza=True)[0]; self.assertTrue(np.array_equal(b1, b2, equal_nan=True), "arhiva de bază: comportamentul din main, neschimbat aici")
+            w2 = o.hourly_qpe(R, lon, lat, G2, "2026-12-24T12", T=T)[0]; w1 = o.hourly_qpe(R, lon, lat, G1, "2026-12-24T12", T=T)[0]; self.assertFalse(np.allclose(w1, w2, equal_nan=True)); self.assertTrue(np.array_equal(w1, b1, equal_nan=True))
+            with mock.patch.object(o, "Kriging", side_effect=AssertionError("recalculat")):
+                self.assertTrue(np.array_equal(o.hourly_qpe(R, lon, lat, G1, "2026-12-24T12", T=T)[0], w1, equal_nan=True)); self.assertRaises(AssertionError, o.hourly_qpe, R, lon, lat, G2, "2026-12-24T12", T=T)
 
     def test_captura_stricata(self):
         """fișierul de bază al radarului sau captura drumurilor: lipsă, trunchiat, cu un octet schimbat, incomplet sau de la altă rulare. Nimic nu se reține, nimic nu se întrerupe"""

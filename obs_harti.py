@@ -1349,6 +1349,10 @@ def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None, baza=False):
     G = np.asarray(G, dtype=np.float64)
     import wis2
     p0 = os.path.join(RES_DIR, "ora_%s.npz" % key.replace("-", "").replace("T", "")); p = p0 if baza else wis2.cale_stare(p0)
+    if p != p0:                                       # cu WIS2: amprenta tuturor valorilor, nu doar sumele lor (două distribuții diferite pot avea aceleași sume)
+        h_ = hashlib.sha256()
+        for a_ in (R, slon, slat, G, np.nan if T is None else T):
+            h_.update(np.asarray(a_, np.float64).tobytes() + b"|")
     j, i = gauge_cells(slon, slat)
     Rs = R[j, i].astype(np.float64)
     ok = np.isfinite(G) & np.isfinite(Rs)
@@ -1360,18 +1364,15 @@ def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None, baza=False):
     Ta = np.full(G.shape, np.nan) if T is None else np.asarray(T, dtype=np.float64)
     wr_ = ok & (Rs >= HQ_DRY) & np.isfinite(Ta)
     cold = bool(wr_.sum() >= 3 and np.median(Ta[wr_]) <= 1.0)
-    sig = "v3 %d %.1f %.1f %d" % (n, float(G[ok].sum()), float(Rs[ok].sum()), cold)
-    for q in dict.fromkeys((p0, p)):                  # fișierul de bază e bun și cu WIS2, dacă are aceleași pluviometre
-        try:
-            with np.load(q) as d:
-                if str(d["sig"]) == sig:
-                    P0 = d["P"].astype(np.float32)
-                    bad = speckle_mask(P0, gauge_protect(slon, slat, G))   # analize păstrate dinainte de filtrul de ecouri izolate
-                    if q != p and os.path.exists(p):
-                        os.remove(p)
-                    return (ring_fill(P0, bad) if bad.any() else P0), str(d["method"])
-        except Exception:
-            pass
+    sig = "v3 %d %.1f %.1f %d" % (n, float(G[ok].sum()), float(Rs[ok].sum()), cold) if p == p0 else "w1 " + h_.hexdigest()
+    try:
+        with np.load(p) as d:
+            if str(d["sig"]) == sig:
+                P0 = d["P"].astype(np.float32)
+                bad = speckle_mask(P0, gauge_protect(slon, slat, G))   # analize păstrate dinainte de filtrul de ecouri izolate
+                return (ring_fill(P0, bad) if bad.any() else P0), str(d["method"])
+    except Exception:
+        pass
     g, r = G[ok], Rs[ok]
     x, y = _km(np.asarray(slon)[ok], np.asarray(slat)[ok])
     KG = Kriging(x, y, g); KR = Kriging(x, y, r)
@@ -1513,7 +1514,7 @@ def hour_src(rows):
     return "statii-buletin" if ok and 2 * sum(map(from_buletin, ok)) > len(ok) else "statii"
 
 
-def quick_hours(store, st, zf):
+def quick_hours(store, st, zf, cu_wis2=False):
     """Ora nouă de la stații se publică imediat (temperatura, vântul, rafala și valorile stațiilor), fără să aștepte
        calculele lungi (radarul, precipitațiile, zilele). Rularea completă de după o refăcută oricum, cu precipitațiile."""
     try:
@@ -1605,6 +1606,8 @@ def quick_hours(store, st, zf):
     if not added:
         return False
     meta["updated"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    if cu_wis2:                                       # marcajul rămâne până la rularea completă, care reface toate orele
+        meta["wis2"] = True
     with open(os.path.join(DATA, "stations.js"), "w", encoding="utf-8") as fh:
         fh.write("window.OBS_ST=" + json.dumps(sobj, separators=(",", ":"), ensure_ascii=False) + ";\n")
     with open(os.path.join(DATA, "meta.js"), "w", encoding="utf-8") as fh:
@@ -1634,14 +1637,14 @@ def update():
         except Exception:
             store = {}
     baza = store
+    import wis2
     try:
-        import wis2
         wis2.incearca()
         store = wis2.vedere(store)                    # hărțile: valorile lipsă din WIS2; arhiva de pe disc rămâne numai EUMETNET și buletin
     except Exception as e:
         log.warning("WIS2 nu a putut fi folosit (%s: %s)", type(e).__name__, e)
     try:
-        quick_hours(store, st, zf)
+        quick_hours(store, st, zf, store is not baza)
     except Exception:
         log.exception("publicarea rapidă a orei noi a eșuat")
     try:
@@ -1919,11 +1922,15 @@ def update():
             srcm = np.where(np.isfinite(o), 1, np.where(np.isfinite(a), 2, 0)).astype(np.uint8)
             R = np.where(srcm == 1, o, np.where(srcm == 2, a, np.nan)).astype(np.float32)
             try:
-                hq = hourly_qpe(R, slon, slat, gp, key, verbose=k <= 3, T=ta)
+                la_fel = True
                 if store is not baza:                  # și analiza de bază, ca fără WIS2: la ea se întorc produsele după oprire
                     rb = [baza.get(s["id"], {}).get(key) for s in st]; cb = lambda n: [(x[n] if x and len(x) > n and x[n] is not None else np.nan) for x in rb]
-                    if str((cb(4), cb(2))) != str((gp, ta)):
+                    la_fel = np.array_equal(cb(4), gp, equal_nan=True) and np.array_equal(cb(2), ta, equal_nan=True)
+                    if la_fel:                         # aceleași pluviometre: fișierul de bază este și al produselor
+                        wis2.sterge_starile(os.path.join(RES_DIR, "ora_%s.npz" % key.replace("-", "").replace("T", "")))
+                    else:
                         hourly_qpe(R, slon, slat, cb(4), key, T=cb(2), baza=True)
+                hq = hourly_qpe(R, slon, slat, gp, key, verbose=k <= 3, T=ta, baza=la_fel)
             except Exception as ex_:
                 log.warning("ora %s: îmbinarea cu pluviometrele a eșuat (%s)", key, ex_)
                 hq = None
@@ -2001,7 +2008,7 @@ def update():
     meta = {"format": FORMAT, "model": "anm", "run": run0.strftime("%Y%m%d%H"), "hours": hours, "pint": [[h - 1, h] for h in hours],
             "levels": [], "days": [d.isoformat() for d in days if d.isoformat() in srcs], "src": srcs,
             "grid": {"w": CW, "h": CH, "lon0": LON0, "lat0": LAT0, "dlon": DLON, "dlat": DLAT},
-            "updated": now.strftime("%Y-%m-%dT%H:%M:%SZ")}
+            "updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), **({"wis2": True} if store is not baza else {})}
     sig = json.dumps([meta["days"], srcs, stv, sth], sort_keys=True)
     with open(os.path.join(tmp, "meta.js"), "w", encoding="utf-8") as fh:
         fh.write("window.ALARO_META=" + json.dumps(meta) + ";\n")
