@@ -1344,6 +1344,17 @@ HQ_WET_KM = 3.0                  # a măsurat precipitații (≥ 0,1 mm): radaru
                                  # false peste pluviometrele uscate vecine (eroarea la cele uscate de 6 ori mai mare)
 
 
+def analiza_invechita(rows, key):
+    """Șterge analiza orară de bază când pluviometrele valide ale orei au scăzut sub cele 12 cerute: corecția ei veche nu se mai aplică radarului.
+       Se cheamă numai dacă radarul orei există. O oră care lipsește din arhivă sau e incompletă (sub 20 de stații cu temperatură) nu șterge nimic."""
+    n = lambda c: sum(1 for x in rows if x and len(x) > c and x[c] is not None and np.isfinite(x[c]))
+    p = os.path.join(RES_DIR, "ora_%s.npz" % key.replace("-", "").replace("T", ""))
+    if n(4) >= 12 or n(2) < 20 or not os.path.exists(p):
+        return False
+    os.remove(p); log.warning("ora %s: au rămas %d pluviometre valide; analiza orară veche se șterge, radarul rămâne necorectat", key, n(4))
+    return True
+
+
 def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None, baza=False):
     """R = radarul orar (mm) pe grila comună, G = pluviometrele (mm, NaN = lipsă) → (câmp, metodă) sau None"""
     G = np.asarray(G, dtype=np.float64)
@@ -1895,6 +1906,8 @@ def update():
         D = (T - timedelta(hours=6, minutes=1)).date().isoformat()
         if store is not baza and sum(1 for x in rows if x and len(x) > 4 and x[4] is not None) < 12:      # ora nu mai are analiză cu WIS2: nu rămâne nici cea veche
             wis2.sterge_starile(os.path.join(RES_DIR, "ora_%s.npz" % T.strftime("%Y%m%d%H")))
+        if own is not None or anm is not None:
+            analiza_invechita([baza.get(s["id"], {}).get(key) for s in st], key)
         # ora apare pe hartă doar după ce ANM a publicat măsurătorile ei (cel puțin 20 de stații cu temperatură);
         # altfel ultima oră ar apărea goală („Nu există observații orare…”) până la rularea următoare
         if sum(1 for x in rows if x and len(x) > 2 and x[2] is not None) < 20 and D not in dayP:

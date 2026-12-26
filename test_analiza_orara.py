@@ -45,5 +45,39 @@ class AnalizaPastrata(unittest.TestCase):
         np.savez(p, **{**v, "sig": np.array("v3 40 20.0 40.0 0")}); self.assertFalse(self.refolosita()); self.an(); self.assertTrue(self.refolosita())
 
 
+class AnalizaInvechita(unittest.TestCase):
+    """sub 12 pluviometre valide rămase: analiza de bază veche nu mai corectează radarul"""
+    def setUp(self):
+        t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup); p = mock.patch.object(o, "RES_DIR", t.name); p.start(); self.addCleanup(p.stop); self.p = os.path.join(t.name, "ora_2026122412.npz")
+        r = np.random.default_rng(3); lon, lat = r.uniform(22, 28, 40), r.uniform(44.2, 47.5, 40); o.hourly_qpe(np.full(o.GLON.shape, 1.0, np.float32), lon, lat, np.full(40, .5), ORA, T=np.full(40, 8.0), baza=True); self.assertTrue(os.path.exists(self.p))
+        for n in ("ora_2026122411.npz", "wis2_ora_2026122412.npz"):
+            open(os.path.join(t.name, n), "wb").close()
+        self.d = t.name
+
+    def r(self, ploaie, temp=40, n=40):
+        """n stații: primele „ploaie” au pluviometru valid, primele „temp” au temperatură"""
+        return [[1.0, 2.0, 5.0 if i < temp else None, 90.0, 0.5 if i < ploaie else None] for i in range(n)]
+
+    def test_40_la_11(self):
+        import radar_galati as g
+        a = np.ones(g.GLAT.shape, np.float32)
+        with mock.patch.object(g, "RES", self.d):
+            self.assertAlmostEqual(float(np.nanmedian(g.adjust_hour_1km(a, "2026122412")[0])), .5, 2); self.assertTrue(o.analiza_invechita(self.r(11), ORA)); x, m = g.adjust_hour_1km(a, "2026122412")
+        self.assertIsNone(m); self.assertTrue((x == 1).all()); self.assertEqual(sorted(os.listdir(self.d)), ["ora_2026122411.npz", "wis2_ora_2026122412.npz"], "numai fișierul de bază al acestei ore"); self.assertFalse(o.analiza_invechita(self.r(11), ORA))
+
+    def test_nu_sterge(self):
+        """exact 12; ora lipsă din arhivă; arhivă incompletă"""
+        b = open(self.p, "rb").read()
+        for rows in (self.r(12), self.r(40), [None] * 40, [], self.r(3, temp=19), [None] * 30 + self.r(5, n=10)):
+            self.assertFalse(o.analiza_invechita(rows, ORA)); self.assertEqual(open(self.p, "rb").read(), b)
+
+    def test_valori_nevalide(self):
+        """NaN și rândurile scurte nu se numără ca pluviometre; zero măsurat se numără"""
+        x = self.r(11); x[20][4] = float("nan"); x[21] = [1.0, 2.0, 5.0]; self.assertTrue(o.analiza_invechita(x, ORA))
+
+    def test_zero_masurat(self):
+        x = self.r(11); x[20][4] = 0.0; self.assertFalse(o.analiza_invechita(x, ORA))
+
+
 if __name__ == "__main__":
     unittest.main()
