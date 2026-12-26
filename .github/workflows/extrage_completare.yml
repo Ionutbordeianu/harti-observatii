@@ -1,0 +1,26 @@
+name: Completarea orelor șterse din rețeaua OMM (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/extrage_completare.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  extrage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: b7a32c98d12ad01ed0ba4d85ec400c48bfb617ea, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy eccodes
+      - uses: actions/download-artifact@v4
+        with: {name: wis2_romania, path: _a, run-id: 51804353212, github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@v4
+        with: {name: wis2_romania, path: _b, run-id: 51916482949, github-token: '${{ github.token }}'}
+      - run: (cd _a && sha256sum --quiet -c SHA256SUMS.txt); (cd _b && sha256sum --quiet -c SHA256SUMS.txt); cp extrage_completare.py /tmp/ && PYTHONPATH=$PWD/_main python -u /tmp/extrage_completare.py _a _b
+# rulat 1
