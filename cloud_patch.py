@@ -55,6 +55,9 @@ def _retry(req, timeout, tries=5):
                 body = e.read().decode("utf-8", "replace")
                 if "timed out" in body:
                     time.sleep(10 * (i + 1)); continue
+                # 26.12.2026: un fișier sau un arbore abia trimis nu e văzut imediat de GitHub, deși există; aceeași cerere reușește după câteva secunde
+                if "is not a valid blob" in body or "is not a valid tree oid" in body:
+                    time.sleep(5 * (i + 1)); continue
                 raise urllib.error.HTTPError(e.url, e.code, e.msg, e.hdrs, io.BytesIO(body.encode()))
             raise
         except (http.client.IncompleteRead, ConnectionError, TimeoutError, urllib.error.URLError) as e:
