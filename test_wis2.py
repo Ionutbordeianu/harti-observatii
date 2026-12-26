@@ -1,9 +1,11 @@
 """Observațiile ANM din WIS2: mesaje reale (24–25.12.2026), fără rețea."""
 import base64
 import copy
+import gzip
 import hashlib
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -328,12 +330,95 @@ class Izolarea(Baza):
                 scrie(O, "%s_%s.dat" % (k, x))
         scrie(O, "mg_index.js", t=js({"key": "202612241200", "wis2": True})); scrie(O, "mg_ultima.dat", t="wis2"); scrie(C, "wis2_baza_mg_index.js", t=js({"key": "202612241200"})); scrie(C, "wis2_baza_mg_ultima.dat", t="baza")
         with mock.patch.multiple(g, OUT=O, CACHE=C):
+            scrie(C, "wis2_baza_mg.sha256", t=g.mg_suma(C, "wis2_baza_"))
             for _ in range(2):                         # a doua oară nu mai are ce schimba
                 g.scoate_wis2(st, sp); self.assertEqual([f["key"] for f in st["frames"]], ["202612241200"]); self.assertEqual(json.load(open(sp)), st); self.assertEqual(json.loads(open(os.path.join(O, "frames.js")).read().split("=", 1)[1].rstrip().rstrip(";")), st)
                 self.assertEqual(sorted(x for x in os.listdir(O) if x[0] == "2"), ["202612241200_%s.dat" % x for x in ("C", "MED", "N")]); self.assertEqual(open(os.path.join(O, "mg_ultima.dat")).read(), "baza"); self.assertTrue(g.mg_de_baza(O, "202612241200"))
             os.utime(sp, (1, 1)); g.scoate_wis2(st, sp); self.assertEqual(os.path.getmtime(sp), 1, "fără urme WIS2 nu se scrie nimic")
         import inspect
         self.assertIn("if wis2.MOD != \"produse\":", (m := inspect.getsource(g.main))); self.assertLess(m.index("scoate_wis2(state, state_p)"), m.index("ready = ["), "înainte de a ști dacă există volume noi")
+
+    def pagina_0_8h(self):
+        """(modulul, dosarele, scrie(valoare, cu_wis2), stare() → (mm/h, marcat WIS2) sau None fără pagină)"""
+        import numpy as np
+        import radar_galati as g
+        O, C = os.path.join(self.d, "radar"), os.path.join(self.d, "cache"); os.makedirs(O); os.makedirs(C); p = mock.patch.multiple(g, PH=4, PW=4); p.start(); self.addCleanup(p.stop); f = lambda v: np.full((g.PH, g.PW), v, np.float32)
+
+        def scrie(v, cu):
+            L = list(g.SM_NCL) + list(range(150, 481, 30)); g.mg_write("202612241200", ACUM, {"mg": True, "f": {k: f(v) for k in L}, "w": {}, "wl": {}, "run": "x"}, None, None, cu)
+
+        def stare():
+            d, i = (os.path.join(O, x) for x in g.MG_FIS)
+            if not os.path.exists(i):
+                return None
+            v = None
+            if os.path.exists(d):
+                x = gzip.decompress(open(d, "rb").read()); n = int.from_bytes(x[4:8], "little"); v = int.from_bytes(x[8 + n:10 + n], "little") / 100
+            return v, bool(json.loads(open(i, encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";")).get("wis2"))
+        return g, O, C, scrie, stare
+
+    def injecteaza(self, functii, fa, la):
+        """rulează fa() cu o eroare la a la-a linie executată din funcții → dacă linia a existat"""
+        import sys
+        coduri = {x.__code__ for x in functii}; L = [0]; v = sys.gettrace()
+
+        def urma(fr, ev, arg):
+            if fr.f_code in coduri:
+                if ev == "line":
+                    L[0] += 1
+                    if L[0] == la:
+                        raise OSError("injectat la %d" % fr.f_lineno)
+                return urma
+        sys.settrace(urma)
+        try:
+            fa()
+        except OSError as e:
+            if "injectat" not in str(e):
+                raise
+        finally:
+            sys.settrace(v)
+        return L[0] >= la
+
+    def test_pagina_0_8h_nu_ramane_cu_valori_wis2_nemarcate(self):
+        """eroare la fiecare linie a scrierii, a copiei de bază și a opririi: niciodată 9 mm/h (WIS2) fără marcaj, iar după oprire rămâne 1 mm/h (baza) sau nicio pagină"""
+        g, O, C, scrie, stare = self.pagina_0_8h(); st = {"frames": []}; n = 0; vazut = set()
+
+        def curat():
+            for d in (O, C):
+                for x in os.listdir(d):
+                    os.remove(os.path.join(d, x))
+
+        def verifica(la):
+            x = stare(); vazut.add(x); self.assertIn(x, (None, (1.0, False), (1.0, True), (9.0, True), (None, True)), la); g.scoate_wis2(st, ""); self.assertIn(stare(), (None, (1.0, False)), la); return stare()
+        with mock.patch.multiple(g, OUT=O, CACHE=C):
+            for dinainte in (False, True):             # înainte: nicio pagină, sau una cu WIS2
+                for pas in range(4):
+                    la = 0
+                    while True:
+                        curat(); la += 1
+                        if dinainte:
+                            scrie(9, True)
+                        P = [(lambda: scrie(1, False), [g.mg_write]), (g.mg_pastreaza, [g.mg_pastreaza, g.mg_suma]), (lambda: scrie(9, True), [g.mg_write]), (lambda: g.scoate_wis2(st, ""), [g.scoate_wis2, g.mg_copie_buna, g.mg_suma])]
+                        for fa, _ in P[:pas]:
+                            fa()
+                        er = self.injecteaza(P[pas][1], P[pas][0], la); r = verifica((dinainte, pas, la)); n += er
+                        if pas > 1:
+                            self.assertEqual(r, (1.0, False), "copia de bază este întreagă")
+                        if not er:
+                            break
+        self.assertGreater(n, 150); self.assertIn((9.0, True), vazut)
+
+    def test_oprirea_fara_copie_de_baza_intreaga(self):
+        """copia de bază lipsă, incompletă, trunchiată, amestecată sau ea însăși cu WIS2: pagina cu WIS2 dispare, fără eroare; următoarea prognoză o reface"""
+        g, O, C, scrie, stare = self.pagina_0_8h(); c = lambda x: os.path.join(C, x); D, I, S = c("wis2_baza_mg_ultima.dat"), c("wis2_baza_mg_index.js"), c("wis2_baza_mg.sha256")
+        rau = {"tot": lambda: [os.remove(x) for x in (D, I, S)], "datele": lambda: os.remove(D), "indexul": lambda: os.remove(I), "amprenta": lambda: os.remove(S), "date trunchiate": lambda: os.truncate(D, 20), "date goale": lambda: os.truncate(D, 0),
+               "index trunchiat": lambda: os.truncate(I, 20), "date din altă copie": lambda: shutil.copyfile(os.path.join(O, g.MG_FIS[0]), D), "index cu WIS2": lambda: shutil.copyfile(os.path.join(O, g.MG_FIS[1]), I)}
+        with mock.patch.multiple(g, OUT=O, CACHE=C):
+            for k, f in {"nimic": lambda: None, **rau}.items():
+                scrie(1, False); g.mg_pastreaza(); scrie(9, True); self.assertEqual(stare(), (9.0, True)); f()
+                for _ in range(2):
+                    g.scoate_wis2({"frames": []}, ""); self.assertEqual(stare(), None if k in rau else (1.0, False), k); self.assertEqual(sorted(os.listdir(O)), [] if k in rau else sorted(g.MG_FIS), k)
+                scrie(1, False); self.assertEqual(stare(), (1.0, False))
 
     def test_rezerva_radarului_nu_ia_harta_cu_wis2(self):
         """wx_analysis (rezerva temperaturii și rafalei) citește harta observațiilor numai dacă nu folosește WIS2"""
@@ -354,6 +439,27 @@ class Izolarea(Baza):
             w2 = o.hourly_qpe(R, lon, lat, G2, "2026-12-24T12", T=T)[0]; w1 = o.hourly_qpe(R, lon, lat, G1, "2026-12-24T12", T=T)[0]; self.assertFalse(np.allclose(w1, w2, equal_nan=True)); self.assertTrue(np.array_equal(w1, b1, equal_nan=True))
             with mock.patch.object(o, "Kriging", side_effect=AssertionError("recalculat")):
                 self.assertTrue(np.array_equal(o.hourly_qpe(R, lon, lat, G1, "2026-12-24T12", T=T)[0], w1, equal_nan=True)); self.assertRaises(AssertionError, o.hourly_qpe, R, lon, lat, G2, "2026-12-24T12", T=T)
+
+    def test_analiza_orara_invechita_dispare(self):
+        """pluviometrele valide scad de la 40 la 11, sau recalcularea ori salvarea eșuează: analiza WIS2 veche nu mai corectează radarul; cea de bază rămâne neatinsă"""
+        import numpy as np
+        import obs_harti as o
+        import radar_galati as g
+        r = np.random.default_rng(3); lon, lat = r.uniform(22, 28, 40), r.uniform(44.2, 47.5, 40); R = np.full(o.GLON.shape, 1.0, np.float32); G = np.full(40, .5); T = np.full(40, 8.0); K = "2026-12-24T12"; G11 = np.where(np.arange(40) < 11, G, np.nan)
+        a = np.ones(g.GLAT.shape, np.float32); q = os.path.join(self.d, "wis2_ora_2026122412.npz"); p = os.path.join(self.d, "ora_2026122412.npz"); radar = lambda: float(np.nanmedian(g.adjust_hour_1km(a, "2026122412")[0]))
+        with mock.patch.object(o, "RES_DIR", self.d), mock.patch.object(g, "RES", self.d):
+            for caz in ("11 pluviometre", "recalcularea", "salvarea"):
+                o.hourly_qpe(R, lon, lat, G, K, T=T); self.assertAlmostEqual(radar(), .5, 2)
+                if caz == "11 pluviometre":
+                    self.assertIsNone(o.hourly_qpe(R, lon, lat, G11, K, T=T))
+                elif caz == "recalcularea":
+                    with mock.patch.object(o, "Kriging", side_effect=ValueError):
+                        self.assertRaises(ValueError, o.hourly_qpe, R, lon, lat, G * 3, K, T=T)
+                else:
+                    with mock.patch.object(o.np, "savez_compressed", side_effect=OSError):
+                        self.assertIsNotNone(o.hourly_qpe(R, lon, lat, G * 3, K, T=T))
+                self.assertFalse(os.path.exists(q), caz); self.assertEqual(radar(), 1.0, caz)
+            o.hourly_qpe(R, lon, lat, G * 2, K, T=T, baza=True); x = open(p, "rb").read(); o.hourly_qpe(R, lon, lat, G, K, T=T); o.hourly_qpe(R, lon, lat, G11, K, T=T); self.assertEqual((os.path.exists(q), open(p, "rb").read()), (False, x)); o.hourly_qpe(R, lon, lat, G11, K, T=T, baza=True); self.assertEqual(open(p, "rb").read(), x, "arhiva de bază: comportamentul din main")
 
     def test_inundatiile_dupa_oprire(self):
         """pagina viiturilor calculată cu WIS2 nu rămâne publicată fiindcă ploaia prognozată e veche: se reface o dată din ploaia de bază, nu din cea cu WIS2"""

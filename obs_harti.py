@@ -1358,6 +1358,8 @@ def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None, baza=False):
     ok = np.isfinite(G) & np.isfinite(Rs)
     n = int(ok.sum())
     if n < 12:
+        if p != p0:                                   # analiza WIS2 mai veche, din alte pluviometre, nu mai este valabilă
+            wis2.sterge_starile(p0)
         return None
     # ninsoare plauzibilă: temperatura mediană la stațiile unde radarul vede precipitații ≤ +1 °C (pragul de 50 %
     # ploaie/ninsoare, Jennings et al. 2018, Nat. Commun. 9:1148); doar atunci pluviometrele neîncălzite pot rata ninsoarea
@@ -1373,6 +1375,8 @@ def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None, baza=False):
                 return (ring_fill(P0, bad) if bad.any() else P0), str(d["method"])
     except Exception:
         pass
+    if p != p0:                                       # din alte valori: nu mai rămâne pe disc nici dacă recalcularea sau salvarea eșuează
+        wis2.sterge_starile(p0)
     g, r = G[ok], Rs[ok]
     x, y = _km(np.asarray(slon)[ok], np.asarray(slat)[ok])
     KG = Kriging(x, y, g); KR = Kriging(x, y, r)
@@ -1889,6 +1893,8 @@ def update():
         rows = [store.get(s["id"], {}).get(key) for s in st]
         own, anm = radar_pair(T)
         D = (T - timedelta(hours=6, minutes=1)).date().isoformat()
+        if store is not baza and sum(1 for x in rows if x and len(x) > 4 and x[4] is not None) < 12:      # ora nu mai are analiză cu WIS2: nu rămâne nici cea veche
+            wis2.sterge_starile(os.path.join(RES_DIR, "ora_%s.npz" % T.strftime("%Y%m%d%H")))
         # ora apare pe hartă doar după ce ANM a publicat măsurătorile ei (cel puțin 20 de stații cu temperatură);
         # altfel ultima oră ar apărea goală („Nu există observații orare…”) până la rularea următoare
         if sum(1 for x in rows if x and len(x) > 2 and x[2] is not None) < 20 and D not in dayP:

@@ -3997,7 +3997,6 @@ def mg_write(m, t, ext, nc, yw, cu_wis2=False):
         fields.append(("q%d" % L, ext["qi"][L] * 100.0, 1))
     with open(os.path.join(OUT, "mg_ultima.dat.tmp"), "wb") as fh:
         fh.write(pack(fields, 0, 0, PH, PW))
-    os.replace(os.path.join(OUT, "mg_ultima.dat.tmp"), os.path.join(OUT, "mg_ultima.dat"))
     # ponderile: partea modelelor (față de radar) și, între modele, partea fiecărei rulări
     wl = {}
     for L in avail:
@@ -4032,7 +4031,9 @@ def mg_write(m, t, ext, nc, yw, cu_wis2=False):
             "h": PH, "w_": PW, "bounds": BOUNDS, "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     with open(os.path.join(OUT, "mg_index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.MERGE=" + json.dumps(meta, ensure_ascii=False) + ";\n")
-    os.replace(os.path.join(OUT, "mg_index.js.tmp"), os.path.join(OUT, "mg_index.js"))
+    # întâi amândouă fișierele complete, abia apoi mutarea lor. Cu WIS2 se mută întâi indexul marcat: o întrerupere nu lasă niciodată valori WIS2 nemarcate
+    for nm in MG_FIS[::-1] if cu_wis2 else MG_FIS:
+        os.replace(os.path.join(OUT, nm + ".tmp"), os.path.join(OUT, nm))
     log.info("pagina 0–8 h: %d termene (până la +%d min), cumul %s, încredere la %d termene; ponderile modelelor: %s",
              len(avail), avail[-1] if avail else 0, acc, len(ql), ext.get("mwsrc"))
 
@@ -6169,6 +6170,34 @@ def mg_de_baza(d, m=None, pre=""):
         return False
 
 
+def mg_suma(d, pre=""):
+    """amprenta celor două fișiere ale paginii 0–8 h, sau None dacă lipsește vreunul"""
+    h = hashlib.sha256()
+    try:
+        for nm in MG_FIS:
+            with open(os.path.join(d, pre + nm), "rb") as fh:
+                h.update(hashlib.sha256(fh.read()).digest())
+    except OSError:
+        return None
+    return h.hexdigest()
+
+
+def mg_pastreaza():
+    """copia paginii 0–8 h fără WIS2, pentru oprire; amprenta se scrie ultima, deci o copie întreruptă nu este luată drept bună"""
+    for nm in MG_FIS:
+        shutil.copyfile(os.path.join(OUT, nm), os.path.join(CACHE, "wis2_baza_" + nm))
+    with open(os.path.join(CACHE, "wis2_baza_mg.sha256"), "w") as fh:
+        fh.write(mg_suma(OUT) or "")
+
+
+def mg_copie_buna():
+    try:
+        with open(os.path.join(CACHE, "wis2_baza_mg.sha256")) as fh:
+            return mg_de_baza(CACHE, pre="wis2_baza_") and fh.read() == mg_suma(CACHE, "wis2_baza_")
+    except (OSError, ValueError):
+        return False
+
+
 def scoate_wis2(state, state_p):
     """după oprirea WIS2: cadrele și pagina 0–8 h corectate cu el dispar imediat, și dacă nu există niciun volum radar nou. Fără urme WIS2 nu face nimic"""
     scos = [f["key"] for f in state["frames"] if f.get("wis2")]
@@ -6184,9 +6213,13 @@ def scoate_wis2(state, state_p):
             if nm[:12] in scos and nm.endswith(".dat"):
                 os.remove(os.path.join(OUT, nm))
         log.info("WIS2 oprit: %d cadre corectate cu el au fost scoase", len(scos))
-    if not mg_de_baza(OUT) and mg_de_baza(CACHE, pre="wis2_baza_"):
+    if not mg_de_baza(OUT):                           # datele înaintea indexului: până la capăt pagina rămâne marcată, iar rularea următoare reia
+        buna = mg_copie_buna()
         for nm in MG_FIS:
-            shutil.copyfile(os.path.join(CACHE, "wis2_baza_" + nm), os.path.join(OUT, nm + ".tmp")); os.replace(os.path.join(OUT, nm + ".tmp"), os.path.join(OUT, nm))
+            if buna:
+                shutil.copyfile(os.path.join(CACHE, "wis2_baza_" + nm), os.path.join(OUT, nm + ".tmp")); os.replace(os.path.join(OUT, nm + ".tmp"), os.path.join(OUT, nm))
+            elif os.path.exists(os.path.join(OUT, nm)):      # fără o copie de bază întreagă, pagina lipsește până la următoarea prognoză
+                os.remove(os.path.join(OUT, nm)); log.info("WIS2 oprit: %s scos, nu există o copie de bază întreagă", nm)
 
 
 # ---------------- cadre pentru momentele recuperate ----------------
@@ -6834,8 +6867,8 @@ def main():
     if wis2.MOD == "produse":
         try:                                          # pagina 0–8 h fără WIS2, păstrată pentru oprire
             mg_write(m, t, ext, nc, yw)
-            for nm in MG_FIS if mg_de_baza(OUT, m) else ():
-                shutil.copyfile(os.path.join(OUT, nm), os.path.join(CACHE, "wis2_baza_" + nm))
+            if mg_de_baza(OUT, m):
+                mg_pastreaza()
         except Exception as e:
             log.warning("pagina „Precipitații 0–8 h” de bază nu a putut fi păstrată (%s)", e)
         try:
