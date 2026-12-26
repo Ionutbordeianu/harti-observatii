@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  BAZA: "51910745671"
+  BAZA: "51943666612"
 jobs:
   bilant:
     runs-on: ubuntu-latest
@@ -82,4 +82,4 @@ jobs:
       - name: Fără WIS2
         if: ${{ !cancelled() }}
         run: git clone -q --depth 1 -b gh-pages https://github.com/Ionutbordeianu/harti-observatii.git _pagini && python -u fara_wis2.py _pagini
-# rulat 2026-12-26T11:51:28Z
+# rulat 2026-12-26T12:31:49Z
