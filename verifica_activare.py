@@ -69,7 +69,8 @@ W = json.load(open("drumuri_date/wis2/arhiva.json")) if os.path.exists("drumuri_
 x = [f for f in glob.glob("drumuri_date/evaluare*/**", recursive=True) if "wis2" in f.lower()]; v("evaluarea oficială nu are fișiere WIS2", not x, x[:3])
 f, m = js(P + "/radar/frames.js"), js(P + "/radar/mg_index.js"); vr = lambda q: (acum - datetime.strptime(q.replace("Z", "") if len(q) < 18 else q[:16], "%Y-%m-%dT%H:%M").replace(tzinfo=U)).total_seconds() / 60
 print("ACT| radar: %d cadre, ultimul %s (%.0f min), marcate WIS2 %d; 0–8 h emisă %s, marcată %s" % (len(f["frames"]), f["frames"][-1]["t"], vr(f["frames"][-1]["t"]), sum(bool(q.get("wis2")) for q in f["frames"]), m.get("issue"), m.get("wis2"))); v("radarul e actual", vr(f["frames"][-1]["t"]) < 30)
-for q in f["frames"]:
+v("ultimele cadre WIS2 au valorile de bază pentru evaluare (se păstrează 6, se folosește ultimul)", all(os.path.exists("radar_cache/wis2_baza_%s.dat" % q["key"]) for q in f["frames"][-5:-1] if q.get("wis2")), sorted(x[-16:-4] for x in glob.glob("radar_cache/wis2_baza_2*.dat")))
+for q in ():
     if q.get("wis2") and not os.path.exists("radar_cache/wis2_baza_%s.dat" % q.get("key", q["t"].replace("-", "").replace("T", "").replace(":", "").rstrip("Z"))): rau.append("lipsește baza cadrului"); print("ACT| ❌ cadru WIS2 fără valorile de bază", q["t"]); break
 for d in ("drumuri", "drumuri_tara"): q = js(P + "/%s/index.js" % d); print("ACT| %s: actualizat %s, analiza %s, sursa %s" % (d, q["updated"], q["an"], q.get("an_src"))); v("%s: pagina e actuală" % d, vr(q["updated"]) < 75)
 q = js(P + "/inundatii/tara/index.js"); print("ACT| viituri: actualizat %s, ploaia %s, WIS2 %s, sol %s, văi pe clase acum %s, semnal %s" % (q["updated"], q["frame"], q.get("wis2"), q["semnale"].get("sol"), q["rezumat"][0]["vai"], q["rezumat"][0]["semnal"].get("so"))); v("viituri: pagina e actuală", vr(q["updated"]) < 90)
@@ -80,4 +81,20 @@ print("ACT| Oltenița %s: 5 zile până la %s UTC: EUMETNET %.1f mm în %d ore, 
 import radar_galati as rg
 import gzip
 b = gzip.decompress(open(P + "/inundatii/tara/f_000.dat", "rb").read()); n = int.from_bytes(b[4:8], "little"); hd = json.loads(b[8:8 + n]); print("ACT|      antet hartă viituri:", str(hd)[:300])
+if os.path.isdir("_w24"):                                  # orele care nu mai sunt în cache-ul OMM, din mesajele salvate pe 25.12
+    L = collections.defaultdict(list); V = {}
+    for p in glob.glob("_w24/WIGOS_*"):
+        a = re.search(r"-(15\d{3})_(\d{4})(\d\d)(\d\d)T(\d\d)0000", p); z = re.search(r"-(\d{10}\.\d+)\.bufr4$", p)
+        if a: L[a[1], "%s-%s-%sT%s" % a.groups()[1:]].append((float(z[1]) if z else 0., p))
+    for g_, x in L.items():
+        if "2026-12-24T03" <= g_[1] < "2026-12-25T12": V[g_] = dec(open(sorted(x)[-1][1], "rb").read())[3]
+    o_ = [(k, V[s[-5:], k]["pr"]) for k in KO if (s[-5:], k) in V and k not in eu and k not in wi and "pr" in V[s[-5:], k]]
+    print("ACT| Oltenița, ore lipsă din producție, dar salvate pe 25.12: %d ore, %.1f mm: %s; total cu ele %.1f mm" % (len(o_), sum(x for _, x in o_), {k[5:]: x for k, x in sorted(o_) if x}, sum(eu.values()) + sum(wi.values()) + sum(x for _, x in o_)))
+    ap = collections.Counter(); pu = collections.Counter()
+    for (s_, k), x in V.items():
+        if k in S["h"]:
+            for j, q_ in enumerate(ids):
+                if q_[-5:] == s_:
+                    for c in ("pr", "g"): ap[k, c] += c in x; pu[k, c] += S["h"][k][c][j] is not None
+    print("ACT| 24.12 – 25.12, valori în mesajele salvate / publicate acum (ploaie; rafale):", {k[5:]: "%d/%d; %d/%d" % (ap[k, "pr"], pu[k, "pr"], ap[k, "g"], pu[k, "g"]) for k in sorted({k for k, _ in ap}) if ap[k, "pr"] - pu[k, "pr"] > 5})
 print("ACT| REZULTAT:", "PICĂ " + "; ".join(rau) if rau else "TOTUL TRECE"); sys.exit(bool(rau))

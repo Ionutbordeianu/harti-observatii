@@ -79,7 +79,10 @@ jobs:
       - name: Integritatea oficială după PR 32
         if: ${{ !cancelled() && env.BAZA != '' }}
         run: python -u dupa_integrare.py _baza _vechi
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() }}
+        with: {name: wis2_romania, path: _w24, run-id: 51802546919, github-token: '${{ github.token }}'}
       - name: WIS2 activ, față de mesajele originale
         if: ${{ !cancelled() }}
         run: pip install --quiet eccodes && git clone -q --depth 1 -b gh-pages https://github.com/Ionutbordeianu/harti-observatii.git _pagini && cp _proba/verifica_activare.py . && python -u verifica_activare.py _pagini
-# rulat 2026-12-26T15:02:03Z
+# rulat 2026-12-26T15:20:10Z
