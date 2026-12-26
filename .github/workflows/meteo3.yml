@@ -27,4 +27,4 @@ jobs:
           mkdir _qpe0; cp _s0/qpe/k1* _qpe0/; rm -rf _s0; ls _qpe0 | head -2; cp -a _s1/. _ramura/
           cd _ramura; for i in 1 2 3; do WIS2_MOD=arhiva python -c "import wis2;print('MET| WIS2',wis2.actualizeaza())"; done; echo "MET| cod $(git rev-parse HEAD)"; git diff --stat | tail -1
       - run: python -u _proba/validare_meteo.py _ramura _qpe0 _bufr
-# rulat 1
+# rulat 2

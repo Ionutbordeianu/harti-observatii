@@ -54,7 +54,7 @@ def dif(o, a, b, ore, nume):
 
 if __name__ == "__main__":
     P("ore validate:", len(ORE), kh(ORE[0]), "…", kh(ORE[-1]), "UTC; cumulul orar radar:", "cu evaporare" if g.evap_use() else "brut")
-    with ProcessPoolExecutor(4) as ex: X = list(ex.map(ora, ORE))
+    with ProcessPoolExecutor(4, mp_context=__import__("multiprocessing").get_context("fork")) as ex: X = list(ex.map(ora, ORE))
     L = []
     for t, (k, a, fb, fp, cv, info) in zip(ORE, X):
         for j, s in enumerate(ID):
