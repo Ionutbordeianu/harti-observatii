@@ -1344,15 +1344,18 @@ HQ_WET_KM = 3.0                  # a măsurat precipitații (≥ 0,1 mm): radaru
                                  # false peste pluviometrele uscate vecine (eroarea la cele uscate de 6 ori mai mare)
 
 
-def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None):
+def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None, baza=False):
     """R = radarul orar (mm) pe grila comună, G = pluviometrele (mm, NaN = lipsă) → (câmp, metodă) sau None"""
     G = np.asarray(G, dtype=np.float64)
-    p = os.path.join(RES_DIR, "ora_%s.npz" % key.replace("-", "").replace("T", ""))
+    import wis2
+    p0 = os.path.join(RES_DIR, "ora_%s.npz" % key.replace("-", "").replace("T", "")); p = p0 if baza else wis2.cale_stare(p0)
     j, i = gauge_cells(slon, slat)
     Rs = R[j, i].astype(np.float64)
     ok = np.isfinite(G) & np.isfinite(Rs)
     n = int(ok.sum())
     if n < 12:
+        if p != p0:                                   # analiza WIS2 mai veche, din alte pluviometre, nu mai este valabilă
+            wis2.sterge_starile(p0)
         return None
     # ninsoare plauzibilă: temperatura mediană la stațiile unde radarul vede precipitații ≤ +1 °C (pragul de 50 %
     # ploaie/ninsoare, Jennings et al. 2018, Nat. Commun. 9:1148); doar atunci pluviometrele neîncălzite pot rata ninsoarea
@@ -1372,6 +1375,8 @@ def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None):
                 return (ring_fill(P0, bad) if bad.any() else P0), str(d["method"])
     except Exception:
         pass
+    if p != p0:                                       # din alte valori: nu mai rămâne pe disc nici dacă recalcularea sau salvarea eșuează
+        wis2.sterge_starile(p0)
     g, r = G[ok], Rs[ok]
     x, y = _km(np.asarray(slon)[ok], np.asarray(slat)[ok])
     KG = Kriging(x, y, g); KR = Kriging(x, y, r)
@@ -1492,7 +1497,7 @@ def cleanup_results(days):
     lim4 = (datetime.now(timezone.utc) - timedelta(hours=96)).strftime("%Y%m%d%H")
     if os.path.isdir(RES_DIR):
         for nm in os.listdir(RES_DIR):
-            m = re.match(r"ora_(\d{10})\.npz$", nm)
+            m = re.match(r"(?:wis2_)?ora_(\d{10})\.npz$", nm)
             if m and m.group(1) < lim4:
                 os.remove(os.path.join(RES_DIR, nm))
     for d_, pre in ((QPE_DIR, "ro_"), (RCACHE, "")):
@@ -1506,11 +1511,14 @@ def cleanup_results(days):
 def hour_src(rows):
     """sursa valorilor de la stații ale unei ore: „statii” sau, dacă vin mai ales din buletinul ANM, „statii-buletin”"""
     from buletin import from_buletin
+    import wis2
     ok = [x for x in rows if x and len(x) > 2 and x[2] is not None]
+    if wis2.majoritar(ok):
+        return "statii-wis2"
     return "statii-buletin" if ok and 2 * sum(map(from_buletin, ok)) > len(ok) else "statii"
 
 
-def quick_hours(store, st, zf):
+def quick_hours(store, st, zf, cu_wis2=False):
     """Ora nouă de la stații se publică imediat (temperatura, vântul, rafala și valorile stațiilor), fără să aștepte
        calculele lungi (radarul, precipitațiile, zilele). Rularea completă de după o refăcută oricum, cu precipitațiile."""
     try:
@@ -1602,6 +1610,8 @@ def quick_hours(store, st, zf):
     if not added:
         return False
     meta["updated"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    if cu_wis2:                                       # marcajul rămâne până la rularea completă, care reface toate orele
+        meta["wis2"] = True
     with open(os.path.join(DATA, "stations.js"), "w", encoding="utf-8") as fh:
         fh.write("window.OBS_ST=" + json.dumps(sobj, separators=(",", ":"), ensure_ascii=False) + ";\n")
     with open(os.path.join(DATA, "meta.js"), "w", encoding="utf-8") as fh:
@@ -1630,8 +1640,15 @@ def update():
             store = json.load(open(STORE, encoding="utf-8"))
         except Exception:
             store = {}
+    baza = store
+    import wis2
     try:
-        quick_hours(store, st, zf)
+        wis2.incearca()
+        store = wis2.vedere(store)                    # hărțile: valorile lipsă din WIS2; arhiva de pe disc rămâne numai EUMETNET și buletin
+    except Exception as e:
+        log.warning("WIS2 nu a putut fi folosit (%s: %s)", type(e).__name__, e)
+    try:
+        quick_hours(store, st, zf, store is not baza)
     except Exception:
         log.exception("publicarea rapidă a orei noi a eșuat")
     try:
@@ -1876,6 +1893,8 @@ def update():
         rows = [store.get(s["id"], {}).get(key) for s in st]
         own, anm = radar_pair(T)
         D = (T - timedelta(hours=6, minutes=1)).date().isoformat()
+        if store is not baza and sum(1 for x in rows if x and len(x) > 4 and x[4] is not None) < 12:      # ora nu mai are analiză cu WIS2: nu rămâne nici cea veche
+            wis2.sterge_starile(os.path.join(RES_DIR, "ora_%s.npz" % T.strftime("%Y%m%d%H")))
         # ora apare pe hartă doar după ce ANM a publicat măsurătorile ei (cel puțin 20 de stații cu temperatură);
         # altfel ultima oră ar apărea goală („Nu există observații orare…”) până la rularea următoare
         if sum(1 for x in rows if x and len(x) > 2 and x[2] is not None) < 20 and D not in dayP:
@@ -1909,7 +1928,15 @@ def update():
             srcm = np.where(np.isfinite(o), 1, np.where(np.isfinite(a), 2, 0)).astype(np.uint8)
             R = np.where(srcm == 1, o, np.where(srcm == 2, a, np.nan)).astype(np.float32)
             try:
-                hq = hourly_qpe(R, slon, slat, gp, key, verbose=k <= 3, T=ta)
+                la_fel = True
+                if store is not baza:                  # și analiza de bază, ca fără WIS2: la ea se întorc produsele după oprire
+                    rb = [baza.get(s["id"], {}).get(key) for s in st]; cb = lambda n: [(x[n] if x and len(x) > n and x[n] is not None else np.nan) for x in rb]
+                    la_fel = np.array_equal(cb(4), gp, equal_nan=True) and np.array_equal(cb(2), ta, equal_nan=True)
+                    if la_fel:                         # aceleași pluviometre: fișierul de bază este și al produselor
+                        wis2.sterge_starile(os.path.join(RES_DIR, "ora_%s.npz" % key.replace("-", "").replace("T", "")))
+                    else:
+                        hourly_qpe(R, slon, slat, cb(4), key, T=cb(2), baza=True)
+                hq = hourly_qpe(R, slon, slat, gp, key, verbose=k <= 3, T=ta, baza=la_fel)
             except Exception as ex_:
                 log.warning("ora %s: îmbinarea cu pluviometrele a eșuat (%s)", key, ex_)
                 hq = None
@@ -1987,7 +2014,7 @@ def update():
     meta = {"format": FORMAT, "model": "anm", "run": run0.strftime("%Y%m%d%H"), "hours": hours, "pint": [[h - 1, h] for h in hours],
             "levels": [], "days": [d.isoformat() for d in days if d.isoformat() in srcs], "src": srcs,
             "grid": {"w": CW, "h": CH, "lon0": LON0, "lat0": LAT0, "dlon": DLON, "dlat": DLAT},
-            "updated": now.strftime("%Y-%m-%dT%H:%M:%SZ")}
+            "updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), **({"wis2": True} if store is not baza else {})}
     sig = json.dumps([meta["days"], srcs, stv, sth], sort_keys=True)
     with open(os.path.join(tmp, "meta.js"), "w", encoding="utf-8") as fh:
         fh.write("window.ALARO_META=" + json.dumps(meta) + ";\n")
