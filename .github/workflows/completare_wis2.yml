@@ -59,6 +59,6 @@ jobs:
         run: |
           rm -rf .git; mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_ramura|_dinainte|_main|_stare|_produse)$'); do mv "$x" _stare/; done
           cp _main/schimb.py . && python -c "from pathlib import Path; import schimb,os; os.replace('_produse','_stare/_produse') if os.path.exists('_produse') else 0; print('produse:', schimb.apply_products('_stare'))"
-          mkdir -p _stare/drumuri_date/wis2; cp -r _stare/drumuri_date/wis2 _ramura/_w || true; cd _ramura; for i in 1 2 3 4; do WIS2_MOD=arhiva python -c "import wis2;print('FIX| WIS2 nou, corecții:',wis2.actualizeaza())"; done; cp drumuri_date/wis2/arhiva.json ../_stare/drumuri_date/wis2/; rm -rf drumuri_date/wis2 _w; du -sh ../_stare; df -h . | tail -1
+          python -c "import json;A=json.load(open('_stare/drumuri_date/wis2/arhiva.json'));print('FIX| arhiva WIS2 din producție:',len(A),'ore',min(A),max(A),'stații în 24.12:',{t[8:]:len(x) for t,x in A.items() if t<'2026-12-25T03'})"
       - run: python -u _proba/fix.py completare _main _ramura _stare
-# rulat 1
+# rulat 2
