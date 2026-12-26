@@ -16,7 +16,7 @@ jobs:
       # codul din producție, exact versiunea integrată; scripturile de verificare vin separat din ramura de probă
       - uses: actions/checkout@v4
         with:
-          ref: b7a32c98d12ad01ed0ba4d85ec400c48bfb617ea
+          ref: d9124ce30b35d123a2e0264516b1fd48e0c0b972
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
@@ -85,4 +85,4 @@ jobs:
       - name: WIS2 activ, față de mesajele originale
         if: ${{ !cancelled() }}
         run: pip install --quiet eccodes && git clone -q --depth 1 -b gh-pages https://github.com/Ionutbordeianu/harti-observatii.git _pagini && cp _proba/verifica_activare.py . && python -u verifica_activare.py _pagini
-# rulat 2026-12-26T15:29:44Z
+# rulat 2026-12-26T17:26:06Z
