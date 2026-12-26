@@ -1,0 +1,32 @@
+name: Descărcări de test - surse noi (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/surse.yml]
+permissions:
+  contents: read
+jobs:
+  observatii:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy eccodes && python -u surse_obs.py
+  nowcast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: main, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {repository: Ionutbordeianu/harti-meteo, path: _main/_meteo, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - run: cp surse_now.py _main/ && cd _main && python -u surse_now.py
+# rulat 1
