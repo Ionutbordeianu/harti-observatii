@@ -1,0 +1,64 @@
+name: Cele 12 pluviometre, pe o copie a producției (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/doisprezece.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  SHA_AUDIT: 14c525f6ccacfd968a43296dadfbcbce0e85b653
+  SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a
+jobs:
+  doisprezece:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _ramura, ref: "${{ env.SHA_AUDIT }}", persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _dinainte, ref: 87f9bdcd881566730230efaa97cdf9fef0f5b017, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs pytest
+      - name: Codul rulat este commitul auditat
+        run: test "$(git -C _ramura rev-parse HEAD)" = "$SHA_AUDIT" && test "$(git -C _main rev-parse HEAD)" = "$SHA_MAIN" && test "$(git ls-remote https://github.com/$GITHUB_REPOSITORY refs/heads/analiza-12-pluviometre | cut -f1)" = "$SHA_AUDIT" && git -C _ramura diff --quiet && echo "FIX| cod verificat $SHA_AUDIT, arborele $(git -C _ramura rev-parse 'HEAD^{tree}')"
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set complet de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - name: Starea reală, separat de cod
+        run: |
+          rm -rf .git; mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_ramura|_dinainte|_main|_stare|_produse)$'); do mv "$x" _stare/; done
+          cp _main/schimb.py . && python -c "from pathlib import Path; import schimb,os; os.replace('_produse','_stare/_produse') if os.path.exists('_produse') else 0; print('produse:', schimb.apply_products('_stare'))"
+          python -c "import json;A=json.load(open('_stare/drumuri_date/wis2/arhiva.json'));print('FIX| arhiva WIS2 din producție:',len(A),'ore',min(A),max(A),'stații în 24.12:',{t[8:]:len(x) for t,x in A.items() if t<'2026-12-25T03'})"
+      - run: python -u _proba/fix.py doisprezece _main _ramura _stare
+# rulat 2

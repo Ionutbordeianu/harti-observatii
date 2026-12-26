@@ -335,5 +335,28 @@ def completare(M, B, S):
         for n in D: j = js(D[n] + "/inundatii/tara/index.js"); print("FIX| viituri, %s: actualizat %s, sol %s, semnal acum %s; văi %s" % (n, j["updated"], j["semnale"]["sol"], j["rezumat"][0]["semnal"].get("so"), j["rezumat"][0]["vai"][:6]))
 
 
+def doisprezece(M, B, S):
+    """1. starea reală: ramura = main. 2. o oră recentă scade la 11 pluviometre: ramura șterge numai analiza ei; radarul lipsă sau ora incompletă nu șterg nimic"""
+    import glob; W = {**os.environ, "WIS2_MOD": "produse"}; T0 = int(time.time()) // 60 * 60; doar = ("data", "arhiva_orara.json", "drumuri_date", "rezultate_precipitatii"); ora = lambda d: sorted(os.path.basename(f) for f in glob.glob(d + "/rezultate_precipitatii/*ora_*.npz"))
+    D = {"main": arbore("T_main", M, S), "ramura": arbore("T_ramura", B, S)}
+    for n, p in (("main", "1"), ("ramura", "0")): v("starea reală, WIS2 pornit, %s: s-a încheiat" % n, not ruleaza(D[n], "produse", T0, "obs_harti.py", p))
+    X = {n: amprente(d, doar) for n, d in D.items()}; q = deosebiri(X["main"], X["ramura"]); v("starea reală: 0 deosebiri față de main în %d fișiere" % len(X["main"]), not q, pe_fel(q))
+    P = arbore("T_pregatire", M, S); x = subprocess.run([sys.executable, "-c", "import json,wis2; A=wis2.vedere(json.load(open('arhiva_orara.json'))); json.dump({s:{t:r[:9] for t,r in x.items()} for s,x in A.items()},open('arhiva_orara.json','w'))"], cwd=P, env=W, capture_output=True, text=True); v("pregătire: arhiva de bază cu pluviometre recente", x.returncode == 0, x.stderr[-200:]); [os.remove(f) for f in glob.glob(P + "/rezultate_precipitatii/wis2_ora_*")]
+    v("pregătire: main face analizele de bază", not ruleaza(P, "oprit", T0, "obs_harti.py", "1")); U = [f[4:14] for f in ora(P) if f[4:14] >= time.strftime("%Y%m%d%H", time.gmtime(T0 - 30 * 3600))]; print("FIX|      analize de bază din ultimele 30 h:", len(U)); a, r, i = U[-6], U[-9], U[-12]; iso = lambda k: "%s-%s-%sT%s" % (k[:4], k[4:6], k[6:8], k[8:])
+    A = json.load(open(P + "/arhiva_orara.json")); n = lambda k, c: sum(1 for x in A.values() for y in [x.get(iso(k))] if y and len(y) > c and y[c] is not None); inainte = {k: (n(k, 4), n(k, 2)) for k in (a, r, i)}
+    for k in (a, r, i):
+        c = t = 0
+        for x in A.values():
+            y = x.get(iso(k))
+            if not y: continue
+            if len(y) > 4 and y[4] is not None: c += 1; y[4] = y[4] if c <= 11 else None
+            if k == i and y[2] is not None: t += 1; y[2] = y[2] if t <= 15 else None
+    json.dump(A, open(P + "/arhiva_orara.json", "w")); rad = [f for f in glob.glob(P + "/**/*%s*.np[yz]" % r, recursive=True) if "ora_" not in f]; [os.remove(f) for f in rad]; print("FIX|      scade la 11: %s; la 11 și fără radar (%d fișiere scoase): %s; la 11 și numai 15 temperaturi: %s; înainte (pluviometre, temperaturi) %s, după %s" % (a, len(rad), r, i, inainte, {k: (n(k, 4), n(k, 2)) for k in (a, r, i)}))
+    for mod in ("oprit", "produse"):
+        D = {"main": arbore("T_main", M, P), "ramura": arbore("T_ramura", B, P)}; o0 = ora(P)
+        for q_, p in (("main", "1"), ("ramura", "0")): v("cazul construit, WIS2 %s, %s: s-a încheiat" % (mod, q_), not ruleaza(D[q_], mod, T0, "obs_harti.py", p))
+        O = {k: set(ora(d)) for k, d in D.items()}; X = {k: amprente(d, doar) for k, d in D.items()}; q = deosebiri(X["main"], X["ramura"]); e = "ora_%s.npz" % a; v("WIS2 %s: main păstrează analiza veche" % mod, e in O["main"]); v("WIS2 %s: ramura șterge numai analiza orei scăzute; radarul lipsă și ora incompletă nu șterg" % mod, O["main"] - O["ramura"] == {e} and not O["ramura"] - O["main"] and {"ora_%s.npz" % r, "ora_%s.npz" % i} <= O["ramura"], sorted(O["main"] ^ O["ramura"])); v("WIS2 %s: nicio altă deosebire" % mod, [z.split("/")[-1] for z in q] == [e], q[:5])
+
+
 if sys.argv[1] == "copil": copil(*sys.argv[2:5]); sys.exit()
 globals()[sys.argv[1]](*map(os.path.abspath, sys.argv[2:])); print("FIX| REZULTAT %s:" % sys.argv[1], "PICĂ " + "; ".join(dict.fromkeys(rau)) if rau else "TOTUL TRECE"); sys.exit(bool(rau))
