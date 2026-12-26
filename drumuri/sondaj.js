@@ -1,0 +1,1 @@
+window.SONDAJ={"ok": true, "statie": "București–Băneasa", "t": "2026-12-26T00:00Z", "obs": {"z0": 1138, "tsol": 5.8, "cald": null}, "model": {"z0": 1204, "tsol": 5.3, "cald": null}, "sursa": "Universitatea Wyoming (sondaj); ICON prin Open-Meteo (model)", "semnal": 0, "actualizat": "2026-12-26T07:09Z"};
