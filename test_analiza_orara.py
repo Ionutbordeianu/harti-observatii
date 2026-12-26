@@ -46,37 +46,68 @@ class AnalizaPastrata(unittest.TestCase):
 
 
 class AnalizaInvechita(unittest.TestCase):
-    """sub 12 pluviometre valide rămase: analiza de bază veche nu mai corectează radarul"""
+    """sub 12 perechi pluviometru–radar rămase: analiza de bază veche nu mai corectează radarul"""
     def setUp(self):
-        t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup); p = mock.patch.object(o, "RES_DIR", t.name); p.start(); self.addCleanup(p.stop); self.p = os.path.join(t.name, "ora_2026122412.npz")
-        r = np.random.default_rng(3); lon, lat = r.uniform(22, 28, 40), r.uniform(44.2, 47.5, 40); o.hourly_qpe(np.full(o.GLON.shape, 1.0, np.float32), lon, lat, np.full(40, .5), ORA, T=np.full(40, 8.0), baza=True); self.assertTrue(os.path.exists(self.p))
+        t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup); p = mock.patch.object(o, "RES_DIR", t.name); p.start(); self.addCleanup(p.stop); self.d = t.name; self.p = os.path.join(t.name, "ora_2026122412.npz")
+        r = np.random.default_rng(3); self.lon, self.lat = r.uniform(22, 28, 40), r.uniform(44.2, 47.5, 40); self.R = np.full(o.GLON.shape, 1.0, np.float32); self.T = np.full(40, 8.0); self.j, self.i = o.gauge_cells(self.lon, self.lat)
+        self.assertEqual(len(set(zip(self.j, self.i))), 40); self.analiza(np.full(40, .5)); self.assertTrue(os.path.exists(self.p))
         for n in ("ora_2026122411.npz", "wis2_ora_2026122412.npz"):
             open(os.path.join(t.name, n), "wb").close()
-        self.d = t.name
+
+    def analiza(self, G, R=None):
+        return o.hourly_qpe(self.R if R is None else R, self.lon, self.lat, G, ORA, T=self.T, baza=True)
 
     def r(self, ploaie, temp=40, n=40):
         """n stații: primele „ploaie” au pluviometru valid, primele „temp” au temperatură"""
         return [[1.0, 2.0, 5.0 if i < temp else None, 90.0, 0.5 if i < ploaie else None] for i in range(n)]
 
-    def test_40_la_11(self):
+    def gol(self, *statii):
+        """radarul fără valoare la stațiile date"""
+        R = self.R.copy(); R[self.j[list(statii)], self.i[list(statii)]] = np.nan; return R
+
+    def sterge(self, rows, own="R", anm=None):
+        return o.analiza_invechita(rows, ORA, self.R if isinstance(own, str) else own, anm, self.lon[:len(rows)], self.lat[:len(rows)])
+
+    def radar(self):
         import radar_galati as g
-        a = np.ones(g.GLAT.shape, np.float32)
         with mock.patch.object(g, "RES", self.d):
-            self.assertAlmostEqual(float(np.nanmedian(g.adjust_hour_1km(a, "2026122412")[0])), .5, 2); self.assertTrue(o.analiza_invechita(self.r(11), ORA)); x, m = g.adjust_hour_1km(a, "2026122412")
-        self.assertIsNone(m); self.assertTrue((x == 1).all()); self.assertEqual(sorted(os.listdir(self.d)), ["ora_2026122411.npz", "wis2_ora_2026122412.npz"], "numai fișierul de bază al acestei ore"); self.assertFalse(o.analiza_invechita(self.r(11), ORA))
+            x, m = g.adjust_hour_1km(np.ones(g.GLAT.shape, np.float32), "2026122412"); return round(float(np.nanmedian(x)), 2), m
+
+    def test_40_la_11(self):
+        self.assertEqual(self.radar()[0], .5); self.assertTrue(self.sterge(self.r(11))); self.assertEqual(self.radar(), (1.0, None))
+        self.assertEqual(sorted(os.listdir(self.d)), ["ora_2026122411.npz", "wis2_ora_2026122412.npz"], "numai fișierul de bază al acestei ore"); self.assertFalse(self.sterge(self.r(11)))
+
+    def test_12_pluviometre_unul_fara_radar(self):
+        """auditul PR #38: 12 pluviometre, dar 11 perechi; hourly_qpe nu mai face analiza, deci cea veche nu poate rămâne"""
+        R = self.gol(0); G = np.where(np.arange(40) < 12, .5, np.nan); self.assertIsNone(self.analiza(G, R)); self.assertTrue(os.path.exists(self.p)); self.assertEqual(self.radar()[0], .5)
+        self.assertTrue(self.sterge(self.r(12), R)); self.assertEqual(self.radar(), (1.0, None))
+
+    def test_aceeasi_regula_ca_analiza(self):
+        """pentru orice combinație cu radar și oră complete, analiza veche se șterge exact când hourly_qpe nu o mai poate face"""
+        r = np.random.default_rng(12); b = open(self.p, "rb").read(); vazut = set()
+        for _ in range(60):
+            ng, nr = int(r.integers(10, 18)), int(r.integers(0, 6)); rows = self.r(ng); R = self.gol(*r.choice(ng, nr, replace=False)); G = np.array([np.nan if x[4] is None else x[4] for x in rows])
+            with mock.patch.object(o, "Kriging", side_effect=RuntimeError("se calculează")):
+                try:
+                    face = self.analiza(G, R) is not None
+                except RuntimeError:
+                    face = True
+            self.assertEqual(self.sterge(rows, R), not face, (ng, nr)); vazut.add(face); open(self.p, "wb").write(b)
+        self.assertEqual(vazut, {True, False})
+
+    def test_radarul_anm_completeaza(self):
+        """radarul propriu fără valoare la o stație, dar cel ANM are: rămân 12 perechi"""
+        self.assertFalse(self.sterge(self.r(12), self.gol(0), self.R)); self.assertFalse(self.sterge(self.r(12), None, self.R)); self.assertTrue(self.sterge(self.r(12), self.gol(0), self.gol(0)))
 
     def test_nu_sterge(self):
-        """exact 12; ora lipsă din arhivă; arhivă incompletă"""
-        b = open(self.p, "rb").read()
-        for rows in (self.r(12), self.r(40), [None] * 40, [], self.r(3, temp=19), [None] * 30 + self.r(5, n=10)):
-            self.assertFalse(o.analiza_invechita(rows, ORA)); self.assertEqual(open(self.p, "rb").read(), b)
+        """exact 12 perechi; radar indisponibil, gol sau aproape gol; ora lipsă din arhivă; arhivă incompletă"""
+        b = open(self.p, "rb").read(); N = np.full(self.R.shape, np.nan, np.float32)
+        for rows, R in ((self.r(12), self.R), (self.r(40), self.R), (self.r(11), None), (self.r(11), N), (self.r(40), N), (self.r(40), self.gol(*range(11, 40))), ([None] * 40, self.R), ([], self.R), (self.r(3, temp=19), self.R), ([None] * 30 + self.r(5, n=10), self.R)):
+            self.assertFalse(self.sterge(rows, R)); self.assertEqual(open(self.p, "rb").read(), b)
 
     def test_valori_nevalide(self):
         """NaN și rândurile scurte nu se numără ca pluviometre; zero măsurat se numără"""
-        x = self.r(11); x[20][4] = float("nan"); x[21] = [1.0, 2.0, 5.0]; self.assertTrue(o.analiza_invechita(x, ORA))
-
-    def test_zero_masurat(self):
-        x = self.r(11); x[20][4] = 0.0; self.assertFalse(o.analiza_invechita(x, ORA))
+        x = self.r(11); x[20][4] = 0.0; self.assertFalse(self.sterge(x)); x[20][4] = float("nan"); x[21] = [1.0, 2.0, 5.0]; self.assertTrue(self.sterge(x))
 
 
 if __name__ == "__main__":
