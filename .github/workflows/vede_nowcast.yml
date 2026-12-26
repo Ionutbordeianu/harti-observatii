@@ -1,0 +1,20 @@
+name: Interfața NOWCAST PRO pe calculator și telefon (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/vede_nowcast.yml]
+permissions:
+  contents: read
+jobs:
+  vede:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {ref: interfata-nowcast-pro-2, path: _ui, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: npm install --no-save --ignore-scripts --prefix /tmp/pw playwright-core@1.62.1 >/dev/null; NODE_PATH=/tmp/pw/node_modules CHROME=$(which google-chrome) node vede_nowcast.cjs
+# rulat 1
