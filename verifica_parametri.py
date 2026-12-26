@@ -91,6 +91,7 @@ def main():
     P("ore cu mai multe versiuni", len(mv), "din care cu valori schimbate", sum(any(V[0][k] != V[-1][k] for k in wp.MARIMI) for V in mv.values()), "parametri schimbați", dict(sch), "exemple", exs[:8]); P("ajunse din lipsă la valoare", sum(a is None and b is not None for *_, a, b in exs), "din valoare la lipsă", sum(a is not None and b is None for *_, a, b in exs), "zero înlocuit cu altceva", [x for x in exs if x[3] == 0][:6])
     txt = collections.Counter(r["fenomen_text"] for r in R.values()); P("fenomen prezent:", dict(txt)); P("zăpadă:", dict(collections.Counter(r["zapada_text"] or ("grosime" if r["zapada_cm"] else "0 cm" if r["zapada_cm"] == 0 else "neraportat") for r in R.values()))); P("cer invizibil", sum(r["cer_invizibil"] for r in R.values()), "urme de ploaie", sum(bool(r["urme"]) for r in R.values()))
     # 508 / 509: ce mai raportează stația la aceeași oră
+    P("strat discontinuu:", sorted({(nm, o) for (nm, o), r in R.items() if r["zapada_text"]})[-20:])
     P("508 pe stații", len({s for (s, o), r in R.items() if r["fenomen_text"] == "fără fenomen semnificativ"}), "509 pe stații", len({s for (s, o), r in R.items() if r["fenomen_text"] == "neobservat"}), "509 cu ploaie orară ≥0,1:", sum(r["fenomen_text"] == "neobservat" and (r["ploaie_1h"] or 0) >= .1 for r in R.values()), "508 cu ploaie orară ≥0,1:", sum(r["fenomen_text"] == "fără fenomen semnificativ" and (r["ploaie_1h"] or 0) >= .1 for r in R.values()))
     # sumele din valorile orare, față de cele raportate
     ore = sorted({o for _, o in R}); from datetime import datetime, timedelta; inapoi = lambda o, k: (datetime.strptime(o, "%Y-%m-%dT%H") - timedelta(hours=k)).strftime("%Y-%m-%dT%H")
@@ -108,8 +109,8 @@ def main():
             if r[k] is not None and re.fullmatch(r"-?[\d.]+", str(v)):
                 c[k].append(abs(float(v) - r[k]))
         if p["zapada"] not in ("indisponibil", ""):
-            zap.append((p["nume"], p["zapada"], r["zapada_cm"], r["zapada_text"]))
-    P("față de buletinul ANM:", {k: "comparate %d, identice la 0,11: %d, maxim %.1f" % (len(v), sum(x < .11 for x in v), max(v)) for k, v in c.items()}); P("zăpada, buletin / WIS2:", zap[:30])
+            zap.append((p["nume"], s, p["zapada"], next(((o2, R[s, o2]["zapada_cm"], R[s, o2]["zapada_text"]) for o2 in reversed(ore) if (s, o2) in R and (R[s, o2]["zapada_cm"] is not None or R[s, o2]["zapada_text"])), None)))
+    P("față de buletinul ANM:", {k: "comparate %d, identice la 0,11: %d, maxim %.1f" % (len(v), sum(x < .11 for x in v), max(v)) for k, v in c.items()}); P("zăpada, buletin / ultima valoare WIS2:", zap[:30])
     S = sorted({s for s, _ in R}); T = collections.Counter(s for s, _ in R); nume = {s: n for n, s in N.items()}; so = {k: ([o for o in ore if int(o[-2:]) in H]) for k, H in {"ploaie_3h": range(0, 24, 3), "ploaie_6h": (0, 6, 12, 18), "ploaie_12h": (6, 18), "ploaie_24h": (6,), "stare_sol": (0, 6, 12, 18), "soare_24h": (0,), "radiatie_24h": (0,)}.items()}
     M = ["# Acoperirea parametrilor WIS2 pe stații", "", "Generat de `verifica_parametri.py`: %s … %s UTC, %d stații, %d stații-ore. „Așteptate”: orele la care parametrul se raportează." % (ore[0], ore[-1], len(S), len(R)), "", "## Pe parametri", "", "|Parametru|Unitate|Stații cu valori|Valori|Din mesajele așteptate|Orele|", "|---|---|---:|---:|---:|---|"]
     for k in wp.MARIMI:
