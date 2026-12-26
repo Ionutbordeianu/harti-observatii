@@ -26,7 +26,7 @@ Prefix: `https://ionutbordeianu.github.io/harti-observatii/`
 
 ### Celule: `CELULE.cells[]`
 
-`id`, `lat`, `lon`, `area` (km²), `zmax` (dBZ), `vil` (kg/m²), `mesh` (cm), `poh` (%), `et` (vârful ecourilor, km), `wg` (rafală estimată, km/h), `kmh`, `dir`, `contur`.
+`id`, `lat`, `lon`, `area` (km²), `zmax` (dBZ), `vil` (kg/m²), `mesh` (**mm**; stratul de pe hartă folosește cm), `poh` (%), `et` (vârful ecourilor, km), `wg` (rafală estimată, km/h), `kmh`, `dir` (grade, direcția **spre care** se deplasează; `null` dacă stă pe loc), `contur` (`[lon, lat]`).
 
 - `hist`: `[ora, lat, lon, dBZ]`. **Numai reflectivitatea are istoric.** VIL, vârful, POH și MESH au doar valoarea curentă. Evoluția lor nu trebuie desenată până nu este furnizată.
 - `fc`: `[minute, lat, lon, raza de incertitudine în km]`, la 15–60 min. `cone` arată numărul de cazuri din spatele razei.
