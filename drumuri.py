@@ -16,6 +16,7 @@ import sys
 import json
 import time
 import gzip
+import hashlib
 import struct
 import logging
 from datetime import datetime, timedelta, timezone
@@ -519,8 +520,11 @@ def stations(brut=False):
     if "st" not in _ST:
         _ST["st"] = json.loads(open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))["st"]
         _ST["brut"] = json.load(open(os.path.join(HERE, "arhiva_orara.json"), encoding="utf-8"))
+    if brut or _ST.get("baza"):
+        return _ST["st"], _ST["brut"]
+    if "store" not in _ST:
         _ST["store"] = wis2.vedere(_ST["brut"])       # analiza: valorile lipsă din WIS2
-    return _ST["st"], _ST["brut" if brut or _ST.get("baza") else "store"]
+    return _ST["st"], _ST["store"]
 
 
 def ora_statiilor(store):
@@ -542,18 +546,29 @@ class FaraWis2:
         wis2.MOD = self.mod; _ST.pop("baza", None)
 
 
-def captura_baza(now, Fb, updated):
-    """prognoza fără WIS2 la termenele paginii, pentru evaluarea oficială: aceleași câmpuri și aceeași rotunjire ca în fișierele publicate"""
+def captura_baza(now, FC):
+    """prognoza fără WIS2 la termenele paginii, pentru evaluarea oficială: aceleași câmpuri și aceeași rotunjire ca în fișierele publicate. Cuprinsul, cu amprenta
+       fiecărui fișier, se scrie ultimul: o captură întreruptă nu poate fi luată drept întreagă"""
     d = wis2.CAPTURA_DRUMURI; os.makedirs(d, exist_ok=True); leads = []
-    with FaraWis2():
-        for F in forecast_series(now, Fb)[1]:
-            nm = "d_%03d.dat" % F["L"]
-            with open(os.path.join(d, nm), "wb") as fh:
-                fh.write(pack([("ta", F["T"], 10), ("u", F["U"], 10), ("g", F["G"] * 3.6, 10), ("rain", F["rain"], 100), ("snow", F["snow"], 100)], NY, NX))
-            leads.append({"t": F["t"].strftime("%Y-%m-%dT%H:%MZ"), "f": nm})
+    for F in FC:
+        nm = "d_%03d.dat" % F["L"]; b = pack([("ta", F["T"], 10), ("u", F["U"], 10), ("g", F["G"] * 3.6, 10), ("rain", F["rain"], 100), ("snow", F["snow"], 100)], NY, NX)
+        with open(os.path.join(d, nm), "wb") as fh:
+            fh.write(b)
+        leads.append({"t": F["t"].strftime("%Y-%m-%dT%H:%MZ"), "f": nm, "sha256": hashlib.sha256(b).hexdigest()})
     with open(os.path.join(d, "index.js.tmp"), "w", encoding="utf-8") as fh:
-        fh.write("window.DRUM=" + json.dumps({"updated": updated, "leads": leads}) + ";\n")
+        fh.write("window.DRUM=" + json.dumps({"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "leads": leads}) + ";\n")
     put(os.path.join(d, "index.js.tmp"), os.path.join(d, "index.js"))
+
+
+def intai_baza(f, now, *a):
+    """cu WIS2 pornit, aceeași rulare face întâi, numai din arhiva de bază, tot ce se păstrează: starea drumurilor, ploaia orară, ponderile modelelor și prognoza
+       evaluată. Starea de bază nu are deci pauză cât timp WIS2 e pornit, iar oprirea lui nu lasă nimic de recuperat"""
+    try:
+        with FaraWis2():
+            f(now, True, *a)
+    except Exception:
+        log.exception("calculul de bază, fără WIS2, a eșuat: prognoza nu se evaluează, iar starea de bază recuperează la rularea următoare")
+    _W.clear()
 
 
 def st_uv(r, comp):
@@ -777,7 +792,10 @@ def forecast_series(t0, an):
     except Exception:
         N = {}
     if _ST.get("baza") and fr.get("wis2"):            # fără fișierul de bază, eroarea oprește captura
-        for k, a in read_pack(wis2.cale_baza(rg.CACHE, key))[1].items():
+        B = read_pack(wis2.cale_baza(rg.CACHE, key))[1]; lipsa = ({"rate"} | {k for k in N if re.fullmatch(r"[ft]\d+", k)}) - set(B)
+        if lipsa:
+            raise ValueError("valorile fără WIS2 ale cadrului %s sunt incomplete: %s" % (key, sorted(lipsa)[:4]))
+        for k, a in B.items():
             (C if k == "rate" else N)[k] = a
     imgw=None
     try:
@@ -1098,10 +1116,15 @@ def rain_history(H, new, path=PLOI, deadline=None):
     return list(reversed(seq))
 
 
-def main():
+def main(now=None, baza=False):
+    """baza: numai partea care se păstrează (vezi intai_baza)"""
     t_start = time.time()
     os.makedirs(DD, exist_ok=True); os.makedirs(OUTD, exist_ok=True)
-    now = datetime.now(timezone.utc)
+    now = now or datetime.now(timezone.utc)
+    if wis2.MOD == "produse":
+        intai_baza(main, now)
+    elif not baza:
+        wis2.sterge_starile(STATE, STATE_TR, STATE5, PLOI)
     # punctele modelului: celulele de 1 km cu drumuri din cercul de 60 km și celulele de 500 m cu drumuri din cercul
     # de 10 km, ambele în jurul centrului geometric al Municipiului Galați (cerința utilizatorului)
     R = np.load(os.path.join(DD, "drumuri_1km.npz"))
@@ -1252,12 +1275,8 @@ def main():
                             **{k + "_" + k2: v for k, r in roads5.items() for k2, v in r.state_dict().items()})
         put(STATE5 + ".tmp.npz", wis2.cale_stare(STATE5))
     log.info("analize orare integrate: %d (până la %s UTC; stații %d; precipitații %s)", nh, H.strftime("%d.%m %H"), Fa["n"], Fa["src"])
-    # verificarea modelelor și prognoza evaluată oficial țin de ultima oră a arhivei de bază, nu de ora în plus adusă de WIS2
-    Hb, F0 = H, None
-    if wis2.MOD == "produse":
-        Hb = min(H, ora_statiilor(stations(brut=True)[1]))
-        with FaraWis2():
-            F0 = analysis_hour(Hb)
+    # verificarea modelelor ține de ultima oră a arhivei de bază, nu de ora în plus adusă de WIS2
+    Hb = min(H, ora_statiilor(stations(brut=True)[1])) if wis2.MOD == "produse" else H
     # 2. prognoza: de la ultima analiză la acum și 12 h înainte
     try:
         if not os.path.exists(VERIF):                  # prima dată: și ultimele 36 de ore, din 3 în 3 ore
@@ -1275,6 +1294,9 @@ def main():
     except Exception as e:
         log.warning("inundații locale: ploaia orară nu a putut fi pregătită (%s)", e)
     tf, FC = forecast_series(now, Fa)
+    if baza:
+        captura_baza(now, FC)
+        return
     try:
         frame_bounds = render_forecast_frames(tf, FC)
     except Exception as exc:
@@ -1452,11 +1474,6 @@ def main():
             "troiene": {"zapada_sursa": snowc.src or [], "zapada_ok": snowc.data is not None, "fetch_m": dtr.FETCH_M,
                         "zona_max_cm": [int(round(float(sn["tro"]["D"].max() * 100))) if sn["tro"]["D"].size else 0
                                         for (F, sn) in snaps]}}
-    if wis2.MOD == "produse":
-        try:
-            captura_baza(now, F0, meta["updated"])
-        except Exception as e:
-            log.warning("prognoza de bază pentru evaluare nu a putut fi scrisă (%s): nu va fi evaluată", e)
     with open(os.path.join(OUTD, "index.js.tmp"), "w", encoding="utf-8") as fh:
         fh.write("window.DRUM=" + json.dumps(meta, ensure_ascii=False) + ";\n")
     put(os.path.join(OUTD, "index.js.tmp"), os.path.join(OUTD, "index.js"))
@@ -1585,11 +1602,16 @@ def area_field(a, H2, W2, bi, bj, idx, ok, rom, how="mean", scale=1.0):
     return m.astype(np.float32)
 
 
-def main_tara():
+def main_tara(now=None, baza=False):
+    """baza: numai partea care se păstrează (vezi intai_baza), în cel mult 2/5 din timp"""
     t_start = time.time()
-    budget = float(os.environ.get("DRUM_BUGET_S", "480"))
+    budget = float(os.environ.get("DRUM_BUGET_S", "480")) * (0.4 if baza else 1.0)
     os.makedirs(DT, exist_ok=True); os.makedirs(OUT_TARA, exist_ok=True)
-    now = datetime.now(timezone.utc)
+    now = now or datetime.now(timezone.utc)
+    if wis2.MOD == "produse":
+        intai_baza(main_tara, now)
+    elif not baza:
+        wis2.sterge_starile(STATE, STATE_TR, PLOI_TARA)
     C = cells_tara()
     idx = C["idx"]; H2, W2 = C["H2"], C["W2"]
     lat_a, lon_a = GL.ravel()[idx], GO.ravel()[idx]
@@ -1683,6 +1705,9 @@ def main_tara():
     save_state(H)
     log.info("țara: analize orare integrate: %d (până la %s UTC; stații %d; precipitații %s), %.0f s",
              nh, H.strftime("%d.%m %H"), Fa["n"], Fa["src"], time.time() - t_start)
+    if baza:
+        rain_history(H, new_rain, PLOI_TARA, deadline=t_start + 0.85 * budget)
+        return
     # 2. prognoza 0–12 h
     tf, FC = forecast_series(now, Fa)
     try:

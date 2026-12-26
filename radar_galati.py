@@ -6117,24 +6117,23 @@ def factor_afisat(now, yw):
 
 
 def afisare_wis2(C, nc, ext, yw, now):
-    """trece intensitățile afișate de la factorul arhivei de bază (yw) la cel cu pluviometrele WIS2; probabilitățile și reflectivitatea rămân. Întoarce
-       (factorul afișat, valorile de bază pentru evaluare sau None dacă WIS2 nu schimbă nimic)"""
+    """trece intensitățile afișate de la factorul arhivei de bază (yw) la cel cu pluviometrele WIS2; probabilitățile și reflectivitatea rămân. Nu modifică nimic din
+       ce primește: întoarce (C, nc, ext, factorul afișat, valorile de bază pentru evaluare sau None dacă WIS2 nu schimbă nimic), pe care apelantul le ia pe toate
+       deodată. O eroare în orice punct lasă deci întreg cadrul de bază, nemarcat"""
     yp, Q = factor_afisat(now, yw)
     if Q is None:
-        return yw, None
+        return C, nc, ext, yw, None
     baza = {"rate": C["rate"], "fc": list(nc["fc"]) if nc and nc.get("fc") else None}
     x = lambda F, q: np.where(np.isfinite(F), F * q, np.nan).astype(np.float32)
-    C["rate"] = x(C["rate"], Q)
+    C = dict(C, rate=x(C["rate"], Q))
     if nc and nc.get("fc"):
         if nc.get("lag"):                              # extrapolarea imaginii afișate, ca la factorul de bază
-            nc["fc"] = nowcast_lag(nc, C)["fc"]; nc["r0"] = C["rate"]
+            nc = dict(nc, fc=nowcast_lag(nc, C)["fc"], r0=C["rate"])
         else:
-            nc["fc"] = [x(F, Q) for F in nc["fc"]]
+            nc = dict(nc, fc=[x(F, Q) for F in nc["fc"]])
     if ext:
-        for k in ("f", "C"):
-            for L in list(ext.get(k) or {}):
-                ext[k][L] = x(ext[k][L], Q[PSL])
-    return yp, baza
+        ext = dict(ext, **{k: {L: x(F, Q[PSL]) for L, F in ext[k].items()} for k in ("f", "C") if ext.get(k)})
+    return C, nc, ext, yp, baza
 
 
 def scrie_baza(key, baza, C, nc, t, Hz, ext):
@@ -6167,10 +6166,12 @@ def light_frame(m, C, per):
     try:
         yw = yw_factor(t); Q = None
         if wis2.MOD == "produse":
-            yw, Q = factor_afisat(t, yw)
-        cu_wis2 = Q is not None
+            try:
+                yw, Q = factor_afisat(t, yw)
+            except Exception as e:
+                log.warning("cadrul recuperat %s: factorul WIS2 a eșuat (%s); rămâne cel de bază", m, e)
         if yw is not None:
-            C["rate"] = np.where(np.isfinite(C["rate"]), C["rate"] * yw[0], np.nan).astype(np.float32)
+            C["rate"] = np.where(np.isfinite(C["rate"]), C["rate"] * yw[0], np.nan).astype(np.float32); cu_wis2 = Q is not None
     except Exception as e:
         log.warning("cadrul recuperat %s: corecția intensității cu pluviometrele a eșuat (%s)", m, e)
     a1, a1h, _ = accum_1km(1, t)
@@ -6797,7 +6798,7 @@ def main():
     baza = None
     if wis2.MOD == "produse":
         try:
-            yw, baza = afisare_wis2(C, nc, ext, yw, now)
+            C, nc, ext, yw, baza = afisare_wis2(C, nc, ext, yw, now)
         except Exception as e:
             log.warning("corecția afișată din WIS2 a eșuat (%s); rămâne cea de bază", e)
     try:                                              # pagina „Precipitații 0–8 h” (la :00 și :30)

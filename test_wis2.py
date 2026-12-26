@@ -1,6 +1,7 @@
 """Observațiile ANM din WIS2: mesaje reale (24–25.12.2026), fără rețea."""
 import base64
 import copy
+import hashlib
 import json
 import os
 import tempfile
@@ -258,10 +259,10 @@ class Izolarea(Baza):
 
     def test_fisierele_de_stare(self):
         """produsele cu WIS2 au fișierele lor; la oprire se citesc cele de bază, neatinse, iar la repornire nu se reia o stare mai veche decât cea de bază"""
-        p = os.path.join(self.d, "stare.npz"); q = os.path.join(self.d, "wis2_stare.npz"); self.assertEqual((w.cale_stare(p), w.cale_stare(p, True)), (q, q))
+        p = os.path.join(self.d, "stare.npz"); q = os.path.join(self.d, "wis2_stare.npz"); self.assertEqual((w.cale_stare(p), w.cale_stare(p, True)), (q, p))
         for f, t in ((p, 100), (q, 200)):
             open(f, "w").close(); os.utime(f, (t, t))
-        self.assertEqual(w.cale_stare(p, True), q); os.utime(p, (300, 300)); self.assertEqual(w.cale_stare(p, True), p)
+        self.assertEqual(w.cale_stare(p, True), q); w.sterge_starile(p); self.assertEqual((os.path.exists(p), w.cale_stare(p, True)), (True, p)); w.sterge_starile(p)
         for m in ("oprit", "arhiva"):
             with mock.patch.object(w, "MOD", m):
                 self.assertEqual((w.cale_stare(p), w.cale_stare(p, True), w.cale_ora(self.d, "x")), (p, p, os.path.join(self.d, "ora_x.npz")))
@@ -274,10 +275,72 @@ class Izolarea(Baza):
         for lag in (False, True):
             C = {"rate": F(2)}; nc = {"fc": [F(1)], "prob": prob, "fz": [F(20)], "lag": lag, "r0": C["rate"]}
             with mock.patch.object(g, "yw_factor", lambda now, produse=False: (F(.25 if produse else .5), "h", 5, 1)), mock.patch.object(g, "nowcast_lag", lambda nc, C: {"fc": [C["rate"] / 2], "p": None}):
-                y, b = g.afisare_wis2(C, nc, None, (F(.5), "h", 3, 1), ACUM)
+                C, nc, _, y, b = g.afisare_wis2(C, nc, None, (F(.5), "h", 3, 1), ACUM)
             self.assertEqual((C["rate"].max(), nc["fc"][0].max(), b["rate"].min(), b["fc"][0].min(), y[2]), (1, .5, 2, 1, 5)); self.assertIs(nc["prob"], prob); self.assertEqual(nc["fz"][0].max(), 20)
         with mock.patch.object(g, "yw_factor", lambda now, produse=False: (F(.5), "h", 3, 1)):
-            self.assertIsNone(g.afisare_wis2(C, nc, None, (F(.5), "h", 3, 1), ACUM)[1])
+            self.assertIsNone(g.afisare_wis2(C, nc, None, (F(.5), "h", 3, 1), ACUM)[4])
+
+    def test_corectia_afisata_este_totul_sau_nimic(self):
+        """o excepție injectată la fiecare linie executată de afisare_wis2 și factor_afisat, prin chiar blocul din main(): rămân obiectele și valorile de bază, nemarcate"""
+        import inspect
+        import sys
+        import textwrap
+        import numpy as np
+        import radar_galati as g
+        sursa = inspect.getsource(g.main); i = sursa.index("    baza = None\n    if wis2.MOD"); bloc = compile(textwrap.dedent(sursa[i:sursa.index("    try:  ", i)]), "main", "exec")
+        F = lambda v: np.full(g.GLAT.shape, v, np.float32); f = lambda v: np.full(g.GLAT[g.PSL].shape, v, np.float32); n = 0
+        coduri = {g.afisare_wis2.__code__, g.factor_afisat.__code__}; coduri |= {c for x in list(coduri) for c in x.co_consts if inspect.iscode(c)}
+
+        def ruleaza(la, lag, ce):
+            C = {"rate": F(2), "Z": F(30)}; nc = {"fc": [F(1), F(3)], "prob": {}, "fz": [], "lag": lag, "r0": C["rate"]}; ext = {"f": {150: f(4), 180: f(5)}, "C": {10: f(6)}, "w": {}}; yw = (F(.5), "h", 3, 1)
+            inainte = [(d, dict(d), {k: list(x) if isinstance(x, list) else dict(x) if isinstance(x, dict) else x for k, x in d.items()}) for d in (C, nc, ext)]; L = [0]
+
+            def urma(fr, ev, arg):
+                if fr.f_code in coduri:
+                    if ev == ce:
+                        L[0] += 1
+                        if L[0] == la:
+                            raise MemoryError("injectat la %d" % fr.f_lineno)
+                    return urma
+            N = {**vars(g), "C": C, "nc": nc, "ext": ext, "yw": yw, "now": ACUM}; v = sys.gettrace(); sys.settrace(urma)
+            try:
+                exec(bloc, N)
+            finally:
+                sys.settrace(v)
+            for (d, d0, adanc) in inainte:              # argumentele nu sunt atinse niciodată, nici la reușită
+                self.assertEqual(d.keys(), d0.keys()); self.assertTrue(all(d[k] is d0[k] for k in d)); self.assertTrue(all(len(d[k]) == len(x) and all(a is b for a, b in zip(d[k] if isinstance(x, list) else d[k].values(), x if isinstance(x, list) else x.values())) for k, x in adanc.items() if isinstance(x, (list, dict))))
+            self.assertEqual((C["rate"].max(), nc["fc"][1].max(), ext["f"][180].min(), ext["C"][10].min()), (2, 3, 5, 6)); return (C, nc, ext, yw), N, L[0]
+        with mock.patch.object(g, "yw_factor", lambda now, produse=False: (F(.25), "h", 5, 1)), mock.patch.object(g, "nowcast_lag", lambda nc, C: {"fc": [C["rate"] / 2, C["rate"]]}), self.assertLogs(g.log, "WARNING"):
+            for lag in (False, True):
+                for ce in ("line", "return"):
+                    _, N, tot = ruleaza(0, lag, ce); self.assertIsNotNone(N["baza"]); self.assertEqual((N["C"]["rate"].max(), N["ext"]["f"][180].max(), N["ext"]["C"][10].max(), N["yw"][2]), (1, 2.5, 3, 5)); self.assertGreater(tot, 2)
+                    for la in range(1, tot + 1):
+                        O, N, _ = ruleaza(la, lag, ce); n += 1; self.assertIsNone(N["baza"], la); self.assertTrue(all(N[k] is x for k, x in zip(("C", "nc", "ext", "yw"), O)), la)
+        self.assertGreater(n, 40)
+
+    def test_captura_stricata(self):
+        """fișierul de bază al radarului sau captura drumurilor: lipsă, trunchiat, cu un octet schimbat, incomplet sau de la altă rulare. Nimic nu se reține, nimic nu se întrerupe"""
+        import numpy as np
+        import evaluare as e
+        import drumuri as dr
+        n = 2 * e.HALF + 1; P = lambda **k: dr.pack([(a, np.full((n, n), v, float), 100) for a, v in k.items()], n, n); js = lambda k: ("window.X=" + json.dumps(k) + ";").encode(); f = {"f%d" % k: 9 for k in range(10, 121, 10)}
+        L = [{"t": "2026-12-24T%02d:00Z" % h, "f": "d_%d.dat" % h} for h in (12, 13, 14)]; bun = P(ta=1, u=1, g=1, rain=1, snow=0); Lb = [dict(x, sha256=hashlib.sha256(bun).hexdigest()) for x in L]; rb = P(rate=1, **{k: 1 for k in f}); schimbat = lambda b: b[:len(b) // 2] + bytes([b[len(b) // 2] ^ 255]) + b[len(b) // 2 + 1:]
+        baza = {"radar/frames.js": js({"frames": [{"key": "202612241200", "t": "2026-12-24T12:00Z", "nowcast": True, "wis2": True}]}), "radar/202612241200_N.dat": P(**f), "radar/202612241200_C.dat": P(rate=9), "drumuri/index.js": js({"updated": "u1", "wis2": True, "leads": L}),
+                "radar_cache/wis2_baza_202612241200.dat": rb, "drumuri_date/wis2_captura/index.js": js({"updated": "u1", "leads": Lb}), **{"drumuri_date/wis2_captura/" + x["f"]: bun for x in L}, **{"drumuri/" + x["f"]: P(ta=9, u=9, g=9, rain=9, snow=0) for x in L}}
+        R, D = "radar_cache/wis2_baza_202612241200.dat", "drumuri_date/wis2_captura/"
+        for nume, schimb, vrut in (("întregi", {}, {"radar", "drumuri"}), ("radar lipsă", {R: None}, {"drumuri"}), ("radar trunchiat", {R: rb[:-20]}, {"drumuri"}), ("radar gol", {R: b""}, {"drumuri"}), ("radar schimbat", {R: schimbat(rb)}, {"drumuri"}),
+                                   ("radar fără un termen", {R: P(rate=1, **{k: 1 for k in list(f)[:-1]})}, {"drumuri"}), ("radar fără acum", {R: P(**{k: 1 for k in f})}, {"drumuri"}), ("cuprins lipsă", {D + "index.js": None}, {"radar"}), ("cuprins trunchiat", {D + "index.js": js({"updated": "u1", "leads": Lb})[:-30]}, {"radar"}),
+                                   ("cuprins vechi", {D + "index.js": js({"updated": "u0", "leads": Lb})}, {"radar"}), ("cuprins fără un termen", {D + "index.js": js({"updated": "u1", "leads": Lb[:2]})}, {"radar"}), ("termen lipsă", {D + "d_13.dat": None}, {"radar"}), ("termen trunchiat", {D + "d_13.dat": bun[:-9]}, {"radar"}),
+                                   ("termen de la altă rulare", {D + "d_13.dat": P(ta=2, u=1, g=1, rain=1, snow=0)}, {"radar"})):
+            with tempfile.TemporaryDirectory() as d, self.subTest(nume):
+                for p, b in {**baza, **schimb}.items():
+                    if b is not None:
+                        os.makedirs(os.path.dirname(os.path.join(d, p)), exist_ok=True); open(os.path.join(d, p), "wb").write(b)
+                os.makedirs(os.path.join(d, "ev")); S = []
+                with mock.patch.multiple(e, HERE=d, ED=os.path.join(d, "ev"), save_pending=lambda *a: S.append(a), cells_radar=lambda *a: (np.array([5]), np.array([5]))):
+                    e.capture_radar(["a"], np.array([28.0]), np.array([45.4])); e.capture_drumuri(["a"], np.array([28.0]), np.array([45.4]))
+                self.assertEqual({x[0] for x in S}, vrut); self.assertTrue(all(np.nanmax(y) < 5 for x in S for y in x[6].values() if np.isfinite(y).any()))
+                self.assertEqual(set(os.listdir(os.path.join(d, "ev"))), {"capturat_%s.txt" % x for x in vrut})      # ce nu s-a reținut nu e marcat ca reținut
 
     def test_prognoza_evaluata_este_cea_de_baza(self):
         """un cadru radar sau o prognoză de drum cu WIS2 nu intră în evaluare; intră valorile fără WIS2 sau, dacă lipsesc, nimic"""
@@ -296,7 +359,7 @@ class Izolarea(Baza):
         S = []; lon, lat = np.array([28.0]), np.array([45.4])
         with mock.patch.multiple(e, HERE=self.d, ED=os.path.join(self.d, "ev"), save_pending=lambda *a: S.append(a), cells_radar=lambda *a: (np.array([5]), np.array([5]))):
             e.capture_radar(["a"], lon, lat); e.capture_drumuri(["a"], lon, lat); self.assertEqual(S, [])
-            scrie("radar_cache/wis2_baza_202612241200.dat", P(rate=1, **{"f%d" % k: 1 for k in range(10, 121, 10)})); scrie("drumuri_date/wis2_captura/index.js", js({"updated": "u1", "leads": L}))
+            scrie("radar_cache/wis2_baza_202612241200.dat", P(rate=1, **{"f%d" % k: 1 for k in range(10, 121, 10)})); scrie("drumuri_date/wis2_captura/index.js", js({"updated": "u1", "leads": [dict(x, sha256=hashlib.sha256(open(os.path.join(self.d, "drumuri_date/wis2_captura", x["f"]), "rb").read()).hexdigest()) for x in L]}))
             e.capture_radar(["a"], lon, lat); e.capture_drumuri(["a"], lon, lat)
         self.assertEqual([x[0] for x in S], ["radar", "drumuri"])
         for x in S:

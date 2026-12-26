@@ -257,11 +257,19 @@ def prefix():
 
 
 def cale_stare(p, citire=False):
-    """fișierul de stare al produselor: cu WIS2, alături de cel de bază. La citire, cel de bază când al WIS2 lipsește sau e mai vechi (WIS2 a fost oprit între timp)"""
+    """fișierul de stare al produselor: cu WIS2, alături de cel de bază. La citire, cel de bază cât timp al WIS2 nu există (la prima pornire)"""
     d, n = os.path.split(p); q = os.path.join(d, prefix() + n)
-    if citire and q != p and os.path.exists(p) and not (os.path.exists(q) and os.path.getmtime(q) >= os.path.getmtime(p)):
-        return p
-    return q
+    return p if citire and not os.path.exists(q) else q
+
+
+def sterge_starile(*cai):
+    """la rularea fără WIS2, stările proprii lui se șterg: la o repornire se pleacă din starea de bază, nu din una veche"""
+    for p in cai:
+        d, n = os.path.split(p)
+        try:
+            os.remove(os.path.join(d, "wis2_" + n))
+        except FileNotFoundError:
+            pass
 
 
 def cale_baza(dosar, cadru):

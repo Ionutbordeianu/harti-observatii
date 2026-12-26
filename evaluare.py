@@ -659,11 +659,15 @@ def capture_radar(ids, slon, slat):
     C, _ = unpack_rgd(os.path.join(out, "%s_C.dat" % f["key"]))
     if f.get("wis2"):                                  # imaginea afișată folosește WIS2: se evaluează valorile de bază, aceleași ca fără WIS2
         try:
-            for k, A in unpack_rgd(os.path.join(HERE, "radar_cache", "wis2_baza_%s.dat" % f["key"]))[0].items():
-                (C if k == "rate" else N)[k] = A
-        except (OSError, ValueError) as e:
-            log.warning("radar: valorile fără WIS2 ale cadrului %s lipsesc (%s); prognoza nu se evaluează", f["key"], e)
+            B = unpack_rgd(os.path.join(HERE, "radar_cache", "wis2_baza_%s.dat" % f["key"]))[0]
+            lipsa = sorted(({"rate"} | {k for k in N if re.fullmatch(r"[ft]\d+", k)}) - set(B))
+            if lipsa or any(A.shape != C["rate"].shape for A in B.values()):
+                raise ValueError("incomplete: %s" % lipsa[:4])
+        except Exception as e:                         # lipsă, trunchiat, stricat sau incomplet: nimic din WIS2 nu intră în loc
+            log.warning("radar: valorile fără WIS2 ale cadrului %s nu pot fi folosite (%s: %s); prognoza nu se evaluează", f["key"], type(e).__name__, e)
             return
+        for k, A in B.items():
+            (C if k == "rate" else N)[k] = A
     r, c = cells_radar(slon, slat, state)
     ok = r >= 0
     pick = lambda A: np.where(ok, A[np.clip(r, 0, A.shape[0] - 1), np.clip(c, 0, A.shape[1] - 1)], np.nan)
@@ -733,11 +737,15 @@ def capture_drumuri(ids, slon, slat):
         dd = os.path.join(HERE, "drumuri_date", "wis2_captura")
         try:
             baza = js_obj(open(os.path.join(dd, "index.js"), encoding="utf-8").read())
-        except (OSError, ValueError):
-            baza = {}
-        leads = baza.get("leads") if baza.get("updated") == meta["updated"] else None
-        if not leads:
-            log.warning("drumuri: prognoza fără WIS2 de la %s lipsește; nu se evaluează", meta["updated"])
+            if baza["updated"] != meta["updated"] or [x["t"] for x in baza["leads"]] != [x["t"] for x in leads]:
+                raise ValueError("e a altei rulări (%s) sau nu are toate termenele" % baza["updated"])
+            for x in baza["leads"]:
+                if hashlib.sha256(open(os.path.join(dd, x["f"]), "rb").read()).hexdigest() != x["sha256"]:
+                    raise ValueError("%s nu e fișierul din cuprins" % x["f"])
+            leads = baza["leads"]
+        except Exception as e:
+            log.warning("drumuri: prognoza fără WIS2 de la %s nu poate fi folosită (%s: %s); nu se evaluează", meta["updated"], type(e).__name__, e)
+            return
     if not leads:
         return
     t0 = datetime.strptime(leads[0]["t"], "%Y-%m-%dT%H:%MZ").replace(tzinfo=timezone.utc)
