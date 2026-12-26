@@ -1,0 +1,42 @@
+name: Arhiva episoadelor, prognozele reținute (experimental)
+# Citește ultima memorie a rulărilor, fără să o salveze sau să o șteargă. Numai pe ramura experimentală.
+on:
+  push:
+    branches: [arhiva-episoade]
+    paths: [.github/workflows/arhiva_stare.yml]
+permissions:
+  contents: read
+jobs:
+  stare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy && python -m unittest -v test_arhiva_episoade
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - run: time python -u arhiva_episoade.py stare pachet . 72
+      - uses: actions/upload-artifact@v4
+        with: {name: arhiva_prognoze, path: pachet, retention-days: 90}
