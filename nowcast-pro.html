@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="ro"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NOWCAST PRO 2.0 · România</title>
+<style>
+*{box-sizing:border-box}body{background:#07121e;color:#eef6ff;font:15px/1.5 system-ui;margin:0;--mint:#65f0cc;--line:#25394b;--muted:#aac1d4}
+header,nav,.row,.tools,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{padding:15px 3%;border-bottom:1px solid var(--line);justify-content:space-between}
+strong{font-size:20px;letter-spacing:1px}em,b{color:var(--mint);font-style:normal}small,footer,p{color:var(--muted);font-size:13px}
+button,select{background:#14273a;border:1px solid #2a4359;border-radius:10px;padding:10px 13px;color:inherit;font:inherit;cursor:pointer;max-width:100%}
+button:hover,select:hover{border-color:var(--mint)}button[aria-pressed=true]{background:var(--mint);color:#082433;font-weight:650}
+main{width:95%;max-width:1600px;margin:20px auto;display:grid;grid-template-columns:minmax(0,1fr) 342px;gap:16px}
+article,aside{min-width:0}section,.surface{background:#0d1d2c;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+section{padding:16px;margin-bottom:12px}nav{margin-bottom:14px}h2,h3,p{margin:0 0 8px}h2{font-size:22px}h3{font-size:16px}
+#geo{position:relative;background:radial-gradient(ellipse at center,#1d3949,#0a1927);height:clamp(430px,62vh,800px);overflow:hidden}
+canvas{display:block;width:100%;height:100%;cursor:crosshair}
+.tools{position:absolute;left:12px;top:12px}.tools button{background:#091928ed}
+#legend{position:absolute;bottom:10px;left:10px;right:10px;pointer-events:none;display:flex;align-items:center;flex-wrap:wrap;gap:7px;font-size:12px;text-shadow:0 1px 3px #000}
+#legend span{background:#081623df;border-radius:6px;padding:4px 6px}
+i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px}
+#timeline{padding:14px}input{width:100%;accent-color:var(--mint);height:24px}
+.row{justify-content:space-between}#when{font-variant-numeric:tabular-nums}#value{font-size:30px}
+#station,#cell{width:100%;margin-bottom:10px}#data .row,#details .row{padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
+#alert{border-left:3px solid #ffbd62}#status{color:#ffd084}footer{margin:12px 0}a{color:var(--mint)}
+@media(max-width:900px){main{grid-template-columns:100%;margin:12px auto;gap:12px}#geo{height:48svh;min-height:320px}header{padding:10px}button,select{font-size:14px;padding:9px}nav{gap:5px;margin-bottom:8px}footer{font-size:11px}aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:10px}section{margin:0}strong{font-size:17px}}
+</style>
+<header><strong>◎ NOWCAST <em>PRO</em> <small>2.0 · TEST</small></strong><div class="row"><small id="status" role="status">Încarc datele…</small><button onclick="location.reload()">↻ Reîncarcă</button></div></header>
+<main><article>
+<nav id="modes" aria-label="Stratul hărții"><button>Radar</button><button>Ploaie 0–8 h</button><button>Cumul</button><button>Calitate</button><button>Stații</button><button>Celule</button></nav>
+<div class="surface"><div id="geo"><canvas id="map" aria-label="Hartă interactivă. Alege și din listele de stații și celule."></canvas>
+<div class="tools"><button id="country">România</button><button id="home">Galați</button><button id="plus" aria-label="Apropie">＋</button><button id="minus" aria-label="Depărtează">−</button></div>
+<div id="legend"></div></div>
+<div id="timeline">
+<div class="row"><b id="product"></b><small id="when"></small></div>
+<input type="range" min="0" max="0" value="0" id="time" aria-label="Termenul afișat">
+<div class="row"><small id="first"></small><b id="position"></b><small id="last"></small></div>
+<small id="note"></small></div></div>
+<footer>Radar © ANM · CC BY 4.0 · Limite INS / civicnet · Modele ČHMÚ, DWD, ECMWF, IMGW <a href="Inventar_ANM_NOWCAST_2026-12-26.html">Inventar · 253</a></footer>
+<section id="alert"><h3>Avertizări oficiale · MeteoAlarm</h3><div id="warnings"></div><small>Mesajele ANM de nowcasting nu sunt incluse. <a href="https://www.meteoromania.ro/avertizari/" target="_blank" rel="noopener">Verifică ANM ↗</a></small></section>
+</article><aside>
+<section><small>PUNCT SELECTAT</small><h2 id="place">Galați</h2><b id="value"></b><p id="origin"></p><small id="extra"></small></section>
+<section><h3>Observații la stație</h3><select id="station" aria-label="Stația"></select><p id="obsTime"></p><div id="data"></div><small>Observațiile WIS2 extinse sunt în așteptarea publicării.</small></section>
+<section><h3>Celule convective</h3><select id="cell" aria-label="Celula"></select><p id="cellTime"></p><div id="details"></div></section>
+<section><h3>Riscuri · NOWCAST PRO</h3><p id="risks"></p><small>RDT și contururile oficiale ANM nu sunt publicate în acest flux.</small></section>
+</aside></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), txt=(id,v)=>$(id).textContent=v;
+const root='https://ionutbordeianu.github.io/harti-observatii/';
+const good=x=>Number.isFinite(x)&&x>-32767&&x!==-9999;
+const fmt=(x,u='')=>good(x)?x.toLocaleString('ro-RO',{maximumFractionDigits:3})+' '+u:'lipsă';
+function date(t){
+ const s=typeof t==='string'&&t.length===13?t+':00Z':t;
+ return t?new Date(s):new Date(NaN);
+}
+function stamp(t,age=true){
+ const d=date(t);if(!isFinite(d))return 'oră lipsă';
+ const min=Math.floor((Date.now()-d)/60000);
+ return d.toISOString().slice(5,16).replace('T',' ')+' UTC · '+d.toLocaleString('ro-RO',{timeZone:'Europe/Bucharest',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' RO'+(age?' · '+(min<0?'oră în viitor':min+' min în urmă'):'');
+}
+function row(id,label,value){
+ const r=document.createElement('div'),b=document.createElement('b');r.className='row';b.textContent=value;r.append(label,b);$(id).append(r);
+}
+async function get(path){
+ const r=await fetch(root+path,{cache:'no-store',signal:AbortSignal.timeout(25000)});
+ if(!r.ok)throw Error(path);return r;
+}
+async function read(path){
+ const s=await (await get(path)).text();
+ return JSON.parse(s.slice(s.indexOf('=')+1).trim().replace(/;$/,''));
+}
+async function grid(path){
+ const r=await get(path),buf=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ const view=new DataView(buf),end=8+view.getUint32(4,true);
+ const str=(i,j)=>new TextDecoder().decode(buf.slice(i,j));
+ if(str(0,4)!=='RGD1')throw Error('format');
+ const h=JSON.parse(str(8,end)),n=h.w*h.h;let off=end;
+ if(!Number.isSafeInteger(n)||n<=0||off+2*n*h.f.length!==buf.byteLength)throw Error('dimensiuni');
+ h.fields={};
+ for(const [name,scale] of h.f){
+  const at=off;off+=2*n;
+  if(scale>0)h.fields[name]=k=>{const x=view.getInt16(at+2*k,true);return x<=-32767?null:x/scale};
+ }
+ return h;
+}
+const names=['Reflectivitate','Intensitate','Cumul de la emitere','Calitate față de radar','Temperatură','Celule · dBZ maxim'];
+const units=['dBZ','mm/h','mm','%','°C','dBZ'];
+const bins=[[0,10,20,30,40,50,60],[.01,.2,1,2,5,10,20],[.01,1,3,5,10,20,40],[0,20,40,60,80,90,100],[-50,-10,0,10,20,30,40],[0,10,20,30,40,50,60]];
+const colors=['#819de9','#38c5ef','#34e0a1','#b1e552','#ffca55','#ff7951','#ef68c3'];
+const home=[28.008,45.4353],national=[24.96,45.9];
+let S,M,O,C,R,A,I,mode=0,steps=[],center=national,point=home,zoom=1,field=null,img=null,gridData=null,project,reverse,markers=[],seq=0,cache,mg,reference,obs,hr,selected=-1;
+function choose(p,label){point=p;txt('place',label);if(zoom>1)center=p;draw()}
+function station(i){
+ const s=O.st[i];if(!s)return;
+ $('station').value=i;$('data').replaceChildren();
+ for(const [k,l,u] of [['t','Temperatură','°C'],['pr','Ploaie 1 h','mm'],['w','Vânt','km/h'],['g','Rafală','km/h'],['wd','Direcție vânt','°']])row('data',l,fmt(obs?.[k]?.[i],u));
+}
+function cell(i){
+ const c=C?.cells?.[i];selected=i;$('details').replaceChildren();if(!c)return;
+ $('cell').value=i;
+ for(const [k,l,u] of [['zmax','Maxim','dBZ'],['area','Suprafață','km²'],['vil','VIL','kg/m²'],['et','Vârf ecouri','km'],['mesh','MESH','mm'],['poh','POH','%'],['wg','Rafală estimată','km/h'],['kmh','Deplasare','km/h'],['dir','Direcție spre','°']])row('details',l,fmt(c[k],u));
+ for(const [t,,,z] of c.hist||[])row('details','Istoric radar · '+stamp(t,false),fmt(z,'dBZ'));
+ for(const [t,,,r] of c.fc||[])row('details','Rază de incertitudine +'+t+' min',fmt(r,'km'));
+}
+function color(x){return good(x)?colors[bins[mode].findLastIndex(v=>x>=v)]:null}
+function sample(i){
+ if(!field)return null;
+ if(mode===0&&gridData.fields.cls&&!(gridData.fields.cls(i)>=3))return null;
+ return field(i);
+}
+function raster(){
+ if(!field)return;
+ const {w,h}=gridData;img=document.createElement('canvas');img.width=w;img.height=h;
+ const ctx=img.getContext('2d'),im=ctx.createImageData(w,h);
+ const rgb=colors.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)));
+ for(let i=0;i<w*h;i++){const x=sample(i);if(!good(x))continue;const j=bins[mode].findLastIndex(v=>x>=v);if(j>=0){im.data.set(rgb[j],4*i);im.data[4*i+3]=221}}
+ ctx.putImageData(im,0,0);
+}
+function draw(){
+ const cv=$('map'),w=cv.clientWidth,h=cv.clientHeight,d=Math.min(devicePixelRatio,2);
+ cv.width=w*d;cv.height=h*d;const ctx=cv.getContext('2d');ctx.scale(d,d);
+ const k=Math.min(w/955,h/720)*zoom,kx=S?.kx||78.115,ky=S?.ky||110.57;
+ project=([x,y])=>[w/2+(x-center[0])*kx*k,h/2-(y-center[1])*ky*k];
+ reverse=(x,y)=>[center[0]+(x-w/2)/kx/k,center[1]-(y-h/2)/ky/k];
+ function path(p,col,width=1,fill=''){
+  ctx.beginPath();p.forEach((v,i)=>ctx[i?'lineTo':'moveTo'](...project(v)));ctx.lineWidth=width;ctx.strokeStyle=col;if(fill){ctx.fillStyle=fill;ctx.fill()}ctx.stroke()
+ }
+ const rings=(R?.judete?.features||[]).flatMap(({geometry:g})=>g.type==='Polygon'?g.coordinates:g.coordinates.flat());
+ rings.forEach(p=>path(p,'#35566a',1,'#203d50'));
+ let val=null;
+ if(img&&S){
+  const [x,y]=project([S.center[1],S.center[0]]),a=gridData;
+  ctx.imageSmoothingEnabled=false;ctx.drawImage(img,x+(a.c0-S.gj-.5)*k,y+(a.r0-S.gi-.5)*k,a.w*k,a.h*k);
+  const j=Math.round(S.gj+(point[0]-S.center[1])*kx)-a.c0,i=Math.round(S.gi-(point[1]-S.center[0])*ky)-a.r0;
+  if(i>=0&&i<a.h&&j>=0&&j<a.w)val=sample(i*a.w+j);
+ }
+ rings.forEach(p=>path(p,'#98bacc99',.85));
+ function label(x,y,t,col='#edf6ff'){
+  ctx.font='600 12px system-ui';ctx.lineWidth=3;ctx.strokeStyle='#091727';ctx.strokeText(t,x,y);ctx.fillStyle=col;ctx.fillText(t,x,y);
+ }
+ markers=[];
+ if(mode!==4)for(const l of R?.loc||[])if(l[3]>(zoom>2?30000:w<550?230000:110000)||l[2]==='Galați'){
+  const [x,y]=project(l);label(x,y,l[2])
+ }
+ if(mode===4)(O?.st||[]).forEach((s,i)=>{
+  const [x,y]=project(s.slice(2)),t=obs?.t?.[i];ctx.fillStyle=color(t)||'#687887';ctx.beginPath();ctx.arc(x,y,4,0,7);ctx.fill();
+  markers.push([x,y,i]);if(zoom>=3||i===+$('station').value)label(x+6,y,fmt(t,'°C'))
+ });
+ if(mode===5)(C?.cells||[]).forEach((c,i)=>{
+  const p=[c.lon,c.lat],[x,y]=project(p);markers.push([x,y,i]);path(c.contur||[],color(c.zmax)||'#fff',2,'#ee765333');
+  if(i===selected){ctx.setLineDash([4,4]);path([p,...(c.fc||[]).map(v=>[v[2],v[1]])],'#ffe778',2);ctx.setLineDash([])}
+  label(x,y,'◆ '+c.id,'#ffde84')
+ });
+ const [x,y]=project(point);ctx.strokeStyle='#63ffdb';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,10,0,7);ctx.stroke();ctx.fillStyle='#fff';ctx.fillRect(x-2,y-2,4,4);
+ if(mode===4)val=obs?.t?.[+$('station').value];
+ if(mode===5)val=C?.cells?.[selected]?.zmax;
+ txt('value',fmt(val,units[mode]));
+}
+function select(m){
+ if(m<4&&mode>=4){point=home;txt('place','Galați')}
+ mode=m;[...$('modes').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===m));
+ steps=m===0?(S?.frames||[]):m===1?(M?.leads||[]):m===2?[60,180,360,480]:m===3?Array.from({length:16},(_,i)=>(i+1)*30):[];
+ const t=$('time');t.hidden=steps.length<2;t.max=Math.max(0,steps.length-1);t.value=m===0?t.max:0;
+ txt('first',m===0?'Istoric':steps.length?'+'+steps[0]+' min':'');txt('last',m===0?'Ultimul cadru':steps.length?'+8 h':'');
+ txt('product',names[m]+' · '+units[m]);
+ $('legend').replaceChildren();bins[m].forEach((v,i)=>{const a=document.createElement('span'),c=document.createElement('i');c.style.background=colors[i];a.append(c,'≥'+v);$('legend').append(a)});
+ if(m===4&&O?.st?.length){const s=O.st[+$('station').value];point=s.slice(2,4);txt('place',s[1])}
+ if(m===5){const c=C?.cells?.[selected];point=c?[c.lon,c.lat]:national;txt('place',c?'Celula '+c.id:'Nicio celulă selectată')}
+ if(zoom>1)center=point;
+ show();
+}
+async function show(){
+ const token=++seq,l=steps[+$('time').value],forecast=mode>=1&&mode<=3;
+ reference=forecast?M?.issue:mode===0?l?.t:mode===4?hr:C?.t;
+ const src=['Radar ANM · observat','NOWCAST PRO · prognozat','NOWCAST PRO · prognozat','NOWCAST PRO · estimat','Stații ANM · observat','Celule radar · estimat'][mode];
+ txt('origin',src+' · '+stamp(reference));txt('when',stamp(reference));
+ txt('position',forecast&&l&&isFinite(date(reference))?'+'+l+' min · '+stamp(new Date(+date(reference)+60000*l),false):'');
+ txt('note',mode===3?'Calitatea față de radar nu reprezintă probabilitatea ploii.':forecast?'Grilă combinată 0–8 h. Intervalul 3–8 h nu este verificat la stații în evaluarea oficială.':mode===4?'Atinge un punct pentru a selecta stația.':mode===5?'Linia punctată arată traiectoria prognozată a celulei selectate.':'Atinge harta pentru a citi pixelul radar.'); 
+ txt('extra',forecast&&good(M?.w?.[l]?.m)?'Ponderea modelelor '+fmt(M.w[l].m*100,'%'):'');
+ field=null;img=null;draw();
+ if(mode>3){txt('status',reference?'Date publicate':'Date lipsă');return}
+ if(!S||!l||!reference){txt('status','Date lipsă');return}
+ txt('status','Încarc grila…');
+ try{
+  let h;
+  if(forecast){
+   if(!mg)mg=grid('radar/mg_ultima.dat?v='+encodeURIComponent(M.key)).then(async a=>{
+    const current=await read('radar/mg_index.js');if(current.key!==M.key)throw Error('emisie');return a
+   }).catch(e=>{mg=null;throw e});
+   h=await mg;
+  }else{
+   if(!/^\d{12}$/.test(l.key))throw Error('cheie');
+   if(cache?.key!==l.key){const a=await grid('radar/'+l.key+'_C.dat');if(token!==seq)return;cache={key:l.key,h:a}}
+   h=cache.h;
+  }
+  if(token!==seq)return;
+  gridData=h;field=h.fields[forecast?['','f','a','q'][mode]+l:'dbz'];
+  if(!field)throw Error('strat');
+  raster();draw();txt('status','Date publicate');
+ }catch(e){if(token===seq){field=img=null;draw();txt('status','Grilă lipsă · reîncarcă')}}
+}
+function pickStation(i){station(i);const s=O.st[i];choose(s.slice(2,4),s[1])}
+function pickCell(i){cell(i);const c=C.cells[i];choose([c.lon,c.lat],'Celula '+c.id)}
+$('map').onclick=e=>{
+ if(mode>=4){const a=markers.map(([x,y,i])=>[Math.hypot(e.offsetX-x,e.offsetY-y),i]).sort((a,b)=>a[0]-b[0])[0];if(a&&a[0]<22)(mode===4?pickStation:pickCell)(a[1]);return}
+ const p=reverse(e.offsetX,e.offsetY);choose(p,p[1].toFixed(3)+'° N · '+p[0].toFixed(3)+'° E')
+};
+$('country').onclick=()=>{zoom=1;center=national;draw()};
+$('home').onclick=()=>{zoom=4;if(mode===5)select(0);if(mode===4&&gal>=0)pickStation(gal);else if(mode===4){select(0);choose(home,'Galați')}else choose(home,'Galați')};
+function scale(f){zoom=Math.max(1,Math.min(12,zoom*f));center=zoom===1?national:point;draw()}
+$('plus').onclick=()=>scale(1.6);$('minus').onclick=()=>scale(1/1.6);
+$('station').onchange=e=>{if(mode===5)select(4);pickStation(+e.target.value)};
+$('cell').onchange=e=>{pickCell(+e.target.value);select(5)};
+$('time').oninput=show;window.onresize=draw;
+[...$('modes').children].forEach((b,i)=>b.onclick=()=>select(i));
+let gal=-1;
+async function init(){
+ [S,M,O,C,R,A,I]=await Promise.all(['radar/frames.js','radar/mg_index.js','data/stations.js','radar/celule.js','radar/harta_ro.js','radar/avertizari.js','instabilitate/index.js'].map(p=>read(p).catch(()=>null)));
+ const st=O?.st||[];hr=Object.keys(O?.h||{}).sort().at(-1);obs=O?.h?.[hr];
+ gal=st.findIndex(s=>s[0].endsWith('15310'));
+ st.map((s,i)=>[s[1],i]).sort((a,b)=>a[0].localeCompare(b[0],'ro')).forEach(([n,i])=>$('station').add(new Option(n,i)));
+ if(st.length)station(Math.max(0,gal));else $('station').add(new Option('Stații lipsă',''));
+ txt('obsTime','ANM · observat · '+stamp(hr));
+ const cells=C?.cells||[];
+ cells.forEach((c,i)=>$('cell').add(new Option('Celula '+c.id+' · '+fmt(c.zmax,'dBZ'),i)));
+ if(cells.length)cell(0);else $('cell').add(new Option(C?.cells?'Fără celule detectate':'Date lipsă',''));
+ txt('cellTime','Radar ANM · estimat · '+stamp(C?.t));
+ txt('warnings',!A?.w?'Flux lipsă':A.w.length?A.w.length+' mesaje în flux · '+stamp(A.updated):'Flux fără mesaje · '+stamp(A.updated));
+ const riskDate=document.createElement('small');riskDate.id='riskDate';riskDate.textContent='Estimări · '+stamp(I?.issue);$('risks').append(riskDate);
+ for(const [k,n] of [['furtuna','Furtună'],['grindina','Grindină'],['vijelie','Vijelie']])row('risks',n,I?.calibrat?.[k]===true?'calibrat':I?.calibrat?.[k]===false?'necalibrat':'lipsă');
+ select(0);
+}
+setInterval(()=>{
+ if(reference){
+  txt('when',stamp(reference));
+  const tag=$('origin').textContent.split(' · ').slice(0,2).join(' · ');
+  txt('origin',tag+' · '+stamp(reference))
+ }
+ txt('obsTime','ANM · observat · '+stamp(hr));
+ txt('cellTime','Radar ANM · estimat · '+stamp(C?.t));
+ if($('riskDate'))txt('riskDate','Estimări · '+stamp(I?.issue));
+ if(A?.w)txt('warnings',(A.w.length?A.w.length+' mesaje în flux':'Flux fără mesaje')+' · '+stamp(A.updated));
+},60000);
+init();
+</script></html>
