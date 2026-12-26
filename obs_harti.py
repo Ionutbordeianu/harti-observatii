@@ -1349,10 +1349,6 @@ def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None, baza=False):
     G = np.asarray(G, dtype=np.float64)
     import wis2
     p0 = os.path.join(RES_DIR, "ora_%s.npz" % key.replace("-", "").replace("T", "")); p = p0 if baza else wis2.cale_stare(p0)
-    if p != p0:                                       # cu WIS2: amprenta tuturor valorilor, nu doar sumele lor (două distribuții diferite pot avea aceleași sume)
-        h_ = hashlib.sha256()
-        for a_ in (R, slon, slat, G, np.nan if T is None else T):
-            h_.update(np.asarray(a_, np.float64).tobytes() + b"|")
     j, i = gauge_cells(slon, slat)
     Rs = R[j, i].astype(np.float64)
     ok = np.isfinite(G) & np.isfinite(Rs)
@@ -1366,7 +1362,11 @@ def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None, baza=False):
     Ta = np.full(G.shape, np.nan) if T is None else np.asarray(T, dtype=np.float64)
     wr_ = ok & (Rs >= HQ_DRY) & np.isfinite(Ta)
     cold = bool(wr_.sum() >= 3 and np.median(Ta[wr_]) <= 1.0)
-    sig = "v3 %d %.1f %.1f %d" % (n, float(G[ok].sum()), float(Rs[ok].sum()), cold) if p == p0 else "w1 " + h_.hexdigest()
+    # amprenta valorilor, nu sumele lor: două distribuții diferite ale ploii pot avea aceleași sume și primeau aceeași analiză păstrată
+    h = hashlib.sha256(b"rece" if cold else b"")
+    for a in (R, slon, slat, G):
+        h.update(np.asarray(a, dtype=np.float64).tobytes() + b"|")
+    sig = "v4 " + h.hexdigest()
     try:
         with np.load(p) as d:
             if str(d["sig"]) == sig:

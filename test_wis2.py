@@ -435,7 +435,7 @@ class Izolarea(Baza):
         import obs_harti as o
         r = np.random.default_rng(3); lon, lat = r.uniform(22, 28, 40), r.uniform(44.2, 47.5, 40); R = np.full(o.GLON.shape, 1.0, np.float32); G1 = np.zeros(40); G1[:10] = 2.0; G2 = G1[::-1].copy(); T = np.full(40, 8.0)
         with mock.patch.object(o, "RES_DIR", self.d):
-            b1 = o.hourly_qpe(R, lon, lat, G1, "2026-12-24T12", T=T, baza=True)[0]; b2 = o.hourly_qpe(R, lon, lat, G2, "2026-12-24T12", T=T, baza=True)[0]; self.assertTrue(np.array_equal(b1, b2, equal_nan=True), "arhiva de bază: comportamentul din main, neschimbat aici")
+            b1 = o.hourly_qpe(R, lon, lat, G1, "2026-12-24T12", T=T, baza=True)[0]; b2 = o.hourly_qpe(R, lon, lat, G2, "2026-12-24T12", T=T, baza=True)[0]; self.assertFalse(np.allclose(b1, b2, equal_nan=True))
             w2 = o.hourly_qpe(R, lon, lat, G2, "2026-12-24T12", T=T)[0]; w1 = o.hourly_qpe(R, lon, lat, G1, "2026-12-24T12", T=T)[0]; self.assertFalse(np.allclose(w1, w2, equal_nan=True)); self.assertTrue(np.array_equal(w1, b1, equal_nan=True))
             with mock.patch.object(o, "Kriging", side_effect=AssertionError("recalculat")):
                 self.assertTrue(np.array_equal(o.hourly_qpe(R, lon, lat, G1, "2026-12-24T12", T=T)[0], w1, equal_nan=True)); self.assertRaises(AssertionError, o.hourly_qpe, R, lon, lat, G2, "2026-12-24T12", T=T)
