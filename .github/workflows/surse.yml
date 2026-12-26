@@ -29,4 +29,4 @@ jobs:
         with: {python-version: '3.14'}
       - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
       - run: cp surse_now.py _main/ && cd _main && python -u surse_now.py
-# rulat 1
+# rulat 2

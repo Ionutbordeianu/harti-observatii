@@ -10,8 +10,7 @@ def sec(n, f):
     try: f()
     except Exception as e: P("EROARE", n, type(e).__name__, str(e)[:300])
 import radar_galati as rg
-BR = re.search(r'https?://[^"\']*meteoromania[^"\']*', open("radar_galati.py", encoding="utf-8").read())[0]; P("baza", BR)
-HOST = "https://opendata.geo.meteoromania.ro"
+HOST = "https://" + rg.HOST
 def radar():
     import inspect; cod = [c for c in getattr(rg, "RADARE", None) or getattr(rg, "RADARS", {})]; P("radare", cod)
     s = ia(HOST + "/radar/")[0].decode("latin-1"); D = re.findall(r'<a href="([A-Za-z0-9_]+)/"', s); P("dosare", D)
@@ -38,6 +37,24 @@ def alaro():
     src = open("_meteo/alaro_harti.py", encoding="utf-8").read(); b = re.search(r'^BASE *= *"([^"]+)"', src, re.M)[1]; h = ia(b)[0].decode("utf-8", "replace"); S = collections.defaultdict(list)
     for run, hh, dt, sz in re.findall(r"alaro4_grib_(\d{10})_(\d{2})</a>\s+(\S+\s+\S+)\s+(\S+)", h): S[run].append((hh, dt, sz))
     P("baza", b); [P(r, "fișiere", len(v), "goale", sum(x[2] in ("0", "-") for x in v), "ore", v[0][0], "…", v[-1][0], "scrise", v[0][1], "…", v[-1][1], "mărimi", collections.Counter(x[2] for x in v).most_common(5), "primele goale", [x[0] for x in v if x[2] in ("0", "-")][:6]) for r, v in sorted(S.items())]
+def nowc():
+    b = ia("https://www.meteoromania.ro/wp-json/meteoapi/v2/avertizari-nowcasting")[0]; j = json.loads(b); A = j.get("avertizare") if isinstance(j, dict) else []; A = A if isinstance(A, list) else [A]; P("chei", list(j) if isinstance(j, dict) else j, "avertizări", len(A))
+    for a in A: x = a["@attributes"]; P({k: (v if len(str(v)) < 160 else str(v)[:160] + "…%d" % len(v)) for k, v in x.items()}, [k for k in a if k != "@attributes"])
+    for u in ("https://www.meteoromania.ro/avertizari-nowcasting/", "https://www.meteoromania.ro/avertizari/"):
+        try: h = ia(u)[0].decode("utf-8", "replace"); P(u, len(h), sorted(set(re.findall(r"[^\"' ]*(?:geojson|\.kml|wms|wfs|geoserver|polig|coordGis|now-?casting)[^\"' ]{0,80}", h)))[:25])
+        except Exception as e: P(u, "→", e)
+def deschise():
+    for B in ("https://opendata.meteoromania.ro/", "https://opendata.geo.meteoromania.ro/"):
+        def lst(u): h = ia(u)[0].decode("latin-1"); return [x for x in re.findall(r'href="([^"?]+)"', h) if not x.startswith(("/", "http", ".."))]
+        try: L = lst(B); P(B, L)
+        except Exception as e: P(B, "→", e); continue
+        for d in L:
+            if not d.endswith("/"): continue
+            try:
+                M = lst(B + d); P("  ", d, len(M), M[:10], "…", M[-2:])
+                for f in M[:14]:
+                    if f.endswith("/"): N = lst(B + d + f); P("      ", d + f, len(N), N[:5], "…", N[-2:])
+            except Exception as e: P("  ", d, "→", e)
 def avert():
     j = json.loads(ia("https://feeds.meteoalarm.org/api/v1/warnings/feeds-romania")[0]); W = [w["alert"] for w in j["warnings"]]; P("MeteoAlarm România:", len(W), "mesaje"); C = collections.Counter(); 
     for a in W:
@@ -54,4 +71,4 @@ def satelit():
 def opera():
     for u in ("https://s3.r1.cloud.eumetsat.int/openradar-24h/?list-type=2&delimiter=/", "https://s3.r1.cloud.eumetsat.int/openradar-24h/?list-type=2&max-keys=1000&prefix=" + datetime.now(U).strftime("%Y/%m/%d/")):
         s = ia(u)[0].decode(); P(u[-60:], re.findall(r"<Prefix>([^<]+)</Prefix>", s)[:30], len(re.findall("<Key>", s)), re.findall(r"<Key>([^<]+)</Key><LastModified>([^<]+)", s)[-4:])
-sec("ALARO", alaro); sec("Avertizări", avert); sec("Satelit", satelit); sec("OPERA", opera); sec("Radar ANM", radar)
+sec("ALARO", alaro); sec("Nowcasting ANM", nowc); sec("Date deschise ANM", deschise); sec("Avertizări", avert); sec("Satelit", satelit); sec("OPERA", opera); sec("Radar ANM", radar)

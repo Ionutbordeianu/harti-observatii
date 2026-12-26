@@ -40,7 +40,9 @@ def dec(b):
                     elif q == "maximumWindGustSpeed": r.setdefault("rafală %s min" % (-tp if tp else "?"), x)
                     else: r.setdefault(PAR.get(q, q), x)
                 if "blockNumber" in r and "stationNumber" in r and "hour" in r: out.append(r)
-            else: out.append({"subseturi": ns})
+            else:
+                bl, sn, hh, dd, mm, yy = (list(ec.codes_get_array(h, "#1#" + k)) for k in ("blockNumber", "stationNumber", "hour", "day", "month", "year")); e_ = lambda L, i: int(L[i if len(L) > 1 else 0]); al = {k: (list(ec.codes_get_array(h, "#1#" + k)) if ec.codes_is_defined(h, "#1#" + k) else None) for k in PAR}
+                for i_ in range(ns): out.append({"blockNumber": e_(bl, i_), "stationNumber": e_(sn, i_), "hour": e_(hh, i_), "day": e_(dd, i_), "month": e_(mm, i_), "year": e_(yy, i_), **{PAR[k]: v[i_ if len(v) > 1 else 0] for k, v in al.items() if v and v[i_ if len(v) > 1 else 0] not in (ec.CODES_MISSING_DOUBLE, ec.CODES_MISSING_LONG)}})
             ec.codes_release(h)
         except Exception as e: out.append({"eroare": str(e)[:60]})
         i += max(n, 4)
@@ -99,16 +101,20 @@ def dwd():
         except Exception as e: P(d, "→", e)
     s = ia(B + "synoptic/international/")[0].decode("latin-1"); F = re.findall(r'href="([^"?/][^"]*\.(?:bin|bufr|buf|gz|bz2|json|txt|zip)[^"]*)">[^<]*</a>\s+(\S+ \S+)\s+(\S+)', s); P("fișiere", len(F), F[:3], F[-3:]); R = {}; er = collections.Counter(); D = []
     import bz2, gzip
-    for n, t, z in [f for f in F if "LATEST" not in f[0]][-120:]:
+    for n, t, z in [f for f in F if ".bin" in f[0]]:
         try: b = ia(B + "synoptic/international/" + n)[0]
         except Exception as e: er[str(e)[:40]] += 1; continue
         b = bz2.decompress(b) if n.endswith("bz2") else gzip.decompress(b) if n.endswith("gz") else b
-        try: ft = datetime.strptime(t, "%d-%b-%Y %H:%M").replace(tzinfo=U)
+        try: ft = datetime.strptime(t[:17], "%d-%b-%Y %H:%M").replace(tzinfo=U)
         except ValueError: ft = None
         for r in dec(b):
             if r.get("blockNumber") == 15 and r.get("stationNumber", 0) < 500: o = "%04d%02d%02dT%02d" % tuple(r[k] for k in ("year", "month", "day", "hour")); R[r["stationNumber"], o] = r; ft and D.append((ft - datetime.strptime(o, "%Y%m%dT%H").replace(tzinfo=U)).total_seconds() / 60)
             elif "eroare" in r or "subseturi" in r: er[str(r)[:50]] += 1
             else: er["alte țări, bloc %s" % r.get("blockNumber")] += 1
+    tx = collections.Counter(); 
+    for n, t, z in [f for f in F if f[0].endswith(".txt") and "latest" not in f[0]]:
+        b = ia(B + "synoptic/international/" + n)[0].decode("latin-1"); tx["fișiere text"] += 1; q = re.findall(r"^(15[0-4]\d\d) ([/\d ]+)", b, re.M); tx["rapoarte românești în text"] += len(q); q and len(tx) < 6 and tx.update(["exemplu " + " ".join(q[0])[:80]])
+    P("text FM-12:", dict(tx))
     P("erori/altele:", er.most_common(6)); R and tabel(R, "DWD, mesaje GTS, România:"); D and P("întârziere DWD, min: mediana %.0f, max %.0f" % (st.median(D), max(D)))
 def gtsdwd():
     H = "https://wis2globalcache.s3.amazonaws.com/"; s = ia(H + "?list-type=2&delimiter=/&prefix=data/de-dwd-gts-to-wis2/data/core/weather/")[0].decode(); P("DWD GTS în WIS2:", re.findall(r"<Prefix>([^<]+)</Prefix>", s)[:12]); K, t = [], ""
@@ -125,4 +131,4 @@ def anmdeschis():
         if n.endswith("/"):
             try: x = lst("/" + n); P("  /" + n, len(x), x[:12], "…", x[-2:])
             except Exception as e: P("  /" + n, e)
-sec("WIS2", wis2); sec("Buletinul ANM", buletin); sec("Rute ANM", ruteANM); sec("EUMETNET", eumetnet); sec("DWD", dwd); sec("DWD prin WIS2", gtsdwd); sec("Date deschise ANM", anmdeschis)
+sec("DWD", dwd)
