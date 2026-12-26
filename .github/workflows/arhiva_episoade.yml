@@ -1,0 +1,63 @@
+name: Arhiva episoadelor (experimental)
+# Rulează numai la un push pe ramura experimentală. Nu are programare, nu scrie în depozit, pe site sau în memoria rulărilor.
+# Rezultatul este un artefact separat, păstrat 90 de zile.
+on:
+  push:
+    branches: [arhiva-episoade]
+    paths: [.github/workflows/arhiva_episoade.yml]
+permissions:
+  contents: read
+jobs:
+  proba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy && python -m unittest -v test_arhiva_episoade
+      - run: python -u arhiva_episoade.py pachet 1
+      - uses: actions/upload-artifact@v4
+        with: {name: arhiva_proba, path: pachet, retention-days: 90}
+  veghe1:
+    needs: proba
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy && python -u arhiva_episoade.py pachet 340
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arhiva_1, path: pachet, retention-days: 90}
+  veghe2:
+    needs: veghe1
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy && python -u arhiva_episoade.py pachet 340
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arhiva_2, path: pachet, retention-days: 90}
+  veghe3:
+    needs: veghe2
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy && python -u arhiva_episoade.py pachet 340
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arhiva_3, path: pachet, retention-days: 90}
