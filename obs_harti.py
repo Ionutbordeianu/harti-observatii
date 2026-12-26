@@ -1359,7 +1359,11 @@ def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None):
     Ta = np.full(G.shape, np.nan) if T is None else np.asarray(T, dtype=np.float64)
     wr_ = ok & (Rs >= HQ_DRY) & np.isfinite(Ta)
     cold = bool(wr_.sum() >= 3 and np.median(Ta[wr_]) <= 1.0)
-    sig = "v3 %d %.1f %.1f %d" % (n, float(G[ok].sum()), float(Rs[ok].sum()), cold)
+    # amprenta valorilor, nu sumele lor: două distribuții diferite ale ploii pot avea aceleași sume și primeau aceeași analiză păstrată
+    h = hashlib.sha256(b"rece" if cold else b"")
+    for a in (R, slon, slat, G):
+        h.update(np.asarray(a, dtype=np.float64).tobytes() + b"|")
+    sig = "v4 " + h.hexdigest()
     try:
         with np.load(p) as d:
             if str(d["sig"]) == sig:
