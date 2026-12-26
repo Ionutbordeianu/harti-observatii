@@ -82,4 +82,4 @@ jobs:
       - name: WIS2 activ, față de mesajele originale
         if: ${{ !cancelled() }}
         run: pip install --quiet eccodes && git clone -q --depth 1 -b gh-pages https://github.com/Ionutbordeianu/harti-observatii.git _pagini && cp _proba/verifica_activare.py . && python -u verifica_activare.py _pagini
-# rulat 2026-12-26T14:22:49Z
+# rulat 2026-12-26T14:38:57Z
