@@ -76,6 +76,13 @@ class Teste(unittest.TestCase):
             P = A.Pachet(d); self.assertEqual(A.avertizari(P), 0); self.assertFalse(A.prognoza(P, {"vazute": set(), "mg": {}}))
             self.assertEqual(A.rdt(P, [[T(0), T(3)]], T(0), T(9)), 0); self.assertEqual(len(P.M["lipsuri"]), 4); self.assertEqual(P.M["fisiere"], {})
 
+    def test_din_stare(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as q:
+            for n in ("drumuri_date/evaluare/p_radar_radar_202612260500.npz", "drumuri_date/evaluare/zile.json", "qpe/ro_2026122605.npz", "qpe/ro_2026122405.npz"):
+                os.makedirs(os.path.dirname(os.path.join(d, n)), exist_ok=True); open(os.path.join(d, n), "wb").close()
+            P = A.Pachet(q); self.assertEqual(A.din_stare(P, d, T(0), T(9)), 2); self.assertEqual(sorted(os.listdir(os.path.join(d, "qpe"))), ["ro_2026122405.npz", "ro_2026122605.npz"])
+            self.assertEqual(A.din_stare(A.Pachet(q + "/gol"), q, T(0), T(9)), 0)
+
     def test_avertizarea_neschimbata_nu_se_rescrie(self):
         b = (XML % ("2026-12-27 05:00", "Ploi")).encode()
         with tempfile.TemporaryDirectory() as d, mock.patch.object(A, "ia", return_value=b):

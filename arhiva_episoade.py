@@ -366,6 +366,22 @@ def inchide(P, t0, t1, stare):
     return {"episoade": P.M["episoade"], "cadre_radar": nr, "poligoane_rdt": np_, "timpi_s": P.M["timpi_s"]}
 
 
+def din_stare(P, d, t0, t1):
+    """din copia de citire a stării producției: prognozele reținute la stații (radar, drumuri, toate modelele, IMGW) și estimarea radar orară. Fișierele p_ se șterg după
+       verificare, deci fără copie comparația pe aceleași perechi nu se mai poate reface. Se păstrează întregi, neschimbate"""
+    import glob
+    a, z = t0.strftime("%Y%m%d%H"), t1.strftime("%Y%m%d%H"); G = []
+    for p in sorted(glob.glob(os.path.join(d, "drumuri_date", "evaluare", "[pn]_*.npz")) + glob.glob(os.path.join(d, "qpe", "ro_*.npz"))):
+        n = os.path.basename(p)
+        if n.startswith("ro_") and not a <= n[3:13] <= z:
+            continue
+        with open(p, "rb") as fh:
+            G.append((n, fh.read()))
+    if not G:
+        P.lipsa("prognozele reținute", "copia stării nu le are"); return 0
+    P.pune("prognoza/retinute_%s.tar" % eticheta(t1), tar(G), "memoria rulărilor (numai citită)", fisiere=len(G)); return len(G)
+
+
 def marimi(P):
     d = collections.Counter(); n = collections.Counter()
     for k, x in P.M["fisiere"].items():
@@ -390,5 +406,7 @@ def main(dosar, minute):
         log.info("lipsă: %s", x)
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and sys.argv[1] == "stare":
+    P_ = Pachet(sys.argv[2]); print("ARH| fișiere din stare", din_stare(P_, sys.argv[3], acum() - timedelta(hours=float(sys.argv[4])), acum()), marimi(P_), "lipsuri", P_.M["lipsuri"], "stricate", P_.verifica())
+elif __name__ == "__main__":
     main(sys.argv[1], float(sys.argv[2]))
