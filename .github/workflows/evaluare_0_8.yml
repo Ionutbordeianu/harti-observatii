@@ -1,0 +1,18 @@
+name: Evaluarea pereche 0-8 h (experimental)
+# Numai pe ramura experimentală; reface raportul din datele depuse și îl compară cu cel din depozit. Nu scrie nicăieri.
+on:
+  push:
+    branches: [evaluare-0-8h]
+permissions:
+  contents: read
+jobs:
+  evaluare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy && python -m unittest -v test_evaluare_0_8
+      - run: sha256sum date_proba/* && time python evaluare_0_8.py date_proba/prognoze_0_8.npz.xz nou.md && diff nou.md REZULTATE_0_8.md && echo "raportul din depozit este identic"
