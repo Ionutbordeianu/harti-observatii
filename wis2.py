@@ -13,6 +13,7 @@ din buletin. Rândul atins are a zecea coloană „wis2:” și literele variabi
 total, repornirea și corecțiile nu pot pierde sau aduna nimic, fiindcă ea se reface de fiecare dată din cele două arhive.
 
 Ce nu este raportat rămâne lipsă, niciodată zero. Valorile sunt la 0,1 (EUMETNET rotunjește vântul la 1 m/s, direcția la 10°, ploaia de la 1 mm în sus la mm întregi)."""
+import gzip
 import json
 import logging
 import os
@@ -20,6 +21,7 @@ import re
 import time
 import urllib.parse
 import urllib.request
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
@@ -165,13 +167,36 @@ def citeste(cale=None):
         log.warning("arhiva WIS2 nu poate fi citită (%s: %s); se reface din cache", type(e).__name__, e); return {}
 
 
+# mesajele ANM originale pentru 24.12 03 – 25.12 02 UTC, salvate pe 25 și 26.12.2026: la activarea WIS2 cache-ul OMM nu le mai avea
+COMPLETARE = os.path.join(HERE, "wis2_completare.json.gz")
+
+
+def completeaza(A, lim):
+    """adaugă în arhiva WIS2 numai stațiile și orele care lipsesc cu totul; ce există, inclusiv o corecție mai nouă, rămâne. Întoarce câte a adăugat"""
+    if not os.path.exists(COMPLETARE):
+        return 0
+    try:
+        with gzip.open(COMPLETARE, "rt", encoding="utf-8") as fh:
+            C = json.load(fh)
+        noi = [(t, s, x) for t, y in C.items() for s, x in y.items() if t >= lim and s not in A.get(t, {})]
+        if not all(len(x["v"]) == 3 and isinstance(x["e"], str) and (x["r"] is None or len(x["r"]) == 7) for _, _, x in noi):
+            raise ValueError("alt format")
+    except (OSError, EOFError, zlib.error, ValueError, KeyError, TypeError, AttributeError) as e:
+        log.warning("completarea WIS2 nu poate fi citită (%s: %s)", type(e).__name__, e); return 0
+    for t, s, x in noi:
+        A.setdefault(t, {})[s] = x
+    if noi:
+        log.info("WIS2: %d mesaje din %s … %s adăugate din copia salvată", len(noi), min(x[0] for x in noi), max(x[0] for x in noi))
+    return len(noi)
+
+
 def actualizeaza(cale=None, now=None, get=ia):
     """Aduce în arhiva WIS2 mesajele noi și corecțiile celor salvate. O versiune mai veche nu înlocuiește niciodată una mai nouă; un mesaj care nu poate fi citit
        lasă ce era și se cere din nou. Întoarce (mesaje noi, corecții)"""
     if MOD == "oprit":
         return 0, 0
-    cale = cale or ARHIVA; now = now or datetime.now(timezone.utc); limita = time.time() + BUGET_S; A = citeste(cale); cer = []; schimbat = False
-    prea = (now + timedelta(minutes=5)).strftime("%Y-%m-%dT%H"); lim = (now - timedelta(days=ZILE)).strftime("%Y-%m-%dT%H")
+    cale = cale or ARHIVA; now = now or datetime.now(timezone.utc); limita = time.time() + BUGET_S; A = citeste(cale); cer = []
+    prea = (now + timedelta(minutes=5)).strftime("%Y-%m-%dT%H"); lim = (now - timedelta(days=ZILE)).strftime("%Y-%m-%dT%H"); schimbat = completeaza(A, lim) > 0
     for (s, t), V in lista(limita, get).items():
         x = A.get(t, {}).get(s); (v, et) = V[-1]; alt = len({e for _, e in V}) > 1
         if not lim <= t <= prea or x and (v < tuple(x["v"]) or v == tuple(x["v"]) and et == x["e"]):
