@@ -1,0 +1,1 @@
+window.CELULE={"t": "2026-12-26T11:25Z", "prag": 40.0, "minkm2": 6, "cone": {"15": [7.1, 500, "verificare"], "30": [10.8, 310, "verificare"], "45": [10.5, 181, "verificare"], "60": [9.7, 108, "verificare"]}, "cells": []};
