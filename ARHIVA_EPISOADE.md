@@ -37,6 +37,7 @@ Prima probă, 6 h cu episod de precipitații (rularea 52012203865):
 |Prognoza la stații, o emitere|0,004 MB|0,2 MB|
 |Grila 0–8 h, o emitere|2,1 MB|100 MB, numai în episod|
 |Avertizări, două fișiere|0,17 MB|depinde de numărul lor|
+|Prognozele reținute la stații, 469 de fișiere (rularea 52013459758)|14,2 MB|copie întreagă; crește cât timp EUMETNET e oprit|
 
 Prelucrarea: 126 s la închiderea celor 6 h; circa 5 s la fiecare pas de 5 min. Rularea producției nu este prelungită, pentru că arhiva rulează separat.
 
