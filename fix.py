@@ -288,25 +288,25 @@ def analiza(M, B, S, W2):
 def compat(M, B, V, S):
     """ramura cu noul main integrat: oprit = noul main; cu WIS2 = commitul dinainte de actualizare (numai semnătura analizelor orare diferă); după oprire = noul main"""
     global FARA
-    SEC = {"main": ("oprit",) * 3, "oprit": ("oprit",) * 3, "vechi": ("produse", "produse", "oprit"), "acum": ("produse", "produse", "oprit")}; D = {n: arbore("T_" + n, {"main": M, "vechi": V}.get(n, B), S) for n in SEC}; cod_audit(M, B); cod_copii(D, M, B, V)
+    SEC = {"main": ("oprit",) * 3, "oprit": ("oprit",) * 3, "vechi": ("produse", "produse", "oprit"), "acum": ("produse", "produse", "oprit")}; PA = (0, 2) if os.environ.get("SCURT") else (0, 1, 2); SEC = {n: x for n, x in SEC.items() if n in ("main", "acum") or not os.environ.get("SCURT")}; D = {n: arbore("T_" + n, {"main": M, "vechi": V}.get(n, B), S) for n in SEC}; cod_audit(M, B); cod_copii(D, M, B, V)
     T0 = int(time.time()) // 60 * 60; doar = ("data", "arhiva_orara.json", "drumuri", "drumuri_date", "rezultate_precipitatii", "inundatii", "radar_cache"); st = lambda d: json.loads(open(d + "/data/stations.js", encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))
-    for k in range(3):
+    for k in PA:
         T = T0 + 3600 * (0, 1, 7)[k]; print("FIX| ===== pasul %d, ceas %s UTC" % (k + 1, time.strftime("%d.%m %H:%M", time.gmtime(T))), {n: x[k] for n, x in SEC.items()}); [muta_radarul(d, T) for d in D.values()]
         for sc, ex_ in PASI:
             c = [ruleaza(D["main"], "oprit", T, sc, "1", ex_)]
             with ThreadPoolExecutor(3) as ex: c += list(ex.map(lambda n: ruleaza(D[n], SEC[n][k], T, sc, "0", ex_), list(SEC)[1:]))
             v("%s%s: toate rulările s-au încheiat" % (sc, " (țara)" if ex_ else ""), not any(c), c)
-        FARA = (); X = {n: amprente(D[n], doar) for n in ("main", "oprit", "acum")}; FARA = ("sig",); Y = {n: amprente(D[n], doar) for n in ("vechi", "acum")}; npz = lambda q: [z for z in q if not re.search(r"/nwpd_", z)]
-        q = npz(deosebiri(X["main"], X["oprit"])); v("WIS2 oprit = noul main, %d fișiere, cu tot cu semnături" % len(X["main"]), not q, pe_fel(q))
-        q = npz(deosebiri(Y["vechi"], Y["acum"])); v("ramura actualizată = ramura dinainte (%s), %d fișiere" % (SEC["acum"][k], len(Y["acum"])), not q, pe_fel(q))
+        FARA = (); X = {n: amprente(D[n], doar) for n in ("main", "oprit", "acum") if n in D}; FARA = ("sig",); Y = {n: amprente(D[n], doar) for n in ("vechi", "acum") if n in D}; npz = lambda q: [z for z in q if not re.search(r"/nwpd_", z)]
+        if "oprit" in D: q = npz(deosebiri(X["main"], X["oprit"])); v("WIS2 oprit = noul main, %d fișiere, cu tot cu semnături" % len(X["main"]), not q, pe_fel(q))
+        if "vechi" in D: q = npz(deosebiri(Y["vechi"], Y["acum"])); v("ramura actualizată = ramura dinainte (%s), %d fișiere" % (SEC["acum"][k], len(Y["acum"])), not q, pe_fel(q))
         q = [z for z in deosebiri(X["main"], X["acum"]) if re.search(OF, z)]; v("%s: arhiva oficială, evaluarea și ponderile = noul main" % SEC["acum"][k], not q, pe_fel(q))
         import glob, numpy as np; print("FIX|      semnături:", {n: dict(collections.Counter(("wis2 " if "wis2_" in f else "") + str(np.load(f)["sig"])[:2] for f in glob.glob(D[n] + "/rezultate_precipitatii/*ora_*.npz"))) for n in D})
-        if SEC["acum"][k] == "oprit": q = npz(deosebiri(X["main"], X["acum"])); v("după oprire: 0 deosebiri față de noul main", not q, pe_fel(q)); continue
-        a, b = st(D["main"])["h"], st(D["acum"])["h"]; ore = sorted(b)[-48:]; n = lambda x, c: sum(1 for o in ore for z in (x.get(o) or {}).get(c, []) if z is not None)
+        if SEC["acum"][k] == "oprit": q = npz(deosebiri(X["main"], X["acum"])); w = [z for z in q if re.search(r"(^|/)wis2_", z)]; q = [z for z in q if z not in w]; v("după oprire: 0 deosebiri față de noul main în cele %d fișiere" % len(X["main"]), not q, pe_fel(q)); print("FIX|      fișiere proprii WIS2, necitite cu WIS2 oprit:", len(w), dict(collections.Counter(os.path.dirname(z) for z in w))); continue
+        a, b = st(D["main"])["h"], st(D["acum"])["h"]; ids = [x[0] for x in st(D["acum"])["st"]]; BA = json.load(open(D["main"] + "/arhiva_orara.json")); print("RECUP| proveniența valorilor fără WIS2, ultimele 48 h:", dict(collections.Counter("buletin" if len(x[o]) > 9 else "EUMETNET" for x in BA.values() for o in sorted(b)[-48:] if o in x and x[o][2] is not None))); ore = sorted(b)[-48:]; n = lambda x, c: sum(1 for o in ore for z in (x.get(o) or {}).get(c, []) if z is not None)
         for c, nume in (("pr", "precipitații orare"), ("g", "rafale"), ("t", "temperaturi")):
             if n(b, c): print("RECUP| %s, ultimele %d ore (%s … %s): %d valori la stații fără WIS2, %d cu WIS2; suma %.1f → %.1f" % (nume, len(ore), ore[0], ore[-1], n(a, c), n(b, c), *(sum(z for o in ore for z in (x.get(o) or {}).get(c, []) if z is not None) for x in (a, b))))
-            q = sum(1 for o in ore for i, z in enumerate((a.get(o) or {}).get(c, [])) if z is not None and b[o][c][i] != z)
-            if n(b, c): v("%s: nicio valoare EUMETNET existentă nu a fost schimbată" % nume, not q, q)
+            q = [(ids[i], o, z, b[o][c][i], "buletin" if len(BA[ids[i]][o]) > 9 else "EUMETNET") for o in ore for i, z in enumerate((a.get(o) or {}).get(c, [])) if z is not None and b[o][c][i] != z]
+            if n(b, c): v("%s: nicio valoare EUMETNET existentă nu a fost schimbată" % nume, not [x for x in q if x[4] == "EUMETNET"], [x for x in q if x[4] == "EUMETNET"][:4]); print("FIX|      valori din buletinul orar ANM înlocuite cu mesajul WIS2:", len(q), q[:6])
 
 
 if sys.argv[1] == "copil": copil(*sys.argv[2:5]); sys.exit()

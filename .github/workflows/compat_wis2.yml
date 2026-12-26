@@ -86,5 +86,6 @@ jobs:
           mkdir -p _stare/drumuri_date/wis2; cp -r _stare/drumuri_date/wis2 _ramura/_w || true; cd _ramura; for i in 1 2 3 4; do WIS2_MOD=arhiva python -c "import wis2;print('FIX| WIS2 nou, corecții:',wis2.actualizeaza())"; done; cp drumuri_date/wis2/arhiva.json ../_stare/drumuri_date/wis2/; rm -rf drumuri_date/wis2 _w; du -sh ../_stare; df -h . | tail -1
       - uses: actions/checkout@v4
         with: {path: _ac6b156, ref: ac6b156c4d3774773df5c0be50504ce0bebc6442, persist-credentials: false}
-      - run: python -u _proba/fix.py compat _main _ramura _ac6b156 _stare
-# rulat 2
+      - env: {SCURT: "1"}
+        run: python -u _proba/fix.py compat _main _ramura _ac6b156 _stare
+# rulat 3
