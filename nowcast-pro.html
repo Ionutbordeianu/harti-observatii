@@ -22,22 +22,95 @@ i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px
 #station,#cell{width:100%;margin-bottom:10px}#data .row,#details .row{padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
 #alert{border-left:3px solid #ffbd62}#status{color:#ffd084}footer{margin:12px 0}a{color:var(--mint)}
 @media(max-width:900px){main{grid-template-columns:100%;margin:12px auto;gap:12px}#geo{height:48svh;min-height:320px}header{padding:10px}button,select{font-size:14px;padding:9px}nav{gap:5px;margin-bottom:8px}footer{font-size:11px}aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:10px}section{margin:0}strong{font-size:17px}}
+:root{color-scheme:dark}
+body{background:#07131f;font:16px/1.45 system-ui;color:#e9f4fc}
+header{background:#0b1c2a;padding:14px 2%;gap:10px}
+header strong{display:flex;align-items:center;gap:6px;letter-spacing:-.4px}
+.logo{height:34px;width:34px;border-radius:50%;border:1px solid #65f0cc;background:radial-gradient(circle,#68efc8 2px,transparent 3px 7px,#57cdac88 8px,transparent 9px 12px,#57cdac77 13px,transparent 14px),conic-gradient(transparent 65%,#4fe0b0 99%,transparent 100%);margin-right:5px}
+header small{font-weight:500;letter-spacing:0}header strong small{padding:3px 7px;background:#1a3347;border-radius:6px}
+#status{color:#87e8d1}#brand{color:#a7bfd1;font-size:14px}
+main{width:96%;margin:16px auto;grid-template-columns:minmax(0,1fr) clamp(315px,26vw,400px)}
+button,select{font-size:14px;font-weight:550;padding:9px 12px;min-height:40px}
+nav{gap:6px;margin-bottom:10px}nav button{background:#0d2032}
+#geo{height:clamp(440px,61vh,810px);touch-action:pan-y}
+.tools{left:10px;top:10px;gap:5px}.tools button{padding:6px 11px}
+#strip{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:9px 12px;background:#102639}
+#strip label{display:flex;align-items:center;gap:7px;font-size:13px;color:#c2d7e8}
+#strip select{min-height:35px;padding:5px 8px}#opacity{width:78px;margin:0}
+#satInfo{display:block;color:#ffda8d;font-size:13px;padding:0 12px}
+#satInfo:not(:empty){padding:8px 12px}
+#split{position:absolute;bottom:50px;left:5%;width:90%}
+#legend{gap:3px}#legend span{font-variant-numeric:tabular-nums}
+#timeline{background:#0e2132}#scrub{display:flex;gap:8px;align-items:center;margin-top:8px}
+#scrub button{padding:4px 10px;min-height:34px}
+#scrub[hidden],#split[hidden]{display:none}
+#position{font-size:13px}
+aside section:first-child{background:linear-gradient(130deg,#123547,#0d2133);border-color:#275262}
+#place{margin:2px 0;font-size:25px}#value{font-size:34px;font-variant-numeric:tabular-nums}
+#origin{margin-top:5px}#place+div{align-items:center}
+#chart{display:flex;align-items:flex-end;gap:3px;height:68px;margin:7px 0}
+#chart button{min-width:0;min-height:0;border:0;border-radius:3px 3px 0 0;padding:0;flex:1;background:#478eaf;height:100%;position:relative}
+#chart button:hover,#chart button.active{background:var(--mint)}
+#chart button:focus-visible{outline:2px solid white}
+#chart button.missing{background:transparent;border-bottom:1px dashed #7b96a9}
+#chart button.zero{background:#a2bace}
+#chartbox{border-top:1px solid #345266;margin-top:10px;padding-top:10px}
+#readout{color:var(--mint);display:block;min-height:20px}
+#map:focus{outline:1px solid var(--mint);outline-offset:-1px}
+#geo:fullscreen{height:100vh}
+#geo:fullscreen canvas{height:100vh}
+#mobile{display:none}
+@media(max-width:980px){
+ main{grid-template-columns:100%;width:96%;margin-top:10px;gap:10px}
+ aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:10px}
+ section{margin:0}#brand{display:none}
+ #geo{height:47svh;min-height:320px}
+ header{gap:5px;padding:9px 2%}header strong{font-size:16px}
+ #mobile{display:flex;padding:9px 12px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);gap:10px;font-size:14px}
+ #mobile b{white-space:nowrap}nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}nav button{flex:none}
+ #timeline{padding:10px}#strip{padding:6px 8px;gap:6px}
+ #legend span{font-size:11px;padding:3px}#legend i{width:8px;height:8px;margin-right:2px}
+ .tools button{padding:5px 9px;min-height:36px}
+ #status{font-size:12px}#legend{left:5px;right:5px}
+}
+@media(max-width:540px){
+ #strip label{font-size:12px}#opacity{width:62px}#strip select{font-size:13px}
+ #when,#note{font-size:12px}#status{max-width:95px;line-height:1.15}
+ header strong small{font-size:11px}header button{font-size:0;padding:6px 9px}header button:after{content:'↻';font-size:18px}
+ .logo{width:28px;height:28px}#geo{height:43svh}
+ #legend span{font-size:10px}
+ #chart{gap:2px}
+}
+@media(max-width:540px){
+ nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ nav button{min-height:34px;padding:5px 2px;font-size:13px}
+ #strip{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+ #strip select{width:100%;padding:5px 2px;font-size:12px}
+ #strip label{display:grid;gap:0;justify-items:center;font-size:11px}
+ #opacity{width:85px}
+ #first,#last{display:none}
+ #position{font-size:12px;margin:5px auto 0}
+ #geo{height:44svh}
+}
 </style>
-<header><strong>◎ NOWCAST <em>PRO</em> <small>2.0 · TEST</small></strong><div class="row"><small id="status" role="status">Încarc datele…</small><button onclick="location.reload()">↻ Reîncarcă</button></div></header>
+<header><strong><span class="logo"></span> NOWCAST <em>PRO</em> <small>2.0 · TEST</small></strong><span id="brand">România &nbsp; / &nbsp; Monitorizare meteo</span><div class="row"><small id="status" role="status">Încarc datele…</small><button onclick="location.reload()">↻ Reîncarcă</button></div></header>
 <main><article>
 <nav id="modes" aria-label="Stratul hărții"><button>Radar</button><button>Ploaie 0–8 h</button><button>Cumul</button><button>Calitate</button><button>Stații</button><button>Celule</button></nav>
-<div class="surface"><div id="geo"><canvas id="map" aria-label="Hartă interactivă. Alege și din listele de stații și celule."></canvas>
-<div class="tools"><button id="country">România</button><button id="home">Galați</button><button id="plus" aria-label="Apropie">＋</button><button id="minus" aria-label="Depărtează">−</button></div>
-<div id="legend"></div></div>
-<div id="timeline">
+<div class="surface"><div id="strip"><select id="overlay" aria-label="Suprapunere EUMETSAT"><option value="">+ Satelit</option><option value="ir">Infraroșu</option><option value="li">Fulgere LI</option><option value="rdt">Furtuni RDT</option></select>
+<select id="layout" aria-label="Mod de comparare" disabled><option value="over">Suprapus</option><option value="split">Compară</option></select>
+<label>Opacitate<input id="opacity" type="range" min="0" max="100" value="65" disabled></label></div>
+<small id="satInfo" role="status"></small><div id="geo"><canvas id="map" aria-label="Hartă interactivă. Alege și din listele de stații și celule."></canvas>
+<div class="tools"><button id="country">România</button><button id="home">Galați</button><button id="plus" aria-label="Apropie">＋</button><button id="minus" aria-label="Depărtează">−</button><button id="expand" aria-label="Ecran complet">⛶</button></div>
+<input type="range" min="5" max="95" value="50" hidden id="split" aria-label="Separator hărți"><div id="legend"></div></div>
+<div id="mobile"><span id="mobileName"></span><b id="mobileVal"></b></div><div id="timeline">
 <div class="row"><b id="product"></b><small id="when"></small></div>
-<input type="range" min="0" max="0" value="0" id="time" aria-label="Termenul afișat">
+<div id="scrub"><button id="prev" aria-label="Anterior">‹</button><button id="play" aria-label="Redă">▶</button><input type="range" min="0" max="0" value="0" id="time" aria-label="Termenul afișat"><button id="next" aria-label="Următor">›</button></div>
 <div class="row"><small id="first"></small><b id="position"></b><small id="last"></small></div>
 <small id="note"></small></div></div>
 <footer>Radar © ANM · CC BY 4.0 · Limite INS / civicnet · Modele ČHMÚ, DWD, ECMWF, IMGW <a href="Inventar_ANM_NOWCAST_2026-12-26.html">Inventar · 253</a></footer>
 <section id="alert"><h3>Avertizări oficiale · MeteoAlarm</h3><div id="warnings"></div><small>Mesajele ANM de nowcasting nu sunt incluse. <a href="https://www.meteoromania.ro/avertizari/" target="_blank" rel="noopener">Verifică ANM ↗</a></small></section>
 </article><aside>
-<section><small>PUNCT SELECTAT</small><h2 id="place">Galați</h2><b id="value"></b><p id="origin"></p><small id="extra"></small></section>
+<section><small>PUNCT SELECTAT</small><h2 id="place">Galați</h2><b id="value"></b><p id="origin"></p><small id="extra"></small><div id="chartbox" hidden><small id="chartTitle"></small><div id="chart"></div><small id="readout"></small></div></section>
 <section><h3>Observații la stație</h3><select id="station" aria-label="Stația"></select><p id="obsTime"></p><div id="data"></div><small>Observațiile WIS2 extinse sunt în așteptarea publicării.</small></section>
 <section><h3>Celule convective</h3><select id="cell" aria-label="Celula"></select><p id="cellTime"></p><div id="details"></div></section>
 <section><h3>Riscuri · NOWCAST PRO</h3><p id="risks"></p><small>RDT și contururile oficiale ANM nu sunt publicate în acest flux.</small></section>
@@ -55,7 +128,7 @@ function date(t){
 function stamp(t,age=true){
  const d=date(t);if(!isFinite(d))return 'oră lipsă';
  const min=Math.floor((Date.now()-d)/60000);
- return d.toISOString().slice(5,16).replace('T',' ')+' UTC · '+d.toLocaleString('ro-RO',{timeZone:'Europe/Bucharest',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' RO'+(age?' · '+(min<0?'oră în viitor':min+' min în urmă'):'');
+ return d.toISOString().slice(8,10)+'.'+d.toISOString().slice(5,7)+' '+d.toISOString().slice(11,16)+' UTC · '+d.toLocaleString('ro-RO',{timeZone:'Europe/Bucharest',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' RO'+(age?' · '+(min<0?'oră în viitor':min+' min în urmă'):'');
 }
 function row(id,label,value){
  const r=document.createElement('div'),b=document.createElement('b');r.className='row';b.textContent=value;r.append(label,b);$(id).append(r);
@@ -133,13 +206,14 @@ function draw(){
   const j=Math.round(S.gj+(point[0]-S.center[1])*kx)-a.c0,i=Math.round(S.gi-(point[1]-S.center[0])*ky)-a.r0;
   if(i>=0&&i<a.h&&j>=0&&j<a.w)val=sample(i*a.w+j);
  }
+ compare(ctx,w,h);
  rings.forEach(p=>path(p,'#98bacc99',.85));
  function label(x,y,t,col='#edf6ff'){
   ctx.font='600 12px system-ui';ctx.lineWidth=3;ctx.strokeStyle='#091727';ctx.strokeText(t,x,y);ctx.fillStyle=col;ctx.fillText(t,x,y);
  }
  markers=[];
- if(mode!==4)for(const l of R?.loc||[])if(l[3]>(zoom>2?30000:w<550?230000:110000)||l[2]==='Galați'){
-  const [x,y]=project(l);label(x,y,l[2])
+ const used=[];if(mode!==4)for(const l of R?.loc||[])if(l[3]>(zoom>2?30000:w<550?230000:110000)||l[2]==='Galați'){
+  const [x,y]=project(l),size=l[2].length*7; if(x<0||x+size>w||y<62||y>h-40||used.some(([a,b,n])=>Math.abs(y-b)<15&&x<a+n&&a<x+size))continue;used.push([x,y,size]);label(x,y,l[2])
  }
  if(mode===4)(O?.st||[]).forEach((s,i)=>{
   const [x,y]=project(s.slice(2)),t=obs?.t?.[i];ctx.fillStyle=color(t)||'#687887';ctx.beginPath();ctx.arc(x,y,4,0,7);ctx.fill();
@@ -153,16 +227,17 @@ function draw(){
  const [x,y]=project(point);ctx.strokeStyle='#63ffdb';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,10,0,7);ctx.stroke();ctx.fillStyle='#fff';ctx.fillRect(x-2,y-2,4,4);
  if(mode===4)val=obs?.t?.[+$('station').value];
  if(mode===5)val=C?.cells?.[selected]?.zmax;
- txt('value',fmt(val,units[mode]));
+ txt('value',fmt(val,units[mode]));txt('mobileVal',fmt(val,units[mode]));txt('mobileName',$('place').textContent);graph();
 }
 function select(m){
+ pause();
  if(m<4&&mode>=4){point=home;txt('place','Galați')}
  mode=m;[...$('modes').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===m));
  steps=m===0?(S?.frames||[]):m===1?(M?.leads||[]):m===2?[60,180,360,480]:m===3?Array.from({length:16},(_,i)=>(i+1)*30):[];
- const t=$('time');t.hidden=steps.length<2;t.max=Math.max(0,steps.length-1);t.value=m===0?t.max:0;
+ const t=$('time');$('scrub').hidden=t.hidden=steps.length<2;t.max=Math.max(0,steps.length-1);t.value=m===0?t.max:0;
  txt('first',m===0?'Istoric':steps.length?'+'+steps[0]+' min':'');txt('last',m===0?'Ultimul cadru':steps.length?'+8 h':'');
  txt('product',names[m]+' · '+units[m]);
- $('legend').replaceChildren();bins[m].forEach((v,i)=>{const a=document.createElement('span'),c=document.createElement('i');c.style.background=colors[i];a.append(c,'≥'+v);$('legend').append(a)});
+ $('legend').replaceChildren();bins[m].forEach((v,i)=>{const a=document.createElement('span'),c=document.createElement('i');c.style.background=colors[i];a.append(c,'≥'+v.toLocaleString('ro-RO'));$('legend').append(a)});
  if(m===4&&O?.st?.length){const s=O.st[+$('station').value];point=s.slice(2,4);txt('place',s[1])}
  if(m===5){const c=C?.cells?.[selected];point=c?[c.lon,c.lat]:national;txt('place',c?'Celula '+c.id:'Nicio celulă selectată')}
  if(zoom>1)center=point;
@@ -210,7 +285,7 @@ function scale(f){zoom=Math.max(1,Math.min(12,zoom*f));center=zoom===1?national:
 $('plus').onclick=()=>scale(1.6);$('minus').onclick=()=>scale(1/1.6);
 $('station').onchange=e=>{if(mode===5)select(4);pickStation(+e.target.value)};
 $('cell').onchange=e=>{pickCell(+e.target.value);select(5)};
-$('time').oninput=show;window.onresize=draw;
+$('time').oninput=()=>{pause();show()};window.onresize=draw;
 [...$('modes').children].forEach((b,i)=>b.onclick=()=>select(i));
 let gal=-1;
 async function init(){
@@ -227,9 +302,100 @@ async function init(){
  txt('warnings',!A?.w?'Flux lipsă':A.w.length?A.w.length+' mesaje în flux · '+stamp(A.updated):'Flux fără mesaje · '+stamp(A.updated));
  const riskDate=document.createElement('small');riskDate.id='riskDate';riskDate.textContent='Estimări · '+stamp(I?.issue);$('risks').append(riskDate);
  for(const [k,n] of [['furtuna','Furtună'],['grindina','Grindină'],['vijelie','Vijelie']])row('risks',n,I?.calibrat?.[k]===true?'calibrat':I?.calibrat?.[k]===false?'necalibrat':'lipsă');
- select(0);
+ select(M&&S?1:0);
 }
+// Grilă geografică WMS 1.1.1 în grade, aliniată cu proiecția liniară a grilei ANM.
+const sources={ir:['mtg_fd:ir105_hrfi','Infraroșu 10,5 µm'],li:['mtg_fd:li_afa','Fulgere LI'],rdt:['msg_fes:rdt','Furtuni RDT']};
+let sat=null,satToken=0,playing=false,playId=0;
+async function satellite(){
+ const token=++satToken,key=$('overlay').value;
+ sat=null;txt('satInfo','');draw();
+ if(!sources[key])return;
+ const [layer,label]=sources[key],server='https://view.eumetsat.int/geoserver/',[ws,ln]=layer.split(':');
+ txt('satInfo','EUMETSAT · încarc ultima imagine…');
+ try{
+  const request=async url=>{const r=await fetch(url,{signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error();return r};
+  const xml=await (await request(server+ws+'/'+ln+'/ows?service=WMS&version=1.3.0&request=GetCapabilities')).text();
+  const doc=new DOMParser().parseFromString(xml,'application/xml');
+  const times=doc.querySelector('Dimension[name="time"]').textContent.trim().split(',').pop().split('/');
+  const t=new Date(times[1]||times[0]).toISOString();
+  const params=new URLSearchParams({service:'WMS',version:'1.1.1',request:'GetMap',layers:layer,styles:'',srs:'EPSG:4326',bbox:'18,42,32,50',width:'1400',height:'800',format:'image/png',transparent:'true',time:t});
+  const bitmap=await createImageBitmap(await (await request(server+'ows?'+params)).blob());
+  if(token!==satToken){bitmap.close();return}
+  sat={bitmap,t,key,label};describeSat();draw();
+ }catch(e){if(token===satToken)txt('satInfo',label+' · imagine EUMETSAT indisponibilă. Stratul principal rămâne separat.')}
+}
+function describeSat(){
+ if(sat)txt('satInfo','EUMETSAT · '+sat.label+(sat.key==='rdt'?' · estimat':' · observat')+' · '+stamp(sat.t)+' · ultimul cadru disponibil, independent de axa de timp.');
+}
+function compare(ctx,w,h){
+ if(!sat)return;
+ const [x,y]=project([18,50]),[a,b]=project([32,42]),cut=w*Number($('split').value)/100;
+ ctx.save();
+ if($('layout').value==='split'){
+  ctx.beginPath();ctx.rect(cut,0,w-cut,h);ctx.clip();
+  ctx.fillStyle='#153040';ctx.fillRect(0,0,w,h);
+ }
+ ctx.globalAlpha=Number($('opacity').value)/100;
+ ctx.drawImage(sat.bitmap,x,y,a-x,b-y);ctx.restore();
+ if($('layout').value==='split'){
+  ctx.strokeStyle='#e2ffff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(cut,0);ctx.lineTo(cut,h);ctx.stroke();
+ }
+}
+function controls(){
+ const on=!!$('overlay').value;
+ $('layout').disabled=!on;$('opacity').disabled=!on;
+ $('split').hidden=!on||$('layout').value!=='split';draw();
+}
+function pause(){playing=false;playId++;txt('play','▶');$('play').setAttribute('aria-label','Redă')}
+async function move(n){
+ if(!steps.length)return;
+ const t=$('time');t.value=(Number(t.value)+steps.length+n)%steps.length;
+ await show();
+}
+async function animate(){
+ if(playing){pause();return}
+ const id=++playId;playing=true;txt('play','Ⅱ');$('play').setAttribute('aria-label','Pauză');
+ while(playing&&id===playId){await move(1);await new Promise(r=>setTimeout(r,850))}
+}
+function graph(){
+ const k=mode===4?+$('station').value:selected;
+ let name,unit,values;
+ if(mode===4){
+  name='Stație · temperatură observată';unit='°C';
+  values=Object.keys(O?.h||{}).sort().slice(-24).map(t=>[stamp(t,false),O.h[t].t?.[k]]);
+ }else if(mode===5){
+  name='Radar · reflectivitate observată';unit='dBZ';
+  values=(C?.cells?.[k]?.hist||[]).map(([t,,,v])=>[stamp(t,false),v]);
+ }else if(mode>=1&&mode<=3&&S&&gridData&&field){
+  name=['','Intensitate prognozată','Cumul prognozat','Calitate estimată'][mode];unit=units[mode];
+  const a=gridData,j=Math.round(S.gj+(point[0]-S.center[1])*S.kx)-a.c0,i=Math.round(S.gi-(point[1]-S.center[0])*S.ky)-a.r0;
+  if(i>=0&&j>=0&&i<a.h&&j<a.w)values=steps.map(l=>['+'+l+' min',a.fields[['','f','a','q'][mode]+l]?.(i*a.w+j)]);
+ }
+ const box=$('chartbox'),chart=$('chart');box.hidden=true;chart.replaceChildren();
+ const ok=(values||[]).map(r=>r[1]).filter(good);if(!ok.length)return;
+ box.hidden=false;txt('chartTitle',name+' · '+unit);
+ const lo=Math.min(0,...ok),hi=Math.max(0,...ok);
+ function detail(i){txt('readout',values[i][0]+' · '+fmt(values[i][1],unit))}
+ values.forEach(([t,v],i)=>{
+  const el=document.createElement('button');const valid=good(v);
+  el.style.height=valid?Math.max(4,100*(v-lo)/(hi-lo||1))+'%':'4px';
+  el.className=!valid?'missing':mode<=3&&i===+$('time').value?'active':v===0?'zero':'';
+  el.title=t+' · '+fmt(v,unit);el.setAttribute('aria-label',el.title);
+  el.onfocus=el.onmouseenter=()=>detail(i);
+  el.onclick=()=>{if(mode<=3){pause();$('time').value=i;show()}else detail(i)};
+  chart.append(el)
+ });
+ detail(mode<=3?+$('time').value:values.length-1)
+}
+$('overlay').onchange=()=>{satellite();controls()};
+$('layout').onchange=controls;$('opacity').oninput=$('split').oninput=draw;
+$('play').onclick=animate;$('prev').onclick=()=>{pause();move(-1)};$('next').onclick=()=>{pause();move(1)};
+$('expand').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('geo').requestFullscreen()}catch{txt('status','Ecran complet indisponibil')}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+
 setInterval(()=>{
+ describeSat();
  if(reference){
   txt('when',stamp(reference));
   const tag=$('origin').textContent.split(' · ').slice(0,2).join(' · ');
