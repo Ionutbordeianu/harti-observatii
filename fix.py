@@ -136,6 +136,14 @@ def adauga_ore(d, AR, W, T, dela):
         x += 3600
     os.makedirs(os.path.dirname(p), exist_ok=True)
     for f, o in ((d + "/arhiva_orara.json", A), (p, w)): json.dump(o, open(f, "w"), separators=(",", ":")); os.utime(f, (T - 60, T - 60))
+def muta_radarul(d, T):
+    """ultimul cadru radar primește ora probei, la fel în toți arborii: altfel, la +6 … +108 h, ploaia ar fi prea veche și viiturile nu s-ar mai recalcula"""
+    p = d + "/radar/"; q = json.load(open(p + "frames.json")); f = dict(q["frames"][-1]); m = T // 300 * 300 - 300; k = time.strftime("%Y%m%d%H%M", time.gmtime(m)); o = f["key"]
+    if k <= o: return
+    for x in ("_C.dat", "_N.dat"):
+        if os.path.exists(p + o + x): shutil.copyfile(p + o + x, p + k + x); os.utime(p + k + x, (T - 60, T - 60))
+    f.update(key=k, t=time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(m))); q["frames"].append(f)
+    open(p + "frames.json", "w").write(json.dumps(q)); open(p + "frames.js", "w").write("window.RADAR_STATE=" + json.dumps(q) + ";\n")
 def arbore(nume, cod, stare):
     d = os.path.abspath(nume); shutil.copytree(stare, d, symlinks=True); shutil.copytree(cod, d, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git")); return d
 
@@ -174,17 +182,18 @@ OF = r"^arhiva_orara\.json$|^drumuri_date/(evaluare|evaluare_pagina|evaluare_pro
 PASI = (("obs_harti.py", {}), ("drumuri.py", {}), ("drumuri.py", {"DRUM_ZONA": "tara"}), ("inundatii_tara.py", {}), ("evaluare.py", {}))
 def moduri(M, B, S):
     """WIS2 pornit 36 h, apoi oprit; la 6, 24, 48 și 72 h după ultima rulare cu WIS2, față de un main care a mers neîntrerupt"""
-    ORE = (0, 20, 36, 42, 60, 84, 108); SEC = {"main": ["oprit"] * 7, "arhiva": ["arhiva"] * 7, "produse": ["produse"] * 7, "trecere": ["produse"] * 3 + ["oprit"] * 4, "repornire": ["oprit", "produse", "oprit", "produse", "oprit", "oprit", "oprit"]}
+    ORE = (0, 20, 36, 42, 60, 84, 108); SEC = {"main": ["oprit"] * 7, "arhiva": ["arhiva"] * 7, "produse": ["produse"] * 7, "trecere": ["produse"] * 3 + ["oprit"] * 4, "repornire": ["oprit", "produse", "oprit", "produse", "oprit", "oprit", "oprit"]}; SEC = {n: x for n, x in SEC.items() if n in os.environ.get("ARBORI", " ".join(SEC)).split()}
     D = {n: arbore("T_" + n, M if n == "main" else B, S) for n in SEC}; cod_audit(M, B); cod_copii(D, M, B); T0 = int(time.time()) // 60 * 60; doar = ("data", "arhiva_orara.json", "drumuri", "drumuri_date", "rezultate_precipitatii", "inundatii", "radar_cache"); AR = json.load(open(S + "/arhiva_orara.json")); W = json.load(open(S + "/drumuri_date/wis2/arhiva.json")); ult = max(o for x in AR.values() for o in x if o <= time.strftime("%Y-%m-%dT%H", time.gmtime(T0)))
     for k, o in enumerate(ORE):
         T = T0 + 3600 * o; print("FIX| ===== pasul %d, ceas +%d h, %s UTC" % (k + 1, o, time.strftime("%d.%m %H:%M", time.gmtime(T))), {n: s[k] for n, s in SEC.items()})
-        for d in D.values(): adauga_ore(d, AR, W, T, ult)
+        for d in D.values(): adauga_ore(d, AR, W, T, ult); muta_radarul(d, T)
         for sc, ex_ in PASI:
             c = [ruleaza(D["main"], "oprit", T, sc, "1", ex_)]
             with ThreadPoolExecutor(4) as ex: c += list(ex.map(lambda n: ruleaza(D[n], SEC[n][k], T, sc, "0", ex_), [n for n in SEC if n != "main"]))
             v("%s%s: toate rulările s-au încheiat" % (sc, " (țara)" if ex_ else ""), not any(c), c)
         X = {n: amprente(d, doar) for n, d in D.items()}; of = lambda F: {q: z for q, z in F.items() if re.search(OF, q)}; import numpy as np
         t = {n: str(np.load(D[n] + "/drumuri_date/stare_drum_v2.npz")["t"]) for n in D}; print("FIX|      ora stării de bază a drumurilor:", t)
+        ix = {n: json.loads(open(D[n] + "/inundatii/tara/index.js").read().split("=", 1)[1].rstrip().rstrip(";"))["updated"] for n in D}; v("viiturile s-au recalculat la acest pas în toți arborii", set(ix.values()) == {time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(T))}, ix)
         for n in SEC:
             if n == "main": continue
             q = deosebiri(of(X["main"]), of(X[n])); v("%s (%s): arhiva oficială, evaluarea, ponderile, prognozele reținute și ponderile Drumuri = main, %d fișiere" % (n, SEC[n][k], len(of(X["main"]))), not q, pe_fel(q))
@@ -230,10 +239,10 @@ def lant(M, B, S, arh):
             lip = {x for x in P["main"] if x not in P[n]}; v("%s, ciclul %d: lipsesc numai prognozele capturii stricate; celelalte au valorile din main" % (n, k + 1), all(P["main"].get(x) == y for x, y in P[n].items()) and sorted(x.split("_")[1] for x in lip) == (["drumuri", "radar"] if u == 0 else ["drumuri"]), sorted(lip))
     print("FIX| ===== oprire, fără niciun volum radar nou")                 # aceeași oră a imaginii, un minut mai târziu
     for n in ("oprire", "oprire_goala"): shutil.copytree(D["produse"], os.path.abspath("T_" + n), symlinks=True)
-    p = "T_oprire_goala/radar/"; q = json.load(open(p + "frames.json")); q["frames"] = [x for x in q["frames"] if x.get("wis2")]; json.dump(q, open(p + "frames.json", "w")); open(p + "frames.js", "w").write("window.RADAR_STATE=" + json.dumps(q) + ";\n")      # ca după mai mult de 3 ore cu WIS2: toate cadrele sunt corectate
+    p = "T_oprire_goala/radar/"; q = json.load(open(p + "frames.json")); cu = {x["key"] for x in q["frames"] if x.get("wis2")}; [os.remove(p + x) for x in os.listdir(p) if re.match(r"\d{12}_", x) and x[:12] not in cu]; q["frames"] = [x for x in q["frames"] if x["key"] in cu]; json.dump(q, open(p + "frames.json", "w")); open(p + "frames.js", "w").write("window.RADAR_STATE=" + json.dumps(q) + ";\n")      # ca după mai mult de 3 ore cu WIS2: toate cadrele sunt corectate
     for n in ("oprire", "oprire_goala"):
         d = os.path.abspath("T_" + n); st = lambda: json.load(open(d + "/radar/frames.json"))["frames"]; a = st(); c = ruleaza(d, "oprit", T + 60, "radar_oprire", "0"); b = st(); dat = {x[:12] for x in os.listdir(d + "/radar") if re.match(r"\d{12}_", x)}; mg = open(d + "/radar/mg_index.js").read()
-        v("%s: cadrele cu WIS2 au dispărut la prima rulare, deși nu e nicio imagine nouă" % n, c == 0 and any(x.get("wis2") for x in a) and [x for x in a if not x.get("wis2")] == b and dat <= {x["key"] for x in b}, "%d → %d cadre" % (len(a), len(b))); v("%s: pagina 0–8 h este cea fără WIS2, a aceluiași moment" % n, '"wis2"' not in mg and re.sub(r'"updated": "[^"]*"', "", mg) == re.sub(r'"updated": "[^"]*"', "", open(D["main"] + "/radar/mg_index.js").read()) and open(d + "/radar/mg_ultima.dat", "rb").read()[10:] == open(D["main"] + "/radar/mg_ultima.dat", "rb").read()[10:])
+        v("%s: cadrele cu WIS2 au dispărut la prima rulare, deși nu e nicio imagine nouă" % n, c == 0 and any(x.get("wis2") for x in a) and [x for x in a if not x.get("wis2")] == b and dat <= {x["key"] for x in b}, "%d → %d cadre; fișiere fără cadru: %s" % (len(a), len(b), sorted(dat - {x["key"] for x in b})[:3])); v("%s: pagina 0–8 h este cea fără WIS2, a aceluiași moment" % n, '"wis2"' not in mg and re.sub(r'"updated": "[^"]*"', "", mg) == re.sub(r'"updated": "[^"]*"', "", open(D["main"] + "/radar/mg_index.js").read()) and open(d + "/radar/mg_ultima.dat", "rb").read()[10:] == open(D["main"] + "/radar/mg_ultima.dat", "rb").read()[10:])
         c = ruleaza(d, "oprit", T + 120, "drumuri.py", "0"); m = open(d + "/drumuri/index.js").read(); v("%s: Drumuri rulează și nu mai folosește WIS2" % n, c == 0 and '"wis2"' not in m and time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(T + 120)) in m[:200]); shutil.rmtree(d)
     T = T0 + 3600 * 14; print("FIX| ===== numărarea oficială, cu observații EUMETNET (rândurile reale de la aceleași ore din zile anterioare), %s UTC" % time.strftime("%d.%m %H:%M", time.gmtime(T))); u0 = time.strftime("%Y-%m-%dT%H", time.gmtime(T0 - 3600))
     date(T0 + 360)

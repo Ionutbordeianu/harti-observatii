@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  SHA_AUDIT: ae119cc005027f51111132424cea5f4cc1c76430
+  SHA_AUDIT: d10b4a9dfb1620202d441721332d1ee5854e7d10
   SHA_MAIN: 5ef0c28a4637f9d95cf686800fd7eff943aa6aee
 jobs:
   teste:
@@ -194,6 +194,58 @@ jobs:
         env: {GH_TOKEN: "${{ github.token }}"}
         run: gh run download 51789159294 -R $GITHUB_REPOSITORY -n copie_completa -D _copie && mkdir _s0 && zstd -dcq _copie/stare.tar.zst | tar x -C _s0 && rm -rf _copie; mkdir -p _s0/drumuri_date/wis2; cp _stare/drumuri_date/wis2/arhiva.json _s0/drumuri_date/wis2/; cp _stare/arhiva_orara.json _acum.json; rm -rf _stare _s0/_produse; du -sh _s0; df -h . | tail -1
       - run: python -u _proba/fix.py lant _main _ramura _s0 _acum.json
+  oprire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _ramura, ref: "${{ env.SHA_AUDIT }}", persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _dinainte, ref: 87f9bdcd881566730230efaa97cdf9fef0f5b017, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs pytest
+      - name: Codul rulat este commitul auditat
+        run: test "$(git -C _ramura rev-parse HEAD)" = "$SHA_AUDIT" && test "$(git -C _main rev-parse HEAD)" = "$SHA_MAIN" && test "$(git ls-remote https://github.com/$GITHUB_REPOSITORY refs/heads/wis2-observatii | cut -f1)" = "$SHA_AUDIT" && git -C _ramura diff --quiet && echo "FIX| cod verificat $SHA_AUDIT, arborele $(git -C _ramura rev-parse 'HEAD^{tree}')"
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set complet de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - name: Starea reală, separat de cod
+        run: |
+          rm -rf .git; mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_ramura|_dinainte|_main|_stare|_produse)$'); do mv "$x" _stare/; done
+          cp _main/schimb.py . && python -c "from pathlib import Path; import schimb,os; os.replace('_produse','_stare/_produse') if os.path.exists('_produse') else 0; print('produse:', schimb.apply_products('_stare'))"
+          mkdir -p _stare/drumuri_date/wis2; cp -r _stare/drumuri_date/wis2 _ramura/_w || true; cd _ramura; for i in 1 2 3 4; do WIS2_MOD=arhiva python -c "import wis2;print('FIX| WIS2 nou, corecții:',wis2.actualizeaza())"; done; cp drumuri_date/wis2/arhiva.json ../_stare/drumuri_date/wis2/; rm -rf drumuri_date/wis2 _w; du -sh ../_stare; df -h . | tail -1
+      - env: {ARBORI: "main trecere repornire"}
+        run: python -u _proba/fix.py moduri _main _ramura _stare
   moduri:
     runs-on: ubuntu-latest
     timeout-minutes: 350
@@ -244,7 +296,8 @@ jobs:
           rm -rf .git; mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_ramura|_dinainte|_main|_stare|_produse)$'); do mv "$x" _stare/; done
           cp _main/schimb.py . && python -c "from pathlib import Path; import schimb,os; os.replace('_produse','_stare/_produse') if os.path.exists('_produse') else 0; print('produse:', schimb.apply_products('_stare'))"
           mkdir -p _stare/drumuri_date/wis2; cp -r _stare/drumuri_date/wis2 _ramura/_w || true; cd _ramura; for i in 1 2 3 4; do WIS2_MOD=arhiva python -c "import wis2;print('FIX| WIS2 nou, corecții:',wis2.actualizeaza())"; done; cp drumuri_date/wis2/arhiva.json ../_stare/drumuri_date/wis2/; rm -rf drumuri_date/wis2 _w; du -sh ../_stare; df -h . | tail -1
-      - run: python -u _proba/fix.py moduri _main _ramura _stare
+      - env: {ARBORI: "main arhiva produse"}
+        run: python -u _proba/fix.py moduri _main _ramura _stare
       - run: python _proba/negativ.py T_main T_produse
   revenire:
     runs-on: ubuntu-latest
@@ -368,8 +421,8 @@ jobs:
           cd _ramura; for i in 1 2 3; do WIS2_MOD=arhiva python -c "import wis2;print('MET| WIS2',wis2.actualizeaza())"; done; echo "MET| cod $(git rev-parse HEAD)"; git diff --stat | tail -1
       - run: python -u _proba/validare_meteo.py _ramura _qpe0 _bufr
   verdict:
-    needs: [teste, ritm, radar, lant, moduri, revenire, produse, meteo]
+    needs: [teste, ritm, radar, lant, oprire, moduri, revenire, produse, meteo]
     runs-on: ubuntu-latest
     steps:
-      - run: echo "INTEGRAL| toate cele 8 probe au trecut pe commitul $SHA_AUDIT; proba-pas1 $GITHUB_SHA"
-# rulat 2
+      - run: echo "INTEGRAL| toate cele 9 probe au trecut pe commitul $SHA_AUDIT; proba-pas1 $GITHUB_SHA"
+# rulat 3
