@@ -309,5 +309,31 @@ def compat(M, B, V, S):
             if n(b, c): v("%s: nicio valoare EUMETNET existentă nu a fost schimbată" % nume, not [x for x in q if x[4] == "EUMETNET"], [x for x in q if x[4] == "EUMETNET"][:4]); print("FIX|      valori din buletinul orar ANM înlocuite cu mesajul WIS2:", len(q), q[:6])
 
 
+def completare(M, B, S):
+    """orele salvate din 24.12: ce se schimbă pe pagini față de main cu WIS2 pornit, ce nu are voie să se schimbe, și oprirea"""
+    import gzip, glob
+    SEC = {"main": M, "ramura": B}; D = {n: arbore("T_" + n, c, S) for n, c in SEC.items()}; T0 = int(time.time()) // 60 * 60; doar = ("data", "arhiva_orara.json", "drumuri", "drumuri_date", "rezultate_precipitatii", "inundatii", "radar_cache")
+    js = lambda p: json.loads((lambda t: t[t.index("=", t.index("window.")) + 1:].strip().rstrip(";"))(open(p, encoding="utf-8").read())); C = json.loads(gzip.open(D["ramura"] + "/wis2_completare.json.gz").read())
+    for k, (ore, mod) in enumerate(((0, "produse"), (6, "oprit"))):
+        T = T0 + 3600 * ore; print("FIX| ===== pasul %d, ceas %s UTC, WIS2 %s" % (k + 1, time.strftime("%d.%m %H:%M", time.gmtime(T)), mod)); [muta_radarul(d, T) for d in D.values()]
+        for sc, ex_ in PASI:
+            t = time.time(); a = ruleaza(D["main"], mod, T, sc, "1", ex_); t1 = time.time(); c = ruleaza(D["ramura"], mod, T, sc, "0", ex_); v("%s%s: s-a încheiat, main %.0f s, ramura %.0f s" % (sc, " (țara)" if ex_ else "", t1 - t, time.time() - t1), not a and not c, (a, c))
+        X = {n: amprente(d, doar) for n, d in D.items()}; q = [z for z in deosebiri(X["main"], X["ramura"]) if not re.search(r"/nwpd_", z)]
+        if mod == "oprit": w = [z for z in q if "wis2" in z]; v("cu WIS2 oprit: 0 deosebiri față de main în %d fișiere" % len(X["main"]), not [z for z in q if z not in w], pe_fel([z for z in q if z not in w])); print("FIX|      fișiere proprii WIS2, necitite:", pe_fel(w)); continue
+        print("FIX|      fișiere schimbate de completare:", pe_fel(q)); o = [z for z in q if re.search(OF, z)]; v("arhiva oficială, evaluarea și ponderile: neschimbate", not o, pe_fel(o))
+        a, b = js(D["main"] + "/data/stations.js"), js(D["ramura"] + "/data/stations.js"); ids = [x[0] for x in b["st"]]; BA = json.load(open(D["ramura"] + "/arhiva_orara.json")); N = collections.Counter(); r = []
+        for t, z in b["h"].items():
+            for i, s in enumerate(ids):
+                w = ((C.get(t) or {}).get(s[-5:]) or {}).get("r") or [None] * 7; e = (BA[s].get(t) or []) if len(BA[s].get(t) or []) <= 9 else []
+                for f, j, m_, nz in (("pr", 4, 1, 1), ("g", 1, 3.6, 0), ("w", 0, 3.6, 0), ("t", 2, 1, 1)):
+                    x, y = a["h"][t][f][i], z[f][i]
+                    if x == y: N[f, "la fel"] += 1; continue
+                    ok = t in C and w[j] is not None and y is not None and abs(y - w[j] * m_) <= .5 * 10 ** -nz + 1e-6 and (len(e) <= j or e[j] is None); N[f, "adăugate" if x is None else "înlocuiesc buletinul"] += ok; ok or r.append((s, t, f, x, y, w[j]))
+        v("stațiile: orice valoare nouă este exact cea din mesajul salvat, în orele lipsă; restul e neschimbat, EUMETNET rămâne", not r, "%s %s" % ({"%s %s" % k_: n for k_, n in sorted(N.items())}, r[:5]))
+        i = next(i for i, x in enumerate(b["st"]) if x[1].startswith("Olten")); print("FIX| Oltenița, ploaia zilnică înainte → acum:", {d: (a["d"][d]["r"][i], b["d"][d]["r"][i]) for d in sorted(b["d"])[-5:] if b["d"][d].get("r") and a["d"].get(d, {}).get("r")})
+        print("FIX| stații cu ziua completă înainte → acum:", {d: (sum(x is not None for x in a["d"][d]["r"]), sum(x is not None for x in b["d"][d]["r"])) for d in sorted(b["d"])[-5:] if b["d"][d].get("r") and a["d"].get(d, {}).get("r")})
+        for n in D: j = js(D[n] + "/inundatii/tara/index.js"); print("FIX| viituri, %s: actualizat %s, sol %s, semnal acum %s; văi %s" % (n, j["updated"], j["semnale"]["sol"], j["rezumat"][0]["semnal"].get("so"), j["rezumat"][0]["vai"][:6]))
+
+
 if sys.argv[1] == "copil": copil(*sys.argv[2:5]); sys.exit()
 globals()[sys.argv[1]](*map(os.path.abspath, sys.argv[2:])); print("FIX| REZULTAT %s:" % sys.argv[1], "PICĂ " + "; ".join(dict.fromkeys(rau)) if rau else "TOTUL TRECE"); sys.exit(bool(rau))
