@@ -65,6 +65,8 @@ def copil(T, script, prima):
         if x is None: raise FileNotFoundError(path)
         return x
     rg.http_get = http_get; rg.listing = lambda c: {k: v for k, v in ls(c).items() if k[:12] <= M}; rg.refresh_stations = lambda *a: None
+    if script == "radar_oprire":
+        rg.RUN_T0 = T; rg.main(); sys.exit()
     if script == "radar_galati.py":
         rg.RUN_T0 = T; rg.main()
         n = json.load(open("radar/frames.json"))["frames"][-1]; import numpy as np; print("FIX| cadrul", n["key"], "prognoză" if n["nowcast"] else "fără prognoză", "yw", n.get("yw"), "WIS2" if n.get("wis2") else "")
@@ -226,6 +228,13 @@ def lant(M, B, S, arh):
         v("ciclul %d: produse reține exact prognozele din main, cu aceleași valori" % (k + 1), P["produse"] == P["main"] and {"radar", "drumuri"} <= set(fel(P["main"])), fel(P["main"]))
         for n, (u, f) in STR.items():
             lip = {x for x in P["main"] if x not in P[n]}; v("%s, ciclul %d: lipsesc numai prognozele capturii stricate; celelalte au valorile din main" % (n, k + 1), all(P["main"].get(x) == y for x, y in P[n].items()) and sorted(x.split("_")[1] for x in lip) == (["drumuri", "radar"] if u == 0 else ["drumuri"]), sorted(lip))
+    print("FIX| ===== oprire, fără niciun volum radar nou")                 # aceeași oră a imaginii, un minut mai târziu
+    for n in ("oprire", "oprire_goala"): shutil.copytree(D["produse"], os.path.abspath("T_" + n), symlinks=True)
+    p = "T_oprire_goala/radar/"; q = json.load(open(p + "frames.json")); q["frames"] = [x for x in q["frames"] if x.get("wis2")]; json.dump(q, open(p + "frames.json", "w")); open(p + "frames.js", "w").write("window.RADAR_STATE=" + json.dumps(q) + ";\n")      # ca după mai mult de 3 ore cu WIS2: toate cadrele sunt corectate
+    for n in ("oprire", "oprire_goala"):
+        d = os.path.abspath("T_" + n); st = lambda: json.load(open(d + "/radar/frames.json"))["frames"]; a = st(); c = ruleaza(d, "oprit", T + 60, "radar_oprire", "0"); b = st(); dat = {x[:12] for x in os.listdir(d + "/radar") if re.match(r"\d{12}_", x)}; mg = open(d + "/radar/mg_index.js").read()
+        v("%s: cadrele cu WIS2 au dispărut la prima rulare, deși nu e nicio imagine nouă" % n, c == 0 and any(x.get("wis2") for x in a) and [x for x in a if not x.get("wis2")] == b and dat <= {x["key"] for x in b}, "%d → %d cadre" % (len(a), len(b))); v("%s: pagina 0–8 h este cea fără WIS2, a aceluiași moment" % n, '"wis2"' not in mg and re.sub(r'"updated": "[^"]*"', "", mg) == re.sub(r'"updated": "[^"]*"', "", open(D["main"] + "/radar/mg_index.js").read()) and open(d + "/radar/mg_ultima.dat", "rb").read()[10:] == open(D["main"] + "/radar/mg_ultima.dat", "rb").read()[10:])
+        c = ruleaza(d, "oprit", T + 120, "drumuri.py", "0"); m = open(d + "/drumuri/index.js").read(); v("%s: Drumuri rulează și nu mai folosește WIS2" % n, c == 0 and '"wis2"' not in m and time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(T + 120)) in m[:200]); shutil.rmtree(d)
     T = T0 + 3600 * 14; print("FIX| ===== numărarea oficială, cu observații EUMETNET (rândurile reale de la aceleași ore din zile anterioare), %s UTC" % time.strftime("%d.%m %H:%M", time.gmtime(T))); u0 = time.strftime("%Y-%m-%dT%H", time.gmtime(T0 - 3600))
     date(T0 + 360)
     for d in D.values(): adauga_ore(d, AR, W, T, u0)
@@ -236,6 +245,18 @@ def lant(M, B, S, arh):
     for n in D: v("%s: ponderile publicate = main" % n, pond(n) == pond("main"))
     for n, (u, f) in STR.items():
         mo = lambda z: {(d, k): x for d, q in z.items() for k, x in q.items() if k.split("|")[0] == "modele"}; v("%s: modelele se numără la fel; Radar și Drumuri au numai mai puține comparații, niciodată altele" % n, mo(Z[n]) == mo(Z["main"]) and all(N[n].get(s_, 0) <= N["main"][s_] for s_ in ("radar", "drumuri")) and N[n]["drumuri"] < N["main"]["drumuri"] and (N[n]["radar"] < N["main"]["radar"]) == (u == 0), {s_: "%d din %d" % (N[n].get(s_, 0), N["main"][s_]) for s_ in ("radar", "drumuri")})
+
+
+def ritm(M, B, S, arh):
+    """Durata radarului în regim: câte o singură imagine nouă (5 minute), fără alte procese în paralel, rețeaua deja redată. Limita procesului este 500 s, iar volumele vin la 300 s"""
+    import calendar, statistics; ep = lambda k: calendar.timegm(time.strptime(k[:12], "%Y%m%d%H%M")); h = lambda t: calendar.timegm(time.strptime(t, "%Y-%m-%dT%H")); AR = json.load(open(arh)); W = json.load(open(S + "/drumuri_date/wis2/arhiva.json")); ult = max(json.load(open(S + "/qpe/stare.json"))["done"]); T0 = (ep(ult) // 1800 + 1) * 1800; D = {"cald": arbore("T_cald", M, S), "main": arbore("T_main", M, S), "oprit": arbore("T_oprit", B, S), "produse": arbore("T_produse", B, S)}; cod_audit(M, B); R_ = {n: [] for n in D}
+    for k in range(7):
+        T = T0 + 300 * k + 360
+        for n, d in D.items():
+            for f, X in (("/arhiva_orara.json", {s: {t: r for t, r in x.items() if h(t) + 1800 <= T} for s, x in AR.items()}), ("/drumuri_date/wis2/arhiva.json", {t: y for t, y in W.items() if h(t) + 720 <= T})): os.makedirs(os.path.dirname(d + f), exist_ok=True); json.dump(X, open(d + f, "w"), separators=(",", ":")); os.utime(d + f, (T - 60, T - 60))
+            t = time.time(); c = ruleaza(d, "produse" if n == "produse" else "oprit", T, "radar_galati.py", "1" if n == "cald" else "0"); k and R_[n].append(time.time() - t); c and rau.append(n)
+    med = {n: statistics.median(x) for n, x in R_.items() if n != "cald"}; print("FIX| durate, s (6 imagini consecutive):", {n: [round(z) for z in x] for n, x in R_.items() if n != "cald"}, "; mediane", {n: round(x) for n, x in med.items()})
+    v("oprit nu încetinește radarul (cel mult 10% față de main)", med["oprit"] <= 1.1 * med["main"], "%+.0f s" % (med["oprit"] - med["main"])); v("cu WIS2 radarul rămâne sub 300 s la fiecare imagine", max(R_["produse"]) < 300, "%+.0f s față de main; maxim %.0f s" % (med["produse"] - med["main"], max(R_["produse"])))
 
 
 if sys.argv[1] == "copil": copil(*sys.argv[2:5]); sys.exit()

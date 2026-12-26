@@ -138,8 +138,8 @@ if __name__ == "__main__":
     kk = [kh(lim - timedelta(hours=k)) for k in range(120)]; val = lambda A, s: [A.get(s, {}).get(o, [None] * 9)[4] if len(A.get(s, {}).get(o, [])) > 4 else None for o in kk]; S5 = {}
     for j, s in enumerate(ID):
         x = [q for q in val(V, s) if q is not None]
-        if len(x) >= 108: S5[j] = sum(x)
-    J = np.array(sorted(S5)); y = np.array([S5[j] for j in J]); P("D. Semnalul de sol, 5 zile până la", kh(lim), ": stații cu cel puțin 108 din 120 de ore măsurate:", len(J), "; maxim %.1f mm; peste 28 mm: %d" % (y.max(), (y >= 28).sum()), sorted([(ST[j][1], round(S5[j], 1)) for j in J if S5[j] >= 20], key=lambda q: -q[1])[:12])
+        if len(x) >= 100: S5[j] = sum(x)
+    J = np.array(sorted(S5)); y = np.array([S5[j] for j in J]); P("D. Semnalul de sol, 5 zile până la", kh(lim), ": stații cu cel puțin 100 din 120 de ore măsurate:", len(J), "; maxim %.1f mm; peste 28 mm: %d" % (y.max(), (y >= 28).sum()), sorted([(ST[j][1], round(S5[j], 1)) for j in J if S5[j] >= 20], key=lambda q: -q[1])[:12])
     pb = np.full(len(J), np.nan); pp = pb.copy()
     for k in range(10):
         i = np.nonzero(FOLD[J] == k)[0]; rest = [s for j, s in enumerate(ST) if FOLD[j] != k]
@@ -160,6 +160,7 @@ if __name__ == "__main__":
             if not r or r.get("r") is None or not "2026-12-20" <= zi: continue
             t0 = datetime.strptime(zi, "%Y-%m-%d").replace(tzinfo=U) + timedelta(hours=6); x = [V.get(s, {}).get(kh(t0 + timedelta(hours=k)), [None] * 9) for k in range(1, 25)]; x = [q[4] if len(q) > 4 else None for q in x]
             if None not in x: E.append((zi, r["r"], sum(x), any(wis2.din_wis2(V[s].get(kh(t0 + timedelta(hours=k))), "P") for k in range(1, 25))))
+        ol = next(s[0] for s in ST if s[1] == 'Oltenița'); P('  Oltenița, totaluri zilnice oficiale ANM (06–06 UTC):', {zi: r.get('r') for (s, zi), r in sorted(dd.items()) if s == ol and '2026-12-20' <= zi})
         for zi in sorted({e[0] for e in E}): q = [e for e in E if e[0] == zi]; P("  total zilnic oficial ANM față de suma orară, ziua %s: %d stații, din care cu ore WIS2 %d, MAE %.2f mm, bias %+.2f" % (zi, len(q), sum(e[3] for e in q), np.mean([abs(e[1] - e[2]) for e in q]), np.mean([e[2] - e[1] for e in q])))
     except Exception as e: P("  totalurile zilnice oficiale:", type(e).__name__, e)
     P("REZULTAT: raportat (validare, fără prag de trecere)")
