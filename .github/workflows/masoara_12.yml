@@ -1,0 +1,66 @@
+name: Problema celor 12 pluviometre, măsurată (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/masoara_12.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  BAZA: "51948144766"
+jobs:
+  bilant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # codul din producție, exact versiunea integrată; scripturile de verificare vin separat din ramura de probă
+      - uses: actions/checkout@v4
+        with:
+          ref: 178aeffc251271810e88645fa405a91f1d8b8d0a
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: _proba
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with: {path: _vechi, ref: 81cbe9332d46ab2242fa691027de91a30a77e125, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - run: cp _proba/copie_stare.py _proba/bilant_1b.py _proba/dupa_integrare.py _proba/fara_wis2.py .
+      # starea reală se citește; în acest flux nu există niciun pas care să o salveze sau să o șteargă
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set complet de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - uses: actions/download-artifact@v4
+        with: {name: wis2_romania, path: _a, run-id: 51804353212, github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@v4
+        with: {name: wis2_romania, path: _b, run-id: 51916482949, github-token: '${{ github.token }}'}
+      - run: cp _proba/masoara_12.py . && python -u masoara_12.py
+# rulat 1
