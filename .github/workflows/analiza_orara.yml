@@ -59,7 +59,7 @@ jobs:
         run: |
           rm -rf .git; mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_ramura|_dinainte|_main|_stare|_produse)$'); do mv "$x" _stare/; done
           cp _main/schimb.py . && python -c "from pathlib import Path; import schimb,os; os.replace('_produse','_stare/_produse') if os.path.exists('_produse') else 0; print('produse:', schimb.apply_products('_stare'))"
-          du -sh ../_stare; df -h . | tail -1
+          df -h . | tail -1
       - run: cd _ramura && python -m pytest -q test_analiza_orara.py test_recuperare.py test_evaluare_partial.py test_buletin.py test_eumetnet_rezerva.py test_drumuri_prognoza.py
       - run: python -u _proba/fix.py analiza _main _ramura _stare
-# rulat 1
+# rulat 2
