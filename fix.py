@@ -268,5 +268,18 @@ def ritm(M, B, S, arh):
     v("oprit nu încetinește radarul (cel mult 10% față de main)", med["oprit"] <= 1.1 * med["main"], "%+.0f s" % (med["oprit"] - med["main"])); v("cu WIS2 radarul rămâne sub 300 s la fiecare imagine", max(R_["produse"]) < 300, "%+.0f s față de main; maxim %.0f s" % (med["produse"] - med["main"], max(R_["produse"])))
 
 
+def analiza(M, B, S):
+    """PR-ul mic al analizei orare: codul nou trebuie să dea exact ce dă main când nu are nimic păstrat; apoi durata, la prima rulare și la următoarea"""
+    import glob, numpy as np; D = {"main": arbore("T_main", M, S), "main_gol": arbore("T_main_gol", M, S), "ramura": arbore("T_ramura", B, S)}; cod_audit(M, B); T = int(time.time()) // 60 * 60; n0 = [f for f in glob.glob(D["main_gol"] + "/rezultate_precipitatii/ora_*.npz")]; [os.remove(f) for f in n0]; print("FIX| analize orare păstrate în producție:", len(n0))
+    def P(n): return {os.path.basename(f): np.load(f) for f in glob.glob(D[n] + "/rezultate_precipitatii/ora_*.npz")}
+    for k in range(2):
+        for n in D:
+            t = time.time(); v("%s: obs_harti.py s-a încheiat, rularea %d" % (n, k + 1), ruleaza(D[n], "oprit", T + 60 * k, "obs_harti.py", "1" if n == "main" and not k else "0") == 0, "%.0f s" % (time.time() - t))
+        X = {n: P(n) for n in D}; C = {n: collections.Counter(str(z["sig"])[:2] for z in x.values()) for n, x in X.items()}; print("FIX|      amprente:", {n: dict(c) for n, c in C.items()})
+        com = [f for f in X["ramura"] if f in X["main_gol"]]; q = [f for f in com if str(X["ramura"][f]["sig"]).startswith("v4") and not all(np.array_equal(X["ramura"][f][c], X["main_gol"][f][c], equal_nan=c == "P") for c in ("P", "method"))]; v("analizele refăcute de codul nou = cele calculate de main de la zero (%d)" % len(com), bool(com) and not q, q[:5])
+        q = [f for f in X["ramura"] if f in X["main"] and not np.array_equal(X["ramura"][f]["P"], X["main"][f]["P"], equal_nan=True)]; print("FIX| analize păstrate de producție care diferă de calculul exact: %d din %d" % (len(q), len(X["main"])), [(f, "%.2f mm cel mult" % np.nanmax(np.abs(X["ramura"][f]["P"] - X["main"][f]["P"]))) for f in q[:12]])
+        A = {n: {z: y for z, y in amprente(d, ("data", "arhiva_orara.json", "drumuri_date", "radar_cache", "qpe", "rezultate_precipitatii")).items() if "/ora_" not in z} for n, d in D.items()}; q = deosebiri(A["ramura"], A["main_gol"]); v("toate celelalte %d fișiere (hărți, arhiva oficială, evaluare, ponderi, starea radarului) = main fără analize păstrate" % len(A["main"]), not q, pe_fel(q)); q = deosebiri(A["ramura"], A["main"]); print("FIX|      față de main cu analizele păstrate:", len(q), pe_fel(q)); v("arhiva oficială, evaluarea, ponderile și starea radarului = main", not [z for z in q if not z.startswith("data/")], [z for z in q if not z.startswith("data/")][:5])
+
+
 if sys.argv[1] == "copil": copil(*sys.argv[2:5]); sys.exit()
 globals()[sys.argv[1]](*map(os.path.abspath, sys.argv[2:])); print("FIX| REZULTAT %s:" % sys.argv[1], "PICĂ " + "; ".join(dict.fromkeys(rau)) if rau else "TOTUL TRECE"); sys.exit(bool(rau))
