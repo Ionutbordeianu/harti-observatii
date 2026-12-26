@@ -1,0 +1,54 @@
+name: Extrage 0-8 h (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/extrage08.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  extrage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _p, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _m, ref: main, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Copiile
+        env: {GH_TOKEN: "${{ github.token }}", R: "${{ github.repository }}"}
+        run: |
+          mkdir -p s/acum; mv radar_cache qpe radar data arhiva_orara.json drumuri_date s/acum/; rm -rf rezultate_precipitatii radar_ore2 drumuri inundatii
+          ia(){ gh run download $1 -R $R -n $2 -D _z 2>/dev/null; }
+          for r in 17786369503 17787255938 17788876886 17834372778 17840784009 17843954299 17850207264 17852353254 17856575558 17860737420 17863177578 17874446887 17897821102 17910681217 17917617132 17919474778 17925885727 17927589967; do echo $r; done > /dev/null
+          gh api --paginate "repos/$R/actions/artifacts?name=copie_evaluare&per_page=100" -q '.artifacts[]|select(.expired|not)|.id' > a.txt
+          for i in $(cat a.txt); do mkdir -p s/e$i; gh api repos/$R/actions/artifacts/$i/zip > z.zip && unzip -q z.zip -d s/e$i; done; rm -f z.zip
+          gh api --paginate "repos/$R/actions/artifacts?name=copie_completa&per_page=100" -q '.artifacts[]|select(.expired|not)|.id' > c.txt
+          for i in $(cat c.txt); do mkdir -p s/c$i; gh api repos/$R/actions/artifacts/$i/zip > z.zip; unzip -p z.zip stare.tar.zst | zstd -dc | tar x -C s/c$i --wildcards 'radar_cache/sm_*' 'radar_cache/verif_sm.json' 'radar_cache/wis2_baza_*' 'radar/frames.js' 'radar/mg_*' 'radar/*_N.dat' 'qpe/ro_*' 'data/stations.js' 'arhiva_orara.json' 'drumuri_date/evaluare/*' 'drumuri_date/wis2/*' || true; rm z.zip; du -sh s/c$i; done
+          ls s; find s/e$(head -1 a.txt) | head -5; df -h . | tail -1
+      - run: cp _p/extrage08.py _m/ && cd _m && python -u extrage08.py ../s/*
+# 1
