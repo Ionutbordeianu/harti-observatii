@@ -1,0 +1,18 @@
+name: Ce se vede pe telefon (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/vede_telefon.yml]
+permissions:
+  contents: read
+jobs:
+  vede:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: npm install --no-save --ignore-scripts --prefix /tmp/pw playwright-core@1.62.1 >/dev/null; NODE_PATH=/tmp/pw/node_modules CHROME=$(which google-chrome) node vede_telefon.cjs
+# rulat 1
