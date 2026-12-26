@@ -303,7 +303,7 @@ def compat(M, B, V, S):
         import glob, numpy as np; print("FIX|      semnături:", {n: dict(collections.Counter(("wis2 " if "wis2_" in f else "") + str(np.load(f)["sig"])[:2] for f in glob.glob(D[n] + "/rezultate_precipitatii/*ora_*.npz"))) for n in D})
         if SEC["acum"][k] == "oprit": q = npz(deosebiri(X["main"], X["acum"])); v("după oprire: 0 deosebiri față de noul main", not q, pe_fel(q)); continue
         a, b = st(D["main"])["h"], st(D["acum"])["h"]; ore = sorted(b)[-48:]; n = lambda x, c: sum(1 for o in ore for z in (x.get(o) or {}).get(c, []) if z is not None)
-        for c, nume in (("r", "precipitații orare"), ("p", "precipitații orare"), ("g", "rafale"), ("t", "temperaturi")):
+        for c, nume in (("pr", "precipitații orare"), ("g", "rafale"), ("t", "temperaturi")):
             if n(b, c): print("RECUP| %s, ultimele %d ore (%s … %s): %d valori la stații fără WIS2, %d cu WIS2; suma %.1f → %.1f" % (nume, len(ore), ore[0], ore[-1], n(a, c), n(b, c), *(sum(z for o in ore for z in (x.get(o) or {}).get(c, []) if z is not None) for x in (a, b))))
             q = sum(1 for o in ore for i, z in enumerate((a.get(o) or {}).get(c, [])) if z is not None and b[o][c][i] != z)
             if n(b, c): v("%s: nicio valoare EUMETNET existentă nu a fost schimbată" % nume, not q, q)

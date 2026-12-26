@@ -87,4 +87,4 @@ jobs:
       - uses: actions/checkout@v4
         with: {path: _ac6b156, ref: ac6b156c4d3774773df5c0be50504ce0bebc6442, persist-credentials: false}
       - run: python -u _proba/fix.py compat _main _ramura _ac6b156 _stare
-# rulat 1
+# rulat 2
