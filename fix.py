@@ -268,9 +268,12 @@ def ritm(M, B, S, arh):
     v("oprit nu încetinește radarul (cel mult 10% față de main)", med["oprit"] <= 1.1 * med["main"], "%+.0f s" % (med["oprit"] - med["main"])); v("cu WIS2 radarul rămâne sub 300 s la fiecare imagine", max(R_["produse"]) < 300, "%+.0f s față de main; maxim %.0f s" % (med["produse"] - med["main"], max(R_["produse"])))
 
 
-def analiza(M, B, S):
+def analiza(M, B, S, W2):
     """PR-ul mic al analizei orare: codul nou trebuie să dea exact ce dă main când nu are nimic păstrat; apoi durata, la prima rulare și la următoarea"""
-    import glob, numpy as np; D = {"main": arbore("T_main", M, S), "main_gol": arbore("T_main_gol", M, S), "ramura": arbore("T_ramura", B, S)}; cod_audit(M, B); T = int(time.time()) // 60 * 60; n0 = [f for f in glob.glob(D["main_gol"] + "/rezultate_precipitatii/ora_*.npz")]; [os.remove(f) for f in n0]; print("FIX| analize orare păstrate în producție:", len(n0))
+    import glob, numpy as np; T = int(time.time()) // 60 * 60
+    # EUMETNET lipsește de la 24.12 03 UTC, deci producția nu mai face analize orare; pentru probă, golurile se umplu cu măsurătorile ANM reale luate din WIS2
+    x = subprocess.run([sys.executable, "-c", "import json,wis2,sys; A=wis2.vedere(json.load(open(sys.argv[1]))); A={s:{t:r[:9] for t,r in x.items()} for s,x in A.items()}; json.dump(A,open(sys.argv[1],'w'),separators=(',',':')); print(sum(1 for x in A.values() for r in x.values() if len(r)>4 and r[4] is not None))", S + "/arhiva_orara.json"], cwd=W2, env={**os.environ, "WIS2_MOD": "produse"}, capture_output=True, text=True); v("arhiva probei are pluviometre", x.returncode == 0, x.stdout.strip() + x.stderr[-300:])
+    m0 = arbore("T_main", M, S); v("main, rulare pregătitoare: analizele se păstrează cu amprenta veche", ruleaza(m0, "oprit", T - 60, "obs_harti.py", "1") == 0); D = {"main": m0, "main_gol": arbore("T_main_gol", M, m0), "ramura": arbore("T_ramura", B, m0)}; cod_audit(M, B); n0 = [f for f in glob.glob(D["main_gol"] + "/rezultate_precipitatii/ora_*.npz")]; [os.remove(f) for f in n0]; print("FIX| analize orare păstrate în producție:", len(n0))
     def P(n): return {os.path.basename(f): np.load(f) for f in glob.glob(D[n] + "/rezultate_precipitatii/ora_*.npz")}
     for k in range(2):
         for n in D:

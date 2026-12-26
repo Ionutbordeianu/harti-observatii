@@ -61,5 +61,8 @@ jobs:
           cp _main/schimb.py . && python -c "from pathlib import Path; import schimb,os; os.replace('_produse','_stare/_produse') if os.path.exists('_produse') else 0; print('produse:', schimb.apply_products('_stare'))"
           df -h . | tail -1
       - run: cd _ramura && python -m pytest -q test_analiza_orara.py test_recuperare.py test_evaluare_partial.py test_buletin.py test_eumetnet_rezerva.py test_drumuri_prognoza.py
-      - run: python -u _proba/fix.py analiza _main _ramura _stare
-# rulat 2
+      - uses: actions/checkout@v4
+        with: {path: _wis2, ref: d10b4a9dfb1620202d441721332d1ee5854e7d10, persist-credentials: false}
+      - run: cd _wis2 && for i in 1 2 3; do WIS2_MOD=arhiva python -c "import wis2;print('FIX| WIS2',wis2.actualizeaza())"; done
+      - run: python -u _proba/fix.py analiza _main _ramura _stare _wis2
+# rulat 3
