@@ -74,4 +74,4 @@ jobs:
             mkdir ../_pag_$r; zstd -dcq $r-pages.tar.zst | tar x -C ../_pag_$r; cd ../_pag_$r; git init -q .; git add -A -f; T=$(git write-tree); cd ../_copie; test "$T" = "$(cat $r-pages.tree)" && echo "pagini $r $(cat $r-pages.sha), arbore identic"
           done
       - run: cp _proba/verifica_copia.py _cod_harti-observatii/ && cd _cod_harti-observatii && python verifica_copia.py ../_stare ../_pag_harti-observatii ../_pag_harti-meteo
-# rulat 1
+# rulat 2 (26.12, starea pentru runda 3 a PR 33)

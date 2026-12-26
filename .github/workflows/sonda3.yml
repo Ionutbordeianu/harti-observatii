@@ -1,0 +1,21 @@
+name: Surse independente pentru validare (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/sonda3.yml]
+permissions:
+  contents: read
+jobs:
+  s:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _ramura, ref: wis2-observatii, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - run: cd _ramura && python -u ../_proba/sonda3.py .
+# rulat 1
