@@ -114,6 +114,26 @@ rau = []
 def v(ce, ok, det=""): print("FIX| %s %s%s" % ("✅" if ok else "❌", ce, " — %s" % (det,) if det != "" else "")); ok or rau.append(ce)
 def deosebiri(A, B): return sorted(k for k in set(A) | set(B) if A.get(k) != B.get(k))
 def pe_fel(L): return dict(collections.Counter(re.sub(r"\d{6,}", "#", x) for x in L).most_common(12))
+def cod_audit(M, B):
+    """dovada că se rulează commitul auditat: HEAD, arbore curat și aceleași fișiere în fiecare copie"""
+    for n, d, v_ in (("main", M, os.environ.get("SHA_MAIN")), ("ramura", B, os.environ.get("SHA_AUDIT"))):
+        g = lambda *a: subprocess.run(["git", "-C", d, *a], capture_output=True, text=True, check=True).stdout.strip(); v("codul %s este commitul cerut, nemodificat" % n, g("rev-parse", "HEAD") == v_ and not g("status", "--porcelain", "--untracked-files=no"), "%s, arborele %s" % (g("rev-parse", "HEAD"), g("rev-parse", "HEAD^{tree}")))
+def cod_copii(D, M, B, V=None):
+    for n, d in D.items():
+        c = V if n == "vechi" else M if n == "main" else B; F = [f for f in subprocess.run(["git", "-C", c, "ls-files", "*.py"], capture_output=True, text=True, check=True).stdout.split("\n") if f and "/" not in f]; q = [f for f in F if open(c + "/" + f, "rb").read() != open(d + "/" + f, "rb").read()]; v("%s a rulat codul din %s: %d fișiere .py identice" % (n, os.path.basename(c), len(F)), not q, q[:5])
+def adauga_ore(d, AR, W, T, dela):
+    """orele de după `dela`, care nu există încă: rândurile reale EUMETNET / WIS2 de la aceeași oră din zile întregi anterioare. Aceleași în toți arborii"""
+    import calendar; h = lambda t: calendar.timegm(time.strptime(t, "%Y-%m-%dT%H")); s_ = lambda x: time.strftime("%Y-%m-%dT%H", time.gmtime(x)); A = json.load(open(d + "/arhiva_orara.json")); p = d + "/drumuri_date/wis2/arhiva.json"; w = json.load(open(p)) if os.path.exists(p) else {}
+    pline = lambda o: sum(1 for x in AR.values() if o in x and len(x[o]) <= 9 and x[o][4] is not None) >= 80
+    x = h(dela) + 3600
+    while x + 1800 <= T:
+        y = next(x - 86400 * k for k in range(1, 12) if pline(s_(x - 86400 * k))); z = next((x - 86400 * k for k in range(1, 12) if len(W.get(s_(x - 86400 * k), {})) >= 100), None)
+        for s0, q in AR.items():
+            if s_(y) in q: A.setdefault(s0, {})[s_(x)] = q[s_(y)]
+        if z: w[s_(x)] = W[s_(z)]
+        x += 3600
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    for f, o in ((d + "/arhiva_orara.json", A), (p, w)): json.dump(o, open(f, "w"), separators=(",", ":")); os.utime(f, (T - 60, T - 60))
 def arbore(nume, cod, stare):
     d = os.path.abspath(nume); shutil.copytree(stare, d, symlinks=True); shutil.copytree(cod, d, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git")); return d
 
@@ -124,6 +144,7 @@ def radar(M, B, V, S, arh):
     ep = lambda k: calendar.timegm(time.strptime(k[:12], "%Y%m%d%H%M")); T0 = (ep(ult) // 1800 + 1) * 1800; T0 += 1800 if T0 - ep(ult) < 900 else 0; N = int(os.environ.get("MOMENTE", "6")); MO = [T0 + 1800 * k for k in range(N)]
     SEC = {"main": ["oprit"] * N, "oprit": ["oprit"] * N, "arhiva": ["arhiva"] * N, "produse": ["produse"] * N, "trecere": ["oprit", "arhiva", "produse", "produse", "oprit", "oprit"][6 - N:], "vechi": ["produse"] * N}
     D = {n: arbore("T_" + n, {"main": M, "vechi": V}.get(n, B), S) for n in SEC}; W = json.load(open(D["produse"] + "/drumuri_date/wis2/arhiva.json")) if os.path.exists(D["produse"] + "/drumuri_date/wis2/arhiva.json") else {}
+    cod_audit(M, B); cod_copii(D, M, B, V)
     print("FIX| starea: ultimul moment radar %s; momentele probei: %s; ore WIS2 %d" % (ult, [time.strftime("%d.%m %H:%M", time.gmtime(x)) for x in MO], len(W)))
     for k, m in enumerate(MO):
         T = m + 360; h = lambda t: calendar.timegm(time.strptime(t, "%Y-%m-%dT%H"))
@@ -147,38 +168,74 @@ def radar(M, B, V, S, arh):
         if p: v(f + ": identic în main, oprit, arhiva, produse, trecere", len({s.get(n) for n in s if n != "vechi"}) == 1)
 
 
+OF = r"^arhiva_orara\.json$|^drumuri_date/(evaluare|evaluare_pagina|evaluare_proba)/|^drumuri_date/verif_modele\.json$|^radar_cache/(nl_|verif|inst_)"
 PASI = (("obs_harti.py", {}), ("drumuri.py", {}), ("drumuri.py", {"DRUM_ZONA": "tara"}), ("inundatii_tara.py", {}), ("evaluare.py", {}))
 def moduri(M, B, S):
-    SEC = {"main": ["oprit"] * 3, "arhiva": ["arhiva"] * 3, "produse": ["produse"] * 3, "trecere": ["produse", "oprit", "oprit"], "invers": ["oprit", "produse", "oprit"], "pauza_t": ["", "oprit", "oprit"], "pauza_i": ["oprit", "", "oprit"]}      # pauza_*: codul din main, rulat la fel la fiecare pas, dar cu starea drumurilor readusă la cea dinaintea pasului în care celălalt arbore are WIS2 pornit: exact ce trebuie să lase în urmă WIS2
-    SEC = {n: x for n, x in SEC.items() if n in os.environ.get("ARBORI", " ".join(SEC)).split()}; STARE = [a + "/" + b for a, L in (("drumuri_date", ("stare_drum_v2", "stare_troiene", "stare_drum_500m_v2", "ploaie_ore")), ("drumuri_date/tara", ("stare_drum_v2", "stare_troiene", "ploaie_ore_tara"))) for b in (x + ".npz" for x in L)]
-    D = {n: arbore("T_" + n, M if n == "main" or n.startswith("pauza") else B, S) for n in SEC}; T0 = int(time.time()) // 60 * 60; doar = ("data", "arhiva_orara.json", "drumuri", "drumuri_date", "rezultate_precipitatii", "inundatii", "radar_cache")
-    OF = r"^arhiva_orara\.json$|^drumuri_date/(evaluare|evaluare_pagina|evaluare_proba)/|^drumuri_date/verif_modele\.json$|^radar_cache/(nl_|verif|inst_)"
-    for k in range(3):
-        T = T0 + 2100 * k; print("FIX| ===== pasul %d, ceas %s UTC" % (k + 1, time.strftime("%d.%m %H:%M", time.gmtime(T))), {n: s[k] for n, s in SEC.items()})
-        PZ = [n for n in SEC if not SEC[n][k]]
-        for n in PZ:
-            for f in STARE:
-                if os.path.exists(D[n] + "/" + f): shutil.copy2(D[n] + "/" + f, D[n] + "/" + f + ".inainte")
+    """WIS2 pornit 36 h, apoi oprit; la 6, 24, 48 și 72 h după ultima rulare cu WIS2, față de un main care a mers neîntrerupt"""
+    ORE = (0, 20, 36, 42, 60, 84, 108); SEC = {"main": ["oprit"] * 7, "arhiva": ["arhiva"] * 7, "produse": ["produse"] * 7, "trecere": ["produse"] * 3 + ["oprit"] * 4, "repornire": ["oprit", "produse", "oprit", "produse", "oprit", "oprit", "oprit"]}
+    D = {n: arbore("T_" + n, M if n == "main" else B, S) for n in SEC}; cod_audit(M, B); cod_copii(D, M, B); T0 = int(time.time()) // 60 * 60; doar = ("data", "arhiva_orara.json", "drumuri", "drumuri_date", "rezultate_precipitatii", "inundatii", "radar_cache"); AR = json.load(open(S + "/arhiva_orara.json")); W = json.load(open(S + "/drumuri_date/wis2/arhiva.json")); ult = max(o for x in AR.values() for o in x if o <= time.strftime("%Y-%m-%dT%H", time.gmtime(T0)))
+    for k, o in enumerate(ORE):
+        T = T0 + 3600 * o; print("FIX| ===== pasul %d, ceas +%d h, %s UTC" % (k + 1, o, time.strftime("%d.%m %H:%M", time.gmtime(T))), {n: s[k] for n, s in SEC.items()})
+        for d in D.values(): adauga_ore(d, AR, W, T, ult)
         for sc, ex_ in PASI:
             c = [ruleaza(D["main"], "oprit", T, sc, "1", ex_)]
-            with ThreadPoolExecutor(4) as ex: c += list(ex.map(lambda n: ruleaza(D[n], SEC[n][k] or "oprit", T, sc, "0", ex_), [n for n in SEC if n != "main"]))
+            with ThreadPoolExecutor(4) as ex: c += list(ex.map(lambda n: ruleaza(D[n], SEC[n][k], T, sc, "0", ex_), [n for n in SEC if n != "main"]))
             v("%s%s: toate rulările s-au încheiat" % (sc, " (țara)" if ex_ else ""), not any(c), c)
-        for n in PZ:
-            for f in STARE:
-                p = D[n] + "/" + f; os.replace(p + ".inainte", p) if os.path.exists(p + ".inainte") else os.path.exists(p) and os.remove(p)
-        X = {n: {q: z for q, z in amprente(d, doar).items()} for n, d in D.items()}; o = lambda F: {q: z for q, z in F.items() if re.search(OF, q)}
+        X = {n: amprente(d, doar) for n, d in D.items()}; of = lambda F: {q: z for q, z in F.items() if re.search(OF, q)}; import numpy as np
+        t = {n: str(np.load(D[n] + "/drumuri_date/stare_drum_v2.npz")["t"]) for n in D}; print("FIX|      ora stării de bază a drumurilor:", t)
         for n in SEC:
-            if n == "main" or n.startswith("pauza"): continue
-            q = deosebiri(o(X["main"]), o(X[n])); v("%s (%s): arhiva oficială, evaluarea, ponderile, prognozele reținute și ponderile Drumuri = main, %d fișiere" % (n, SEC[n][k], len(o(X["main"]))), not q, pe_fel(q))
-            q = [z for z in deosebiri(X["main"], X[n]) if not re.search(r"(^|/)wis2_", z)]; T_ = "%s (%s): %d deosebiri față de main în toate cele %d fișiere" % (n, SEC[n][k], len(q), len(X["main"]))
-            if n == "arhiva" or n == "invers" and k == 0: v(T_, not q, pe_fel(q))
-            elif SEC[n][k] == "oprit": print("FIX| %s %s:" % ("✅" if not q else "·", "după oprire, " + T_), pe_fel(q)); ultim = q
-            else: print("FIX| ", T_ + ":", pe_fel(q))
-            if SEC[n][k] == "oprit" and "produse" in SEC[n][:k]:
-                p = "pauza_t" if n == "trecere" else "pauza_i"; q = [z for z in deosebiri(X[p], X[n]) if not re.search(r"(^|/)wis2_", z)]
-                c = [z for z in q if "/nwpd_" in z]; print("FIX|      câmpuri de model decodate, păstrate ca să nu fie citite din nou: %d numai într-un arbore, %d cu alt conținut" % (sum((z in X[p]) != (z in X[n]) for z in c), sum(z in X[p] and z in X[n] for z in c))); q = [z for z in q if z not in c or z in X[p] and z in X[n]]
-                v("%s: după oprire, toate cele %d fișiere sunt ca în main cu starea drumurilor dinaintea WIS2" % (n, len(X[p])), not q, "%d %s" % (len(q), pe_fel(q)) if q else "")
-                w = [z for z in X[n] if re.search(r"(^|/)wis2_", z)]; print("FIX|      fișiere WIS2 rămase pe disc, necitite cu WIS2 oprit:", len(w), pe_fel(w))
+            if n == "main": continue
+            q = deosebiri(of(X["main"]), of(X[n])); v("%s (%s): arhiva oficială, evaluarea, ponderile, prognozele reținute și ponderile Drumuri = main, %d fișiere" % (n, SEC[n][k], len(of(X["main"]))), not q, pe_fel(q))
+            q = [z for z in deosebiri(X["main"], X[n]) if re.search(r"(^|/)stare_(drum|troiene)|(^|/)ploaie_ore|(^|/)ora_\d", z)]; v("%s (%s): starea de bază (drumuri, troiene, ploaie orară, analize orare) = main neîntrerupt" % (n, SEC[n][k]), not q, pe_fel(q))
+            q = [z for z in deosebiri(X["main"], X[n]) if not re.search(r"(^|/)wis2_", z)]; c = [z for z in q if "/nwpd_" in z and not (z in X["main"] and z in X[n])]; q = [z for z in q if z not in c]; j = "%s (%s): %d deosebiri față de main în toate cele %d fișiere" % (n, SEC[n][k], len(q), len(X["main"]))
+            if SEC[n][k] == "produse": print("FIX|     ", j + ", așteptate:", pe_fel(q)); v("%s: WIS2 chiar schimbă produsele" % n, bool(q))
+            else: on = [ORE[i] for i in range(k) if SEC[n][i] == "produse"]; v(j + (", la %d h după ultima rulare cu WIS2" % (o - on[-1]) if on else ""), not q, pe_fel(q)); w = [z for z in X[n] if re.search(r"(^|/)wis2_stare|(^|/)wis2_ploaie", z)]; v("%s: nu rămâne nicio stare de drum a WIS2" % n, not w, w[:4])
+            if c: print("FIX|      câmpuri de model decodate, aflate numai într-un arbore (fără efect, nu conțin stații):", len(c))
+
+
+def lant(M, B, S, arh):
+    """Radar cu WIS2 → Drumuri → captura de bază → evaluare.py, cap-coadă, cu capturi lipsă, incomplete și stricate; apoi numărarea oficială"""
+    import calendar, numpy as np; ep = lambda k: calendar.timegm(time.strptime(k[:12], "%Y%m%d%H%M")); h = lambda t: calendar.timegm(time.strptime(t, "%Y-%m-%dT%H")); AR = json.load(open(arh)); W = json.load(open(S + "/drumuri_date/wis2/arhiva.json")); ult = max(json.load(open(S + "/qpe/stare.json"))["done"]); T0 = (ep(ult) // 1800 + 1) * 1800; T0 += 1800 if T0 - ep(ult) < 900 else 0
+    D = {"main": arbore("T_main", M, S), "produse": arbore("T_produse", B, S)}; cod_audit(M, B); MOD = lambda n: "oprit" if n == "main" else "produse"; vechi = {n: set(os.listdir(d + "/drumuri_date/evaluare")) for n, d in D.items()}["main"]
+    def baza(n): k = json.load(open(D[n] + "/radar/frames.json"))["frames"][-1]["key"]; return D[n] + "/radar_cache/wis2_baza_%s.dat" % k
+    def incomplet(p):
+        sys.path.insert(0, B); import evaluare as e, gzip, struct; F, H = e.unpack_rgd(p); b = gzip.decompress(open(p, "rb").read()); n = struct.unpack("<I", b[4:8])[0]; H2 = dict(H, f=H["f"][:-1]); j = json.dumps(H2).encode(); open(p, "wb").write(gzip.compress(b[:4] + struct.pack("<I", len(j)) + j + b[8 + n:len(b) - 2 * H["h"] * H["w"]]))
+    taie = lambda p: open(p, "r+b").truncate(os.path.getsize(p) * 2 // 3); C = "/drumuri_date/wis2_captura/"
+    def octet(p): x = bytearray(open(p, "rb").read()); x[len(x) // 2] ^= 255; open(p, "wb").write(bytes(x))
+    STR = {"radar_lipsa": (0, lambda n: os.remove(baza(n))), "radar_trunchiat": (0, lambda n: taie(baza(n))), "radar_incomplet": (0, lambda n: incomplet(baza(n))), "radar_stricat": (0, lambda n: octet(baza(n))), "cuprins_lipsa": (1, lambda n: os.remove(D[n] + C + "index.js")), "termen_lipsa": (1, lambda n: os.remove(D[n] + C + "d_060.dat")), "termen_trunchiat": (1, lambda n: taie(D[n] + C + "d_060.dat")), "termen_stricat": (1, lambda n: octet(D[n] + C + "d_060.dat"))}
+    fork = lambda n: D.__setitem__(n, shutil.copytree(D["produse"], os.path.abspath("T_" + n), symlinks=True))
+    def pas(sc, T, L):
+        c = [ruleaza(D["main"], "oprit", T, sc, "1")] if "main" in L else []
+        with ThreadPoolExecutor(4) as ex: c += list(ex.map(lambda n: ruleaza(D[n], MOD(n), T, sc, "0"), [n for n in L if n != "main"]))
+        v("%s: %d rulări încheiate" % (sc, len(c)), not any(c), c)
+    def date(T):
+        for d in D.values():
+            json.dump({s: {t: r for t, r in x.items() if h(t) + 1800 <= T} for s, x in AR.items()}, open(d + "/arhiva_orara.json", "w"), separators=(",", ":")); json.dump({t: y for t, y in W.items() if h(t) + 720 <= T}, open(d + "/drumuri_date/wis2/arhiva.json", "w"), separators=(",", ":"))
+            for f in ("/arhiva_orara.json", "/drumuri_date/wis2/arhiva.json"): os.utime(d + f, (T - 60, T - 60))
+    def prog(n): F = amprente(D[n], ("drumuri_date/evaluare",)); return {os.path.basename(k): x for k, x in F.items() if os.path.basename(k).startswith("p_") and os.path.basename(k) not in vechi}
+    for k in range(2):
+        T = T0 + 3600 * k + 360; print("FIX| ===== ciclul %d, %s UTC" % (k + 1, time.strftime("%d.%m %H:%M", time.gmtime(T)))); date(T); pas("radar_galati.py", T, list(D)); fr = json.load(open(D["produse"] + "/radar/frames.json"))["frames"][-1]; v("cadrul radar folosește WIS2 și are fișierul de bază", fr.get("wis2") is True and os.path.exists(baza("produse")), fr["key"])
+        if k == 0:
+            for n, (u, f) in STR.items():
+                if u == 0: fork(n); f(n)
+        pas("drumuri.py", T, list(D)); m = open(D["produse"] + "/drumuri/index.js").read(); v("Drumuri a pornit de la cadrul radar cu WIS2", '"wis2": true' in m and time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(ep(fr["key"]))) in m[:400])
+        if k == 0:
+            for n, (u, f) in STR.items():
+                if u == 1: fork(n); f(n)
+        pas("evaluare.py", T, list(D)); P = {n: prog(n) for n in D}; fel = lambda F: dict(collections.Counter(x.split("_")[1] for x in F)); print("FIX|      prognoze reținute de la începutul probei:", {n: fel(x) for n, x in P.items()})
+        v("ciclul %d: produse reține exact prognozele din main, cu aceleași valori" % (k + 1), P["produse"] == P["main"] and {"radar", "drumuri"} <= set(fel(P["main"])), fel(P["main"]))
+        for n, (u, f) in STR.items():
+            lip = {x for x in P["main"] if x not in P[n]}; v("%s, ciclul %d: lipsesc numai prognozele capturii stricate; celelalte au valorile din main" % (n, k + 1), all(P["main"].get(x) == y for x, y in P[n].items()) and sorted(x.split("_")[1] for x in lip) == (["drumuri", "radar"] if u == 0 else ["drumuri"]), sorted(lip))
+    T = T0 + 3600 * 14; print("FIX| ===== numărarea oficială, cu observații EUMETNET (rândurile reale de la aceleași ore din zile anterioare), %s UTC" % time.strftime("%d.%m %H:%M", time.gmtime(T))); u0 = time.strftime("%Y-%m-%dT%H", time.gmtime(T0 - 3600))
+    date(T0 + 360)
+    for d in D.values(): adauga_ore(d, AR, W, T, u0)
+    pas("evaluare.py", T, list(D)); Z = {n: json.load(open(d + "/drumuri_date/evaluare/zile.json")) for n, d in D.items()}; Z0 = json.load(open(S + "/drumuri_date/evaluare/zile.json"))
+    def num(z): c = collections.Counter(); [c.update({k.split("|")[0]: x[0]}) for q in z.values() for k, x in q.items()]; return dict(c)
+    N0 = num(Z0); N = {n: {k: x - N0.get(k, 0) for k, x in num(z).items()} for n, z in Z.items()}; print("FIX| comparații oficiale noi, pe surse:", N); v("produse: statisticile oficiale (număr, sume, tabele de contingență) identice cu main", Z["produse"] == Z["main"] and N["main"].get("radar", 0) > 0 and N["main"].get("drumuri", 0) > 0, N["main"])
+    pond = lambda n: re.sub(r'"updated": "[^"]*"', "", open(D[n] + "/drumuri_date/evaluare_pagina/ponderi.js").read())
+    for n in D: v("%s: ponderile publicate = main" % n, pond(n) == pond("main"))
+    for n, (u, f) in STR.items():
+        mo = lambda z: {(d, k): x for d, q in z.items() for k, x in q.items() if k.split("|")[0] == "modele"}; v("%s: modelele se numără la fel; Radar și Drumuri au numai mai puține comparații, niciodată altele" % n, mo(Z[n]) == mo(Z["main"]) and all(N[n].get(s_, 0) <= N["main"][s_] for s_ in ("radar", "drumuri")) and N[n]["drumuri"] < N["main"]["drumuri"] and (N[n]["radar"] < N["main"]["radar"]) == (u == 0), {s_: "%d din %d" % (N[n].get(s_, 0), N["main"][s_]) for s_ in ("radar", "drumuri")})
 
 
 if sys.argv[1] == "copil": copil(*sys.argv[2:5]); sys.exit()

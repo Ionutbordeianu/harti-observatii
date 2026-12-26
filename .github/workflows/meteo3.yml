@@ -1,0 +1,30 @@
+name: Validarea meteorologică a corecției WIS2 (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/meteo3.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  SHA_AUDIT: 9bdba8168b854d5b84c5a8c3697b863904fa12fa
+jobs:
+  meteo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _ramura, ref: "${{ env.SHA_AUDIT }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs eccodes
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          for x in "51789159294 _s0" "51870406933 _s1"; do set -- $x; gh run download $1 -R $GITHUB_REPOSITORY -n copie_completa -D _c; mkdir $2; zstd -dcq _c/stare.tar.zst | tar x -C $2; rm -rf _c; done
+          gh run download 51802546919 -R $GITHUB_REPOSITORY -D _bufr; find _bufr | head -3
+          mkdir _qpe0; cp _s0/qpe/k1* _qpe0/; rm -rf _s0; ls _qpe0 | head -2; cp -a _s1/. _ramura/
+          cd _ramura; for i in 1 2 3; do WIS2_MOD=arhiva python -c "import wis2;print('MET| WIS2',wis2.actualizeaza())"; done; echo "MET| cod $(git rev-parse HEAD)"; git diff --stat | tail -1
+      - run: python -u _proba/validare_meteo.py _ramura _qpe0 _bufr
+# rulat 1
