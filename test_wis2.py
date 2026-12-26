@@ -355,6 +355,18 @@ class Izolarea(Baza):
             with mock.patch.object(o, "Kriging", side_effect=AssertionError("recalculat")):
                 self.assertTrue(np.array_equal(o.hourly_qpe(R, lon, lat, G1, "2026-12-24T12", T=T)[0], w1, equal_nan=True)); self.assertRaises(AssertionError, o.hourly_qpe, R, lon, lat, G2, "2026-12-24T12", T=T)
 
+    def test_inundatiile_dupa_oprire(self):
+        """pagina viiturilor calculată cu WIS2 nu rămâne publicată fiindcă ploaia prognozată e veche: se reface o dată din ploaia de bază, nu din cea cu WIS2"""
+        import numpy as np
+        import inundatii_tara as it
+        fl, ix = os.path.join(self.d, "flux.npz"), os.path.join(self.d, "index.js"); vechi = ACUM - timedelta(hours=9)
+        class Calcul(Exception):
+            pass
+        for mod, pag, flux, calculeaza in (("oprit", False, False, False), ("oprit", True, False, True), ("oprit", True, True, False), ("arhiva", True, False, True), ("produse", True, True, False)):
+            np.savez(fl, **({"wis2": True} if flux else {})); open(ix, "w").write("window.INUNDT=" + json.dumps({"wis2": True} if pag else {}) + ";\n")
+            with self.subTest((mod, pag, flux)), mock.patch.multiple(it, FLUX=fl, OUT=self.d, read_flux=lambda: (vechi, [], [(vechi, 0)], "", []), HidroTara=mock.Mock(side_effect=Calcul)), mock.patch.object(w, "MOD", mod):
+                self.assertRaises(Calcul, it.main) if calculeaza else self.assertIsNone(it.main())
+
     def test_captura_stricata(self):
         """fișierul de bază al radarului sau captura drumurilor: lipsă, trunchiat, cu un octet schimbat, incomplet sau de la altă rulare. Nimic nu se reține, nimic nu se întrerupe"""
         import numpy as np

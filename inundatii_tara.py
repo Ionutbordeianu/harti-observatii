@@ -568,6 +568,18 @@ def read_flux():
     return _t(F["tf"]), obs, fc, str(F["src"]), miss
 
 
+def cu_wis2(pagina=False):
+    """True dacă ploaia primită de la drumuri (sau pagina publicată) a fost calculată cu WIS2 pornit"""
+    try:
+        if pagina:
+            with open(os.path.join(OUT, "index.js"), encoding="utf-8") as fh:
+                return json.loads(fh.read().split("=", 1)[1].rstrip().rstrip(";")).get("wis2") is True
+        with np.load(FLUX) as F:
+            return "wis2" in F.files
+    except (OSError, ValueError, IndexError):
+        return False
+
+
 def hazard_at(H, pts, pts_b, t):
     """văile (pe celulele de 15" ale rețelei): clasa (0 sub ploaia de 5 ani … 5 peste ploaia de 100 de ani), raportul
        față de ploaia de 5 ani pe aceeași durată și ploaia medie pe bazin; orașele (celule de 1 km): clasa și ploaia
@@ -683,7 +695,10 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     now = datetime.now(timezone.utc)
     tf, obs, fc, src, miss = read_flux()
-    if not fc or (now - tf).total_seconds() > MAX_AGE_H * 3600:
+    import wis2
+    w2 = wis2.MOD == "produse" or cu_wis2()
+    # după oprirea WIS2, pagina calculată cu el se reface o dată din ploaia de bază, chiar dacă aceasta e veche (ora ei rămâne scrisă pe pagină)
+    if not fc or (now - tf).total_seconds() > MAX_AGE_H * 3600 and (w2 or not cu_wis2(pagina=True)):
         log.warning("ploaia prognozată lipsește sau e veche (%s); nu calculez", tf.strftime("%d.%m %H:%M"))
         return
     H = HidroTara()
@@ -702,7 +717,6 @@ def main():
     p5b = None; luna = (now + timedelta(hours=2)).month
     try:
         S = json.loads(open(os.path.join(HERE, "data", "stations.js"), encoding="utf-8").read().split("=", 1)[1].rstrip().rstrip(";"))
-        import wis2
         store = wis2.arhiva_produse(os.path.join(HERE, "arhiva_orara.json"))
         t5 = max((o[0] for o in obs), default=tf).replace(minute=0)
         p5, ns, acop = sg.ploaie5(S["st"], store, t5, GL.ravel(), GO.ravel())
@@ -793,7 +807,7 @@ def main():
     north = float(GL[0, 0]) + 0.5 / KY; west = float(GO[0, 0]) - 0.5 / KX
     meta = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "frame": tf.strftime("%Y-%m-%dT%H:%MZ"),
             "obs": [obs[0][0].strftime("%Y-%m-%dT%H:00Z"), obs[-1][0].strftime("%Y-%m-%dT%H:%MZ")] if obs else None,
-            "ploaie": src, "leads": files, "h": NY, "w": NX, "north": north, "west": west, "kx": KX, "ky": KY,
+            "ploaie": src, **({"wis2": True} if w2 else {}), "leads": files, "h": NY, "w": NX, "north": north, "west": west, "kx": KX, "ky": KY,
             "bounds": [west, north - NY / KY, west + NX / KX, north], "durate": DURS, "durate_oras": list(URB_D), "T": TS,
             "a_min": A_MIN, "a_max": A_MAX, "vai_n": int(vcell.sum()), "vai_15s": int(H.ci.size), "orase_n": int(H.urb.sum()),
             "relief": H.src, "osm": H.osm, "semnale": sem, "rezumat": rez}

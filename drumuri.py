@@ -1833,7 +1833,7 @@ def main_tara(now=None, baza=False):
     try:
         obs = rain_history(H, new_rain, PLOI_TARA, deadline=t_start + 0.85 * budget)
         obs = obs + (gol_radar(obs[-1][0], tf, np.asarray(FC[0]["T"]), np.asarray(FC[0]["Td"])) if obs else [])
-        np.savez_compressed(FLUX_TARA + ".tmp.npz", shape=np.array([NY, NX]), tf=tf.strftime("%Y-%m-%dT%H:%MZ"),
+        np.savez_compressed(FLUX_TARA + ".tmp.npz", **({"wis2": np.array(True)} if wis2.MOD == "produse" else {}), shape=np.array([NY, NX]), tf=tf.strftime("%Y-%m-%dT%H:%MZ"),
                             src=", ".join(sorted({F["src"] for F in FC})),
                             obs_t=np.array([h.strftime("%Y-%m-%dT%H:%MZ") for h, _ in obs]),
                             obs=np.array([np.round(a, 2) for _, a in obs], np.float16).reshape(len(obs), NY, NX),
