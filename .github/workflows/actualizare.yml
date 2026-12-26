@@ -10,6 +10,10 @@ permissions:
   pages: write
   actions: write
 
+# observațiile ANM din WIS2 (OMM) completează ce lipsește din EUMETNET; revenire: „oprit”
+env:
+  WIS2_MOD: produse
+
 jobs:
   radar:
     concurrency:
