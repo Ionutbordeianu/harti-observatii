@@ -109,7 +109,7 @@ class Baza(unittest.TestCase):
                 return vechi(b)
             k = json.loads(b[1:]); r = [k.get("V"), k.get("R"), k.get("T"), 20.0 if "V" in k else None, k.get("P"), k.get("U"), k.get("R")]
             return "15310", k.get("h", H12), None if all(x is None for x in r) else r, False
-        for p in (mock.patch.object(w, "MOD", "produse"), mock.patch.object(w, "ARHIVA", self.c), mock.patch.object(w, "rand", rand)):
+        for p in (mock.patch.object(w, "MOD", "produse"), mock.patch.object(w, "ARHIVA", self.c), mock.patch.object(w, "COMPLETARE", os.path.join(self.d, "completare.json.gz")), mock.patch.object(w, "rand", rand)):
             p.start(); self.addCleanup(p.stop)
 
     N = "WIGOS_0-20000-0-15310_20261224T120000%s.bufr4"
@@ -121,6 +121,43 @@ class Baza(unittest.TestCase):
     def v(self, x=None):
         """rândul din vedere pentru Galați, 12 UTC, dacă arhiva EUMETNET are rândul x"""
         S = {SID: {H12: x} if x else {}}; c = copy.deepcopy(S); r = w.vedere(S)[SID].get(H12); self.assertEqual(S, c, "arhiva nu se modifică"); return r
+
+
+class Completare(Baza):
+    """orele salvate înainte ca rețeaua OMM să le șteargă: intră numai unde lipsește tot mesajul"""
+    def scrie(self, C, cale=None):
+        with gzip.open(cale or w.COMPLETARE, "wt", encoding="utf-8") as fh:
+            json.dump(C, fh)
+
+    def m(self, P, lm="2026-12-24T12:05:00.000Z"):
+        return {"v": [lm, 0.0, "d/x"], "e": "x", "r": [1.0, 2.0, 3.0, 20.0, P, 1.0, 2.0]}
+
+    def test_numai_ce_lipseste(self):
+        self.scrie({H12: {"15310": self.m(9.9), "15033": self.m(0.7)}, "2026-12-24T11": {"15310": self.m(0.5)}, "2026-12-01T00": {"15310": self.m(5.0)}})
+        with mock.patch.object(w, "COMPLETARE", self.d + "/nu"):
+            self.ia(("", 10, mesaj(T=3.2, P=1.4)))
+        self.ia(("", 10, mesaj(T=3.2, P=1.4))); A = w.citeste()
+        self.assertEqual((A[H12]["15310"]["r"][4], A[H12]["15033"]["r"][4], A["2026-12-24T11"]["15310"]["r"][4], len(A)), (1.4, 0.7, 0.5, 2))      # mesajul deja luat rămâne; orele mai vechi de 12 zile nu intră
+        x = open(self.c, "rb").read(); self.ia(("", 10, mesaj(T=3.2, P=1.4))); self.assertEqual(open(self.c, "rb").read(), x)                       # a doua oară nu schimbă nimic
+        self.assertEqual(self.v([None, None, None, None, 0.0, None, None])[4], 0.0)                                                                # EUMETNET, inclusiv 0, rămâne
+
+    def test_corectia_mai_noua_inlocuieste_completarea(self):
+        self.scrie({H12: {"15310": self.m(9.9)}}); self.ia(("", 40, mesaj(T=3.2, P=1.4))); self.assertEqual(w.citeste()[H12]["15310"]["r"][4], 1.4)
+
+    def test_oprit_sau_stricat(self):
+        self.scrie({H12: {"15310": self.m(9.9)}})
+        with mock.patch.object(w, "MOD", "oprit"):
+            w.actualizeaza(now=ACUM); self.assertFalse(os.path.exists(self.c))
+        for b in (b"", open(w.COMPLETARE, "rb").read()[:-20], gzip.compress(b"[1]"), gzip.compress(b'{"%s": {"15310": {"r": [1]}}}' % H12.encode())):
+            with open(w.COMPLETARE, "wb") as fh:
+                fh.write(b)
+            self.ia(("", 10, mesaj(T=3.2, P=1.4))); self.assertEqual(list(w.citeste()), [H12]); os.remove(self.c)
+
+    def test_fisierul_livrat(self):
+        """24.12 03 – 25.12 02 UTC, toate cele 160 de stații; totalul de la Oltenița, verificat cu ecCodes"""
+        b = open(os.path.join(os.path.dirname(os.path.abspath(w.__file__)), "wis2_completare.json.gz"), "rb").read(); C = json.loads(gzip.decompress(b))
+        self.assertEqual((hashlib.sha256(b).hexdigest()[:16], len(C), min(C), max(C), {len(x) for x in C.values()}), ("28645750c2987081", 24, "2026-12-24T03", "2026-12-25T02", {160}))
+        self.assertAlmostEqual(sum(x["15475"]["r"][4] or 0 for t, x in C.items() if t < "2026-12-25"), 18.1)
 
 
 class Corectii(Baza):
