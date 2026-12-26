@@ -1344,14 +1344,33 @@ HQ_WET_KM = 3.0                  # a măsurat precipitații (≥ 0,1 mm): radaru
                                  # false peste pluviometrele uscate vecine (eroarea la cele uscate de 6 ori mai mare)
 
 
+def perechi_valide(R, slon, slat, G):
+    """(radarul la stații, masca perechilor pluviometru–radar cu ambele valori). Aceeași numărătoare pentru calculul analizei orare și pentru ștergerea ei"""
+    j, i = gauge_cells(slon, slat); Rs = R[j, i].astype(np.float64)
+    return Rs, np.isfinite(np.asarray(G, dtype=np.float64)) & np.isfinite(Rs)
+
+
+def analiza_invechita(rows, key, own, anm, slon, slat):
+    """Șterge analiza orară de bază când ora nu mai are cele 12 perechi pluviometru–radar cerute de hourly_qpe: corecția ei veche nu se mai aplică radarului.
+       Nu șterge nimic dacă radarul orei lipsește sau are valori la mai puțin de 12 stații, nici dacă ora lipsește din arhivă sau e incompletă (sub 20 de stații cu temperatură)."""
+    p = os.path.join(RES_DIR, "ora_%s.npz" % key.replace("-", "").replace("T", ""))
+    if own is None and anm is None or not os.path.exists(p):
+        return False
+    col = lambda c: np.array([x[c] if x and len(x) > c and x[c] is not None else np.nan for x in rows], dtype=np.float64)
+    R = own if anm is None else anm if own is None else np.where(np.isfinite(own), own, anm)      # ca în analiză: radarul propriu, completat cu cel ANM
+    Rs, ok = perechi_valide(R, slon, slat, col(4))
+    if ok.sum() >= 12 or np.isfinite(Rs).sum() < 12 or np.isfinite(col(2)).sum() < 20:
+        return False
+    os.remove(p); log.warning("ora %s: au rămas %d perechi pluviometru–radar; analiza orară veche se șterge, radarul rămâne necorectat", key, int(ok.sum()))
+    return True
+
+
 def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None, baza=False):
     """R = radarul orar (mm) pe grila comună, G = pluviometrele (mm, NaN = lipsă) → (câmp, metodă) sau None"""
     G = np.asarray(G, dtype=np.float64)
     import wis2
     p0 = os.path.join(RES_DIR, "ora_%s.npz" % key.replace("-", "").replace("T", "")); p = p0 if baza else wis2.cale_stare(p0)
-    j, i = gauge_cells(slon, slat)
-    Rs = R[j, i].astype(np.float64)
-    ok = np.isfinite(G) & np.isfinite(Rs)
+    Rs, ok = perechi_valide(R, slon, slat, G)
     n = int(ok.sum())
     if n < 12:
         if p != p0:                                   # analiza WIS2 mai veche, din alte pluviometre, nu mai este valabilă
@@ -1895,6 +1914,7 @@ def update():
         D = (T - timedelta(hours=6, minutes=1)).date().isoformat()
         if store is not baza and sum(1 for x in rows if x and len(x) > 4 and x[4] is not None) < 12:      # ora nu mai are analiză cu WIS2: nu rămâne nici cea veche
             wis2.sterge_starile(os.path.join(RES_DIR, "ora_%s.npz" % T.strftime("%Y%m%d%H")))
+        analiza_invechita([baza.get(s["id"], {}).get(key) for s in st], key, own, anm, slon, slat)
         # ora apare pe hartă doar după ce ANM a publicat măsurătorile ei (cel puțin 20 de stații cu temperatură);
         # altfel ultima oră ar apărea goală („Nu există observații orare…”) până la rularea următoare
         if sum(1 for x in rows if x and len(x) > 2 and x[2] is not None) < 20 and D not in dayP:
