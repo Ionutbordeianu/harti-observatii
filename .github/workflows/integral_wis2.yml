@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  SHA_AUDIT: d10b4a9dfb1620202d441721332d1ee5854e7d10
+  SHA_AUDIT: ac6b156c4d3774773df5c0be50504ce0bebc6442
   SHA_MAIN: 5ef0c28a4637f9d95cf686800fd7eff943aa6aee
 jobs:
   teste:
@@ -31,6 +31,9 @@ jobs:
       - uses: actions/checkout@v4
         with: {path: _auditat2, ref: 76d770c96fbba67531c434fde0106807e284eea1, persist-credentials: false}
       - run: python _proba/reproduce3.py _auditat2 _ramura
+      - uses: actions/checkout@v4
+        with: {path: _auditat3, ref: d10b4a9dfb1620202d441721332d1ee5854e7d10, persist-credentials: false}
+      - run: python _proba/reproduce4.py _auditat3 _ramura
   ritm:
     runs-on: ubuntu-latest
     timeout-minutes: 200
@@ -425,4 +428,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: echo "INTEGRAL| toate cele 9 probe au trecut pe commitul $SHA_AUDIT; proba-pas1 $GITHUB_SHA"
-# rulat 3
+# rulat 4
