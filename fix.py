@@ -342,7 +342,7 @@ def doisprezece(M, B, S):
     for n, p in (("main", "1"), ("ramura", "0")): v("starea reală, WIS2 pornit, %s: s-a încheiat" % n, not ruleaza(D[n], "produse", T0, "obs_harti.py", p))
     X = {n: amprente(d, doar) for n, d in D.items()}; q = deosebiri(X["main"], X["ramura"]); v("starea reală: 0 deosebiri față de main în %d fișiere" % len(X["main"]), not q, pe_fel(q))
     P = arbore("T_pregatire", M, S); x = subprocess.run([sys.executable, "-c", "import json,wis2; A=wis2.vedere(json.load(open('arhiva_orara.json'))); json.dump({s:{t:r[:9] for t,r in x.items()} for s,x in A.items()},open('arhiva_orara.json','w'))"], cwd=P, env=W, capture_output=True, text=True); v("pregătire: arhiva de bază cu pluviometre recente", x.returncode == 0, x.stderr[-200:]); [os.remove(f) for f in glob.glob(P + "/rezultate_precipitatii/wis2_ora_*")]
-    v("pregătire: main face analizele de bază", not ruleaza(P, "oprit", T0, "obs_harti.py", "1")); U = [f[4:14] for f in ora(P) if f[4:14] >= time.strftime("%Y%m%d%H", time.gmtime(T0 - 30 * 3600))]; print("FIX|      analize de bază din ultimele 30 h:", len(U)); a, r, i = U[-6], U[-9], U[-12]; iso = lambda k: "%s-%s-%sT%s" % (k[:4], k[4:6], k[6:8], k[8:])
+    v("pregătire: main face analizele de bază", not ruleaza(P, "oprit", T0, "obs_harti.py", "1")); U = [f[4:14] for f in ora(P) if f[4:14] >= time.strftime("%Y%m%d%H", time.gmtime(T0 - 30 * 3600))]; print("FIX|      analize de bază din ultimele 30 h:", len(U)); a, r, i, u = U[-6], U[-9], U[-12], U[-4]; iso = lambda k: "%s-%s-%sT%s" % (k[:4], k[4:6], k[6:8], k[8:])
     A = json.load(open(P + "/arhiva_orara.json")); n = lambda k, c: sum(1 for x in A.values() for y in [x.get(iso(k))] if y and len(y) > c and y[c] is not None); inainte = {k: (n(k, 4), n(k, 2)) for k in (a, r, i)}
     for k in (a, r, i):
         c = t = 0
@@ -351,11 +351,40 @@ def doisprezece(M, B, S):
             if not y: continue
             if len(y) > 4 and y[4] is not None: c += 1; y[4] = y[4] if c <= 11 else None
             if k == i and y[2] is not None: t += 1; y[2] = y[2] if t <= 15 else None
+    # ora u: 12 pluviometre valide, iar la unul radarul nu are valoare (auditul PR #38)
+    g12 = []
+    for s_, x in A.items():
+        y = x.get(iso(u))
+        if y and len(y) > 4 and y[4] is not None: g12.append((s_, y))
+    cod = """import sys,json,os,numpy as np,obs_harti as o
+from datetime import datetime,timezone
+u=sys.argv[1]; T=datetime.strptime(u,'%Y%m%d%H').replace(tzinfo=timezone.utc); st={x[0]:x for x in json.loads(open('data/stations.js',encoding='utf-8').read().split('=',1)[1].strip().rstrip(';'))['st']}
+def camp():
+    a,b=o.radar_pair(T); return a if b is None else b if a is None else np.where(np.isfinite(a),a,b)
+S=[s for s in sys.argv[2].split(',') if s in st]; j,i=o.gauge_cells([st[s][2] for s in S],[st[s][3] for s in S]); R=camp(); ok=[k for k in range(len(S)) if np.isfinite(R[j[k],i[k]])]; al=[]
+for k in ok:
+    if (j[k],i[k]) not in {(j[q],i[q]) for q in al}: al.append(k)
+al=al[:12]; q=al[0]
+for d in (o.QPE_DIR,o.RCACHE):
+    for f in os.listdir(d):
+        if u in f and f.endswith(('.npy','.npz')):
+            p=os.path.join(d,f); z=np.load(p)
+            if f.endswith('.npy'):
+                z=z.astype(np.float32); z[j[q],i[q]]=np.nan; np.save(p,z)
+            else:
+                z={k:z[k] for k in z.files}
+                for k,v in z.items():
+                    if v.shape==R.shape and v.dtype.kind=='f': v=v.copy(); v[j[q],i[q]]=np.nan; z[k]=v
+                np.savez_compressed(p,**z)
+R=camp(); print(json.dumps({'statii':[S[k] for k in al],'perechi':int(sum(np.isfinite(R[j[k],i[k]]) for k in al)),'radar la statii':int(np.isfinite(R[j,i]).sum())}))"""
+    x = subprocess.run([sys.executable, "-c", cod, u, ",".join(s_ for s_, _ in g12)], cwd=P, env=W, capture_output=True, text=True); z = json.loads(x.stdout.splitlines()[-1]) if x.returncode == 0 else {}; v("pregătire: ora %s are 12 pluviometre și 11 perechi" % u, len(z.get("statii", [])) == 12 and z["perechi"] == 11, {k: n_ for k, n_ in z.items() if k != "statii"} or x.stderr[-400:])
+    for s_, y in g12:
+        if s_ not in z.get("statii", []): y[4] = None
     json.dump(A, open(P + "/arhiva_orara.json", "w")); rad = [f for f in glob.glob(P + "/**/*%s*.np[yz]" % r, recursive=True) if "ora_" not in f]; [os.remove(f) for f in rad]; print("FIX|      scade la 11: %s; la 11 și fără radar (%d fișiere scoase): %s; la 11 și numai 15 temperaturi: %s; înainte (pluviometre, temperaturi) %s, după %s" % (a, len(rad), r, i, inainte, {k: (n(k, 4), n(k, 2)) for k in (a, r, i)}))
     for mod in ("oprit", "produse"):
         D = {"main": arbore("T_main_" + mod, M, P), "ramura": arbore("T_ramura_" + mod, B, P)}; o0 = ora(P)
         for q_, p in (("main", "1"), ("ramura", "0")): v("cazul construit, WIS2 %s, %s: s-a încheiat" % (mod, q_), not ruleaza(D[q_], mod, T0, "obs_harti.py", p))
-        O = {k: set(ora(d)) for k, d in D.items()}; X = {k: amprente(d, doar) for k, d in D.items()}; q = deosebiri(X["main"], X["ramura"]); e = "ora_%s.npz" % a; v("WIS2 %s: main păstrează analiza veche" % mod, e in O["main"]); v("WIS2 %s: ramura șterge numai analiza orei scăzute; radarul lipsă și ora incompletă nu șterg" % mod, O["main"] - O["ramura"] == {e} and not O["ramura"] - O["main"] and {"ora_%s.npz" % r, "ora_%s.npz" % i} <= O["ramura"], sorted(O["main"] ^ O["ramura"])); v("WIS2 %s: nicio altă deosebire" % mod, [z.split("/")[-1] for z in q] == [e], q[:5])
+        O = {k: set(ora(d)) for k, d in D.items()}; X = {k: amprente(d, doar) for k, d in D.items()}; q = deosebiri(X["main"], X["ramura"]); e = {"ora_%s.npz" % a, "ora_%s.npz" % u}; v("WIS2 %s: main păstrează analizele vechi" % mod, e <= O["main"]); v("WIS2 %s: ramura șterge numai analizele celor două ore (11 pluviometre; 12 pluviometre, dar 11 perechi); radarul lipsă și ora incompletă nu șterg" % mod, O["main"] - O["ramura"] == e and not O["ramura"] - O["main"] and {"ora_%s.npz" % r, "ora_%s.npz" % i} <= O["ramura"], sorted(O["main"] ^ O["ramura"])); v("WIS2 %s: nicio altă deosebire" % mod, {z.split("/")[-1] for z in q} == e, q[:5])
 
 
 if sys.argv[1] == "copil": copil(*sys.argv[2:5]); sys.exit()
