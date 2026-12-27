@@ -31,7 +31,7 @@ Rularea 52108144848, Chrome 159, date publicate la 27.12 (gh-pages `7c76365`) ș
 - Atingerea citește exact pixelul de sub deget, la 4 niveluri de apropiere, în 4 orașe.
 - Tragerea, apropierea cu două degete și rotița sunt ancorate corect și nu schimbă punctul ales sau valoarea.
 - Toate cele 3 181 de localități se găsesc după nume, și fără diacritice; numele repetate se deosebesc prin coordonate.
-- Sute de etichete, în 48 de vederi: nicio suprapunere.
+- 953 de etichete, în 48 de vederi: nicio suprapunere.
 - Culorile contururilor: preferință stricată, memorie blocată sau harta României lipsă, fără erori.
 
 ## De corectat înainte de integrare
@@ -47,7 +47,7 @@ Propunere: frontiera să fie dată de un strat propriu, calculat o singură dat�
 - **R11.** Butonul „Reîncarcă” nu cere stațiile dacă ultima cerere are sub 10 minute, fără să spună. La cererea explicită a utilizatorului, limita ar trebui ocolită.
 - **R12.** Harta apropiată se poate trage oricât, până în afara Europei. Butonul „România” o aduce înapoi. O limită la dreptunghiul țării este suficientă.
 - **R13. Paleta.** Cerința proprietarului a fost ca ploaia și cumulele să aibă culorile hărților de modele (`OM.pr`, `OM.ps`). Straturile „Ploaie 0–8 h” și „Cumul” folosesc palete proprii. Nu este o eroare de date; decizia aparține proprietarului.
-- **R14.** Pe telefon simulat, cu procesor de 4 ori mai lent, un desen la tragere durează circa 100 ms la zoom național și 35–50 ms la apropiere. La apropiere este acceptabil.
+- **R14.** Pe telefon simulat, cu procesor de 4 ori mai lent, un desen la tragere durează circa 100 ms la zoom național și 31–50 ms la apropiere. La apropiere este acceptabil.
 - Din lista veche: R7 rezolvat; R4 redus de la 17 % la 3 %; R3, R5, R6, R8 și R9 rămân recomandări.
 
 ## Ce nu s-a verificat
