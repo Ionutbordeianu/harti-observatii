@@ -14,7 +14,7 @@ for k in K:
     a, m = R.adjust_hour_1km(b, k); q = wis2.cale_ora(R.RES, k); V[k] = (b, a, m); ME[k] = m
     if os.path.exists(q): INT.update(open(q, "rb").read())
 S("date folosite: sha256 al orelor și analizelor", INT.hexdigest(), "| ore corectate", sum(m is not None for m in ME.values()), "din", len(K), "metode", {m: list(ME.values()).count(m) for m in set(ME.values())})
-shutil.rmtree("/tmp/a", ignore_errors=True); GR = {"nume": "Galați 1 km, lat/lon", "h": R.GH, "w": R.GW, "lat0": float(R.GLAT[0, 0]), "lon0": float(R.GLON[0, 0]), "dlat": float(R.GLAT[1, 0] - R.GLAT[0, 0]), "dlon": float(R.GLON[0, 1] - R.GLON[0, 0])}; A = C.Arhiva("/tmp/a", "anm", GR); PV = lambda m: {"commit": os.environ["SHA_MAIN"], "rulare": os.environ["GITHUB_RUN_ID"], "metoda": m or "radar necorectat"}; S("grid_id", A.grid_id, GR); t = time.time()
+shutil.rmtree("/tmp/a", ignore_errors=True); GR = {"nume": "Galați 1 km, lat/lon", "h": R.GH, "w": R.GW, "lat0": float(R.GLAT[0, 0]), "lon0": float(R.GLON[0, 0]), "dlat": float(R.GLAT[1, 0] - R.GLAT[0, 0]), "dlon": float(R.GLON[0, 1] - R.GLON[0, 0])}; A = C.Arhiva("/tmp/a", "anm", GR, lambda: datetime.now(U) + timedelta(hours=1)); PV = lambda m: {"commit": os.environ["SHA_MAIN"], "rulare": os.environ["GITHUB_RUN_ID"], "metoda": m or "radar necorectat"}; S("grid_id", A.grid_id, GR); t = time.time()
 for k in K: A.pune(k, V[k][0], "necorectat", C.ora_utc(k) + timedelta(minutes=20), "anm", A.grid_id, PV(None))
 S("scriere", len(K), "ore: %.1f s," % (time.time() - t), "MB pe oră %.2f" % (sum(os.path.getsize("/tmp/a/" + f) for f in os.listdir("/tmp/a")) / 1e6 / len(K)))
 u = {n: A.cumul(K[-1], n) for n in (1, 3, 6, 12, 24)}

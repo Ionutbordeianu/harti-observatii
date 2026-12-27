@@ -52,3 +52,4 @@ jobs:
       - run: |
           rm -rf _main/.git; for x in qpe radar radar_cache data rezultate_precipitatii arhiva_orara.json; do [ -e "$x" ] && rm -rf "_main/$x" && mv "$x" _main/; done
           cd _main && CUMULE=$GITHUB_WORKSPACE/_cum SHA_CUM=$(git -C $GITHUB_WORKSPACE/_cum rev-parse HEAD) python -u ../_proba/proba27/${{ matrix.p }}.py
+# reluare: ceasul probei cu o oră înainte, fiindcă proba simulează analize de la HH:50
