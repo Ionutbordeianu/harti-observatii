@@ -78,6 +78,82 @@ Câmpuri utile: `dataInceput`, `dataSfarsit` (ora României), `avertizareNivelDe
 
 Poligoane WFS cu `PhaseLife`, `CoolingRat`, `CTPressure`, `MvtSpeed`, `MvtDirecti`, `Duration`. Valoarea −9999 înseamnă lipsă. Întârziere observată: 26–41 min.
 
+## Precipitații din satelit și cumule (27.12.2026)
+
+Analiza completă și dovezile: `FEZABILITATE_PRECIPITATII.md`. Exemple reale: dosarul `exemple/`.
+
+### H40B, intensitate estimată din satelit: disponibil direct, fără cont
+
+|Câmp|Valoare|
+|---|---|
+|Sursa|EUMETSAT H SAF, P-IN-FCI, strat `mtg_fd:h40b`; mențiune obligatorie „© EUMETSAT”, cu anul|
+|Tip|**estimat**, nu observat|
+|Intensitate|`Instantaneous_rain_rate`, mm/h, pas 0,1|
+|Calitate|`Quality_index`, 0–100 %; nu este o probabilitate de ploaie|
+|Lipsă|−99. **0 înseamnă „produsul nu estimează ploaie”, nu „nu plouă”**|
+|Ora|ora termenului cerut, pas de 10 min; întârziere măsurată 24–31 min|
+|Rezoluție|pixel de 2 km sub satelit, mai mare în România; grila servită are pasul 0,015556°|
+
+La un punct, din browser (pentru atingere sau cursor oprit):
+
+```
+https://view.eumetsat.int/geoserver/ows?service=WMS&version=1.1.1&request=GetFeatureInfo
+ &layers=mtg_fd:h40b&query_layers=mtg_fd:h40b&styles=&srs=EPSG:4326
+ &bbox=28.02,45.46,28.04,45.48&width=3&height=3&x=1&y=1
+ &info_format=application/json&time=2026-12-27T08:10:00.000Z
+```
+
+Răspuns real: `{"features":[{"properties":{"Instantaneous_rain_rate":0,"Quality_index":25}}]}`
+
+- Ultima oră se ia din `GetCapabilities` al stratului, ca în `satelit.html`. Nu se presupune.
+- `time` este obligatoriu: valoarea și imaginea trebuie să aibă aceeași oră.
+- Serverul limitează cererile (20 pe secundă la WMS). Se cere numai la atingere sau după o pauză a cursorului, iar cererea veche se anulează.
+- Eroare sau răspuns gol: „indisponibil”, niciodată 0.
+- Pentru toată grila: WCS 2.0.1, `coverageId=mtg_fd__h40b`, `format=image/tiff`, obligatoriu `geotiff:compression=DEFLATE`. Banda 1 = intensitate, banda 2 = calitate. Exemplu: `exemple/h40b_decupaj.json`, 16 × 12 celule, de la nord-vest, pe rânduri.
+- **Fără cumule din H40B.** În ploaia stratiformă din 24–27.12 a găsit 3 % din orele cu ploaie. Se afișează textul: „estimare din satelit; poate rata ploaia slabă”.
+
+### Cumule din radar și pluviometre
+
+|Interval|Câmp|Stare|
+|---|---|---|
+|1 h|`a1` în `radar/<cheie>_C.dat`|publicat|
+|24 h|`a24` în același fișier|publicat|
+|3, 6, 12 h|`a3`, `a6`, `a12`|**propus**, nepublicat|
+|72 h|`a72`|**propus**, nepublicat; după 72 h de colectare|
+
+- mm = valoarea din fișier / 10. **−32768 = lipsă**; 0 = zero măsurat. −32767 nu apare la cumule.
+- Sfârșitul intervalului: `frames[].a1`, `frames[].a24`, nu ora cadrului. Intervalul de n ore este (sfârșit − n, sfârșit].
+- `frames[].n24`: câte ore sunt incluse. `frames[].q["1"]`, `q["24"]`: câte ore sunt corectate cu pluviometre. Când q este mai mic decât numărul orelor se scrie „parțial necorectat”.
+- Tipul afișat: „estimat, radar corectat cu pluviometre”.
+- Actualizare: o dată pe oră; ora se închide după cel puțin 20 min, corecția vine în jur de HH:30–HH:35.
+- Vechi: dacă sfârșitul are peste 2 h.
+
+Pentru câmpurile propuse, indexul va avea, pentru fiecare interval, `sfarsit`, `ore_cerute`, `ore_valide`, `ore_corectate`, `stare` („complet”, „incomplet”, „lipsă”). Interfața nu adună câmpuri și nu estimează intervale.
+
+### Cumule la stații
+
+Format propus și date reale: `exemple/cumule_statii.json` (cinci stații: completă, uscată, ploioasă, incompletă, fără date).
+
+- `mm` = `null` dacă lipsește o singură oră. `minim_cunoscut_mm` este suma orelor existente și se afișează numai ca „cel puțin X mm (n din N ore)”.
+- `stare`: „complet”, „incomplet”, „lipsă”. „Complet” cu 0 mm înseamnă fără ploaie măsurată.
+
+### Paleta
+
+Exact cea din hărțile modelelor, extrasă din cod: `exemple/palete_precipitatii.json`.
+
+|Mărime|Paletă|Praguri|
+|---|---|---|
+|mm/h și cumul 1 h|`OM.pr`|0,01; 0,055; 0,2; 1; 2; 3; 4,5; 6; 8; 10; 12; 16; 20; 25; 30|
+|cumul 3 h sau mai mult|`OM.ps`|0,1; 0,5; 1; 2,5; 5; 7,5; 10; 15; 20; 25; 30; 40; 50; 75; 100|
+
+- Prima treaptă este transparentă, deci ploaia foarte slabă nu se vede pe hartă; valoarea se scrie totuși la cursor.
+- „Lipsă” primește hașură sau gri, nu transparent, ca să nu pară 0.
+- Imaginea WMS H40B are paleta EUMETSAT. Pentru paleta comună, harta se desenează din valorile grilei, nu prin recolorarea imaginii.
+
+### Cazuri de probat în interfață
+
+zero măsurat; lipsă; incomplet; peste 100 mm; oră veche de peste 2 h; termen H40B indisponibil (503); intervalul de 72 h încă inexistent.
+
 ## Împărțirea lucrului
 
 |Infrastructură (Claude)|Interfață (ChatGPT)|
