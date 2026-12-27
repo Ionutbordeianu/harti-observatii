@@ -1,0 +1,25 @@
+name: EUMETSAT Data Store, ce se poate citi (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/magazin.yml]
+permissions:
+  contents: read
+jobs:
+  citire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy h5py hdf5plugin "eumdac>=4"
+      - run: python inventar/magazin.py
+        env:
+          EUMETSAT_KEY: ${{ secrets.EUMETSAT_KEY }}
+          EUMETSAT_SECRET: ${{ secrets.EUMETSAT_SECRET }}
+          EUMDAC_USER: ${{ secrets.EUMDAC_USER }}
+          EUMDAC_PW: ${{ secrets.EUMDAC_PW }}
+          EUMETSAT_USER: ${{ secrets.EUMETSAT_USER }}
+          EUMETSAT_PASSWORD: ${{ secrets.EUMETSAT_PASSWORD }}
