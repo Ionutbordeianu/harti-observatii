@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        p: ['runda3.py anm sondaj', 'runda3.py alaro', 'runda3.py lsa effis', 'runda3.py ens ims om']
+        p: ['runda4.py']
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
