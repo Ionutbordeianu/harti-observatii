@@ -1,0 +1,23 @@
+from comun import *
+from collections import Counter
+def wms(n, u, cauta=".", mx=70):
+    s, h, b, d = ia(u + ("&" if "?" in u else "?") + "service=WMS&version=1.3.0&request=GetCapabilities", 90); x = b.decode("utf8", "replace"); L = re.findall(r"<Name>([^<]+)</Name>\s*<Title>([^<]*)</Title>", x); S("WMS", n, s, len(L), [a for a in L if re.search(cauta, a[0] + a[1], re.I)][:mx], "acces", re.findall(r"<(?:Fees|AccessConstraints)>([^<]*)<", x)[:2], "" if L else x[:200]); return x
+def effis():
+    x = wms("EFFIS", "https://maps.effis.emergency.copernicus.eu/effis", "fwi|dc|dmc|ffmc|isi|bui|risk|danger"); wms("EFFIS gwis", "https://maps.effis.emergency.copernicus.eu/gwis", "fwi")
+    m = re.findall(r'<Name>([^<]*fwi[^<]*)</Name>.{0,2500}?<Dimension name="time"[^>]*>([^<]*)<', x, re.S | re.I); S("  timp", [(a, b[-60:]) for a, b in m[:8]])
+    s, h, b, _ = ia("https://maps.effis.emergency.copernicus.eu/effis?" + P.urlencode(dict(service="WMS", version="1.1.1", request="GetFeatureInfo", layers="ecmwf.fwi", query_layers="ecmwf.fwi", srs="EPSG:4326", bbox="28,45.4,28.2,45.6", width=3, height=3, x=1, y=1, info_format="text/plain", time=ACUM.strftime("%Y-%m-%d")))); S("  FWI Galați", s, b[:400])
+def glofas(): wms("GloFAS", "https://ows.globalfloods.eu/glofas-ows/ows.py", mx=60); wms("EFAS", "https://european-flood.emergency.copernicus.eu/api/wms/", mx=60)
+def seceta(): wms("EDO", "https://drought.emergency.copernicus.eu/api/wms", "sm|spi|cdi|fapar", 60); wms("EDO map", "https://edo.jrc.ec.europa.eu/cgi-bin/mapserv?map=/web/edo/wms.map", mx=30)
+def cams():
+    s, h, b, _ = ia("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=45.45&longitude=28.05&hourly=pm10,pm2_5,ozone,nitrogen_dioxide,sulphur_dioxide,dust,european_aqi,alder_pollen,ragweed_pollen&domains=cams_europe"); S("CAMS prin Open-Meteo", s, b[:900])
+    for n, u in (("ADS catalog", "https://ads.atmosphere.copernicus.eu/api/catalogue/v1/collections/cams-europe-air-quality-forecasts"), ("ADS licențe", "https://ads.atmosphere.copernicus.eu/api/catalogue/v1/collections/cams-global-atmospheric-composition-forecasts"), ("ECMWF CAMS aws", "https://cams-europe-air-quality.s3.amazonaws.com/")): s, h, b, _ = ia(u); S(n, s, re.sub(r"\s+", " ", b.decode("utf8", "replace"))[:700])
+def ens():
+    s, h, b, _ = ia("https://ensemble-api.open-meteo.com/v1/ensemble?latitude=45.45&longitude=28.05&hourly=precipitation,wind_gusts_10m&models=icon_eu,ecmwf_ifs025,gfs025&forecast_days=2"); S("Ansambluri Open-Meteo", s, sorted(json.loads(b)["hourly"])[:3], len(json.loads(b)["hourly"])) if s == 200 else S("Ansambluri", s, b[:200])
+def gfs():
+    d = ACUM - dt.timedelta(hours=7); r = d.replace(hour=d.hour // 6 * 6); 
+    for n, u in (("GFS 0,25", f"https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.{r:%Y%m%d}/{r:%H}/atmos/gfs.t{r:%H}z.pgrb2.0p25.f024.idx"), ("GEFS", f"https://noaa-gefs-pds.s3.amazonaws.com/gefs.{r:%Y%m%d}/{r:%H}/atmos/pgrb2sp25/gep01.t{r:%H}z.pgrb2s.0p25.f024.idx")):
+        s, h, b, _ = ia(u); t = b.decode(); C = Counter(":".join(l.split(":")[3:5]) if "mb" not in l else l.split(":")[3] + ":niveluri" for l in t.splitlines()); S(n, r, s, len(t.splitlines()), sorted(k for k in C)[:140]); S("  acumulări", [l.split(":", 3)[3] for l in t.splitlines() if re.search("acc|max|min|ave", l)][:40])
+def alte():
+    for n, u in (("MeteoAlarm RO", "https://feeds.meteoalarm.org/api/v1/warnings/feeds-romania"), ("ANM nowcasting", "https://www.meteoromania.ro/avertizari-nowcasting-xml.php"), ("ANM termeni", "https://www.meteoromania.ro/termeni-si-conditii/"), ("Open-Meteo licență", "https://open-meteo.com/en/license"), ("ESSL ESWD", "https://eswd.eu/cgi-bin/eswd.cgi"), ("ESTOFEX", "https://www.estofex.org/"), ("Blitzortung", "https://www.blitzortung.org/en/contact.php"), ("ERA5-Land EWDS/CDS", "https://cds.climate.copernicus.eu/api/catalogue/v1/collections/reanalysis-era5-land"), ("SoilGrids WMS", "https://maps.isric.org/mapserv?map=/map/clay.map&service=WMS&request=GetCapabilities&version=1.3.0"), ("Mediu/aer RNMCA", "https://calitateaer.ro/public/monitoring-page/reports-reports-page/"), ("GitHub Pages limite", "https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits"), ("GitHub Actions limite", "https://docs.github.com/en/actions/reference/limits")):
+        s, h, b, _ = ia(u, 40); t = re.sub(r"\s+", " ", re.sub(r"<script.*?</script>|<style.*?</style>|<[^>]+>", " ", b.decode("utf8", "replace"), flags=re.S)); i = max(0, [m.start() for m in re.finditer(r"non-commercial|usage limits|CC BY|reproduc|licen", t, re.I)][0] - 100) if re.search(r"non-commercial|usage limits|CC BY|reproduc|licen", t, re.I) else 0; S("ALT", n, s, len(b), t[i:i + 700])
+for f in (effis, glofas, seceta, cams, ens, gfs, alte): sigur(f)

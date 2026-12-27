@@ -1,4 +1,4 @@
-name: Inventarul stării (doar citește)
+name: Inventar extins (doar citește)
 on:
   push:
     branches: [proba-pas1]
@@ -6,32 +6,17 @@ on:
 permissions:
   contents: read
 jobs:
-  inventar:
+  sursa:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        p: ['modele.py anm', 'modele.py chmi', 'modele.py ecmwf', 'modele.py dwd', 'modele.py imgw', 'satelit.py', 'radar_statii.py', 'auxiliare.py']
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - uses: actions/cache/restore@v4
-        with:
-          path: |
-            radar_cache
-            qpe
-            radar
-            radar_ore2
-            data
-            rezultate_precipitatii
-            arhiva_orara.json
-            github_publicat.txt
-            _ultima_obs.txt
-            _ultima_drum.txt
-            _obs_cerere.txt
-            _stare_ok.txt
-            drumuri_date
-            drumuri
-            inundatii
-            _ultima_inund.txt
-          key: stare-${{ github.run_id }}
-          restore-keys: stare-
-      - run: python3 inventar_stare.py
-# 1
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy eccodes h5py tifffile imagecodecs
+      - run: cd inventar && python ${{ matrix.p }}
