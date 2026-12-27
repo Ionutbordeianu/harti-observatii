@@ -74,7 +74,7 @@ for d in D:
                 if q is None or tuple(w["v"]) > tuple(q[1]): W[t][s] = (w["r"][4] if w["r"] else None, w["v"], w["r"][2] if w["r"] else None, w["r"][5] if w["r"] else None)
 import lzma as _l
 for p in sorted(glob.glob(os.environ.get("ARH", "-") + "/**/prognoza/statii_*.json.xz", recursive=True)):
-    x = json.loads(_l.open(p).read()); jj = [pos.get(i, -1) for i in x["ids"]]; e = str(x["emisa"])
+    x = json.loads(_l.open(p).read()); jj = [pos.get(i, -1) for i in x["ids"]]; e = re.sub(r"\D", "", str(x["emisa"]))[:12]
     for k, v in x["f"].items():
         u = np.full(NS, np.nan)
         for j, q in zip(jj, v):

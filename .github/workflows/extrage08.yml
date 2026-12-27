@@ -61,4 +61,4 @@ jobs:
       - uses: actions/checkout@v4
         with: {path: _ev, ref: evaluare-0-8h, persist-credentials: false}
       - run: export ARH=$PWD/a IESIRE=$PWD/date.xz; cp _p/extrage08.py _m/ && (cd _m && python -u extrage08.py ../s/*) && python _ev/evaluare_0_8.py date.xz r.md && sed 's/^/MD|/' r.md
-# 3
+# 4
