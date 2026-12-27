@@ -1,0 +1,429 @@
+{
+ "schema": 1,
+ "coloane": [
+  "vant_mediu",
+  "rafala_orei",
+  "temperatura",
+  "directia_vantului",
+  "ploaia_pe_ora",
+  "punct_de_roua",
+  "rafala_maxima_a_perioadei",
+  "rafala_3h",
+  "rafala_6h"
+ ],
+ "unitati": [
+  "m/s",
+  "m/s",
+  "°C",
+  "grade",
+  "mm",
+  "°C",
+  "m/s",
+  "m/s",
+  "m/s"
+ ],
+ "reguli": "null = lipsă; 0 = zero măsurat; variantele diferite se păstrează toate; ora este sfârșitul intervalului, UTC",
+ "sursa_datelor": "stațiile ANM, prin EUMETNET E-SOH și completările descrise în obs_harti.py",
+ "ore_statie": 38046,
+ "cu_variante": 0,
+ "fisiere": {
+  "ore/2026-12-12.json.gz": {
+   "sha256": "b5c74f19b84e8e2bcd3f8b2b6c6d5e391ffa96339049c93753f9ba393a12eae4",
+   "octeti": 10921,
+   "ore_statie": 1264,
+   "cu_variante": 0
+  },
+  "ore/2026-12-13.json.gz": {
+   "sha256": "7deec87486166f2f849fd5b1921c92134555b6b71476606464c7ce836df1f120",
+   "octeti": 32359,
+   "ore_statie": 3792,
+   "cu_variante": 0
+  },
+  "ore/2026-12-14.json.gz": {
+   "sha256": "2fd0b825ea7498c9c5d79ea8d36d42f763ef29040f21746dcd520fe8f5e281f1",
+   "octeti": 31923,
+   "ore_statie": 3709,
+   "cu_variante": 0
+  },
+  "ore/2026-12-15.json.gz": {
+   "sha256": "a43a2d72706d952a1aa724582153417be749d2df33d15bd8566af4e75b24dbd8",
+   "octeti": 31198,
+   "ore_statie": 3806,
+   "cu_variante": 0
+  },
+  "ore/2026-12-16.json.gz": {
+   "sha256": "8c8b0668cc9d77404faa11282918d1f95a43a7e8334268419fdfb98f69088f8c",
+   "octeti": 30969,
+   "ore_statie": 3804,
+   "cu_variante": 0
+  },
+  "ore/2026-12-17.json.gz": {
+   "sha256": "af3b39d7dfab8d19317d9f47fd5d334cf92296eb96b85b56a2703870ce733e7b",
+   "octeti": 29684,
+   "ore_statie": 3792,
+   "cu_variante": 0
+  },
+  "ore/2026-12-18.json.gz": {
+   "sha256": "396aa99fd89bfbe1a5f0ccff922161d875590ab1392f22c699eebef12dce8b49",
+   "octeti": 24279,
+   "ore_statie": 3003,
+   "cu_variante": 0
+  },
+  "ore/2026-12-19.json.gz": {
+   "sha256": "d2b0074bc4efbdc7acb38685e58471d587a4efbebc1030000d91c3f1b2bad6f3",
+   "octeti": 6998,
+   "ore_statie": 1106,
+   "cu_variante": 0
+  },
+  "ore/2026-12-20.json.gz": {
+   "sha256": "9430b9efe8d70855195a906fefc6c53d56c767a8e6712346d73a2d5130eff903",
+   "octeti": 22179,
+   "ore_statie": 3719,
+   "cu_variante": 0
+  },
+  "ore/2026-12-21.json.gz": {
+   "sha256": "91659f0c0f02b8092cbc63f69cd0a485e3c139a88e54d701ba33aca5639516d4",
+   "octeti": 25323,
+   "ore_statie": 3792,
+   "cu_variante": 0
+  },
+  "ore/2026-12-22.json.gz": {
+   "sha256": "6d17e00e894f546ce9635d255d59ef73306face883d1ff78c92ec8b333a87121",
+   "octeti": 17599,
+   "ore_statie": 1988,
+   "cu_variante": 0
+  },
+  "ore/2026-12-23.json.gz": {
+   "sha256": "45a57166dd4ea498245bb7c88bf7ecaf00625ffc90c34a76562ce58ec784f204",
+   "octeti": 29831,
+   "ore_statie": 3797,
+   "cu_variante": 0
+  },
+  "ore/2026-12-24.json.gz": {
+   "sha256": "a9d99222cc7a3499642c1f90e7b16beb8c7204f68c9053c892ceca44fd7a6708",
+   "octeti": 4090,
+   "ore_statie": 474,
+   "cu_variante": 0
+  },
+  "provenienta/2026-12-22.json.gz": {
+   "sha256": "3c8d0228a5015c5d0c5499e9131aa59cfadd9df2c918455ce2dff85cb23b0b6e",
+   "octeti": 2969,
+   "ore_statie": 295,
+   "cu_variante": 0
+  },
+  "provenienta/2026-12-24.json.gz": {
+   "sha256": "818a3e4398e6cd476ffef2e070af12ce540889d50e4c2f31e4e7923a1e066b15",
+   "octeti": 22942,
+   "ore_statie": 3133,
+   "cu_variante": 0
+  },
+  "provenienta/2026-12-25.json.gz": {
+   "sha256": "6ee4163e7e742661161e81fdf76bd8f3df00465172ed95a4dc70fd29518c627a",
+   "octeti": 27363,
+   "ore_statie": 3739,
+   "cu_variante": 0
+  },
+  "provenienta/2026-12-26.json.gz": {
+   "sha256": "b323e781f8c773814ed9a60ee0b42ec7f7cf8abaee171b737d4b2f66402a7661",
+   "octeti": 27723,
+   "ore_statie": 3745,
+   "cu_variante": 0
+  },
+  "provenienta/2026-12-27.json.gz": {
+   "sha256": "4460f2370abbb8637402b4cf3fa957f77441e8a70a8fb75b100e73ae45f53f18",
+   "octeti": 17184,
+   "ore_statie": 2339,
+   "cu_variante": 0
+  }
+ },
+ "surse": [
+  {
+   "id": 17786369503,
+   "nume": "copie_evaluare",
+   "digest": "sha256:81ca12fb46df0629346c4048cd1f9df0401095e1aec0763d71d478585935b4ff",
+   "ore_statie": 37880,
+   "prima": "2026-12-12T17",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17787255938,
+   "nume": "copie_evaluare",
+   "digest": "sha256:aa62a08838368afccfea7241964ab71a6254bc843e797644d2ecc189939c2988",
+   "ore_statie": 38038,
+   "prima": "2026-12-12T16",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17788876886,
+   "nume": "copie_evaluare",
+   "digest": "sha256:b2df65ffd9d778d1caab4f8e232bed680497262af897456366fef28de01192ff",
+   "ore_statie": 37880,
+   "prima": "2026-12-12T17",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17834372778,
+   "nume": "copie_evaluare",
+   "digest": "sha256:89bd1425bf69b9d1f03dab826772e52358379869fe8501a31179406c11b5e720",
+   "ore_statie": 35676,
+   "prima": "2026-12-13T07",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17835077627,
+   "nume": "copie_evaluare",
+   "digest": "sha256:5b1671e69533b6efbbdb8642850f56075982c07413fcca37d8548802f6be636b",
+   "ore_statie": 35676,
+   "prima": "2026-12-13T07",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17840784009,
+   "nume": "copie_evaluare",
+   "digest": "sha256:390d32611ceb754cf401e9104435a630cb6aa909ec420e3198aee8734fbb807e",
+   "ore_statie": 35360,
+   "prima": "2026-12-13T09",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17843954299,
+   "nume": "copie_evaluare",
+   "digest": "sha256:e561867a244413aef1de94dceb42f605e1efad23493533f6709ec6b53cba25bc",
+   "ore_statie": 35202,
+   "prima": "2026-12-13T10",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17850171253,
+   "nume": "copie_completa",
+   "digest": "sha256:590075bbb484fa5cd52ae88316bfb8cafe758a90c24331f1bd851ed34a93efe5",
+   "ore_statie": 34886,
+   "prima": "2026-12-13T12",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17850207264,
+   "nume": "copie_evaluare",
+   "digest": "sha256:fe3ac47e0c4841ec2d0bff842e7aa1d4d9399a9b327518a1eecaf2ea47c1cc08",
+   "ore_statie": 34886,
+   "prima": "2026-12-13T12",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17850243507,
+   "nume": "copie_evaluare",
+   "digest": "sha256:c6829a554810f76b8e8c093bf0d2fb732d06c30003cac197ba79134d3eb51eb6",
+   "ore_statie": 34728,
+   "prima": "2026-12-13T13",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17852353254,
+   "nume": "copie_evaluare",
+   "digest": "sha256:05f5a2d5717a36f6210bb074e556f9589fd45c96f800f72d6af18fbb4bc2221b",
+   "ore_statie": 34728,
+   "prima": "2026-12-13T13",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17856095743,
+   "nume": "copie_evaluare",
+   "digest": "sha256:c0bd7f3777ba435e88953d0dab0e601f274ff3048cd4a086a28a73426d2788db",
+   "ore_statie": 34570,
+   "prima": "2026-12-13T14",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17856575558,
+   "nume": "copie_evaluare",
+   "digest": "sha256:1944cf3ecf50c8ae1291c8f33a82d0289eff02a1c60c78539bb166dd42d142ab",
+   "ore_statie": 34570,
+   "prima": "2026-12-13T14",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17860737420,
+   "nume": "copie_evaluare",
+   "digest": "sha256:da855f7f9259a640da2d31f843b43aae5bb175d05dbbb109005672fd64808b40",
+   "ore_statie": 34254,
+   "prima": "2026-12-13T16",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17863177578,
+   "nume": "copie_evaluare",
+   "digest": "sha256:51480af429f1f4be4d94410dee32d26936ec5a64af719dfe129b5a1f1213ff8c",
+   "ore_statie": 34096,
+   "prima": "2026-12-13T17",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17864579549,
+   "nume": "copie_evaluare",
+   "digest": "sha256:024c7b3ead7945bdee7844c39536a2759254f1f4359b52c9b5603d8b8526ff55",
+   "ore_statie": 34096,
+   "prima": "2026-12-13T17",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17874446887,
+   "nume": "copie_evaluare",
+   "digest": "sha256:4d6a2a7c6b56d038d5ee58b8994d147e151431528d39871209d089e0199ab190",
+   "ore_statie": 33464,
+   "prima": "2026-12-13T21",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17880928976,
+   "nume": "copie_completa",
+   "digest": "sha256:1ef1a25d10be9adabae851c15b404703f2a63f60ebef133c6b016f929e1dba3c",
+   "ore_statie": 32990,
+   "prima": "2026-12-14T00",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17897821102,
+   "nume": "copie_evaluare",
+   "digest": "sha256:e2acd47f2a743fd8af51a1ed979c98353c000e76c60730aab6b3f2e7328822d1",
+   "ore_statie": 32042,
+   "prima": "2026-12-14T06",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17909168891,
+   "nume": "copie_completa",
+   "digest": "sha256:6bd56ed92f098b86d6f4280a764105e6574e975c40b9a74dd1200bc88b3fece3",
+   "ore_statie": 31252,
+   "prima": "2026-12-14T11",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17910681217,
+   "nume": "copie_evaluare",
+   "digest": "sha256:7a486c9cd18ab41dc9e5ad207086ad31fab23454dcd602bf95307a2286b1f324",
+   "ore_statie": 31252,
+   "prima": "2026-12-14T11",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17911383592,
+   "nume": "copie_evaluare",
+   "digest": "sha256:cbd6709a729cd6acb7ab215f16824c9df3b223b2d8528d2c5bd8194640b48525",
+   "ore_statie": 31094,
+   "prima": "2026-12-14T12",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17915543818,
+   "nume": "copie_completa",
+   "digest": "sha256:f66e7dfc6231cff01456f1abdeff21ff06e50d518596e867f978c86d87f4279e",
+   "ore_statie": 31006,
+   "prima": "2026-12-14T13",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17916732258,
+   "nume": "copie_evaluare",
+   "digest": "sha256:15eb962c7c64602f38ecb6b00083ca1ed1641c9e66b256da2ef4e944c1eef244",
+   "ore_statie": 30848,
+   "prima": "2026-12-14T14",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17917533330,
+   "nume": "copie_evaluare",
+   "digest": "sha256:adb726a89d02923e18415ada721cc968d4b9976aab445a36abe21e64f0a183be",
+   "ore_statie": 30848,
+   "prima": "2026-12-14T14",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17917617132,
+   "nume": "copie_evaluare",
+   "digest": "sha256:d4aa659b4c3a4df6f663f3e4b5462659fc7d895fd8b351aacb3eb73c3a9e6e59",
+   "ore_statie": 30848,
+   "prima": "2026-12-14T14",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17918866233,
+   "nume": "copie_evaluare",
+   "digest": "sha256:790afe77fec76d703b3992f625fafbc615bb435139ee02fb4ab1b2c48faed6d2",
+   "ore_statie": 30848,
+   "prima": "2026-12-14T14",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17919248985,
+   "nume": "copie_evaluare",
+   "digest": "sha256:7331c81cf281123df022d527d31ceeb63675091db040c6eb0072f63bfadcaabd",
+   "ore_statie": 30690,
+   "prima": "2026-12-14T15",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17919474778,
+   "nume": "copie_evaluare",
+   "digest": "sha256:c65061fd13143cac4dda971003554b35dcab504ad188c56af0403b7de206c83d",
+   "ore_statie": 30690,
+   "prima": "2026-12-14T15",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17922561889,
+   "nume": "copie_completa",
+   "digest": "sha256:450b1afb722a05bb589391e6e02089f1767baefd374eab724a4774e9ec067377",
+   "ore_statie": 30545,
+   "prima": "2026-12-14T16",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17925885727,
+   "nume": "copie_evaluare",
+   "digest": "sha256:a47991e4bfcc24c012dbc46559f17ede763127003594e79e076e1ed5f70ec5d3",
+   "ore_statie": 30387,
+   "prima": "2026-12-14T17",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17927083032,
+   "nume": "copie_evaluare",
+   "digest": "sha256:705f997eccef71392fa507fbaf02399b2f8cafa91b4e743ec790b2bee9ecd7a1",
+   "ore_statie": 30387,
+   "prima": "2026-12-14T17",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17927589967,
+   "nume": "copie_evaluare",
+   "digest": "sha256:3a3612a368f96ac2a4d1fd5a994dd7aaa69495376f53c3b646127836d2735f44",
+   "ore_statie": 30229,
+   "prima": "2026-12-14T18",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17960197460,
+   "nume": "copie_evaluare",
+   "digest": "sha256:7fcfa819286d72313af71d085bb3afb44f98747980886be3241eda13dbe97300",
+   "ore_statie": 28333,
+   "prima": "2026-12-15T06",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": 17981083669,
+   "nume": "copie_evaluare",
+   "digest": "sha256:55d8a55982ab3e3d7daaec2e390c8b6a1e725acce7d33a4be3c8025b93e0aed7",
+   "ore_statie": 27224,
+   "prima": "2026-12-15T13",
+   "ultima": "2026-12-24T02"
+  },
+  {
+   "id": "vie",
+   "nume": "starea vie",
+   "digest": "sha256:6592fb2f68c792b3dd3bf572d49ada1e5f93c5737e2210bf2f586d075ae7b2b2",
+   "ore_statie": 27065,
+   "prima": "2026-12-15T14",
+   "ultima": "2026-12-24T02"
+  }
+ ]
+}
