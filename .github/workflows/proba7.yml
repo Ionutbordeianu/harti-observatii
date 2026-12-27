@@ -10,8 +10,8 @@ jobs:
   incercare:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: {fail-fast: false, max-parallel: 2, matrix: {f: [usor, aladin, modele]}}
-    env: {GH_TOKEN: "${{ github.token }}", TOT: "1", FARA_CDN: "1"}
+    strategy: {fail-fast: false, max-parallel: 2, matrix: {f: [modele]}}
+    env: {GH_TOKEN: "${{ github.token }}", TOT: "1", FARA_CDN: "1", DOAR: alaro-anm}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}

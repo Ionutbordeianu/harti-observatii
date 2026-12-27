@@ -151,9 +151,12 @@ def ecmwf(s):
                 for ec, g in grib(s.ia(B + f"{h}h-oper-fc.grib2", h={"Range": "bytes=%d-%d" % (j["_offset"], j["_offset"] + j["_length"] - 1)})): A.setdefault(p, []).append(ec.codes_get_values(g).reshape(721, 1440)[166:187, 800:842].astype("<f4"))
     s.info["campuri"] = {k: len(v) for k, v in A.items()}; s.rez = b"".join(np.array(v).tobytes() for v in A.values())
 def alaro(s):
-    t = s.ia("https://opendata.geo.meteoromania.ro/nwp/alaro4/").decode("utf8", "replace"); f = sorted(set(re.findall(r'href="([^"]+\.(?:grib2?|grb2?|nc)(?:\.gz)?)"', t))); s.info = {"fisiere_listate": len(f), "ultimul": f[-1][-80:] if f else None, "pagina_B": len(t)}
-    if f:
-        u = f[-1] if f[-1].startswith("http") else "https://opendata.geo.meteoromania.ro/" + f[-1].lstrip("/") if f[-1].startswith("/") else "https://opendata.geo.meteoromania.ro/nwp/alaro4/" + f[-1]; r = U.urlopen(U.Request(u, method="HEAD"), timeout=60); s.cer += 1; s.info["ultimul_B"] = int(r.headers.get("Content-Length") or 0)
+    t = s.ia("https://opendata.geo.meteoromania.ro/nwp/alaro4/").decode("utf8", "replace"); f = sorted(set(re.findall(r"[A-Za-z0-9_./:%-]+\.(?:grib2?|grb2?|nc)(?:\.gz)?", t))); s.info = {"fisiere_listate": len(f), "pagina_B": len(t)}
+    if not f: raise ValueError("niciun fișier listat")
+    x = max(f, key=lambda a: (re.findall(r"20\d{8}", a) or [""])[-1] + a); u = x if x.startswith("http") else "https://opendata.geo.meteoromania.ro" + x if x.startswith("/") else "https://opendata.geo.meteoromania.ro/nwp/alaro4/" + x; s.info["ultimul"] = u[-100:]; s.cer += 1
+    try:
+        with U.urlopen(U.Request(u, method="HEAD"), timeout=60) as r: s.info["ultimul_B"] = int(r.headers.get("Content-Length") or 0)
+    except Exception as e: s.info["ultimul_eroare"] = str(getattr(e, "code", "") or e)[:80]
 def imgw(s):
     from urllib.parse import urlencode; s.info = {}
     for m in ("ALARO", "AROME"):
@@ -184,7 +187,8 @@ if FLUX == "usor":
     if ACUM.minute < 30 or E.get("TOT"): L += [("statii", statii), ("avertizari", avertizari), ("cumule-sintetice", cumule_sintetice)]
 elif FLUX == "aladin": L = [("aladin-" + p, aladin(p)) for p in ("SURFPREC_TOTAL", "CLSU_RAF_MOD_XFU", "SURFCAPE_POS_F00")]
 else: L = [("icon-TOT_PREC", icon("TOT_PREC")), ("icon-VMAX_10M", icon("VMAX_10M")), ("alaro-anm", alaro), ("imgw", imgw)] + ([("ecmwf", ecmwf)] if (ACUM.hour // 6) % 2 or E.get("TOT") else [])
-for n, f in L: masoara(n, f, P429)
+for n, f in L:
+    if E.get("DOAR", n) == n: masoara(n, f, P429)
 m = opriri(ISTORIC + RAND)
 if m: scrie(sursa="oprire", stare="oprită", motiv=m); open(OP, "w", encoding="utf-8").write(json.dumps({"la": ACUM.isoformat(), "motiv": m}, ensure_ascii=False))
 scrie(sursa="final", stare="bine", octeti_total=Sursa.total, durata_s=round(time.time() - T0, 1)); d = D + "/randuri/" + AZI; os.makedirs(d, exist_ok=True)
