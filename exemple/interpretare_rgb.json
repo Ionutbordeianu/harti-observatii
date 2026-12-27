@@ -1,0 +1,38 @@
+{
+ "nota": "Interpretări generale; se verifică în ghidurile EUMETSAT înainte de publicare. Nu se deduc valori fizice din culoare.",
+ "msg_fes:rgb_natural": {
+  "cyan": "nori cu gheață sau zăpadă",
+  "alb-roz": "nori de apă",
+  "verde": "vegetație",
+  "maro": "sol fără vegetație",
+  "limita": "numai ziua"
+ },
+ "msg_fes:rgb_airmass": {
+  "verde": "aer cald, tropopauză înaltă",
+  "albastru": "aer rece polar",
+  "roșu-violet": "aer uscat, coborâre din stratosferă",
+  "alb": "nori înalți și groși",
+  "limita": "la marginea discului culorile se deplasează"
+ },
+ "mtg_fd:rgb_truecolour": {
+  "alb": "nori sau zăpadă",
+  "limita": "numai ziua; norul și zăpada nu se deosebesc sigur"
+ },
+ "msg_fes:rgb_convection": {
+  "galben": "nori înalți cu particule mici de gheață, posibil curent ascendent puternic",
+  "limita": "numai ziua; nu este o detecție de furtună"
+ },
+ "mtg_fd:rgb_dust": {
+  "roz-magenta": "praf",
+  "limita": "praful subțire sau de sub nori nu se vede"
+ },
+ "de_completat_din_ghidul_oficial": [
+  "mtg_fd:rgb_fog",
+  "mtg_fd:rgb_cloudphase",
+  "mtg_fd:rgb_cloudtype",
+  "mtg_fd:rgb_snow",
+  "mtg_fd:rgb_firetemperature",
+  "msg_fes:rgb_microphysics",
+  "msg_fes:rgb_ash"
+ ]
+}

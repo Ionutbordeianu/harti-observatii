@@ -72,7 +72,7 @@ Câmpuri utile: `dataInceput`, `dataSfarsit` (ora României), `avertizareNivelDe
 - O avertizare poate avea text fără poligon. Atunci se afișează textul și zona, fără contur inventat.
 - O oră imposibilă, precum „T50:00”, se marchează ca nevalidă.
 - Stratul oficial are culori și legendă proprii, separate de estimările NOWCAST PRO.
-- Publicarea așteaptă clarificarea condițiilor de reutilizare.
+- Condițiile sunt clarificate la 27.12: portalul ANM declară **CC BY 4.0**, inclusiv pentru avertizări. Vezi și sursa GeoJSON de mai jos.
 
 ### RDT (EUMETSAT)
 
@@ -153,6 +153,50 @@ Exact cea din hărțile modelelor, extrasă din cod: `exemple/palete_precipitati
 ### Cazuri de probat în interfață
 
 zero măsurat; lipsă; incomplet; peste 100 mm; oră veche de peste 2 h; termen H40B indisponibil (503); intervalul de 72 h încă inexistent.
+
+## Extinderea la portal profesional (27.12.2026, propunere)
+
+Nimic din această secțiune nu este publicat. Analiza: `RAPORT_EXTINDERE.md`; lista produselor: `INVENTAR_EXTINS.csv`.
+
+### Manifestul: `produse/index.json`
+
+Interfața citește întâi manifestul și afișează numai ce anunță el. Exemplu: `exemple/manifest_produse.json`.
+
+|Câmp|Înțeles|
+|---|---|
+|`id`, `nume`, `categorie`|identificator stabil și numele afișat|
+|`stare`|„oficial”, „validat” sau „experimental”; se afișează mereu|
+|`tip`|„observat”, „estimat”, „analizat” sau „prognozat”|
+|`sursa`, `licenta`, `mentiune`|mențiunea se afișează lângă hartă|
+|`unitate`, `scara`, `lipsa`, `paleta`|valoarea = întregul din fișier / `scara`; `lipsa` nu este 0|
+|`emis`, `valabil`, `interval_h`|ora emiterii, ora valabilității, intervalul (sfârșit − n, sfârșit]|
+|`vechi_dupa_min`|pragul de vechime; interfața nu îl alege singură|
+|`domeniu`|conturul real; în afara lui se scrie „în afara domeniului”, nu „lipsă”|
+|`fisier`, `grila`|adresa și geometria|
+|`activ`, `motiv`|un produs oprit rămâne în listă, cu motivul|
+|`limite`|text scurt, afișat la informații|
+
+### Reguli pe categorii
+
+- **Modele.** Cumulele, extremele, direcția predominantă, durata peste prag, indicii și curbele sondajului se calculează pe server. Interfața nu derivă nimic. ECMWF nu are interval de 1 h; IMGW nu are date în afara conturului propriu.
+- **CAPE.** Se afișează și parcela: „strat amestecat” sau „cea mai instabilă”. Valorile a două modele nu se compară fără această precizare.
+- **RGB.** La punct se afișează explicația culorilor, nu o valoare. Textele: `exemple/interpretare_rgb.json`. Culoarea citită nu se convertește în temperatură sau altitudine.
+- **Radar pe elevații.** Doppler se arată numai pentru un radar ales. Secțiunile vin gata calculate, cu golurile marcate; nu se interpolează.
+- **Probabilități.** Se scriu pragul și fereastra: „probabilitate de peste 10 mm în 24 h”. Împrăștierea dintre modele nu este probabilitate.
+- **Vizibilitate.** Peste limita modelului se scrie „bună”, nu cifra maximă. ICON nu are vizibilitate.
+- **Experimental.** Culoare și etichetă proprii, separate de avertizările oficiale.
+
+### Avertizările ANM
+
+`https://opendata.geo.meteoromania.ro/data/warnings/current.geojson`, permis din browser, CC BY 4.0.
+
+- `features` gol înseamnă „nicio avertizare” **numai dacă** `source_status` arată surse verificate recent. Altfel: „starea avertizărilor este necunoscută”.
+- `generated_at` și `source_status.*.checked_at` dau vechimea.
+- La probă nu era nicio avertizare activă, deci câmpurile unui `feature` nu au fost încă văzute pe un caz real.
+
+### RDT
+
+WFS `msg_fes:rdt`. Se afișează „celulă identificată din satelit”, cu ora; nu se amestecă cu celulele radar.
 
 ## Împărțirea lucrului
 

@@ -1,0 +1,80 @@
+{
+ "exemplu": true,
+ "versiune": 1,
+ "generat": "2026-12-27T10:15:00Z",
+ "produse": [
+  {
+   "id": "cumul_radar_6h",
+   "nume": "Precipitații 6 h",
+   "categorie": "radar",
+   "stare": "experimental",
+   "tip": "estimat",
+   "sursa": "radar ANM, corectat cu pluviometre",
+   "licenta": "CC BY 4.0",
+   "mentiune": "Date: ANM, prelucrate",
+   "unitate": "mm",
+   "scara": 10,
+   "lipsa": -32768,
+   "paleta": "cumul_3h_si_mai_mult_mm",
+   "valabil": "2026-12-27T08:00Z",
+   "interval_h": 6,
+   "ore_valide": 6,
+   "ore_corectate": 6,
+   "vechi_dupa_min": 120,
+   "activ": true,
+   "motiv": null,
+   "limite": "Calitate mai slabă la munte."
+  },
+  {
+   "id": "cumul_radar_72h",
+   "nume": "Precipitații 72 h",
+   "categorie": "radar",
+   "stare": "experimental",
+   "tip": "estimat",
+   "sursa": "radar ANM, corectat cu pluviometre",
+   "unitate": "mm",
+   "interval_h": 72,
+   "ore_valide": 31,
+   "activ": false,
+   "motiv": "Colectare în curs: 31 din 72 de ore"
+  },
+  {
+   "id": "ecmwf_prob_ploaie_10",
+   "nume": "Probabilitate de peste 10 mm în 24 h",
+   "categorie": "probabilitati",
+   "stare": "experimental",
+   "tip": "prognozat",
+   "sursa": "ECMWF ENS",
+   "licenta": "CC BY 4.0",
+   "mentiune": "© ECMWF, prelucrat",
+   "unitate": "%",
+   "scara": 1,
+   "lipsa": -32768,
+   "emis": "2026-12-27T00:00Z",
+   "valabil": "2026-12-28T00:00Z",
+   "interval_h": 24,
+   "vechi_dupa_min": 1440,
+   "activ": true,
+   "motiv": null,
+   "limite": "Rezoluție de 0,25°."
+  },
+  {
+   "id": "arome_imgw_ploaie_3h",
+   "nume": "AROME IMGW, precipitații 3 h",
+   "categorie": "modele",
+   "stare": "experimental",
+   "tip": "prognozat",
+   "sursa": "IMGW-PIB",
+   "mentiune": "Źródłem pochodzenia danych jest IMGW-PIB; dane zostały przetworzone",
+   "unitate": "mm",
+   "interval_h": 3,
+   "domeniu": {
+    "lat_min": 47.02,
+    "lon_max": 25.77
+   },
+   "activ": true,
+   "motiv": null,
+   "limite": "Numai nordul României."
+  }
+ ]
+}
