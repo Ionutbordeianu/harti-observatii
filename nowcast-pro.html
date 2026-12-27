@@ -19,7 +19,7 @@ p,footer,small{font-size:13px;color:var(--muted)}
 p,h2,h3{margin:0 0 8px}
 h3{font-size:17px;font-weight:600;letter-spacing:-.2px;margin-bottom:12px}
 #brand{border-left:1px solid var(--line);padding-left:20px;color:var(--muted);font-size:14px}
-#status{font-weight:600;color:var(--teal)}
+#status{font-weight:600;color:var(--teal);width:170px;min-height:36px;display:flex;align-items:center}
 #status[data-tone="warn"],.old-data{color:#8f5309;font-weight:600}
 #status[data-tone="error"]{color:#a2332b}
 button,select{cursor:pointer;max-width:100%;min-height:38px;border:1px solid #c9d5db;border-radius:6px;background:#fff;color:inherit;font-weight:500;line-height:1.25;padding:7px 11px;font-family:inherit;font-size:14px}
@@ -49,8 +49,12 @@ nav button[aria-pressed=true]:after{content:"";position:absolute;inset:auto 4px 
 #geo{position:relative;background:#edf2f4;display:flex;flex-direction:column;overflow:hidden;touch-action:pan-y}
 #map{display:block;width:100%;height:clamp(465px,calc(100svh - 283px),1300px);min-height:0;cursor:crosshair;outline-offset:-2px}
 #geo:fullscreen{height:100dvh}
-#geo:fullscreen #map{height:auto;flex:1}
-#geo:fullscreen #fullscreenFreshness:not([hidden]){display:block!important;order:-3}
+#mapFrame{position:relative;min-height:0}
+#geo:fullscreen #mapFrame{flex:1;min-height:0}
+#geo:fullscreen #map{height:100%}
+#mapFrame #freshness,#mapFrame #fullscreenFreshness{position:absolute;inset:auto 0 0;max-height:40%;overflow:auto;z-index:2;box-shadow:0 -1px 5px #18364820;pointer-events:auto}
+#geo:fullscreen #freshness{display:none!important}
+#geo:fullscreen #fullscreenFreshness:not([hidden]){display:block!important}
 #satState{order:-2;font-size:12px;text-align:center;padding:5px 8px}
 #satState[data-sync=yes]{background:#e8f6f2;color:#195952;border-color:#c3dfd8}
 #split{order:-1;align-self:center;flex:none;height:26px}
@@ -61,7 +65,7 @@ nav button[aria-pressed=true]:after{content:"";position:absolute;inset:auto 4px 
 .tools .icon-button{width:40px;padding:8px}
 .icon-button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .tools button:focus-visible{outline-offset:-3px}
-#geo:has(#satState:not([hidden]),#split:not([hidden]),#fullscreenFreshness:not([hidden])) .tools{position:static;order:-1;padding:6px 10px}
+#geo:has(#satState:not([hidden]),#split:not([hidden])) .tools{position:static;order:-1;padding:6px 10px}
 #geo:not(:fullscreen):has(#satState[hidden]):has(#split[hidden]) .tools{position:absolute;padding:0}
 #legend{background:#fff;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px clamp(8px,1.1vw,20px);padding:9px 12px;border-top:1px solid var(--line);font-size:12px;color:#394e5a;font-variant-numeric:tabular-nums;flex:none}
 #legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
@@ -120,7 +124,7 @@ aside section:first-child>small:first-child{font-size:11px;letter-spacing:1.1px;
  header strong small{font-size:10px;margin-left:3px}
  .logo{width:26px;height:26px;margin-right:2px}
  header .row{gap:6px}
- #status{line-height:1.15;max-width:90px}
+ #status{line-height:1.15;width:90px;min-height:36px;max-width:90px}
  #reload{font-size:0;padding:5px 9px;min-height:36px}
  #reload:after{content:"↻";font-size:18px}
  main{margin:0;gap:12px}
@@ -197,7 +201,7 @@ aside section:first-child>small:first-child{font-size:11px;letter-spacing:1.1px;
 <div id="strip"><select id="overlay" aria-label="Suprapunere EUMETSAT"><option value="">+ Satelit</option><option value="ir">Infraroșu</option><option value="li">Fulgere LI</option><option value="rdt">Furtuni RDT</option></select>
 <select id="layout" aria-label="Mod de comparare" disabled><option value="over">Suprapus</option><option value="split">Compară</option></select>
 <label>Opacitate<input id="opacity" type="range" min="0" max="100" value="65" disabled></label></div></div>
-<div id="freshness" role="status" hidden></div><small id="satInfo" role="status"></small><div id="geo"><canvas id="map" tabindex="0" aria-label="Hartă interactivă a României. Zoom cu rotița, cu două degete sau butoanele. Trage harta pentru deplasare. Caută o localitate din toată țara."></canvas>
+<small id="satInfo" role="status"></small><div id="geo"><div id="mapFrame"><canvas id="map" tabindex="0" aria-label="Hartă interactivă a României. Zoom cu rotița, cu două degete sau butoanele. Trage harta pentru deplasare. Caută o localitate din toată țara."></canvas><div id="freshness" role="status" hidden></div><div id="fullscreenFreshness" role="status" hidden></div></div>
 <div class="tools"><div><button id="country" title="Revino la întreaga țară">România</button><button id="localities" title="Caută o localitate din România" aria-haspopup="dialog">Localități</button></div><div><button id="borderStyle" class="icon-button" aria-label="Culori contururi" title="Culori contururi" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2" fill="white"/><circle cx="16" cy="12" r="2" fill="white"/><circle cx="10" cy="19" r="2" fill="white"/></svg></button><button id="plus" class="icon-button" aria-label="Apropie" title="Apropie"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M7.5 10.5h6M10.5 7.5v6M15.5 15.5l4.5 4.5"/></svg></button><button id="minus" class="icon-button" aria-label="Depărtează" title="Depărtează"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M7.5 10.5h6M15.5 15.5l4.5 4.5"/></svg></button><button id="expand" class="icon-button" aria-label="Ecran complet" title="Ecran complet"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="expandPath" d="M9 3H3v6M15 3h6v6M21 15v6h-6M3 15v6h6"/></svg></button></div></div>
 <dialog id="localityDialog" aria-labelledby="localityTitle">
 <div class="localityHeader"><h2 id="localityTitle">Localități din România</h2><button id="closeLocalities" aria-label="Închide">×</button></div>
@@ -212,7 +216,7 @@ aside section:first-child>small:first-child{font-size:11px;letter-spacing:1.1px;
 <div class="boundaryColorRow"><label for="countyColor">Contur județe</label><input id="countyColor" type="color" value="#8b9ba4"><code id="countyHex"></code></div>
 <label class="boundaryRemember"><input id="rememberBoundaries" type="checkbox"> Păstrează culorile pentru vizitele viitoare</label>
 <p id="boundaryPersistence" role="status"></p><div class="boundaryActions"><button id="resetBoundaries">Implicit</button><button id="applyBoundaries">Gata</button></div>
-</dialog><div id="satState" hidden></div><div id="fullscreenFreshness" hidden></div><input type="range" min="5" max="95" value="50" hidden id="split" aria-label="Separator hărți"><div id="legend"></div></div>
+</dialog><div id="satState" hidden></div><input type="range" min="5" max="95" value="50" hidden id="split" aria-label="Separator hărți"><div id="legend"></div></div>
 <div id="mobile"><span id="mobileName"></span><b id="mobileVal"></b></div><div id="timeline">
 <div class="row"><b id="product"></b><small id="when"></small></div>
 <div id="scrub"><button id="prev" aria-label="Anterior">‹</button><button id="play" aria-label="Redă">▶︎</button><input type="range" min="0" max="0" value="0" id="time" aria-label="Termenul afișat"><button id="next" aria-label="Următor">›</button></div>
@@ -377,7 +381,7 @@ function cell(i){
  const c=C?.cells?.[i];selected=c?i:-1;$('details').replaceChildren();
  if(!c){const msg=document.createElement('p');msg.textContent=emptyCellMessage();$('details').append(msg);return}
  $('cell').value=i;
- for(const [k,l,u] of [['zmax','Maxim','dBZ'],['area','Suprafață','km²'],['vil','VIL','kg/m²'],['et','Vârf ecouri','km'],['mesh','MESH','mm'],['poh','POH','%'],['wg','Rafală estimată','km/h'],['kmh','Deplasare','km/h'],['dir','Direcție spre','°']])row('details',l,fmt(c[k],u));
+ for(const [k,l,u] of [['zmax','Maxim','dBZ'],['area','Suprafață','km²'],['vil','VIL','kg/m²'],['et','Vârf ecouri','km'],['mesh','MESH','mm'],['poh','POH','%'],['wg','Rafală estimată','km/h'],['kmh','Deplasare','km/h'],['dir','Direcție spre','°']])row('details',l,k==='dir'&&c.dir===null?'stă pe loc':fmt(c[k],u));
  for(const [t,,,z] of c.hist||[])row('details','Istoric radar · '+stamp(t,false),fmt(z,'dBZ'));
  for(const [t,,,r] of c.fc||[])row('details','Rază de incertitudine +'+t+' min',fmt(r,'km'));
 }
@@ -585,6 +589,14 @@ function futureIndex(list){
  return i<0?list.length-1:i;
 }
 function timelineSteps(m){return m===0?(S?.frames||[]):m===1?(M?.leads||[]):m===2?[60,180,360,480]:m===3?Array.from({length:16},(_,i)=>(i+1)*30):[]}
+function closestTime(list,target,timeOf){
+ if(!Number.isFinite(target))return undefined;
+ let best,dist=Infinity,chosen=-Infinity;
+ list.forEach((v,i)=>{const t=timeOf(v),d=Math.abs(t-target);
+  if(Number.isFinite(t)&&(d<dist||(d===dist&&t>chosen))){best=i;dist=d;chosen=t}
+ });
+ return best;
+}
 function setTimeline(m,index){
  steps=timelineSteps(m);
  const t=$('time');$('scrub').hidden=t.hidden=steps.length<2;t.max=Math.max(0,steps.length-1);
@@ -610,7 +622,7 @@ async function show(){
  field=img=gridData=null;loadedRadarKey=null;
  describeSat();
  const src=['Radar ANM · observat','NOWCAST PRO · prognozat','NOWCAST PRO · prognozat','NOWCAST PRO · estimat','Stații ANM · observat','Celule radar · estimat'][mode];
- txt('origin',src+' · '+stamp(reference));txt('when',stamp(reference));
+ txt('origin',src+' · '+referenceLabel());txt('when',referenceLabel());
  txt('position',forecast&&l&&isFinite(date(reference))?'+'+l+' min · '+stamp(new Date(+date(reference)+60000*l),false):'');
  txt('note',mode===3?'Calitatea față de radar nu reprezintă probabilitatea ploii.':forecast?'Grilă combinată 0–8 h. Intervalul 3–8 h nu este verificat la stații în evaluarea oficială.':mode===4?'Atinge un punct pentru a selecta stația.':mode===5?(C?.cells?.[selected]?'Linia punctată arată traiectoria prognozată a celulei selectate.':emptyCellMessage()+'.'):'Atinge harta pentru a citi pixelul radar.'); 
  txt('extra',forecast&&good(M?.w?.[l]?.m)?'Ponderea modelelor '+fmt(M.w[l].m*100,'%'):'');
@@ -745,7 +757,15 @@ let gal=-1;
 // Praguri operaționale ale interfeței, nu praguri de validare meteorologică.
 const AGE={radar:30,cells:30,stations:120,forecast:120,risk:360,warnings:120,sat:30,rdt:60};
 const FEEDS=['radar/frames.js','radar/mg_index.js','data/stations.js','radar/celule.js','radar/harta_ro.js','radar/avertizari.js','instabilitate/index.js'];
+const skippedFeed=Symbol('skip');let stationAttempt=-Infinity;
 const failedFeeds=new Set();let statusBase='Încarc datele…',refreshing=false,initialized=false;
+function latestRadar(){
+ return (S?.frames||[]).reduce((last,f)=>isFinite(date(f.t))&&(!last||+date(f.t)>+date(last.t))?f:last,null);
+}
+function radarHistorical(){
+ return mode===0&&isFinite(date(reference))&&isFinite(date(latestRadar()?.t))&&+date(reference)<+date(latestRadar().t);
+}
+function referenceLabel(){return stamp(reference)+(radarHistorical()?' · Istoric':'')}
 function tooOld(t,min){return isFinite(date(t))&&Date.now()-date(t)>min*60000}
 function ageText(t,min){return stamp(t)+(tooOld(t,min)?' · DATE VECHI':'')}
 function timeLabel(id,t,min,prefix,failed=false){
@@ -756,16 +776,17 @@ function timeLabel(id,t,min,prefix,failed=false){
 function freshness(){
  const forecast=mode>=1&&mode<=3;
  const expired=forecast&&isFinite(date(comparisonTime))&&+date(comparisonTime)<Date.now();
- const old=tooOld(reference,forecast?AGE.forecast:mode===0?AGE.radar:mode===4?AGE.stations:AGE.cells);
+ const freshnessReference=mode===0?latestRadar()?.t:reference;
+ const old=tooOld(freshnessReference,forecast?AGE.forecast:mode===0?AGE.radar:mode===4?AGE.stations:AGE.cells);
  const allExpired=forecast&&!!steps.length&&isFinite(date(reference))&&+date(reference)+60000*Math.max(...steps)<Date.now();
  const relevant=forecast?[FEEDS[0],FEEDS[1]]:mode===0?[FEEDS[0]]:mode===4?[FEEDS[2]]:[FEEDS[3]];
  const failed=relevant.some(f=>failedFeeds.has(f));
  const notes=[];
  if(allExpired)notes.push('PROGNOZĂ EXPIRATĂ · toate termenele sunt în trecut');
  else if(expired)notes.push('PROGNOZĂ EXPIRATĂ · termenul selectat este în trecut');
- if(old)notes.push((forecast?'EMITERE VECHE':'DATE VECHI')+' · '+stamp(reference));
+ if(old)notes.push((forecast?'EMITERE VECHE':mode===0?'DATE VECHI · ultimul cadru radar':'DATE VECHI')+' · '+stamp(freshnessReference));
  if(failed)notes.push('Actualizare nereușită · verifică ora datelor afișate');
- for(const id of ['freshness','fullscreenFreshness']){const el=$(id);el.hidden=!notes.length;txt(id,notes.join(' | '))}
+ for(const id of ['freshness','fullscreenFreshness']){const el=$(id);el.hidden=!notes.length;const message=notes.join(' | ');if(el.textContent!==message)txt(id,message)}
  const status=$('status'),ready=statusBase==='Date publicate';
  txt('status',ready?(expired||allExpired?'Prognoză expirată':old?'Date vechi':failed?'Actualizare nereușită':statusBase):statusBase);
  status.dataset.tone=expired||allExpired||old||failed?'warn':/lipsă|indisponibil/i.test(statusBase)?'error':ready?'ok':'';
@@ -773,9 +794,9 @@ function freshness(){
 function setStatus(value){statusBase=value;freshness()}
 function refreshAge(){
  if(reference){
-  txt('when',stamp(reference));
+  txt('when',referenceLabel());
   const tag=$('origin').textContent.split(' · ').slice(0,2).join(' · ');
-  txt('origin',tag+' · '+stamp(reference))
+  txt('origin',tag+' · '+referenceLabel())
  }
  freshness();describeSat();
  timeLabel('obsTime',hr,AGE.stations,'ANM · observat · ',failedFeeds.has(FEEDS[2]));
@@ -807,11 +828,17 @@ function populatePanels(stationID,cellID){
 async function refreshData(){
  if(refreshing)return;refreshing=true;
  try{
-  const received=await Promise.all(FEEDS.map(p=>read(p).catch(()=>null)));
+  const received=await Promise.all(FEEDS.map((p,i)=>{
+   // Geometry is immutable for this session after a valid load. Retry a failed initial load.
+   if(i===4&&R)return skippedFeed;
+   // Stations update separately: one attempt per ten minutes; failures retain the previous data.
+   if(i===2){const now=Date.now();if(now-stationAttempt<600000)return skippedFeed;stationAttempt=now}
+   return read(p).catch(()=>null);
+  }));
   // Capture UI state at completion, not at request start (the user may have changed layers).
-  const old=[S,M,O,C,R,A,I],oldMode=mode,oldStep=steps[+$('time').value],wasLatest=mode===0&&+$('time').value===steps.length-1;
+  const old=[S,M,O,C,R,A,I],oldMode=mode,oldStep=steps[+$('time').value],wasLatest=mode===0&&+$('time').value===steps.length-1,wasPlaying=playing,oldValid=oldMode>=1&&oldMode<=3&&good(oldStep)?+date(M?.issue)+60000*oldStep:oldMode===0?+date(oldStep?.t):NaN;
   const stationID=O?.st?.[+$('station').value]?.[0],cellID=C?.cells?.[selected]?.id;
-  const next=received.map((v,i)=>{if(v===null){failedFeeds.add(FEEDS[i]);return old[i]??null}failedFeeds.delete(FEEDS[i]);return v});
+  const next=received.map((v,i)=>{if(v===skippedFeed)return old[i];if(v===null){failedFeeds.add(FEEDS[i]);return old[i]??null}failedFeeds.delete(FEEDS[i]);return v});
   const changed=next.map((v,i)=>JSON.stringify(v)!==JSON.stringify(old[i]));
   if(changed[1]&&next[1]?.key!==M?.key){mg=null;mgKey=null}
   [S,M,O,C,R,A,I]=next;
@@ -822,11 +849,19 @@ async function refreshData(){
    if(changed[2]||changed[3]||changed[5]||changed[6])populatePanels(stationID,cellID);
    const relevant=changed[4]||(oldMode===0?changed[0]:oldMode<=3?changed[0]||changed[1]:oldMode===4?changed[2]:changed[3]);
    if(relevant||statusBase==='Grilă lipsă · reîncarcă'){
-    // Reconcile timeline/current key. A new data issue pauses playback to avoid mixing frames.
-    pause();let index;
-    if(oldMode===0&&!wasLatest){const i=timelineSteps(0).findIndex(f=>f.key===oldStep?.key);if(i>=0)index=i}
-    else if(oldMode>=1&&oldMode<=3&&old[1]?.key===M?.key){const i=timelineSteps(oldMode).indexOf(oldStep);if(i>=0)index=i}
+    // During playback preserve the current logical frame, even when it was the last.
+    // In live/manual mode follow the newest radar only if the user was already at the newest.
+    let index;
+    const list=timelineSteps(oldMode);
+    if(oldMode===0&&(!wasLatest||wasPlaying)){
+     const i=list.findIndex(f=>f.key===oldStep?.key);
+     index=i>=0?i:closestTime(list,oldValid,f=>+date(f.t));
+    }else if(oldMode>=1&&oldMode<=3){
+     const issue=+date(M?.issue);
+     index=closestTime(list,oldValid,l=>issue+60000*l);
+    }
     setTimeline(oldMode,index);
+    if(playing&&steps.length<2)pause();
     if(oldMode===4&&O?.st?.length){const st=O.st[+$('station').value];point=st.slice(2,4);txt('place',st[1]);}
     if(oldMode===5){const c=C?.cells?.[selected];point=c?[c.lon,c.lat]:national;txt('place',c?'Celula '+c.id:'Celule convective');}
     show();

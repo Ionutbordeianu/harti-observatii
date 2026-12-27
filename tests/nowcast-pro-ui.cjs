@@ -28,9 +28,15 @@ function binary(fields){
  return zlib.gzipSync(b);
 }
 const radar = frames.map((f,i)=>binary({dbz:[2,[20,21,22,23,80+i*4,-32767,-32768,27,28]],cls:[1,[0,1,2,3,3,3,0,3,3]]}));
-const mg = binary(Object.fromEntries(forecast.leads.map((lead,i)=>['f'+lead,[100,[0,9,10,20,10+i*20,-32767,50,100,200]]])));
+function forecastGrid(f,updated=false){
+ const fields=Object.fromEntries(f.leads.map((lead,i)=>['f'+lead,[100,[0,9,10,20,updated?120:10+i*20,-32767,50,100,200]]]));
+ for(const lead of [60,180,360,480])fields['a'+lead]=[10,[0,1,2,3,10,15,20,30,40]];
+ for(let lead=30;lead<=480;lead+=30)fields['q'+lead]=[100,[0,1,2,3,10,15,20,30,40]];
+ return binary(fields);
+}
+const mg = forecastGrid(forecast);
 const newForecast={...forecast,issue:times[2],key:frames[2].key};
-const newMg=binary(Object.fromEntries(forecast.leads.map(lead=>['f'+lead,[100,[0,9,10,20,120,-32767,50,100,200]]])));
+const newMg=forecastGrid(newForecast,true);
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4//9/AwAJfAN+TrsbXQAAAABJRU5ErkJggg==','base64');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
@@ -40,7 +46,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  try{
  for(const [name,opts] of [['desktop',{viewport:{width:1440,height:900}}],['mobil',{viewport:{width:393,height:852},deviceScaleFactor:2,isMobile:true,hasTouch:true}]]){
   const cx=await browser.newContext({...opts,locale:'ro-RO',timezoneId:'Europe/Bucharest'});
-  let cellCase='empty',errors=[],satelliteTime=times[2],newEmission=false,failMetadata=false,metaRequests=0;
+  let cellCase='empty',errors=[],satelliteTime=times[2],newEmission=false,failMetadata=false,metaRequests=0,stationRequests=0,mapRequests=0,extraFrames=[];
   const radarFailures=new Set(),frameRequests={};
   await cx.route(root+'**',async route=>{
    const f=new URL(route.request().url()).pathname.split('/harti-observatii/')[1];
@@ -48,10 +54,16 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     if(cellCase==='missing')return route.fulfill({status:404});
     return route.fulfill({body:'const CELULE='+JSON.stringify({t:times[2],cells:cellCase==='active'?[cell,other]:[]})+';'});
    }
-   if(f==='radar/frames.js'){metaRequests++;if(failMetadata)return route.fulfill({status:503})}
+   if(f==='radar/frames.js'){
+    metaRequests++;if(failMetadata)return route.fulfill({status:503});
+    return route.fulfill({body:'const DATA='+JSON.stringify({...fixtureGeometry,frames:[...extraFrames,...frames].sort((a,b)=>a.t.localeCompare(b.t))})+';'});
+   }
+   if(f==='data/stations.js')stationRequests++;
+   if(f==='radar/harta_ro.js')mapRequests++;
    if(f==='radar/mg_index.js')return route.fulfill({body:'const DATA='+JSON.stringify(newEmission?newForecast:forecast)+';'});
    if(f in metadata)return route.fulfill({body:'const DATA='+JSON.stringify(metadata[f])+';'});
    if(f==='radar/mg_ultima.dat')return route.fulfill({body:newEmission?newMg:mg,contentType:'application/octet-stream'});
+   if(extraFrames.some(x=>f===`radar/${x.key}_C.dat`))return route.fulfill({body:radar[0],contentType:'application/octet-stream'});
    const i=frames.findIndex(x=>f===`radar/${x.key}_C.dat`);
    if(i>=0){frameRequests[i]=(frameRequests[i]||0)+1;await sleep(180);if(radarFailures.has(i))return route.fulfill({status:404});return route.fulfill({body:radar[i],contentType:'application/octet-stream'})}
    return route.fulfill({status:404});
@@ -115,7 +127,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   assert.match(await text('value'),/Date lipsă/);assert.match(await text('details'),/Date lipsă/);assert.equal(await text('status'),'Date lipsă');
   cellCase='active';await open();await select('Celule');
   assert.match(await text('value'),/47,5 dBZ/);assert.match(await text('details'),/8,2 mm/);
-  assert.match(await text('details'),/Direcție spre\s*lipsă/);
+  assert.match(await text('details'),/Direcție spre\s*stă pe loc/);
   assert.equal(await pg.locator('#chart button').count(),3);
   assert.match(await text('chartTitle'),/reflectivitate observată/);
   assert.match(await text('details'),/Rază de incertitudine \+30 min\s*9 km/);
@@ -211,9 +223,59 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   await pg.getByRole('button',{name:'Celule',exact:true}).click();await settled();
   assert.match(await text('value'),/Nicio celulă detectată · date vechi/);assert.equal(await text('status'),'Date vechi');
   await pg.getByRole('button',{name:'Stații',exact:true}).click();await settled();assert.equal(await text('status'),'Date vechi');
+  // N1: a genuinely old historical frame is neutral while the latest source is fresh.
+  await pg.clock.setFixedTime(new Date('2026-12-27T06:46Z'));await open();
+  extraFrames=[{t:'2026-12-27T05:30Z',key:'202612270530'}]; // synthetic earlier time with fixture payload
+  await pg.evaluate(()=>refreshData());
+  await select('Radar');await slide(0);
+  assert.match(await text('when'),/Istoric/);assert.equal(await pg.locator('#freshness').isHidden(),true);
+  const geom=()=>pg.locator('#map').boundingBox();
+  const stable=await geom();
+  await pg.clock.setFixedTime(new Date('2026-12-27T07:17Z'));await pg.evaluate(()=>refreshAge());
+  assert.match(await text('freshness'),/DATE VECHI · ultimul cadru radar/);
+  assert.match(await text('freshness'),/06:45 UTC/);
+  assert.deepEqual(await geom(),stable);
+  await pg.clock.setFixedTime(new Date('2026-12-27T06:46Z'));await pg.evaluate(()=>refreshAge());
+  assert.deepEqual(await geom(),stable);assert.match(await text('when'),/Istoric/);
+  // Same stability in fullscreen.
+  await pg.click('#expand');await pg.waitForFunction(()=>document.fullscreenElement?.id==='geo');
+  const full=await geom();
+  await pg.clock.setFixedTime(new Date('2026-12-27T07:17Z'));await pg.evaluate(()=>refreshAge());
+  assert.equal(await pg.locator('#fullscreenFreshness').isVisible(),true);assert.deepEqual(await geom(),full);
+  await pg.clock.setFixedTime(new Date('2026-12-27T06:46Z'));await pg.evaluate(()=>refreshAge());assert.deepEqual(await geom(),full);
+  await pg.click('#expand');await pg.waitForFunction(()=>!document.fullscreenElement);
+  extraFrames=[];await pg.evaluate(()=>refreshData());await select('Ploaie 0–8 h');
+  const stableForecast=await geom();
+  await pg.clock.setFixedTime(new Date('2026-12-27T15:40Z'));await pg.evaluate(()=>refreshAge());
+  assert.equal(await pg.locator('#freshness').isVisible(),true);assert.deepEqual(await geom(),stableForecast);
+  await pg.clock.setFixedTime(new Date('2026-12-27T06:46Z'));await pg.evaluate(()=>refreshAge());
+  // N2: preserve absolute valid time, not the initial future step, for all forecast layers.
+  for(const [layer,lead] of [['Ploaie 0–8 h',360],['Calitate',180],['Cumul',180]]){
+   newEmission=false;await pg.evaluate(()=>refreshData());await select(layer);
+   const i=await pg.evaluate(lead=>steps.indexOf(lead),lead);await slide(i);
+   newEmission=true;await pg.evaluate(()=>refreshData());await ready();
+   assert.equal(await pg.evaluate(()=>steps[+$('time').value]),lead,layer);
+  }
+  newEmission=false;await pg.evaluate(()=>refreshData());await select('Radar');
+  await slide(1);await pg.click('#play');await pg.waitForFunction(()=>playing&&loadedRadarKey!==null);
+  const oldPlayId=await pg.evaluate(()=>playId);
+  await pg.clock.setFixedTime(new Date('2026-12-27T06:51Z'));
+  extraFrames=[{t:'2026-12-27T06:50Z',key:'202612270650'}];
+  await pg.evaluate(()=>refreshData());await pg.waitForFunction(()=>playing&&!!img);
+  assert.equal(await pg.evaluate(()=>playId),oldPlayId);assert.equal(await pg.locator('#play').getAttribute('aria-label'),'Pauză');
+  const activeKey=await pg.evaluate(()=>steps[+$('time').value]?.t);
+  await pg.waitForFunction(t=>playing&&steps[+$('time').value]?.t!==t&&!!img,activeKey);
+  await pg.click('#play');extraFrames=[];await pg.evaluate(()=>refreshData());
+  // R10: no repeated geometry; station requests once per 10 minutes.
+  await pg.clock.setFixedTime(new Date('2026-12-27T06:46Z'));await open();
+  const mapN=mapRequests,stationN=stationRequests;
+  for(let i=1;i<10;i++){await pg.clock.setFixedTime(new Date(Date.parse('2026-12-27T06:46Z')+i*60000));await pg.evaluate(()=>refreshData())}
+  assert.equal(mapRequests,mapN);assert.equal(stationRequests,stationN);
+  await pg.clock.setFixedTime(new Date('2026-12-27T06:56Z'));await pg.evaluate(()=>refreshData());
+  assert.equal(mapRequests,mapN);assert.equal(stationRequests,stationN+1);
   // B2: timer accelerat, nu apel direct; emisie nouă și revenire după 503.
   await pg.addInitScript(()=>{const interval=window.setInterval;window.setInterval=(f,ms,...a)=>interval(f,ms===60000?100:ms,...a)});
-  await pg.clock.setFixedTime(new Date('2026-12-27T06:46Z'));await open();
+  newEmission=false;await pg.clock.setFixedTime(new Date('2026-12-27T06:46Z'));await open();
   const before=metaRequests;newEmission=true;
   await pg.waitForFunction(()=>M?.key==='202612270645'&&!!img&&$('status').textContent==='Date publicate'&&steps[+$('time').value]===10);
   assert.match(await text('value'),/1,2 mm\/h/);assert.ok(metaRequests>before);
@@ -221,7 +283,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   assert.match(await text('value'),/1,2 mm\/h/);
   failMetadata=false;await pg.waitForFunction(()=>$('freshness').hidden);
   assert.deepEqual(errors,[]);await overflow();
-  console.log(name+': OK — zoom național, căutare, contururi/persistență, B1–B4, fullscreenchange, cache plafonat și reîmprospătare; suite inițiale: celule 0/lipsă/active, praguri, dBZ, simboluri, sincronizare, animații radar și prognoză, fără depășire orizontală sau erori JS');
+  console.log(name+': OK — zoom național, căutare, contururi/persistență, B1–B4, fullscreenchange, cache plafonat, N1/N2/R2/R10 și reîmprospătare; suite inițiale: celule 0/lipsă/active, praguri, dBZ, simboluri, sincronizare, animații radar și prognoză, fără depășire orizontală sau erori JS');
   await cx.close();
  }
  }finally{await browser.close();server.close()}
