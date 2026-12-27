@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  BAZA: "51948144766"
+  BAZA: "52069207265"
 jobs:
   bilant:
     runs-on: ubuntu-latest
@@ -85,4 +85,4 @@ jobs:
       - name: WIS2 activ, față de mesajele originale
         if: ${{ !cancelled() }}
         run: pip install --quiet eccodes && git clone -q --depth 1 -b gh-pages https://github.com/Ionutbordeianu/harti-observatii.git _pagini && cp _proba/verifica_activare.py . && python -u verifica_activare.py _pagini
-# rulat 2026-12-27T17:51:57Z
+# rulat 2026-12-27T18:10:04Z
