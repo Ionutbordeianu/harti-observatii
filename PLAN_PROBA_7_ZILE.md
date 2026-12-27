@@ -1,6 +1,6 @@
 # Proba de șapte zile: dimensionarea infrastructurii
 
-27.12.2026, actualizat la 16:15. **Proba a pornit la 27.12.2026, 16:30, și se oprește singură la 03.01.2027, 16:30** (ora României), în depozitul public `nowcast-proba`, commit 028d67d39b1f9aa60ed583fbb0fed9d6dfe692b6. Primele rulări: 52123262469, 52123265129, 52123556515. Nimic nu este contractat. Obiectivul celor 134 de produse rămâne neschimbat.
+27.12.2026, actualizat la 18:30, după auditul ChatGPT 8122605816. **Proba a pornit la 27.12.2026, 16:30, și se oprește singură la 03.01.2027, 16:30** (ora României), în depozitul public `nowcast-proba`, commit 028d67d39b1f9aa60ed583fbb0fed9d6dfe692b6. Primele rulări: 52123262469, 52123265129, 52123556515. **Abatere de la plan:** programările GitHub nu au pornit nicio rulare în primele două ore, deci un job ține ritmul (`lant.sh`), rămânând la cel mult două joburi simultan. Nimic nu este contractat. Obiectivul celor 134 de produse rămâne neschimbat.
 
 ## 1. Ce trebuie să aflăm
 
@@ -76,25 +76,31 @@ Laptopul nu trebuie ținut deschis permanent. Colectarea rulează pe GitHub; la 
 
 ### Programul de copiere pe E:
 
-`arhiva-e/arhiva_e.ps1`, pornit cu `porneste.cmd`. Lucrează numai în `E:\NOWCAST_ARHIVA`. **Nu are nicio comandă de ștergere.** Verifică SHA-256 față de GitHub, apoi sumele din interiorul arhivei și scrie `INVENTAR.csv`. Jetonul GitHub rămâne în programul `gh` de pe laptop.
+`arhiva-e/`, pornit cu `porneste.cmd`. Fără comenzi de ștergere. După corecțiile B44-P1…P4:
 
-Probat pe Windows, rularea 52118903200: aduce 25 de copii și le verifică, nu aduce a doua oară ce există, semnalează un fișier stricat fără să-l atingă, refuză la limita de spațiu și la spațiul liber minim, se oprește dacă lipsește partiția, lasă neatinse fișierele străine și aduce corect o copie completă de 2,54 GB. Pe laptopul proprietarului nu a rulat încă.
+- **Registru permanent** (`REGISTRU.json`), înlocuit atomic, cu varianta dinainte alături. Un artefact expirat sau dispărut de pe GitHub rămâne în registru. Stările de pe GitHub și de pe disc sunt separate; un exemplar pierdut apare ca gol.
+- **O singură pornire pe partiție.** Spațiul se verifică înaintea fiecărei scrieri și în timpul transferului, cu 32 MB rezervați pentru registru. Pragurile se pot numai înăspri. Legăturile (junction, symlink) și căile din afara arhivei sunt refuzate.
+- **Reluare reală** de la octetul ajuns; rezultatul se acceptă numai după SHA-256 pe tot fișierul.
+- **Ordinea este după expirare.** O dublură se sare numai pe ID și numai dacă exemplarul ei este deja pe E:, bun.
+- **Trei stări diferite:** SHA exterior, manifest intern, restaurare. `-Restaurare` probează revenirea; `-Suport2` face al doilea exemplar, pe alt disc.
+
+Teste pe Windows: 33 trec (rularea 52133250337). Repetiție completă pe date reale (52131823767): 11,74 GB aduși și verificați, iar **toate cele cinci copii complete s-au restaurat pe Windows**. Pe laptopul proprietarului nu a rulat încă.
 
 ### Retenția pe termen lung
 
 |Clasă|Regulă|
 |---|---|
-|orele originale de precipitații, episoade, validare, evaluare, manifeste, originale, copii de restaurare|nu se propun niciodată pentru ștergere|
-|copii complete|ultimele 2 rămân mereu; una mai veche numai dacă datele ei unice sunt verificate în altă parte|
-|derivate (hărți, cumule)|numai dacă originalul este în arhivă și refacerea a dat **același SHA-256**|
+|orele originale, episoade, validare, evaluare, manifeste, originale, copii de restaurare|nu se propun niciodată|
+|copii complete|ultimele 2 fișiere și ultimele 2 conținuturi distincte nu apar în nicio listă; o copie mai veche numai cu dovezi legate de SHA-256: restaurare, alt exemplar întreg pe alt suport, fiecare fișier unic păstrat dublu|
+|derivate|numai cu dovada refacerii identice: algoritm la commit fix, mediu, toate dependențele în arhivă|
 |temporare|după 7 zile|
-|`.part`|după 48 h|
-|dubluri|același SHA-256, aceeași mărime, aceeași clasă; la clasele protejate, numai cu acordul proprietarului|
-|dată, sumă sau clasă lipsă|se păstrează|
+|`.part`|după 48 h de la ultima modificare și numai dacă este declarat inactiv|
+|dubluri|rămâne un exemplar din mulțimea **finală**; dacă unul este protejat, numai cu acord|
+|un rând nevalid sau inventar incomplet|niciun plan și zero octeți liberi declarați|
 
-Regulile sunt în `retentie_locala.py`, ramura `retentie-stocare`, **numai simulare**: modulul nu poate șterge. Pe inventarul real: 11,46 GB, nivel normal, nicio propunere automată; 61 de fișiere protejate au o singură copie.
+`retentie_locala.py`, ramura `retentie-stocare`, commit `943e3ee10830f7a2198dafe9ecce619962dd2d79`, **numai simulare**; rezultatul nu este o listă autorizată. 90 de teste trec (52133250311), inclusiv 3 000 de inventare aleatoare.
 
-Cumulele nu se mai arhivează pe termen lung: se refac din ore. Condiția este ca refacerea identică să fie probată pentru fiecare versiune a codului. Creșterea estimată scade de la circa 30 la circa 14 GB pe an.
+Cumulele nu se mai arhivează pe termen lung dacă refacerea lor din ore este probată identică pentru versiunea respectivă a codului.
 
 ## 4. Cum se izolează proba
 
@@ -170,12 +176,17 @@ Lista completă, pe fiecare artefact: `inventar/LISTA_ARTEFACTE.csv`. Dovezi: ru
 
 **Memoria cache nu a putut fi inventariată:** accesul este refuzat atât sesiunii Claude, cât și conectorului ChatGPT. Proprietarul o vede la „Actions → Caches”. Nu se șterge nimic de acolo: este starea radarului.
 
-### Descoperirea importantă
+### Orele care nu mai există în arhiva activă (B44-D1)
 
-- Arhiva orară a producției păstrează numai circa 12 zile. **10 822 de ore-stație, 9 989 cu ploaie cunoscută (12–15 decembrie), nu mai există decât în copii.** Nu sunt dubluri și nu se pot descărca din nou.
-- Toate orele din copiile complete se găsesc și în copiile de evaluare, fără nicio contradicție: 50 045 de ore-stație.
-- Ultima copie este din 27.12, ora 06 UTC. **Fără o copie nouă până la 5 ianuarie, încep să se piardă definitiv ore.**
-- Copiile complete **nu** sunt redundante: fiecare are 0,64–1,65 GB de fișiere unice, mai ales cadre radar. Fără comprimare, cele cinci au 12,12 GB, dintre care 5,90 GB conținut diferit.
+Arhiva activă păstrează circa 12 zile. Orele mai vechi existau numai în copii.
+
+- **Arhivă permanentă:** ramura `arhiva-ore`, commit `4ffc8e5445df8d3983e745646e560f6dda593591`: 51 454 de ore-stație, 12–27 decembrie, circa 0,4 MB. Nu expiră și nu alimentează site-ul. Conține și cele 10 822 de înregistrări semnalate; la ora scrierii lipseau din arhiva activă 11 140, fiindcă fereastra înaintează.
+- **Egalitatea valorilor:** la toate cele cinci copii complete, fiecare rând este identic cu cel din copiile de evaluare, pe toate coloanele: 0 diferite, 0 absente. Între toate cele 36 de surse: nicio oră cu două variante.
+- **Ploaia la cele 11 140:** 9 248 zero măsurat, 1 057 pozitivă, 835 lipsă. Lipsa rămâne lipsă.
+- **Verificare:** arhiva, citită înapoi de pe ramură, a fost comparată din nou cu toate sursele: 1 411 828 de rânduri, 0 neregăsite sau diferite (rularea 52133978550).
+- Precizare: „9 989 cu ploaie” din raportul anterior însemna valoare cunoscută, nu ploaie pozitivă.
+
+Următoarea completare: 4 ianuarie.
 
 ### Copiile complete
 
@@ -191,38 +202,24 @@ Lista completă, pe fiecare artefact: `inventar/LISTA_ARTEFACTE.csv`. Dovezi: ru
 
 17850171253 și 17880928976 sunt folosite direct de probele WIS2 (`integral_wis2.yml`, `izolare_wis2.yml`, `meteo3.yml`). După retragerea lor, acele probe nu se mai pot repeta de pe GitHub.
 
-### Propuse pentru ștergere, după acordul ChatGPT și al proprietarului
+### Ștergerea aprobată de proprietar la 27.12, ora 17:14
 
-|Artefact|Nume|Octeți|Motiv|Rămâne|
-|---|---|---|---|---|
-|17835077627|copie_evaluare|5 148 613|conținut identic, fișier cu fișier|17834372778|
-|17917533330|copie_evaluare|8 029 063|la fel|17917617132|
-|17918866233|copie_evaluare|8 029 063|la fel|17917617132|
-|17919248985|copie_evaluare|8 029 345|la fel|17919474778|
-|17844053709|meteograma-desktop-mobil|297 990|la fel; expiră la 28.12|17848242488|
-|17845452254|meteograma-desktop-mobil|297 990|la fel|17848242488|
-|17848466970|meteograma-desktop-mobil|297 990|la fel|17848242488|
-|17867643365|poze|15 629 859|36 de capturi de ecran, temporare|—|
-|**8 artefacte**||**45 759 913**|||
+Șapte artefacte, 30 130 054 B: 17835077627, 17917533330, 17918866233, 17919248985, 17844053709, 17845452254, 17848466970. **Condiția:** numai după salvarea și verificarea exemplarelor păstrate, conform auditului: pe E: și pe al doilea suport. Laptopul nu este disponibil, deci **condiția nu este îndeplinită și nu s-a șters nimic**. Cele trei capturi expiră singure la 28.12.
 
-Dublurile de evaluare aparțin unei clase protejate, deci cer acordul explicit pe ID. **Până acum nu s-a șters nimic; spațiu recuperat: 0.**
+17867643365 (36 de capturi unice) și toate cele cinci copii complete rămân.
 
-A doua etapă, numai după ce copiile sunt verificate pe E: și există o a doua copie: cele patru copii complete mai vechi, 8 705 875 883 B. Ultima, 17922561889, rămâne și pe GitHub.
-
-Depozitul este public, deci ștergerea nu aduce o economie de bani demonstrată. Câștigul este ordinea și mutarea datelor înainte de expirare.
+**Exemplare care ar fi expirat:** 17848242488 (28.12), 17867643365 (8.01), `banca-*` și `rezultat` (12–13.01) au fost copiate neschimbate, cu ZIP-ul original, în artefactul 17983747806, valabil până la 27.03.2027 (rularea 52128781953).
 
 ### Ordinea
 
-1. Proprietarul rulează programul pe laptop și trimite `INVENTAR.csv`.
-2. ChatGPT confirmă lista pe ID-uri.
-3. Datele protejate se copiază pe un al doilea suport.
-4. Proprietarul scrie acordul de ștergere, cu ID-urile.
-5. Se șterg numai artefactele, nu rulările și nici jurnalele. Se verifică înainte și după.
+1. Proprietarul rulează programul pe laptop: aducere, `-Restaurare`, `-Suport2`.
+2. Trimite `INVENTAR.csv`; ChatGPT confirmă exemplarele păstrate.
+3. Se șterg numai cele 7 ID-uri, nu rulările și nici jurnalele. Se verifică înainte și după.
 
 ## 10. Aprobări
 
 Date de proprietar la 27.12: crearea depozitului de probă, pornirea probei, inventarierea și mutarea copiilor pe E:.
 
-Încă necesare: lista de ștergeri pe ID-uri; opțional, cheia EUMETSAT ca secret în depozitul de probă; după raport și auditul final, orice activare în producție.
+Încă necesare: opțional, cheia EUMETSAT ca secret în depozitul de probă; după raport și auditul final, orice activare în producție.
 
 Surse: [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits), [GitHub Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [Cloudflare Pages](https://developers.cloudflare.com/pages/platform/limits/), [Cloudflare R2](https://developers.cloudflare.com/r2/pricing/), [alerte și limite Cloudflare](https://developers.cloudflare.com/billing/manage/budget-alerts/).
