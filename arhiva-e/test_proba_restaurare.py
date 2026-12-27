@@ -1,6 +1,7 @@
-import hashlib, io, os, subprocess as sp, tarfile, tempfile, unittest, zipfile
+import hashlib, io, os, subprocess as sp, sys, tarfile, tempfile, unittest, zipfile
 from compression import zstd
 import proba_restaurare as P
+sys.stdout.reconfigure(encoding="utf-8")
 S = lambda b: hashlib.sha256(b).hexdigest()
 
 
@@ -43,7 +44,7 @@ class Restaurare(unittest.TestCase):
         for i, k in enumerate((dict(schimba={"stare.tar.zst": tar(self.st[:1])}), dict(schimba={"stare.tar.zst": tar([self.st[0], ("qpe/1.npy", b"abd")])}), dict(schimba={"stare.tar.zst": tar(self.st + [("plus", b"1")])}), dict(schimba={"stare.tar.zst": tar(self.st + self.st[:1])}),
                                dict(schimba={"stare.sha256": b""}), dict(schimba={h + "pages.tar.zst": tar(self.pag[1:])}), dict(schimba={h + "pages.tree": b"0" * 40}), dict(schimba={h + "main.sha": b"0" * 40}), dict(schimba={h + "main.bundle": self.bundle[:-30]}),
                                dict(nemanifest=(h + "pages.sha",)), dict(sterse=(h + "pages.sha",)), dict(schimba={"stare.tar.zst": tar(self.st)[:-9]}))):
-            with self.assertRaises(Exception, msg=i): P.proba(*self.face(**k))
+            with self.assertRaises((AssertionError, sp.CalledProcessError, zstd.ZstdError, tarfile.TarError, EOFError), msg=i): P.proba(*self.face(**k))
         p, _ = self.face()
         with self.assertRaises(AssertionError): P.proba(p, "0" * 64)
 

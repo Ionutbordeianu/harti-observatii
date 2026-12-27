@@ -7,7 +7,7 @@ permissions:
   contents: read
 env:
   UI: c1e6666b1818690162fe11cff6d271a6d3483972
-  CUM: 87e63ca8ce03ae4f972f8d8c276cc9f0f9f1bb41
+  CUM: 943e3ee10830f7a2198dafe9ecce619962dd2d79
 jobs:
   cumule:
     runs-on: ubuntu-latest
