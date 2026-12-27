@@ -27,8 +27,10 @@ function binary(fields){
  let off=8+h.length;for(const [, [, values]] of entries)for(const v of values){b.writeInt16LE(v,off);off+=2}
  return zlib.gzipSync(b);
 }
-const radar = frames.map((f,i)=>binary({dbz:[2,[20,21,22,23,80+i*4,-32767,26,27,28]],cls:[1,[3,3,3,3,3,3,0,3,3]]}));
+const radar = frames.map((f,i)=>binary({dbz:[2,[20,21,22,23,80+i*4,-32767,-32768,27,28]],cls:[1,[0,1,2,3,3,3,0,3,3]]}));
 const mg = binary(Object.fromEntries(forecast.leads.map((lead,i)=>['f'+lead,[100,[0,9,10,20,10+i*20,-32767,50,100,200]]])));
+const newForecast={...forecast,issue:times[2],key:frames[2].key};
+const newMg=binary(Object.fromEntries(forecast.leads.map(lead=>['f'+lead,[100,[0,9,10,20,120,-32767,50,100,200]]])));
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4//9/AwAJfAN+TrsbXQAAAABJRU5ErkJggg==','base64');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
@@ -38,17 +40,20 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  try{
  for(const [name,opts] of [['desktop',{viewport:{width:1440,height:900}}],['mobil',{viewport:{width:393,height:852},deviceScaleFactor:2,isMobile:true,hasTouch:true}]]){
   const cx=await browser.newContext({...opts,locale:'ro-RO',timezoneId:'Europe/Bucharest'});
-  let cellCase='empty',errors=[],satelliteTime=times[2];
+  let cellCase='empty',errors=[],satelliteTime=times[2],newEmission=false,failMetadata=false,metaRequests=0;
+  const radarFailures=new Set(),frameRequests={};
   await cx.route(root+'**',async route=>{
    const f=new URL(route.request().url()).pathname.split('/harti-observatii/')[1];
    if(f==='radar/celule.js'){
     if(cellCase==='missing')return route.fulfill({status:404});
     return route.fulfill({body:'const CELULE='+JSON.stringify({t:times[2],cells:cellCase==='active'?[cell,other]:[]})+';'});
    }
+   if(f==='radar/frames.js'){metaRequests++;if(failMetadata)return route.fulfill({status:503})}
+   if(f==='radar/mg_index.js')return route.fulfill({body:'const DATA='+JSON.stringify(newEmission?newForecast:forecast)+';'});
    if(f in metadata)return route.fulfill({body:'const DATA='+JSON.stringify(metadata[f])+';'});
-   if(f==='radar/mg_ultima.dat')return route.fulfill({body:mg,contentType:'application/octet-stream'});
+   if(f==='radar/mg_ultima.dat')return route.fulfill({body:newEmission?newMg:mg,contentType:'application/octet-stream'});
    const i=frames.findIndex(x=>f===`radar/${x.key}_C.dat`);
-   if(i>=0){await sleep(100);return route.fulfill({body:radar[i],contentType:'application/octet-stream'})}
+   if(i>=0){frameRequests[i]=(frameRequests[i]||0)+1;await sleep(180);if(radarFailures.has(i))return route.fulfill({status:404});return route.fulfill({body:radar[i],contentType:'application/octet-stream'})}
    return route.fulfill({status:404});
   });
   await cx.route('https://view.eumetsat.int/**',route=>{
@@ -56,10 +61,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    return route.fulfill({body:png,contentType:'image/png'});
   });
   const pg=await cx.newPage();pg.on('pageerror',e=>errors.push(e.message));
+  await pg.clock.setFixedTime(new Date(times[2]));
   const ready=()=>pg.waitForFunction(()=>document.getElementById('status').textContent==='Date publicate');
+  const settled=()=>pg.waitForFunction(()=>!/Încarc/.test($('status').textContent));
   const select=async name=>{await pg.getByRole('button',{name,exact:true}).click();await ready()};
   const text=id=>pg.locator('#'+id).textContent();
-  const open=async()=>{await pg.goto('http://127.0.0.1:'+server.address().port);await ready()};
+  const open=async()=>{await pg.goto('http://127.0.0.1:'+server.address().port);await settled()};
   const slide=async i=>{await pg.locator('#time').evaluate((e,i)=>{e.value=i;e.dispatchEvent(new Event('input'))},i);await ready()};
   const overflow=async()=>assert.equal(await pg.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
   await open();await select('Celule');
@@ -92,10 +99,17 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   await pg.click('#play');await pg.waitForFunction(()=>+$('time').value!==3&&$('status').textContent==='Date publicate');await pg.click('#play');
   const pausedForecast=await pg.inputValue('#time');await pg.waitForTimeout(1000);assert.equal(await pg.inputValue('#time'),pausedForecast);
   await select('Radar');assert.match(await text('value'),/44 dBZ/);
+  // B1: stări distincte la citirea punctului, transparență pentru toate cele trei.
+  const pixels=await pg.evaluate(()=>{const v=[];for(let i=0;i<9;i++){
+   choose([S.center[1]+(i%3-S.gj)/S.kx,S.center[0]-(Math.floor(i/3)-S.gi)/S.ky],'TEST');
+   v.push([$('value').textContent,$('mobileVal').textContent]);
+  }choose(home,'Galați');return {v,alpha:[...img.getContext('2d').getImageData(0,0,3,3).data].filter((v,i)=>i%4===3)}});
+  assert.deepEqual(pixels.v.map(x=>x[0]),['fără ecou','ecou nemeteorologic, exclus','ecou nemeteorologic, exclus','11,5 dBZ','44 dBZ','fără ecou','lipsă','13,5 dBZ','14 dBZ']);
+  assert.ok(pixels.v.every(([a,b])=>a===b));assert.deepEqual(pixels.alpha,[0,0,0,221,221,0,0,221,221]);
   assert.equal(await pg.evaluate(()=>new Set(Array.from({length:161},(_,i)=>JSON.stringify(colorRGB(i/2-10,0)))).size),161);
   assert.equal(await pg.locator('#plus svg').count(),1);assert.equal(await pg.locator('#expand svg').count(),1);
   await pg.click('#plus');assert.equal(await pg.evaluate(()=>zoom),1.6);await pg.click('#minus');assert.equal(await pg.evaluate(()=>zoom),1);
-  await pg.click('#expand');await pg.waitForFunction(()=>document.fullscreenElement?.id==='geo');assert.match(await pg.locator('#expand').getAttribute('aria-label'),/Ieși/);await pg.click('#expand');await pg.waitForFunction(()=>!document.fullscreenElement);
+  await pg.click('#expand');await pg.waitForFunction(()=>document.fullscreenElement?.id==='geo'&&$('expand').getAttribute('aria-label')==='Ieși din ecran complet');await pg.click('#expand');await pg.waitForFunction(()=>!document.fullscreenElement&&$('expand').getAttribute('aria-label')==='Ecran complet');
   await pg.selectOption('#overlay','ir');
   await pg.waitForFunction(()=>document.getElementById('satInfo').textContent.includes('SINCRONĂ ca oră'));
   assert.equal(await pg.locator('#satState').getAttribute('data-sync'),'yes');
@@ -107,10 +121,53 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   await pg.waitForFunction(()=>+$('time').value===0&&$('status').textContent==='Date publicate');
   assert.match(await text('value'),/40 dBZ/);assert.match(await text('satInfo'),/NESINCRONĂ.*10 min diferență/);
   await pg.click('#play');const paused=await pg.inputValue('#time');await pg.waitForTimeout(1000);assert.equal(await pg.inputValue('#time'),paused);
+  // B3: a doua și a treia parcurgere fără niciun nou transfer.
+  const downloaded={...frameRequests};
+  for(let loop=0;loop<2;loop++)for(let i=0;i<3;i++)await slide(i);
+  assert.deepEqual(frameRequests,downloaded);
+  assert.deepEqual(await pg.evaluate(()=>({n:radarFrames.size,b:radarCacheBytes,sum:[...radarFrames.values()].reduce((s,a)=>s+a.byteLength,0)})),{n:3,b:radar.reduce((s,b)=>s+b.length,0),sum:radar.reduce((s,b)=>s+b.length,0)});
   await select('Stații');assert.equal(await pg.locator('#scrub').isHidden(),true);assert.equal(await pg.locator('#satState').getAttribute('data-sync'),'no');
   await pg.selectOption('#overlay','');assert.equal(await pg.locator('#satState').isHidden(),true);await overflow();assert.deepEqual(errors,[]);
-  console.log(name+': OK — celule 0/lipsă/active, praguri, dBZ, simboluri, sincronizare, animații radar și prognoză, fără depășire orizontală sau erori JS');
+  // B4: aceeași oră nu este suficientă dacă radarul lipsește ori se încarcă.
+  radarFailures.add(2);await open();await pg.getByRole('button',{name:'Radar',exact:true}).click();await settled();
+  await pg.selectOption('#overlay','ir');await pg.waitForFunction(()=>!!sat);
+  assert.equal(await pg.locator('#satState').getAttribute('data-sync'),'no');assert.match(await text('satState'),/radar neîncărcat/);assert.match(await text('status'),/Grilă lipsă/);
+  radarFailures.delete(2);await pg.evaluate(()=>{show()});
+  assert.equal(await pg.locator('#satState').getAttribute('data-sync'),'no');
+  await ready();assert.equal(await pg.locator('#satState').getAttribute('data-sync'),'yes');
+  // B3: limită de octeți și de intrări, inclusiv cadru mai mare decât bugetul.
+  const limits=await pg.evaluate(()=>{
+   for(let i=0;i<70;i++)rememberRadar('test:'+i,new ArrayBuffer(1024*1024));
+   const bytes={n:radarFrames.size,b:radarCacheBytes,old:radarFrames.has('test:0'),last:radarFrames.has('test:69')};
+   for(const k of radarFrames.keys())forgetRadar(k);
+   for(let i=0;i<70;i++)rememberRadar('small:'+i,new ArrayBuffer(4));
+   rememberRadar('oversize',new ArrayBuffer(RADAR_CACHE_BYTES+1));
+   return {bytes,count:radarFrames.size,old:radarFrames.has('small:0'),last:radarFrames.has('small:69'),oversize:radarFrames.has('oversize')};
+  });
+  assert.deepEqual(limits,{bytes:{n:48,b:48*1024*1024,old:false,last:true},count:64,old:false,last:true,oversize:false});
+  // B2: deschidere după primul termen, apoi expirare cât pagina este deschisă.
+  cellCase='empty';await pg.clock.setFixedTime(new Date('2026-12-27T06:46Z'));await open();
+  assert.equal(await pg.evaluate(()=>steps[+$('time').value]),20);
+  await pg.clock.setFixedTime(new Date('2026-12-27T15:40Z'));await pg.evaluate(()=>refreshAge());
+  assert.equal(await text('status'),'Prognoză expirată');assert.match(await text('freshness'),/toate termenele sunt în trecut/);assert.equal(await pg.locator('#freshness').isVisible(),true);await overflow();
+  await pg.getByRole('button',{name:'Radar',exact:true}).click();await settled();
+  assert.equal(await text('status'),'Date vechi');assert.match(await text('freshness'),/DATE VECHI/);
+  await pg.getByRole('button',{name:'Celule',exact:true}).click();await settled();
+  assert.match(await text('value'),/Nicio celulă detectată · date vechi/);assert.equal(await text('status'),'Date vechi');
+  await pg.getByRole('button',{name:'Stații',exact:true}).click();await settled();assert.equal(await text('status'),'Date vechi');
+  // B2: timer accelerat, nu apel direct; emisie nouă și revenire după 503.
+  await pg.addInitScript(()=>{const interval=window.setInterval;window.setInterval=(f,ms,...a)=>interval(f,ms===60000?100:ms,...a)});
+  await pg.clock.setFixedTime(new Date('2026-12-27T06:46Z'));await open();
+  const before=metaRequests;newEmission=true;
+  await pg.waitForFunction(()=>M?.key==='202612270645'&&!!img&&$('status').textContent==='Date publicate'&&steps[+$('time').value]===10);
+  assert.match(await text('value'),/1,2 mm\/h/);assert.ok(metaRequests>before);
+  failMetadata=true;await pg.waitForFunction(()=>$('freshness').textContent.includes('Actualizare nereușită'));
+  assert.match(await text('value'),/1,2 mm\/h/);
+  failMetadata=false;await pg.waitForFunction(()=>$('freshness').hidden);
+  assert.deepEqual(errors,[]);await overflow();
+  console.log(name+': OK — B1–B4, fullscreenchange, cache plafonat și reîmprospătare; suite inițiale: celule 0/lipsă/active, praguri, dBZ, simboluri, sincronizare, animații radar și prognoză, fără depășire orizontală sau erori JS');
   await cx.close();
  }
  }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
+
