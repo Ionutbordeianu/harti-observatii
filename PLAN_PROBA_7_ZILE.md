@@ -63,6 +63,20 @@ La R2 se adaugă domeniul, dacă nu există deja unul: `.ro` 12 € + TVA pe an,
 
 **Ordinea propusă, dacă proba confirmă estimarea:** întâi al doilea depozit cu GitHub Pages, gratuit; apoi R2, numai dacă arhiva trebuie să fie publică; B2 pentru arhiva care nu se servește public. Dacă GitHub Actions nu poate ține orele, se reduce frecvența produselor.
 
+### Decizia proprietarului, 27.12: arhiva pe laptop
+
+**Varianta principală:** GitHub păstrează hărțile recente, iar laptopul proprietarului păstrează istoricul. Cost de abonament: 0; nu este necesar un domeniu. **R2 rămâne rezervă**, numai dacă istoricul lung trebuie să fie public; secțiunile despre R2 de mai jos se aplică numai atunci.
+
+- Colectarea rulează pe GitHub și nu depinde de laptop. Laptopul numai **citește** fișiere publice, fără chei și fără drept de scriere.
+- La pornire descarcă ce lipsește, verifică SHA-256 din manifest și reia o descărcare întreruptă. Un fișier greșit nu înlocuiește unul bun.
+- **Fereastra de recuperare** (estimare, la 1 GB): 1–2 zile pentru toate produsele; circa 20 de zile pentru ore și cumule, dacă au spațiul numai pentru ele. Propunere: orele, cumulele, episoadele și validarea au loc rezervat separat, ca o zi fără laptop să nu le atingă.
+- Ce expiră înainte de descărcare se notează ca **gol**, cu interval; nu se completează și nu se ascunde.
+- Laptopul arată data ultimei descărcări reușite și avertizează după 24 h.
+- Spațiu: circa 50 GB în primul an. Datele protejate se copiază și pe un disc extern; fără a doua copie, defectarea discului pierde arhiva.
+- Laptopul nu servește date publicului și nu rulează nimic operațional.
+
+Programul de descărcare **nu este scris**. Se scrie și se testează după proba de 7 zile, pe mărimile reale. Teste necesare: laptop oprit câteva zile, conexiune întreruptă, disc plin, fișier corupt, fereastră depășită.
+
 ### Bugetul proprietarului: cel mult 3 € pe lună, în total
 
 Este o limită de cost, nu aprobarea unui serviciu. Contractarea se aprobă separat, după raportul probei.
