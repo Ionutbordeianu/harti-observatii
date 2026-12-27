@@ -1,5 +1,5 @@
 """EUMETSAT Data Store cu cheia proprietarului (secret GitHub): ce colecții se pot citi și ce conțin. Numai citire; nu scrie chei în jurnal."""
-import os, shutil, tempfile, zipfile, glob, time, numpy as np, h5py, eumdac
+import os, shutil, tempfile, zipfile, glob, time, numpy as np, h5py, hdf5plugin, eumdac
 from datetime import datetime, timedelta, timezone
 from eumdac.token import v1_urls, OAuth2Token
 from eumdac.auth import Creds
@@ -10,8 +10,10 @@ def cur(e):
     return t
 S("secrete prezente", {k: bool(E(k)) for k in ("EUMETSAT_KEY", "EUMETSAT_SECRET", "EUMDAC_USER", "EUMDAC_PW", "EUMETSAT_USER", "EUMETSAT_PASSWORD")})
 ds = None
-for n, mk in (("v1", lambda: eumdac.AccessToken((E("EUMETSAT_KEY"), E("EUMETSAT_SECRET")), urls=v1_urls())), ("v2", lambda: OAuth2Token(Creds(E("EUMETSAT_USER") or E("EUMDAC_USER"), E("EUMETSAT_PASSWORD") or E("EUMDAC_PW"))))):
-    try: d = eumdac.DataStore(mk()); c = d.get_collection("EO:EUM:DAT:0681"); x = c.search(dtstart=datetime.now() - timedelta(hours=3), dtend=datetime.now()).first(); x.open().close(); ds = d; S("autentificare", n, "merge"); break
+for n, mk in (("v1", lambda: eumdac.AccessToken((E("EUMETSAT_KEY"), E("EUMETSAT_SECRET")), urls=v1_urls())), ("v2", lambda: OAuth2Token().set_credentials(Creds(E("EUMETSAT_USER") or E("EUMDAC_USER"), E("EUMETSAT_PASSWORD") or E("EUMDAC_PW"))))):
+    try: d = eumdac.DataStore(mk()); c = d.get_collection("EO:EUM:DAT:0681"); x = c.search(dtstart=datetime.now() - timedelta(hours=3), dtend=datetime.now()).first(); 
+        with x.open() as h_: h_.read(1024)
+        ds = d; S("autentificare", n, "merge"); break
     except Exception as e: S("autentificare", n, cur(e))
 if ds:
     now = datetime.now(timezone.utc).replace(tzinfo=None)
