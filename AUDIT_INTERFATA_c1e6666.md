@@ -31,7 +31,7 @@ Rularea 52108144848, Chrome 159, date publicate la 27.12 (gh-pages `7c76365`) ș
 - Atingerea citește exact pixelul de sub deget, la 4 niveluri de apropiere, în 4 orașe.
 - Tragerea, apropierea cu două degete și rotița sunt ancorate corect și nu schimbă punctul ales sau valoarea.
 - Toate cele 3 181 de localități se găsesc după nume, și fără diacritice; numele repetate se deosebesc prin coordonate.
-- 953 de etichete, în 48 de vederi: nicio suprapunere.
+- Sute de etichete, în 48 de vederi: nicio suprapunere.
 - Culorile contururilor: preferință stricată, memorie blocată sau harta României lipsă, fără erori.
 
 ## De corectat înainte de integrare
