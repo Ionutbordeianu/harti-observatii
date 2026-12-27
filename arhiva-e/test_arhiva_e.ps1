@@ -1,6 +1,6 @@
 # Teste pentru arhiva_e.ps1, cu un gh imitat (test-only) si date sintetice. Ruleaza pe Windows PowerShell 5.1:  -Lucru D:\t
 param([string]$Lucru = 'D:\t')
-$ErrorActionPreference = 'Stop'; $Aici = $PSScriptRoot; $script:n = 0; $script:rele = 0
+$ErrorActionPreference = 'Stop'; $Aici = $PSScriptRoot; $script:nr = 0; $script:rele = 0
 New-Item -ItemType Directory -Force "$Lucru\bin", "$Lucru\prog" | Out-Null; Copy-Item "$Aici\*.py" "$Lucru\prog"
 $Sursa = [IO.File]::ReadAllText("$Aici\arhiva_e.ps1"); $Prog = "$Lucru\prog\arhiva_e.ps1"      # programul probat este cel real; se schimba numai suma listei asteptate, fiindca lista este sintetica
 Add-Type -OutputAssembly "$Lucru\bin\gh.exe" -OutputType ConsoleApplication -TypeDefinition @'
@@ -16,7 +16,7 @@ class P { static int Main(string[] a) {
  if (mod == "mare") o.Write(b, 0, 100); o.Flush(); return pana < b.Length ? 1 : 0; } }
 '@
 $env:PATH = "$Lucru\bin;$env:PATH"; Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-function Ok($ce, $da) { $script:n++; if ($da) { Write-Host "OK   $ce" } else { $script:rele++; Write-Host "RAU  $ce"; if ($script:iesire) { $script:iesire | ForEach-Object { Write-Host "       | $_" } } } }
+function Ok($ce, $da) { $script:nr++; if ($da) { Write-Host "OK   $ce" } else { $script:rele++; Write-Host "RAU  $ce"; if ($script:iesire) { $script:iesire | ForEach-Object { Write-Host "       | $_" } } } }
 function Zip($p, $f) { $s = [IO.File]::Create($p); $z = New-Object IO.Compression.ZipArchive $s, ([IO.Compression.ZipArchiveMode]::Create); foreach ($q in $f) { $e = $z.CreateEntry($q[0], 'NoCompression').Open(); $e.Write($q[1], 0, $q[1].Length); $e.Close() }; $z.Dispose(); $s.Close() }
 function B($t) { ,[Text.Encoding]::UTF8.GetBytes($t) }
 function Suma([byte[]]$b) { ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b)) -replace '-', '').ToLower() }
@@ -115,7 +115,7 @@ Ok 'spatiul scade in timpul descarcarii: oprit la primul bloc, rezerva neatinsa,
 Remove-Item "$Lucru\altprogram.bin"; $n0 = $f.Length; Ruleaza; Ok 'dupa ce se elibereaza loc, reia si termina' ($cod -eq 0 -and ($iesire -join ' ') -match "reiau de la octetul $n0")
 
 # ===== B44-P7: inventar incomplet, identitati nevalide, provenienta
-function Refuzat($ce, $schimba, $c = 4) { Nou "inv$script:n"; Pune 951 'a' $unu; Pune 952 'b' $unu; Ruleaza; $i = Amprenta $Arh; $j = [IO.File]::ReadAllText("$Fals\lista.json") | ConvertFrom-Json; & $schimba $j; [IO.File]::WriteAllText("$Fals\lista.json", ($j | ConvertTo-Json -Depth 6)); Ruleaza; Ok "inventar refuzat, nimic scris: $ce" ($cod -eq $c -and (Amprenta $Arh) -eq $i) }
+function Refuzat($ce, $schimba, $c = 4) { Nou "inv$script:nr"; Pune 951 'a' $unu; Pune 952 'b' $unu; Ruleaza; $i = Amprenta $Arh; $j = [IO.File]::ReadAllText("$Fals\lista.json") | ConvertFrom-Json; & $schimba $j; [IO.File]::WriteAllText("$Fals\lista.json", ($j | ConvertTo-Json -Depth 6)); Ruleaza; Ok "inventar refuzat, nimic scris: $ce" ($cod -eq $c -and (Amprenta $Arh) -eq $i) }
 Refuzat 'numarul total nu se potriveste' { param($j) $j.total_count = 3 }; Refuzat 'fara numar total' { param($j) $j.PSObject.Properties.Remove('total_count') }; Refuzat 'numar total text' { param($j) $j.total_count = '2' }; Refuzat 'fara lista' { param($j) $j.artifacts = $null }
 Refuzat 'acelasi ID de doua ori' { param($j) $j.artifacts[1] = $j.artifacts[0] }; Refuzat 'fara suma' { param($j) $j.artifacts[0].digest = $null }; Refuzat 'suma scurta' { param($j) $j.artifacts[0].digest = 'sha256:abc' }; Refuzat 'marime zero' { param($j) $j.artifacts[0].size_in_bytes = 0 }
 Refuzat 'ID nevalid' { param($j) $j.artifacts[0].id = '../5' }; Refuzat 'fara nume' { param($j) $j.artifacts[0].PSObject.Properties.Remove('name') }; Refuzat 'fara rulare' { param($j) $j.artifacts[0].workflow_run = $null }; Refuzat 'stare de expirare necunoscuta' { param($j) $j.artifacts[0].expired = 'nu' }
@@ -130,4 +130,4 @@ foreach ($t in 'bun', 'alt continut', 'pachet lipsa') {      # originalul a expi
     else { Ok "pachet: $t => GOL, cod 1" ($cod -eq 1 -and $x.acoperire -eq '' -and ($iesire -join ' ') -match 'GOL: captura 961') } }
 [IO.File]::WriteAllText("$Lucru\d.txt", "select vdisk file=""$vhd""`ndetach vdisk`n"); & diskpart /s "$Lucru\d.txt" | Out-Null
 $t = Get-Content -Raw "$Aici\arhiva_e.ps1"; Ok 'nicio comanda de stergere in program' ($t -notmatch '(?i)Remove-Item|\.Delete\(|\brmdir\b|\bdel\b|\berase\b|-X\s*DELETE|--method (?!GET)|Clear-Content')
-Write-Host "REZULTAT: $script:n teste, $script:rele rele"; exit [int]($script:rele -gt 0)
+Write-Host "REZULTAT: $script:nr teste, $script:rele rele"; exit [int]($script:rele -gt 0)
