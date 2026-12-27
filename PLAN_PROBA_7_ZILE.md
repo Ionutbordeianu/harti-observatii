@@ -1,13 +1,13 @@
 # Proba de șapte zile: dimensionarea infrastructurii
 
-27.12.2026. **Numai plan.** Nimic nu este pornit, creat sau contractat. Obiectivul celor 134 de produse rămâne neschimbat.
+27.12.2026, actualizat la 16:15. Proba **nu este pornită**: depozitul public trebuie creat de proprietar. Nimic nu este contractat. Obiectivul celor 134 de produse rămâne neschimbat.
 
 ## 1. Ce trebuie să aflăm
 
 1. Cât durează, cât descarcă și cât ocupă fiecare **clasă** de produse, în medie și în cel mai rău caz.
 2. Cât de des lipsesc sursele.
 3. Dacă extinderea poate rula fără să atingă radarul de 5 minute.
-4. Ce soluție de stocare ajunge pentru toate produsele și cât costă.
+4. Dacă toate produsele încap în resursele gratuite.
 
 ## 2. Ce știm deja
 
@@ -33,129 +33,68 @@ Mărimile unitare sunt măsurate. Numărul de câmpuri și păstrarea sunt **ipo
 |**Total nou**||**0,5–0,75 GB**|**0,42–0,58 GB**|
 |**Cu site-ul actual**|||**0,75–0,91 GB din 1 GB**|
 
-Concluzie provizorie: pe GitHub Pages extinderea încape la limită, fără istoric. Orice arhivă de peste câteva zile cere altă stocare (15–22 GB pe lună).
+Concluzie provizorie: pe GitHub Pages extinderea încape la limită, fără istoric. Arhiva de peste câteva zile merge pe E:.
 
-## 3. Soluțiile de stocare
+## 3. Unde stau datele, la cost zero
 
-Prețuri citite la 27.12.2026, fără TVA; se recitesc înaintea oricărei decizii.
+Decizia proprietarului, 27.12, ora 15:33: **0 € pe lună**. Bugetul de 3 € este retras. Fără domeniu, fără servicii cu plată.
 
-|Soluție|Gratuit|Peste limită|Potrivită pentru|Limitare importantă|
-|---|---|---|---|---|
-|**GitHub Pages**, site actual|1 GB, 100 GB trafic pe lună (orientativ)|nu se extinde|interfața, ultimele hărți|1 GB fix; interzis scopul comercial|
-|**GitHub Pages, al doilea depozit**|încă 1 GB|nu se extinde|produsele noi, separate de radar|aceleași limite; altă adresă|
-|**GitHub Actions cache**|10 GB pe depozit, șters după 7 zile de nefolosire|circa 0,07 $ pe GB pe lună|starea de lucru|nu este arhivă; poate fi evacuată|
-|**Cloudflare Pages**|500 de publicări pe lună, 20 000 de fișiere|abonament|numai interfața|la 5 min ar trebui 8 640 de publicări|
-|**Cloudflare R2**|10 GB, 1 mil. scrieri, 10 mil. citiri, trafic gratuit|0,0185 $ pe GB pe lună, la abonamentele noi din 01.01.2027|hărți și istoric public|**adresa gratuită `r2.dev` nu este pentru producție; trebuie domeniu propriu**|
-|**Backblaze B2**|10 GB, trafic de 3 ori cât stocarea|6,95 $ pe TB pe lună; 0,01 $ pe GB trafic|arhivă de episoade, copie de siguranță|traficul public depășește ușor limita, fără CDN|
-
-Soluțiile Hetzner (stocare 6,49 €, server 5,99 € pe lună) au fost eliminate: depășesc bugetul aprobat.
-
-Cost lunar estimat al stocării, calculat din prețurile de mai sus:
-
-|Arhivă păstrată|R2, tariful din 2027|B2|
+|Loc|Rol|Limită|
 |---|---|---|
-|10 GB|0|0|
-|50 GB|0,74 $|0,28 $|
-|60 GB|0,93 $|0,35 $|
-|70 GB|1,11 $|0,42 $|
+|GitHub Pages|site-ul public și ultimele hărți|1 GB, orientativ 100 GB trafic pe lună|
+|GitHub Actions|calcule|gratuit la depozite publice, pe rulatoarele standard|
+|Memoria cache Actions|numai starea de lucru; **nu este arhivă**|10 GB pe depozit, se șterge după 7 zile fără folosire|
+|Artefacte Actions|copii temporare, până ajung pe E:|expiră după cel mult 90 de zile|
+|Cloudflare Pages|rezervă numai pentru interfață|500 de publicări pe lună, deci nu poate urma radarul de 5 minute|
+|**Partiția E: a laptopului**|**arhiva pe termen lung**|100 GB, cu minimum 20 GB liberi|
+|Cloudflare R2|rezervă, **neactivat**|7/8/9 GB din 10 GB gratuiți|
 
-La R2 se adaugă domeniul, dacă nu există deja unul: `.ro` 12 € + TVA pe an, direct la RoTLD, sau `.com` 11,17 $ pe an la Cloudflare Registrar, înaintea taxelor. Un abonament R2 pornit înainte de 01.01.2027 ar păstra 0,015 $ numai până la 15.03.2027; nu este un motiv de grabă.
+### Poate R2 să rămână sigur la zero?
 
-**Ordinea propusă, dacă proba confirmă estimarea:** întâi al doilea depozit cu GitHub Pages, gratuit; apoi R2, numai dacă arhiva trebuie să fie publică; B2 pentru arhiva care nu se servește public. Dacă GitHub Actions nu poate ține orele, se reduce frecvența produselor.
+**Nu se poate garanta acum, deci rămâne neactivat.** Verificat la 27.12.2026:
 
-### Decizia proprietarului, 27.12: arhiva pe laptop
+- Alertele de buget Cloudflare numai anunță; nu opresc consumul ([documentația](https://developers.cloudflare.com/billing/manage/budget-alerts/)).
+- Limita fixă de cheltuieli, cu oprire automată, este documentată pentru Workers și Durable Objects. Nu am găsit R2 pe listă ([aceeași pagină](https://developers.cloudflare.com/billing/manage/budget-alerts/)).
+- Codul nostru poate opri scrierile la 9 GB. Nu poate opri citirile publice, care se facturează peste 10 milioane pe lună. O singură scriere peste 1 milion costă 4,50 $.
 
-**Varianta principală:** GitHub păstrează hărțile recente, iar laptopul proprietarului păstrează istoricul. Cost de abonament: 0; nu este necesar un domeniu. **R2 rămâne rezervă**, numai dacă istoricul lung trebuie să fie public; secțiunile despre R2 de mai jos se aplică numai atunci.
+R2 s-ar putea folosi cu cost practic zero numai **fără adresă publică**, ca a doua copie a datelor protejate. Condiția: limită fixă pentru R2 sau acordul proprietarului pentru riscul rămas.
 
-- Colectarea rulează pe GitHub și nu depinde de laptop. Laptopul numai **citește** fișiere publice, fără chei și fără drept de scriere.
-- La pornire descarcă ce lipsește, verifică SHA-256 din manifest și reia o descărcare întreruptă. Un fișier greșit nu înlocuiește unul bun.
-- **Fereastra de recuperare** (estimare, la 1 GB): 1–2 zile pentru toate produsele; circa 20 de zile pentru ore și cumule, dacă au spațiul numai pentru ele. Propunere: orele, cumulele, episoadele și validarea au loc rezervat separat, ca o zi fără laptop să nu le atingă.
-- Ce expiră înainte de descărcare se notează ca **gol**, cu interval; nu se completează și nu se ascunde.
-- Laptopul arată data ultimei descărcări reușite și avertizează după 24 h.
-- Spațiu: circa 50 GB în primul an. Datele protejate se copiază și pe un disc extern; fără a doua copie, defectarea discului pierde arhiva.
-- Laptopul nu servește date publicului și nu rulează nimic operațional.
+Praguri în cod, dacă va fi aprobat: 7 GB avertizare, 8 GB curățare până la 7 GB, 9 GB refuz înainte de trimitere. Operațiuni: scrieri 600 000 avertizare, 800 000 restrângere, 950 000 oprire; citiri 5, 8 și 9 milioane.
 
-Programul de descărcare **nu este scris**. Se scrie și se testează după proba de 7 zile, pe mărimile reale. Teste necesare: laptop oprit câteva zile, conexiune întreruptă, disc plin, fișier corupt, fereastră depășită.
+### Partiția E:
 
-### Bugetul proprietarului: cel mult 3 € pe lună, în total
-
-Este o limită de cost, nu aprobarea unui serviciu. Contractarea se aprobă separat, după raportul probei.
-
-Costul lunar al R2, calculat prudent: lună de 31 de zile, TVA 21 % la toate, domeniul împărțit la 12, **1 $ socotit drept 1 €**:
-
-|Ocupare|cu `.ro`|cu `.com`|
-|---|---|---|
-|50 GB|2,16 €|2,07 €|
-|60 GB|2,38 €|2,30 €|
-|70 GB|**2,63 €**|**2,54 €**|
-
-Domeniul se plătește însă o dată pe an: circa 14,5 € cu TVA într-o singură lună. Bugetul este respectat ca medie, nu în luna plății; proprietarul trebuie să confirme că acceptă aceasta. Tratamentul TVA pentru PFA nu a fost verificat.
-
-### Praguri de capacitate
-
-|Prag|Ce se întâmplă|
+|Situație|Ce se întâmplă|
 |---|---|
-|50 GB|avertizare către proprietar|
-|60 GB|curățare controlată, până la 55 GB, cel mult 500 de ștergeri pe rulare|
-|70 GB|orice scriere care ar depăși se refuză **înainte** de trimitere|
+|80 GB|avertizare|
+|90 GB|curățare controlată, până sub 80 GB, cu lista aprobată|
+|100 GB|scrierea se refuză înainte de transfer|
+|ar rămâne sub 20 GB liberi|scrierea se refuză înainte de transfer, oricât ar ocupa arhiva|
 
-- Între 69 și 70 GB scriu numai clasele protejate. Altfel, un depozit plin ar împiedica manifestul și corecțiile.
-- R2 facturează media vârfurilor zilnice. Curățarea nu scade costul zilelor deja trecute, deci pragul contează la fiecare scriere.
-- 1 GB = 10⁹ octeți.
+Socoteala cuprinde și fișierele `.part`. 1 GB = 10⁹ octeți. Dacă partiția lipsește sau spațiul nu se poate citi, nu se scrie nimic.
 
-### Retenție diferențiată
+Laptopul nu trebuie ținut deschis permanent. Colectarea rulează pe GitHub; la pornire, laptopul aduce ce lipsește. Ce expiră înainte se notează ca gol, nu se completează.
 
-|Clasă|Protejată|Expiră normal|La 60 GB se poate șterge după|
-|---|---|---|---|
-|manifeste și tot ce folosesc|da|nu|niciodată|
-|ore de precipitații și cumule|da|nu|niciodată|
-|episoade importante|da|nu|niciodată|
-|date de validare|da|nu|niciodată|
-|istoric radar|nu|60 de zile|14 zile|
-|satelit|nu|30 de zile|7 zile|
-|modele|nu|14 zile|3 zile|
+### Programul de copiere pe E:
 
-Ordinea la curățare: întâi expiratele, apoi modele, satelit, radar, de la vechi la nou. Un fișier folosit de un manifest păstrat nu se șterge, chiar dacă a expirat. Dacă un manifest nu se poate citi, nu se șterge nimic.
+`arhiva-e/arhiva_e.ps1`, pornit cu `porneste.cmd`. Lucrează numai în `E:\NOWCAST_ARHIVA`. **Nu are nicio comandă de ștergere.** Verifică SHA-256 față de GitHub, apoi sumele din interiorul arhivei și scrie `INVENTAR.csv`. Jetonul GitHub rămâne în programul `gh` de pe laptop.
 
-**Cât ar ocupa după un an**, din estimarea de la punctul 2:
+Probat pe Windows, rularea 52118903200: aduce 25 de copii și le verifică, nu aduce a doua oară ce există, semnalează un fișier stricat fără să-l atingă, refuză la limita de spațiu și la spațiul liber minim, se oprește dacă lipsește partiția, lasă neatinse fișierele străine și aduce corect o copie completă de 2,54 GB. Pe laptopul proprietarului nu a rulat încă.
 
-|Parte|GB|
+### Retenția pe termen lung
+
+|Clasă|Regulă|
 |---|---|
-|date rotative (radar, satelit, modele)|18–23, constant|
-|ore de precipitații|3,1 pe an|
-|hărțile cumulelor 3–72 h|15,3 pe an|
-|episoade: ipoteză, 20 pe an × 2 zile, radar și cumule|11 pe an|
-|**total după un an**|**circa 48–52**|
+|orele originale de precipitații, episoade, validare, evaluare, manifeste, originale, copii de restaurare|nu se propun niciodată pentru ștergere|
+|copii complete|ultimele 2 rămân mereu; una mai veche numai dacă datele ei unice sunt verificate în altă parte|
+|derivate (hărți, cumule)|numai dacă originalul este în arhivă și refacerea a dat **același SHA-256**|
+|temporare|după 7 zile|
+|`.part`|după 48 h|
+|dubluri|același SHA-256, aceeași mărime, aceeași clasă; la clasele protejate, numai cu acordul proprietarului|
+|dată, sumă sau clasă lipsă|se păstrează|
 
-Datele protejate cresc cu circa 30 GB pe an și nu se șterg singure. În mai puțin de doi ani ar ocupa ele limita, iar curățarea nu ar mai avea ce șterge. **Propunere pentru audit:** pe termen lung se protejează orele, nu hărțile cumulelor, care se recalculează exact din ele. Creșterea scade la circa 14 GB pe an, iar pragul de 50 GB se atinge după circa doi ani. Până la decizie, codul le protejează pe ambele.
+Regulile sunt în `retentie_locala.py`, ramura `retentie-stocare`, **numai simulare**: modulul nu poate șterge. Pe inventarul real: 11,46 GB, nivel normal, nicio propunere automată; 61 de fișiere protejate au o singură copie.
 
-### Operațiuni facturabile
-
-**Riscul mare nu este spațiul.** Peste limita gratuită, R2 rotunjește în sus la milion: o singură scriere peste 1 000 000 pe lună costă 4,50 $, mai mult decât tot bugetul.
-
-|Operațiuni|Gratuit pe lună|Avertizare|Restrângere|Oprire|
-|---|---|---|---|---|
-|Clasa A: scrieri, copieri, **liste**|1 milion|600 000|800 000: scriu numai clasele protejate|950 000: nu mai scrie nimeni|
-|Clasa B: citiri|10 milioane|5 milioane|8 milioane: se restrânge accesul|9 milioane: se oprește accesul public|
-
-- Se numără încercările. Și cererile respinse după autentificare se pot factura. Ștergerile sunt gratuite.
-- Estimare: circa 2 000 de scrieri pe zi, adică 62 000 pe lună, dacă un câmp de model este un singur fișier pe rulare. Cu un fișier pentru fiecare termen ar fi circa 360 000.
-- **Citirile publice nu trec prin codul nostru.** Un val de cereri poate aduce cost fără nicio scriere. Sunt necesare memoria CDN, limitarea cererilor și statistica furnizorului, citită zilnic. Dacă statistica lipsește peste 26 de ore, starea este „necunoscut”, nu „normal”.
-- Oprirea accesului public nu este scrisă: cere contul furnizorului. Nu s-a verificat dacă Cloudflare oferă o limită fixă de cheltuieli.
-
-### Codul și testele
-
-`retentie.py`, ramura `retentie-stocare`, commit `cb4b176ecf7d171549ea33b3534600038e1fc0d4`, neconectat la niciun serviciu. 28 de teste noi; împreună cu cele ale PR #43, 72 trec.
-
-|Situație cerută|Rezultat|
-|---|---|
-|depășirea pragurilor|nivel corect la 50, 60 și 69 GB; scrierea respinsă nu ajunge la depozit și nu consumă operațiuni|
-|publicări simultane|4 procese, 160 de încercări a câte 1 GB: intră exact 69, niciodată mai mult|
-|întreruperi|scriere fără răspuns: spațiul rămâne rezervat până la verificare; curățare oprită la mijloc: registrul arată mai mult, nu mai puțin|
-|eșecul ștergerii|obiectul rămâne socotit; se încearcă altul; alertă|
-|lipsa datelor eligibile|nu se forțează nimic; alertă; scrierile se opresc la limită|
-
-Testele folosesc un depozit imitat. Comportamentul real R2 rămâne de verificat după o eventuală aprobare. În proba de 7 zile, modulul rulează numai în umbră: calculează ce ar scrie, ce ar șterge și cât ar costa.
+Cumulele nu se mai arhivează pe termen lung: se refac din ore. Condiția este ca refacerea identică să fie probată pentru fiecare versiune a codului. Creșterea estimată scade de la circa 30 la circa 14 GB pe an.
 
 ## 4. Cum se izolează proba
 
@@ -205,19 +144,85 @@ Ora programată și ora reală a pornirii; commit și ID; sursa, ora datelor și
 |Rezultat|Propunere|
 |---|---|
 |site total sub 0,7 GB, eșecuri sub 2 %|al doilea depozit GitHub Pages, cost 0|
-|0,7–1 GB sau istoric de peste 7 zile|R2 sau B2, cu buget stabilit de proprietar|
+|0,7–1 GB|mai puțin istoric pe site; istoricul rămâne pe E:|
+|peste 1 GB|se împart produsele pe două depozite Pages sau se reduce frecvența; toate cele 134 rămân în obiectiv|
 |întârzieri la pornire de peste 10 min în peste 5 % din cazuri|frecvență mai mică sau altă oră de pornire; fără server|
 |un produs depășește bugetul|se reduce frecvența sau numărul de câmpuri; produsul rămâne în obiectiv|
 
 Raportul va avea mediană, p95 și maxim pe fiecare reprezentant, numărul de rulări și produsele rămase nedimensionate. Șapte zile de iarnă nu arată mărimile din episoadele convective; acestea se măsoară din nou vara.
 
-## 9. Aprobări necesare de la proprietar
+## 9. Inventarul și curățarea
 
-1. Crearea depozitului de probă.
-2. Pornirea probei, cu bugetele de mai sus.
-3. Opțional, cheia EUMETSAT ca secret în noul depozit.
-4. Separat, după raport: orice serviciu nou, gratuit sau cu plată.
+Lista completă, pe fiecare artefact: `inventar/LISTA_ARTEFACTE.csv`. Dovezi: rulările 52116720340 și 52118903184, numai citire.
 
-Până la fiecare aprobare nu se creează și nu se pornește nimic.
+### Ce ocupă spațiu în Actions, `harti-observatii`, 27.12, ora 15:40
 
-Surse pentru prețuri și limite: [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits), [GitHub Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [Cloudflare Pages](https://developers.cloudflare.com/pages/platform/limits/), [Cloudflare R2](https://developers.cloudflare.com/r2/pricing/), [R2, adrese publice](https://developers.cloudflare.com/r2/buckets/public-buckets/), [Backblaze B2](https://www.backblaze.com/cloud-storage/pricing), [RoTLD](https://forms.rotld.ro/register_domain/). Prețul `.com` la Cloudflare este confirmat numai din surse terțe, de exemplu [aceasta](https://costgoat.com/pricing/cloudflare-domains); cel oficial se vede în cont, înainte de cumpărare.
+|Ce|Bucăți|Octeți|Ce s-a verificat|
+|---|---|---|---|
+|copii complete|5|10 879 309 961|toate se restaurează|
+|pachete github-pages|30|9 070 612 574|expiră singure în 24 h; nu se ating|
+|copii de evaluare|29|193 270 217|toate întregi|
+|banca de test radar|6 + 2 rezultate|264 371 788|validare; **expiră la 12–13 ianuarie**|
+|restul|24|125 621 776|arhive de episoade, WIS2, dovezi, capturi|
+|**total**|**96**|**20 533 186 316**||
+
+`harti-meteo` nu are artefacte. Numărul pachetelor github-pages se schimbă la fiecare publicare.
+
+**Memoria cache nu a putut fi inventariată:** accesul este refuzat atât sesiunii Claude, cât și conectorului ChatGPT. Proprietarul o vede la „Actions → Caches”. Nu se șterge nimic de acolo: este starea radarului.
+
+### Descoperirea importantă
+
+- Arhiva orară a producției păstrează numai circa 12 zile. **10 822 de ore-stație, 9 989 cu ploaie cunoscută (12–15 decembrie), nu mai există decât în copii.** Nu sunt dubluri și nu se pot descărca din nou.
+- Toate orele din copiile complete se găsesc și în copiile de evaluare, fără nicio contradicție: 50 045 de ore-stație.
+- Ultima copie este din 27.12, ora 06 UTC. **Fără o copie nouă până la 5 ianuarie, încep să se piardă definitiv ore.**
+- Copiile complete **nu** sunt redundante: fiecare are 0,64–1,65 GB de fișiere unice, mai ales cadre radar. Fără comprimare, cele cinci au 12,12 GB, dintre care 5,90 GB conținut diferit.
+
+### Copiile complete
+
+|Artefact|Rulare|Octeți|SHA-256 GitHub|Restaurare|Pe E:|Decizie|
+|---|---|---|---|---|---|---|
+|17850171253|51789159294|2 544 441 759|`590075bbb484fa5cd52ae88316bfb8cafe758a90c24331f1bd851ed34a93efe5`|da|neverificat|KEEP|
+|17880928976|51870406933|2 164 580 764|`1ef1a25d10be9adabae851c15b404703f2a63f60ebef133c6b016f929e1dba3c`|da|neverificat|KEEP|
+|17909168891|51942404044|2 076 227 469|`6bd56ed92f098b86d6f4280a764105e6574e975c40b9a74dd1200bc88b3fece3`|da|neverificat|KEEP|
+|17915543818|51959124825|1 920 625 891|`f66e7dfc6231cff01456f1abdeff21ff06e50d518596e867f978c86d87f4279e`|da|neverificat|KEEP|
+|17922561889|51975218511|2 173 434 078|`450b1afb722a05bb589391e6e02089f1767baefd374eab724a4774e9ec067377`|da|neverificat|KEEP|
+
+„Restaurare: da” înseamnă, la fiecare: suma arhivei și manifestul intern corecte, 4 166–4 461 de fișiere identice, codul și paginile ambelor depozite refăcute identic, iar verificarea evaluării trecută.
+
+17850171253 și 17880928976 sunt folosite direct de probele WIS2 (`integral_wis2.yml`, `izolare_wis2.yml`, `meteo3.yml`). După retragerea lor, acele probe nu se mai pot repeta de pe GitHub.
+
+### Propuse pentru ștergere, după acordul ChatGPT și al proprietarului
+
+|Artefact|Nume|Octeți|Motiv|Rămâne|
+|---|---|---|---|---|
+|17835077627|copie_evaluare|5 148 613|conținut identic, fișier cu fișier|17834372778|
+|17917533330|copie_evaluare|8 029 063|la fel|17917617132|
+|17918866233|copie_evaluare|8 029 063|la fel|17917617132|
+|17919248985|copie_evaluare|8 029 345|la fel|17919474778|
+|17844053709|meteograma-desktop-mobil|297 990|la fel; expiră la 28.12|17848242488|
+|17845452254|meteograma-desktop-mobil|297 990|la fel|17848242488|
+|17848466970|meteograma-desktop-mobil|297 990|la fel|17848242488|
+|17867643365|poze|15 629 859|36 de capturi de ecran, temporare|—|
+|**8 artefacte**||**45 759 913**|||
+
+Dublurile de evaluare aparțin unei clase protejate, deci cer acordul explicit pe ID. **Până acum nu s-a șters nimic; spațiu recuperat: 0.**
+
+A doua etapă, numai după ce copiile sunt verificate pe E: și există o a doua copie: cele patru copii complete mai vechi, 8 705 875 883 B. Ultima, 17922561889, rămâne și pe GitHub.
+
+Depozitul este public, deci ștergerea nu aduce o economie de bani demonstrată. Câștigul este ordinea și mutarea datelor înainte de expirare.
+
+### Ordinea
+
+1. Proprietarul rulează programul pe laptop și trimite `INVENTAR.csv`.
+2. ChatGPT confirmă lista pe ID-uri.
+3. Datele protejate se copiază pe un al doilea suport.
+4. Proprietarul scrie acordul de ștergere, cu ID-urile.
+5. Se șterg numai artefactele, nu rulările și nici jurnalele. Se verifică înainte și după.
+
+## 10. Aprobări
+
+Date de proprietar la 27.12: crearea depozitului de probă, pornirea probei, inventarierea și mutarea copiilor pe E:.
+
+Încă necesare: lista de ștergeri pe ID-uri; opțional, cheia EUMETSAT ca secret în depozitul de probă; după raport și auditul final, orice activare în producție.
+
+Surse: [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits), [GitHub Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [Cloudflare Pages](https://developers.cloudflare.com/pages/platform/limits/), [Cloudflare R2](https://developers.cloudflare.com/r2/pricing/), [alerte și limite Cloudflare](https://developers.cloudflare.com/billing/manage/budget-alerts/).
