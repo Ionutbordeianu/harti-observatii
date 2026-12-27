@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 import blocaj, retentie as R
 
-U = timezone.utc; G = 1000                                        # testele folosesc 1 „GB” = 1000 de octeți; pragurile rămân în aceeași proporție
+U = timezone.utc; G = 1000                                        # regulile se probează cu praguri mici, alese aici; pragurile reale au testele lor (PraguriReale)
 MIC = {"GB": G, "AVERTIZARE": 50 * G, "CURATARE": 60 * G, "TINTA": 55 * G, "LIMITA": 70 * G, "REZERVA": G}
 
 
@@ -202,12 +202,33 @@ class Operatiuni(Baza):
 class Cost(unittest.TestCase):
     def test_reguli_de_facturare(self):
         g = 10 ** 9; c = lambda gb, a=0, b=0, **k: R.cost_luna([gb * g] * 30, a, b, zile=30, tva=0, domeniu_an=0, **k)["total_cu_tva"]
-        self.assertEqual([c(x) for x in (0, 10, 70, 100)], [0, 0, 1.11, 1.67]); self.assertEqual(R.cost_luna([10.1 * g], 0, 0, zile=30)["stocare"], .0185)
+        self.assertEqual([c(x) for x in (0, 10, 70, 100)], [0, 0, 1.11, 1.67]); self.assertEqual(R.cost_luna([10.1 * g], 0, 0, zile=30)["stocare"], .0185); self.assertEqual(R.cost_luna([0], 0, 0, domeniu_an=12)["domeniu"], 1)
         self.assertEqual([c(0, a) for a in (1_000_000, 1_000_001, 2_000_001)], [0, 4.5, 9]); self.assertEqual([c(0, 0, b) for b in (10_000_000, 10_000_001)], [0, .36])
 
-    def test_cel_mai_rau_caz_permis_incape_in_buget(self):
-        for dom in (12.0, 11.17): self.assertLessEqual(R.cost_luna([R.LIMITA] * 31, R.A_OPRIRE, R.B_OPRIRE, domeniu_an=dom)["total_cu_tva"], 3)
-        self.assertGreater(R.cost_luna([0], 1_000_001, 0)["total_cu_tva"], 3)
+    def test_cel_mai_rau_caz_permis_costa_zero(self):
+        c = R.cost_luna([R.LIMITA] * 31, R.A_OPRIRE, R.B_OPRIRE); self.assertEqual((c["stocare"], c["operatiuni_A"], c["operatiuni_B"], c["total_cu_tva"]), (0, 0, 0, 0))
+        self.assertGreater(R.cost_luna([0], 1_000_001, 0)["total_cu_tva"], 3); self.assertGreater(R.cost_luna([10 * R.GB] * 31, 0, 0)["total_cu_tva"], 0)      # chiar 10 GB într-o lună de 31 de zile nu mai este gratuit
+
+
+class PraguriReale(unittest.TestCase):
+    def test_7_8_9_gb(self):
+        with tempfile.TemporaryDirectory() as d:
+            T = datetime(2027, 3, 31, 12, tzinfo=U); dep = Depozit(); c = R.Coordonator(d, dep, lambda: T); v = []
+            def pune(gb, clasa="model"):
+                r = c._citeste(); r["obiecte"] = {"o%d" % i: {"octeti": 10 ** 7, "sha256": "0", "clasa": clasa, "creat": "", "folosit": (T - timedelta(days=5)).isoformat()} for i in range(round(gb * 100))}; dep.d = {k: b"" for k in r["obiecte"]}; c._scrie(r)
+            for gb in (6.99, 7, 7.99, 8, 8.74, 8.75): pune(gb); v.append(c.stare()["nivel"])
+            self.assertEqual(v, ["normal", "avertizare", "avertizare", "curățare", "curățare", "blocare"])
+            with self.assertRaises(R.PreaPlin): c.scrie("x", b"1", "model")
+            c.scrie("ora", b"1", "ora_cumul"); pune(9)
+            with self.assertRaises(R.PreaPlin): c.scrie("ora2", b"1", "ora_cumul")
+            pune(8); r = c.curata(lambda: set()); self.assertEqual((r["dupa"] / 1e9, r["sterse"], r["alerta"]), (7, 100, False)); pune(8, "cumul"); r = c.curata(lambda: set()); self.assertEqual((r["sterse"], r["alerta"]), (0, True))
+
+    def test_arhiva_locala(self):
+        g = R.GB
+        for a, l, vreau in ((0, 200, 100), (0, 110, 90), (90, 60, 10), (95, 22, 2), (50, 20, 0), (50, 5, 0), (100, 500, 0), (120, 500, 0)): self.assertEqual(R.loc_local(a * g, l * g), vreau * g, (a, l))
+        for a, l, n in ((79.9, 40, "normal"), (80, 40, "avertizare"), (89.9, 40, "avertizare"), (90, 40, "curățare"), (99.9, 40, "curățare"), (100, 40, "blocare"), (10, 20, "blocare"), (10, 20.1, "normal")): self.assertEqual(R.nivel_local(int(a * g), int(l * g)), n, (a, l))
+        self.assertEqual(R.nivel_local(None, None), "blocare")
+        for a, l in ((None, 10 * g), (0, None), (-1, 50 * g)): self.assertEqual(R.loc_local(a, l), 0)
 
 
 if __name__ == "__main__": unittest.main()

@@ -1,8 +1,8 @@
 """Capacitate, retenție și operațiuni facturabile pentru o stocare de obiecte (EXPERIMENTAL: neconectat la niciun serviciu și neimportat de
 niciun flux). Nu conține chei, adrese sau apeluri de rețea; `depozit` este orice obiect cu pune(cheie, octeți), sterge(cheie) și lista().
 
-Praguri, propuse la auditul din 27.12: 50 GB avertizare, 60 GB curățare controlată, 70 GB: orice scriere care ar depăși se refuză ÎNAINTE de
-trimitere. Spațiul se rezervă sub blocaj, deci două scrieri simultane nu pot trece împreună de prag.
+Praguri, stabilite de proprietar la 27.12 pentru R2 ca rezervă gratuită: 7 GB avertizare, 8 GB curățare controlată, 9 GB: orice scriere care ar
+depăși se refuză ÎNAINTE de trimitere. Nivelul gratuit este de 10 GB. Spațiul se rezervă sub blocaj, deci două scrieri simultane nu pot trece împreună de prag.
 
 Reguli de siguranță:
   • se șterge numai ce are clasă cunoscută, neprotejată, vârsta minimă depășită și nu apare în niciun manifest păstrat;
@@ -14,8 +14,8 @@ from datetime import datetime, timedelta, timezone
 from blocaj import scriitor, scrie_atomic
 
 GB = 10 ** 9
-AVERTIZARE, CURATARE, TINTA, LIMITA = 50 * GB, 60 * GB, 55 * GB, 70 * GB
-REZERVA = 1 * GB                    # ultimul GB sub limită rămâne claselor protejate, ca manifestul și corecțiile să se poată scrie
+AVERTIZARE, CURATARE, TINTA, LIMITA = 7 * GB, 8 * GB, 7 * GB, 9 * GB
+REZERVA = GB // 4                   # ultimii 0,25 GB sub limită rămân claselor protejate, ca manifestul și corecțiile să se poată scrie
 A_GRATUIT, B_GRATUIT = 1_000_000, 10_000_000
 A_AVERTIZARE, A_ESENTIAL, A_OPRIRE = 600_000, 800_000, 950_000
 B_AVERTIZARE, B_RESTRANGE, B_OPRIRE = 5_000_000, 8_000_000, 9_000_000
@@ -31,6 +31,23 @@ CLASE = {
 SCHIMBATOARE = ("produse/index.json", "produse/index.anterior.json")
 
 
+LOCAL_AVERTIZARE, LOCAL_CURATARE, LOCAL_MAX, LOCAL_LIBER = 80 * GB, 90 * GB, 100 * GB, 20 * GB      # arhiva de pe E:, cu tot cu fișierele .part
+
+
+def loc_local(arhiva, liber):
+    """octeții care mai pot fi scriși în arhiva de pe E:: cel mult 100 GB în total și mereu minimum 20 GB liberi pe partiție. Se cheamă ÎNAINTE de
+    transfer, cu mărimea întreagă a fișierului. O valoare necunoscută (partiție absentă) înseamnă 0, nu „destul loc”."""
+    if arhiva is None or liber is None or arhiva < 0 or liber < 0:
+        return 0
+    return max(0, min(LOCAL_MAX - arhiva, liber - LOCAL_LIBER))
+
+
+def nivel_local(arhiva, liber):
+    if loc_local(arhiva, liber) == 0:
+        return "blocare"
+    return "curățare" if arhiva >= LOCAL_CURATARE else "avertizare" if arhiva >= LOCAL_AVERTIZARE else "normal"
+
+
 class PreaPlin(RuntimeError):
     """scrierea ar depăși capacitatea"""
 
@@ -43,7 +60,7 @@ class Nesigur(RuntimeError):
     """registrul sau manifestul nu se poate citi: nu se scrie și nu se șterge"""
 
 
-def cost_luna(varfuri, a, b, zile=31, tva=.21, domeniu_an=12.0, tarif=.0185):
+def cost_luna(varfuri, a, b, zile=31, tva=.21, domeniu_an=0.0, tarif=.0185):
     """costul lunii, după regulile publicate R2 Standard din 2027: media vârfurilor ZILNICE, în GB-lună de 30 de zile, rotunjită în sus; peste
     pragul gratuit, operațiunile se plătesc pe milion ÎNCEPUT. Domeniul se împarte la 12. Fără conversie: 1 $ se ia drept 1 €, prudent."""
     gb = math.ceil(sum(varfuri) / len(varfuri) * zile / 30 / GB - 1e-9) if varfuri else 0

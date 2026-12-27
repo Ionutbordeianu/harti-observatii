@@ -309,9 +309,9 @@ class Manifest(unittest.TestCase):
 
 class Izolare(unittest.TestCase):
     def test_nimic_operational_nu_importa(self):
-        aici = os.path.dirname(os.path.abspath(__file__)); ale = ("blocaj", "cumule", "publicare_manifest", "retentie")
+        aici = os.path.dirname(os.path.abspath(__file__)); ale = ("blocaj", "cumule", "publicare_manifest", "retentie", "retentie_locala")
         for f in os.listdir(aici):
-            if f.endswith((".py", ".html", ".yml")) and f[:-3] not in ale + ("test_cumule", "test_retentie"):
+            if f.endswith((".py", ".html", ".yml")) and f[:-3] not in ale + ("test_cumule", "test_retentie", "test_retentie_locala"):
                 with open(os.path.join(aici, f), encoding="utf-8", errors="replace") as h: s = h.read()
                 for m in ale: self.assertNotRegex(s, r"(?m)^\s*(import|from)\s+%s\b" % m, f)
                 self.assertNotIn("manifest_client", s, f)
