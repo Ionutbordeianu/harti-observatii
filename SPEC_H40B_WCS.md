@@ -2,7 +2,7 @@
 
 27.12.2026. Specificație pentru interfață. Nimic nu este publicat sau activat. Pentru citirea la un punct rămâne WMS GetFeatureInfo.
 
-Fișiere: `exemple/h40b_decodor.js` (decodor de referință, browser și Node), `exemple/h40b_wcs_20261224T1250Z.tif` (răspuns real), `exemple/h40b_test_asteptat.json`, `exemple/h40b_test.cjs`. Testul `node exemple/h40b_test.cjs` trece: 37 de puncte și toți cei 214 762 de pixeli, față de o citire independentă cu `tifffile`.
+Fișiere: `exemple/h40b_decodor.js` (decodor de referință, browser și Node), `exemple/h40b_wcs_20261224T1250Z.tif` (răspuns real), `exemple/h40b_test_asteptat.json`, `exemple/h40b_test.cjs`. Testul `node exemple/h40b_test.cjs` trece: 37 de puncte și toți cei 214 762 de pixeli, față de o citire independentă cu `tifffile`, plus 52 fișiere modificate intenționat, toate refuzate.
 
 ## Cererea
 
@@ -22,7 +22,7 @@ https://view.eumetsat.int/geoserver/mtg_fd/ows?service=WCS&version=2.0.1&request
 
 |Element|Valoare|
 |---|---|
-|Tip|GeoTIFF, little-endian, 643 × 334|
+|Tip|GeoTIFF, **big-endian** în probele citite, 643 × 334; decodorul acceptă ambele ordini *(corectat 27.12: scria little-endian)*|
 |Valori|două benzi float64, **intercalate pe pixel** (intensitate, calitate)|
 |Blocuri|dale de 512 × 336, comprimare 32946 (zlib), fără predictor; ultimele rânduri și coloane ale dalei sunt umplutură|
 |Banda 1|`Instantaneous rain rate`, mm/h, multipli de 0,1|
@@ -33,7 +33,16 @@ https://view.eumetsat.int/geoserver/mtg_fd/ows?service=WCS&version=2.0.1&request
 |Originea|**marginea** de nord-vest a pixelului (0,0): 20,00444444° E, 48,59555556° N; rândul 0 = nord|
 |Centrul pixelului (i, j)|lon = vest + (i + 0,5)·pas; lat = nord − (j + 0,5)·pas|
 
-Marginea depinde de decupajul cerut, deci geometria se citește din etichete, nu se scrie fix în cod. Decodorul refuză orice structură diferită. Atenție: descrierea serverului dă pentru origine **centrul** pixelului, iar fișierul dă **marginea**.
+Marginea depinde de decupajul cerut, deci geometria se citește din etichete, nu se scrie fix în cod. Fiecare margine a răspunsului este la cel mult o jumătate de pixel de decupajul cerut.
+
+**Ce verifică decodorul** (B43-3); la prima abatere aruncă eroare și nu se desenează nimic:
+
+- GeoKeys: model geografic (1024 = 2), pixel ca suprafață (1025 = 1), EPSG:4326 (2048), unitate grad; orice cheie proiectată sau necunoscută se refuză;
+- transformarea: fără rotație, pasul exact pe ambele axe, nordul sus, aliniere la grila H40B, un singur fel de georeferențiere;
+- două benzi float64 IEEE, comprimare cunoscută, o singură imagine, dale complete, dimensiuni potrivite cu decupajul cerut;
+- intensitate 0–500 mm/h, multiplu de 0,1; calitate 0–100, obligatorie unde există intensitate; valorile nefinite se refuză.
+
+Dacă EUMETSAT schimbă legitim formatul, produsul devine „date indisponibile” până la actualizarea specificației. Atenție: descrierea serverului dă pentru origine **centrul** pixelului, iar fișierul dă **marginea**.
 
 ## Desenarea
 
@@ -47,12 +56,14 @@ Marginea depinde de decupajul cerut, deci geometria se citește din etichete, nu
 
 ## Erori
 
-|Răspuns|Afișare|
+Codul HTTP nu spune dacă un termen există. La probe, o oră între termene a dat 500, iar unele termene reale 503. Mesajul se alege din lista de termene din GetCapabilities, cu funcția `H40B.mesaj`:
+
+|Situație|Afișare|
 |---|---|
-|404, termen inexistent; 500, oră între termene|„termen inexistent”|
-|503 (13–16 din 432 de termene)|o reîncercare, apoi „termen indisponibil”|
-|XML în loc de TIFF, fișier trunchiat, altă structură|„date indisponibile”; decodorul aruncă eroare|
-|peste 60 s|cererea se anulează|
+|termenul nu este în lista serverului|„termen inexistent”; cererea nici nu se trimite|
+|termenul este în listă, dar vine 4xx, 5xx sau expiră timpul (60 s)|o reîncercare, apoi „termen anunțat, dar indisponibil acum”|
+|lista nu a putut fi citită|„date indisponibile”|
+|XML în loc de TIFF, fișier trunchiat, altă structură|„date indisponibile”|
 
 Un termen lipsă **nu** se înlocuiește cu cel vecin sub aceeași oră.
 

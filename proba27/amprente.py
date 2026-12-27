@@ -1,0 +1,11 @@
+"""SHA-256 întregi pentru fișierele folosite la 27.12 (jurnalele le aveau prescurtate). Recitește sursa și compară cu prescurtarea."""
+import hashlib, re, sys, os; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "inventar"))
+from comun import *
+C = "https://opendata.chmi.cz/meteorology/weather/nwp_aladin/"; A = C + "Lambert_2.3km/00/ALADLAMB4opendata_2026122700_%s.grb.bz2"; B = "https://opendata.meteoromania.ro/radar/%s/%s_%sdBZ.hdf"
+L = [("Popis_obsahu.xlsx", C + "Popis_obsahu.xlsx", "60b48f6f47150996"), ("gribtab", C + "gribtab", "5f07a04fdd4390db"), ("grib2table", C + "grib2table", "d720f793b4af1099")]
+L += [("ALADIN 27.12 00 UTC " + p, A % p, h) for p, h in (("SURFPREC_TOTAL", "90f58e3776d1be0b"), ("SURFRAINFALL", "1a7af424a2715871"), ("SURFSNOWFALL", "6915f3773d2f7a04"), ("CLSU_RAF_MOD_XFU", "695ecd7142e525d9"), ("SURFCAPE_POS_F00", "d2fac8e7a49c111a"))]
+L += [("radar %s %s" % (c, t), B % (c, c, t), h) for c, t, h in (("MED", "2026122700350200", "ba6b3c9b56feb4ad"), ("BAR", "2026122508000200", "5a9dea5fe66eeaad"), ("BUC", "2026122508050200", "2d2119a5e374dbb6"), ("BOB", "2026122508050200", "46377452e197853b"), ("CRA", "2026122614250200", "41f16b5b2e31b6a3"), ("TIM", "2026122710150200", "4f5c22287d631a54"))]
+L += [("ICON database_main.pdf", "https://www.dwd.de/DWD/forschung/nwv/fepub/icon_database_main.pdf", "b153233608bdd945"), ("LI Validation Report", "https://user.eumetsat.int/s3/eup-strapi-media/LI_Level_2_Data_Operational_Dissemination_Validation_Report_pub2_bd35cd8ccf.pdf", "ede42ee137ef78e2"), ("LI Format Specification", "https://user.eumetsat.int/s3/eup-strapi-media/MTG_LI_Level_2_Format_Specification_12c067c926.pdf", "55ca05c79ef17c6d")]
+L += [("pagina " + p, f"https://ionutbordeianu.github.io/{p}/", h) for p, h in (("harti-aladin", "fd3d0caa558f5dd3"), ("harti-icon", "0bf86d838c9dd6ab"), ("harti-ecmwf", "4c684ec8af751e5c"), ("harti-meteo", "f6a562f05cc2b416"))]
+for n, u, h in L:
+    s, _, b, _ = ia(u, 300); d = hashlib.sha256(b).hexdigest(); print("HA|", n, "|", u, "|", d if s == 200 else "HTTP %s" % s, "|", len(b), "|", "același fișier" if s == 200 and d.startswith(h) else "alt conținut acum (jurnal: %s…)" % h if s == 200 else "nu mai este la sursă", flush=True)
