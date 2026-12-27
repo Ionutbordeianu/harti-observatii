@@ -1,0 +1,45 @@
+## stare (coloane) · success · job 161086994666
+CO| MED volume cu dBZ și Height 726 2026122421550200 2026122710350200 produse oferite ['Height', 'KDP', 'RhoHV', 'V', 'ZDR', 'dBR', 'dBZ']
+CO| BAR volume cu dBZ și Height 727 2026122421550200 2026122710350200 produse oferite ['Height', 'KDP', 'RhoHV', 'V', 'ZDR', 'dBR', 'dBZ']
+CO| BUC volume cu dBZ și Height 725 2026122422000200 2026122710350200 produse oferite ['Height', 'KDP', 'RhoHV', 'V', 'ZDR', 'dBR', 'dBZ']
+CO| BOB volume cu dBZ și Height 725 2026122422000200 2026122710350200 produse oferite ['Height', 'KDP', 'RhoHV', 'V', 'ZDR', 'dBR', 'dBZ']
+CO| CRA volume cu dBZ și Height 726 2026122422000200 2026122710350200 produse oferite ['Height', 'KDP', 'RhoHV', 'V', 'ZDR', 'dBR', 'dBZ']
+CO| ORA volume cu dBZ și Height 0 None None produse oferite ['KDP', 'RhoHV', 'V', 'ZDR', 'dBZ']
+CO| TIM volume cu dBZ și Height 725 2026122422000200 2026122710350200 produse oferite ['Height', 'KDP', 'RhoHV', 'V', 'ZDR', 'dBR', 'dBZ']
+CO| MED 2026122700350200 sha256 ba6b3c9b56feb4ad elevații [0.5, 1.5, 2.4, 3.4, 4.3, 5.3, 6.3, 8.0, 10.0, 12.5, 15.6, 19.5] porți ≥30 dBZ pe a doua elevație 1636 | puncte cu ecou ≥18 8453 | VIL maxim 3.1, vârf maxim 12.6 km | timp 2.7 s
+CO|    producție față de calcul independent, 2500 puncte: vârful |dif| mediană 0 m, p99 0 m; la fel (<50 m) 100.0 %; VIL |dif| medie 0.000, max 0.00 kg/m², r 1.0000
+CO|    Height ANM: {'date': "b'20261227'", 'object': "b'IMAGE'", 'source': "b'NOD:romed'", 'time': "b'003502'", 'version': "b'H5rd 2.3'", 'beamwidth': '0.94', 'highprf': '600', 'lowprf': '450', 'sw_version': "b'5.61.12'", 'system': "b'LEONARDO METEOR 1700SDP10'", 'task': "b'forecast_2.task'", 'wavelength': '0.10118'} {'enddate': "b'20261227'", 'endtime': "b'003502'", 'gain': '0.07905138339920949', 'nodata': '255.0', 'offset': '-0.07905138339920949', 'prodpar': '18.0', 'product': "b'ETOP'", 'quantity': "b'HGHT'", 'startdate': "b'20261227'", 'starttime': "b'003502'", 'undetect': '0.0'} 
+CO|    Height ANM față de vârful de 18 dBZ (peste mare): n 7126, mediana 223 m, p10…p90 -11…884
+CO|    Height ANM față de vârful de 18 dBZ (peste antenă): n 7126, mediana 335 m, p10…p90 101…996
+CO|    acoperire: ANM are vârf și noi nu 848 | noi da și ANM nu 1327
+CO| BAR 2026122508000200 sha256 5a9dea5fe66eeaad elevații [0.5, 1.5, 2.4, 3.4, 4.3, 5.3, 6.3, 8.0, 10.0, 12.5, 15.6, 19.5] porți ≥30 dBZ pe a doua elevație 2936 | puncte cu ecou ≥18 15119 | VIL maxim 0.7, vârf maxim 12.2 km | timp 2.0 s
+CO|    producție față de calcul independent, 2500 puncte: vârful |dif| mediană 0 m, p99 0 m; la fel (<50 m) 100.0 %; VIL |dif| medie 0.000, max 0.00 kg/m², r 1.0000
+CO|    Height ANM: {'date': "b'20261225'", 'object': "b'IMAGE'", 'source': "b'NOD:robar'", 'time': "b'080002'", 'version': "b'H5rd 2.3'", 'beamwidth': '0.97', 'highprf': '600', 'lowprf': '450', 'sw_version': "b'5.61.12'", 'system': "b'LEONARDO METEOR 1700SDP10'", 'task': "b'forecast_2.task'", 'wavelength': '0.10302'} {'enddate': "b'20261225'", 'endtime': "b'080002'", 'gain': '0.07905138339920949', 'nodata': '255.0', 'offset': '-0.07905138339920949', 'prodpar': '18.0', 'product': "b'ETOP'", 'quantity': "b'HGHT'", 'startdate': "b'20261225'", 'starttime': "b'080002'", 'undetect': '0.0'} 
+CO|    Height ANM față de vârful de 18 dBZ (peste mare): n 12739, mediana 282 m, p10…p90 -8…862
+CO|    Height ANM față de vârful de 18 dBZ (peste antenă): n 12739, mediana 736 m, p10…p90 446…1316
+CO|    acoperire: ANM are vârf și noi nu 1323 | noi da și ANM nu 2380
+CO| BUC 2026122508050200 sha256 2d2119a5e374dbb6 elevații [0.5, 1.5, 2.4, 3.4, 4.3, 5.3, 6.3, 8.0, 10.0, 12.5, 15.6, 19.5] porți ≥30 dBZ pe a doua elevație 2944 | puncte cu ecou ≥18 17219 | VIL maxim 13.1, vârf maxim 13.7 km | timp 2.1 s
+CO|    producție față de calcul independent, 2500 puncte: vârful |dif| mediană 0 m, p99 0 m; la fel (<50 m) 100.0 %; VIL |dif| medie 0.000, max 0.00 kg/m², r 1.0000
+CO|    Height ANM: {'date': "b'20261225'", 'object': "b'IMAGE'", 'source': "b'NOD:robuc'", 'time': "b'080502'", 'version': "b'H5rd 2.3'", 'beamwidth': '0.974', 'highprf': '600', 'lowprf': '450', 'sw_version': "b'5.61.12'", 'system': "b'LEONARDO METEOR 1700SDP10'", 'task': "b'forecast_2.task'", 'wavelength': '0.10221'} {'enddate': "b'20261225'", 'endtime': "b'080502'", 'gain': '0.07905138339920949', 'nodata': '255.0', 'offset': '-0.07905138339920949', 'prodpar': '18.0', 'product': "b'ETOP'", 'quantity': "b'HGHT'", 'startdate': "b'20261225'", 'starttime': "b'080502'", 'undetect': '0.0'} 
+CO|    Height ANM față de vârful de 18 dBZ (peste mare): n 14361, mediana 295 m, p10…p90 -4…937
+CO|    Height ANM față de vârful de 18 dBZ (peste antenă): n 14361, mediana 428 m, p10…p90 129…1070
+CO|    acoperire: ANM are vârf și noi nu 1570 | noi da și ANM nu 2858
+CO| BOB 2026122508050200 sha256 46377452e197853b elevații [0.5, 1.5, 2.4, 3.4, 4.3, 5.3, 6.3, 8.0, 10.0, 12.5, 15.6, 19.5] porți ≥30 dBZ pe a doua elevație 21 | puncte cu ecou ≥18 1025 | VIL maxim 5.4, vârf maxim 16.4 km | timp 1.8 s
+CO|    producție față de calcul independent, 1025 puncte: vârful |dif| mediană 0 m, p99 0 m; la fel (<50 m) 100.0 %; VIL |dif| medie 0.000, max 0.00 kg/m², r 1.0000
+CO|    Height ANM: {'date': "b'20261225'", 'object': "b'IMAGE'", 'source': "b'NOD:robob'", 'time': "b'080502'", 'version': "b'H5rd 2.3'", 'beamwidth': '0.98', 'highprf': '600', 'lowprf': '450', 'sw_version': "b'5.61.12'", 'system': "b'LEONARDO METEOR 1700SDP10'", 'task': "b'forecast_2.task'", 'wavelength': '0.10187'} {'enddate': "b'20261225'", 'endtime': "b'080502'", 'gain': '0.07905138339920949', 'nodata': '255.0', 'offset': '-0.07905138339920949', 'prodpar': '18.0', 'product': "b'ETOP'", 'quantity': "b'HGHT'", 'startdate': "b'20261225'", 'starttime': "b'080502'", 'undetect': '0.0'} 
+CO|    Height ANM față de vârful de 18 dBZ (peste mare): n 492, mediana 30 m, p10…p90 -19…491
+CO|    Height ANM față de vârful de 18 dBZ (peste antenă): n 492, mediana 597 m, p10…p90 548…1058
+CO|    acoperire: ANM are vârf și noi nu 309 | noi da și ANM nu 533
+CO| CRA 2026122614250200 sha256 41f16b5b2e31b6a3 elevații [0.5, 1.5, 2.4, 3.4, 4.3, 5.3, 6.3, 8.0, 10.0, 12.5, 15.6, 19.5] porți ≥30 dBZ pe a doua elevație 99 | puncte cu ecou ≥18 1083 | VIL maxim 9.1, vârf maxim 14.5 km | timp 1.8 s
+CO|    producție față de calcul independent, 1083 puncte: vârful |dif| mediană 0 m, p99 0 m; la fel (<50 m) 100.0 %; VIL |dif| medie 0.000, max 0.00 kg/m², r 1.0000
+CO|    Height ANM: {'date': "b'20261226'", 'object': "b'IMAGE'", 'source': "b'NOD:rocra'", 'time': "b'142502'", 'version': "b'H5rd 2.3'", 'beamwidth': '0.96', 'highprf': '600', 'lowprf': '450', 'sw_version': "b'5.61.12'", 'system': "b'LEONARDO METEOR 1700SDP10'", 'task': "b'forecast_2.task'", 'wavelength': '0.10302'} {'enddate': "b'20261226'", 'endtime': "b'142502'", 'gain': '0.07905138339920949', 'nodata': '255.0', 'offset': '-0.07905138339920949', 'prodpar': '18.0', 'product': "b'ETOP'", 'quantity': "b'HGHT'", 'startdate': "b'20261226'", 'starttime': "b'142502'", 'undetect': '0.0'} 
+CO|    Height ANM față de vârful de 18 dBZ (peste mare): n 522, mediana 28 m, p10…p90 -14…71
+CO|    Height ANM față de vârful de 18 dBZ (peste antenă): n 522, mediana 246 m, p10…p90 204…290
+CO|    acoperire: ANM are vârf și noi nu 390 | noi da și ANM nu 561
+CO| TIM 2026122710150200 sha256 4f5c22287d631a54 elevații [0.5, 1.5, 2.4, 3.4, 4.3, 5.3, 6.3, 8.0, 10.0, 12.5, 15.6, 19.5] porți ≥30 dBZ pe a doua elevație 343 | puncte cu ecou ≥18 952 | VIL maxim 16.5, vârf maxim 13.7 km | timp 1.8 s
+CO|    producție față de calcul independent, 952 puncte: vârful |dif| mediană 0 m, p99 0 m; la fel (<50 m) 100.0 %; VIL |dif| medie 0.000, max 0.00 kg/m², r 1.0000
+CO|    Height ANM: {'date': "b'20261227'", 'object': "b'IMAGE'", 'source': "b'NOD:rotim'", 'time': "b'101502'", 'version': "b'H5rd 2.3'", 'beamwidth': '0.946', 'highprf': '600', 'lowprf': '450', 'sw_version': "b'5.61.12'", 'system': "b'LEONARDO METEOR 1700SDP10'", 'task': "b'forecast_2.task'", 'wavelength': '0.10221'} {'enddate': "b'20261227'", 'endtime': "b'101502'", 'gain': '0.07905138339920949', 'nodata': '255.0', 'offset': '-0.07905138339920949', 'prodpar': '18.0', 'product': "b'ETOP'", 'quantity': "b'HGHT'", 'startdate': "b'20261227'", 'starttime': "b'101502'", 'undetect': '0.0'} 
+CO|    Height ANM față de vârful de 18 dBZ (peste mare): n 523, mediana 24 m, p10…p90 -21…78
+CO|    Height ANM față de vârful de 18 dBZ (peste antenă): n 523, mediana 169 m, p10…p90 124…223
+CO|    acoperire: ANM are vârf și noi nu 321 | noi da și ANM nu 429
+CO| resurse: descărcat 26 MB, 73 s, memorie maximă 395 MB

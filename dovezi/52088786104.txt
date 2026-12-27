@@ -1,0 +1,105 @@
+## proba · success · job 161062354784
+FZ| ultimul H40B 2026-12-27 09:10:00+00:00 acum 2026-12-27T09:34:11
+FZ| GetCoverage 200 20397 1.1 s {'content-type': 'image/tiff', 'x-rate-limit-limit': '75', 'content-disposition': 'inline; filename=mtg_fd__h40b.tif', 'access-control-allow-origin': '*'} 
+FZ| grilă (2, 334, 643) float64 {'ModelTransformationTag': (0.015555555555555555, 0.0, 0.0, 20.00444444444443, 0.0, -0.015555555555555555, 0.0, 48.595555555555556, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0), 'GeoKeyDirectoryTag': (1, 1, 2, 3, 1024, 0, 1, 2, 1025, 0, 1, 1, 2048, 0, 1, 4326), 'GDAL_NODATA': '-99.0'}
+FZ| banda 0 3 {0.0: 213595, 0.1: 1134, 0.2: 33} max 0.2
+FZ| banda 1 3 {25.0: 170849, 26.0: 23620, 100.0: 20293} max 100.0
+FZ| cerere viitor 404 583 avertisment: None identic cu ultimul: False  Requested time subset does not intersect the declared range 2026-07-23T00:00:00.000Z/2026-12-27T09:10:00.000Z 
+FZ| cerere înainte de arhivă 404 583 avertisment: None identic cu ultimul: False  Requested time subset does not intersect the declared range 2026-07-23T00:00:00.000Z/2026-12-27T09:10:00.000Z 
+FZ| cerere între pași 500 598 avertisment: None identic cu ultimul: False  Unable to read a coverage for the current request (could be due to filtering or subsetting): org.geoserver.wcs2_0.GridCoverageRequest@d73b1eb0 
+FZ| stații 160 ore 73 2026-12-24T09 2026-12-27T09 consecutive True
+FZ| PLUVIOMETRE 1 h | toate orele: 147 | ≥ 90 % din ore: 147 din 160 | ore în fereastră 1 / 1
+FZ| PLUVIOMETRE 3 h | toate orele: 133 | ≥ 90 % din ore: 133 din 160 | ore în fereastră 3 / 3
+FZ| PLUVIOMETRE 6 h | toate orele: 129 | ≥ 90 % din ore: 129 din 160 | ore în fereastră 6 / 6
+FZ| PLUVIOMETRE 12 h | toate orele: 128 | ≥ 90 % din ore: 143 din 160 | ore în fereastră 12 / 12
+FZ| PLUVIOMETRE 24 h | toate orele: 124 | ≥ 90 % din ore: 142 din 160 | ore în fereastră 24 / 24
+FZ| PLUVIOMETRE 48 h | toate orele: 112 | ≥ 90 % din ore: 139 din 160 | ore în fereastră 48 / 48
+FZ| PLUVIOMETRE 72 h | toate orele: 97 | ≥ 90 % din ore: 149 din 160 | ore în fereastră 72 / 72
+FZ| ACRR what {'date': np.bytes_(b'20261227'), 'object': np.bytes_(b'COMP'), 'source': np.bytes_(b'ORG:247'), 'time': np.bytes_(b'090000'), 'version': np.bytes_(b'H5rad 2.4')} | set {'enddate': np.bytes_(b'20261227'), 'endtime': np.bytes_(b'090000'), 'prodname': np.bytes_(b'OPERA NIMBUS 1-hour accumulation composite'), 'product': np.bytes_(b'PPI'), 'startdate': np.bytes_(b'20261227'), 'starttime': np.bytes_(b'080000')} | date {'gain': np.float64(1.0), 'nodata': np.float64(-9999000.0), 'offset': np.float64(0.0), 'quantity': np.bytes_(b'ACRR'), 'undetect': np.float64(-8888000.0)}
+FZ| ACRR where {'projdef': np.bytes_(b'+proj=laea +lat_0=55.0 +lon_0=10.0 +x_0=1950000.0 +y_0=-2100000.0 +units=m +ellps=WGS84'), 'xscale': np.float64(2000.0), 'xsize': np.int64(1900), 'yscale': np.float64(2000.0), 'ysize': np.int64(2200)} how {'creator_email': "b'support.opera@eumetnet.eu'", 'creator_name': "b'GeoSphere Austria'", 'creator_type': "b'institution'", 'creator_url': "b'https://www.geosphere.at/en'", 'institution': "b'EUMETNET'", 'license': "b'https://creativecommons.org/licenses/by/4.0/ (CC BY 4.0)'", 'naming_authority': "b'eu.eumetnet'", 'nodes': 'b"\'bejab\',\'bewid\',\'chalb\',\'chdol\',\'chlem\',\'chppm\',\'chwei\',\'czbrd\',\'czska\',\'deasb\',\'deboo\',\'dedrs\',\'deeis\',\'deess\',\'defbg\',\'defld\',\'dehnr\',\'deisn\',\'demem\',\'deneu\',\'denhb\',\'deoft\',\'depro\',\'deros\',\'detur', 'publisher_email': "b'support.opera@eumetnet.eu'", 'publisher_name': "b'EUMETNET'", 'publisher_type': "b'institution'", 'publisher_url': "b'https://eumetnet.eu'"} {'camethod': "b'MDE'"}
+FZ| ACRR ore 24 acoperire în dreptunghiul României % 99.9 la stații 160 / 160
+FZ| OPERA 1 h {'n': 147, 'obs_medie': 0.02, 'produs_mediu': 0.02, 'MAE': 0.03, 'r': 0.16, '≥0.5': 'H0 M0 F1 CSI 0.0', '≥1': 'H0 M0 F0 CSI —', '≥5': 'H0 M0 F0 CSI —', '≥10': 'H0 M0 F0 CSI —'}
+FZ| OPERA 3 h {'n': 132, 'obs_medie': 0.07, 'produs_mediu': 0.08, 'MAE': 0.08, 'r': 0.61, '≥0.5': 'H3 M3 F3 CSI 0.33', '≥1': 'H1 M2 F1 CSI 0.25', '≥5': 'H0 M0 F0 CSI —', '≥10': 'H0 M0 F0 CSI —'}
+FZ| OPERA 6 h {'n': 128, 'obs_medie': 0.13, 'produs_mediu': 0.19, 'MAE': 0.15, 'r': 0.68, '≥0.5': 'H7 M3 F13 CSI 0.3', '≥1': 'H2 M3 F5 CSI 0.2', '≥5': 'H0 M0 F0 CSI —', '≥10': 'H0 M0 F0 CSI —'}
+FZ| OPERA 12 h {'n': 127, 'obs_medie': 0.32, 'produs_mediu': 0.45, 'MAE': 0.31, 'r': 0.8, '≥0.5': 'H15 M2 F15 CSI 0.47', '≥1': 'H7 M3 F12 CSI 0.32', '≥5': 'H1 M2 F1 CSI 0.25', '≥10': 'H0 M0 F0 CSI —'}
+FZ| OPERA 24 h {'n': 123, 'obs_medie': 0.54, 'produs_mediu': 0.93, 'MAE': 0.61, 'r': 0.77, '≥0.5': 'H15 M3 F18 CSI 0.42', '≥1': 'H12 M2 F13 CSI 0.44', '≥5': 'H5 M0 F3 CSI 0.62', '≥10': 'H0 M1 F2 CSI 0.0'}
+FZ| VITEZA WCS România 2026-12-27 07:40:00+00:00 200 22127 0.8 s
+FZ| VITEZA WCS România 2026-12-27 07:30:00+00:00 200 21505 3.1 s
+FZ| VITEZA WCS 1° × 1° 2026-12-27 07:20:00+00:00 200 720 1.2 s
+FZ| VITEZA WCS România 2026-12-27 07:10:00+00:00 200 21977 0.8 s
+FZ| VITEZA WCS 0,2° 2026-12-27 07:00:00+00:00 200 473 0.9 s
+FZ|D 12-27 07:00 0.7 True
+FZ|D 12-27 05:00 0.9 True
+FZ|D 12-27 03:00 1.5 True
+FZ|D 12-27 01:00 0.9 True
+FZ|D 12-26 23:00 1.5 True
+FZ|D 12-26 21:00 2.9 True
+FZ|D 12-26 19:00 0.7 True
+FZ|D 12-26 17:00 2.1 True
+FZ|D 12-26 15:00 0.7 False
+FZ|D 12-26 13:00 1.1 True
+FZ|D 12-26 11:00 1.2 True
+FZ|D 12-26 09:00 1.0 True
+FZ|D 12-26 07:00 0.5 False
+FZ|D 12-26 05:00 1.3 True
+FZ|D 12-26 03:00 3.4 True
+FZ|D 12-26 01:00 1.0 True
+FZ|D 12-25 23:00 1.1 True
+FZ|D 12-25 21:00 0.9 True
+FZ|D 12-25 19:00 1.1 True
+FZ|D 12-25 17:00 2.4 True
+FZ|D 12-25 15:00 0.9 True
+FZ|D 12-25 13:00 1.0 True
+FZ|D 12-25 11:00 0.9 True
+FZ|D 12-25 09:00 4.7 True
+FZ|D 12-25 07:00 1.4 True
+FZ|D 12-25 05:00 0.8 True
+FZ|D 12-25 03:00 1.4 True
+FZ|D 12-25 01:00 1.5 True
+FZ|D 12-24 23:00 1.3 True
+FZ|D 12-24 21:00 1.0 True
+FZ|D 12-24 19:00 1.6 True
+FZ|D 12-24 17:00 2.2 True
+FZ|D 12-24 15:00 1.6 True
+FZ|D 12-24 13:00 4.4 True
+FZ|D 12-24 11:00 1.3 True
+FZ|D 12-24 09:00 0.8 True
+FZ| H40B 72 h până la 2026-12-27 09:00:00+00:00 termene 432 primite 419 lipsă ['12-26 05:40', '12-26 05:50', '12-26 06:10', '12-26 06:20', '12-26 06:30', '12-26 07:00', '12-26 07:10', '12-26 07:30', '12-26 08:10', '12-26 08:40', '12-26 12:40', '12-26 14:50', '12-26 15:00'] avertismente 0 288 s în total
+FZ| termene identice cu cel dinainte 0
+FZ| pixeli lipsă (−99), pe termen: max 0 calitate mediană [27.0, 28.0, 24.0, 24.0, 25.0, 26.0] calitate sub 50 (%) 80
+FZ| CUMUL 1 h | stații cu toate orele: 147 din 160 | cu ≥ 90 % din ore: 147 | H40B 6 / 6 {'n': 147, 'obs_medie': 0.02, 'produs_mediu': 0.0, 'MAE': 0.02, 'r': None, '≥0.5': 'H0 M0 F0 CSI —', '≥1': 'H0 M0 F0 CSI —', '≥5': 'H0 M0 F0 CSI —', '≥10': 'H0 M0 F0 CSI —'}
+FZ| CUMUL 3 h | stații cu toate orele: 133 din 160 | cu ≥ 90 % din ore: 133 | H40B 18 / 18 {'n': 133, 'obs_medie': 0.07, 'produs_mediu': 0.0, 'MAE': 0.07, 'r': -0.03, '≥0.5': 'H0 M6 F0 CSI 0.0', '≥1': 'H0 M3 F0 CSI 0.0', '≥5': 'H0 M0 F0 CSI —', '≥10': 'H0 M0 F0 CSI —'}
+FZ| CUMUL 6 h | stații cu toate orele: 129 din 160 | cu ≥ 90 % din ore: 129 | H40B 36 / 36 {'n': 129, 'obs_medie': 0.13, 'produs_mediu': 0.01, 'MAE': 0.12, 'r': 0.15, '≥0.5': 'H0 M10 F0 CSI 0.0', '≥1': 'H0 M5 F0 CSI 0.0', '≥5': 'H0 M0 F0 CSI —', '≥10': 'H0 M0 F0 CSI —'}
+FZ| CUMUL 12 h | stații cu toate orele: 128 din 160 | cu ≥ 90 % din ore: 143 | H40B 72 / 72 {'n': 128, 'obs_medie': 0.32, 'produs_mediu': 0.01, 'MAE': 0.31, 'r': 0.4, '≥0.5': 'H0 M17 F0 CSI 0.0', '≥1': 'H0 M10 F0 CSI 0.0', '≥5': 'H0 M3 F0 CSI 0.0', '≥10': 'H0 M0 F0 CSI —'}
+FZ| CUMUL 24 h | stații cu toate orele: 124 din 160 | cu ≥ 90 % din ore: 142 | H40B 141 / 144 
+FZ| CUMUL 48 h | stații cu toate orele: 112 din 160 | cu ≥ 90 % din ore: 139 | H40B 275 / 288 
+FZ| CUMUL 72 h | stații cu toate orele: 97 din 160 | cu ≥ 90 % din ore: 149 | H40B 419 / 432 
+FZ| avertismente / motive lipsă {'12-26 05:40': '    HTTP Status 503 â\x80\x93 Service Unavailable  body {font-family:Tahoma,Arial,sans-serif;} h1, h2, h3, b {color:white;back', '12-26 05:50': '    HTTP Status 503 â\x80\x93 Service Unavailable  body {font-family:Tahoma,Arial,sans-serif;} h1, h2, h3, b {color:white;back', '12-26 06:10': '    HTTP Status 503 â\x80\x93 Service Unavailable  body {font-family:Tahoma,Arial,sans-serif;} h1, h2, h3, b {color:white;back', '12-26 06:20': '    HTTP Status 503 â\x80\x93 Service Unavailable  body {font-family:Tahoma,Arial,sans-serif;} h1, h2, h3, b {color:white;back', '12-26 06:30': '    HTTP Status 503 â\x80\x93 Service Unavailable  body {font-family:Tahoma,Arial,sans-serif;} h1, h2, h3, b {color:white;back', '12-26 07:00': '    HTTP Status 503 â\x80\x93 Service Unavailable  body {font-family:Tahoma,Arial,sans-serif;} h1, h2, h3, b {color:white;back'}
+FZ| valori care nu sunt multiplu de 0,1: 0 max pe România 11.600000381469727
+FZ| mărimea unui răspuns comprimat (B) 20373
+FZ| 24 h cele mai ploioase, până la 2026-12-25T08 138 144 
+FZ| DECALAJ -3 h, vecinătate 0 pixeli | ≥ 0,2 mm: POD 0.04 FAR 0.64 CSI 0.03 | r 0.06 n 8797
+FZ| DECALAJ -2 h, vecinătate 0 pixeli | ≥ 0,2 mm: POD 0.02 FAR 0.73 CSI 0.02 | r 0.023 n 9110
+FZ| DECALAJ -1 h, vecinătate 0 pixeli | ≥ 0,2 mm: POD 0.02 FAR 0.76 CSI 0.02 | r 0.016 n 9420
+FZ| DECALAJ 0 h, vecinătate 0 pixeli | ≥ 0,2 mm: POD 0.02 FAR 0.84 CSI 0.01 | r -0.001 n 10034
+FZ| DECALAJ 1 h, vecinătate 0 pixeli | ≥ 0,2 mm: POD 0.01 FAR 0.82 CSI 0.01 | r 0.011 n 9423
+FZ| DECALAJ 2 h, vecinătate 0 pixeli | ≥ 0,2 mm: POD 0.01 FAR 0.86 CSI 0.01 | r -0.002 n 9119
+FZ| DECALAJ 3 h, vecinătate 0 pixeli | ≥ 0,2 mm: POD 0.01 FAR 0.88 CSI 0.01 | r -0.006 n 8818
+FZ| DECALAJ -3 h, vecinătate 6 pixeli | ≥ 0,2 mm: POD 0.07 FAR 0.64 CSI 0.07 | r 0.067 n 8797
+FZ| DECALAJ -2 h, vecinătate 6 pixeli | ≥ 0,2 mm: POD 0.05 FAR 0.71 CSI 0.05 | r 0.028 n 9110
+FZ| DECALAJ -1 h, vecinătate 6 pixeli | ≥ 0,2 mm: POD 0.05 FAR 0.71 CSI 0.04 | r 0.019 n 9420
+FZ| DECALAJ 0 h, vecinătate 6 pixeli | ≥ 0,2 mm: POD 0.04 FAR 0.77 CSI 0.04 | r 0.002 n 10034
+FZ| DECALAJ 1 h, vecinătate 6 pixeli | ≥ 0,2 mm: POD 0.04 FAR 0.75 CSI 0.04 | r 0.015 n 9423
+FZ| DECALAJ 2 h, vecinătate 6 pixeli | ≥ 0,2 mm: POD 0.04 FAR 0.79 CSI 0.03 | r 0.006 n 9119
+FZ| DECALAJ 3 h, vecinătate 6 pixeli | ≥ 0,2 mm: POD 0.03 FAR 0.81 CSI 0.03 | r 0.002 n 8818
+FZ| DECALAJ -3 h, vecinătate 16 pixeli | ≥ 0,2 mm: POD 0.12 FAR 0.71 CSI 0.09 | r 0.068 n 8797
+FZ| DECALAJ -2 h, vecinătate 16 pixeli | ≥ 0,2 mm: POD 0.10 FAR 0.74 CSI 0.08 | r 0.035 n 9110
+FZ| DECALAJ -1 h, vecinătate 16 pixeli | ≥ 0,2 mm: POD 0.09 FAR 0.73 CSI 0.07 | r 0.029 n 9420
+FZ| DECALAJ 0 h, vecinătate 16 pixeli | ≥ 0,2 mm: POD 0.09 FAR 0.76 CSI 0.07 | r 0.012 n 10034
+FZ| DECALAJ 1 h, vecinătate 16 pixeli | ≥ 0,2 mm: POD 0.09 FAR 0.74 CSI 0.07 | r 0.031 n 9423
+FZ| DECALAJ 2 h, vecinătate 16 pixeli | ≥ 0,2 mm: POD 0.10 FAR 0.75 CSI 0.07 | r 0.021 n 9119
+FZ| DECALAJ 3 h, vecinătate 16 pixeli | ≥ 0,2 mm: POD 0.09 FAR 0.75 CSI 0.07 | r 0.021 n 8818
+FZ| WCS față de GetFeatureInfo 2026-12-24 12:50:00+00:00 puncte 13 diferite 0
+FZ| H40B față de OPERA ACRR, ore 24 vecinătate 0 ≥ 0,2 mm: POD 0.02 FAR 0.79 CSI 0.02 ≥ 1 mm: POD 0.00 FAR 1.00 CSI 0.00 medii 0.059 0.012
+FZ| H40B față de OPERA ACRR, ore 24 vecinătate 6 ≥ 0,2 mm: POD 0.04 FAR 0.81 CSI 0.03 ≥ 1 mm: POD 0.00 FAR 1.00 CSI 0.00 medii 0.059 0.012
+FZ| H40B față de OPERA ACRR, ore 24 vecinătate 16 ≥ 0,2 mm: POD 0.06 FAR 0.82 CSI 0.05 ≥ 1 mm: POD 0.01 FAR 1.00 CSI 0.00 medii 0.059 0.012

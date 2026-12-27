@@ -1,0 +1,38 @@
+## teste · success · job 161100965911
+TS| commit 078cc19e87a50795c6037e1e93f92df7665f203e cumule 2adc77b367e3c5cae2ad35c75d96e525c64d71a8 manifest bd4cefac125a7bae80e4704282d68c8842e78e45 teste 074381dd6880ed49f7fe4e85fd5c6362b87e2a39
+TS| ok
+TS| test_curatarea_nu_sterge_versiunile_pastrate (test_cumule.Manifest.test_curatarea_nu_sterge_versiunile_pastrate) ... ok
+TS| ok
+TS| ok
+TS|   self.pub(b"unu"); p = os.path.join(self.d, "manifest.json"); b = open(p, "rb").read(); open(p, "wb").write(b[:50]); self.assertEqual(self.date(), (b"unu", 1, True))
+TS|   self.pub(b"unu"); p = os.path.join(self.d, "manifest.json"); b = open(p, "rb").read(); open(p, "wb").write(b[:50]); self.assertEqual(self.date(), (b"unu", 1, True))
+TS| ok
+TS| ok
+TS| test_doar_puncte_complete (test_cumule.Monotonie.test_doar_puncte_complete) ... ok
+TS| test_gaseste_greseala (test_cumule.Monotonie.test_gaseste_greseala) ... ok
+TS| test_ore_de_sfarsit_diferite_nu_se_compara (test_cumule.Monotonie.test_ore_de_sfarsit_diferite_nu_se_compara) ... ok
+TS| test_corectia_mai_noua_castiga_in_orice_ordine (test_cumule.Ore.test_corectia_mai_noua_castiga_in_orice_ordine) ... ok
+TS| test_corectie_intarziata_inlocuieste_in_toate_cumulele (test_cumule.Ore.test_corectie_intarziata_inlocuieste_in_toate_cumulele) ... ok
+TS| test_curatarea_tine_72h (test_cumule.Ore.test_curatarea_tine_72h) ... ok
+TS| test_fisier_mutat_la_alta_ora_este_refuzat (test_cumule.Ore.test_fisier_mutat_la_alta_ora_este_refuzat) ... ok
+TS|   self.umple(3); p = self.a._cale(T); b = open(p, "rb").read(); open(p, "wb").write(b[:len(b) // 2])
+TS|   self.umple(3); p = self.a._cale(T); b = open(p, "rb").read(); open(p, "wb").write(b[:len(b) // 2])
+TS|   return None
+TS| ok
+TS| test_intrerupere_apoi_reluare (test_cumule.Ore.test_intrerupere_apoi_reluare) ... ok
+TS| test_necorectatul_nu_revine (test_cumule.Ore.test_necorectatul_nu_revine) ... ok
+TS| test_ora_duplicata_nu_se_aduna (test_cumule.Ore.test_ora_duplicata_nu_se_aduna) ... ok
+TS| test_ora_lipsa_nu_devine_zero (test_cumule.Ore.test_ora_lipsa_nu_devine_zero) ... ok
+TS| test_ora_locala_si_utc_sunt_aceeasi_ora (test_cumule.Ore.test_ora_locala_si_utc_sunt_aceeasi_ora) ... ok
+TS| test_punct_fara_nicio_ora_nu_are_minim (test_cumule.Ore.test_punct_fara_nicio_ora_nu_are_minim) ... ok
+TS| test_punct_lipsa_doar_in_el (test_cumule.Ore.test_punct_lipsa_doar_in_el) ... ok
+TS| test_schimbarea_zilei_lunii_si_anului (test_cumule.Ore.test_schimbarea_zilei_lunii_si_anului) ... ok
+TS| test_scriere_intrerupta_pastreaza_versiunea_veche (test_cumule.Ore.test_scriere_intrerupta_pastreaza_versiunea_veche) ... ok
+TS| test_valori_si_ore_imposibile (test_cumule.Ore.test_valori_si_ore_imposibile) ... ok
+TS| test_h40b_nu_are_cumule (test_cumule.Surse.test_h40b_nu_are_cumule) ... ok
+TS| test_opera_ramane_separat (test_cumule.Surse.test_opera_ramane_separat) ... ok
+TS| 
+TS| ----------------------------------------------------------------------
+TS| Ran 26 tests in 0.413s
+TS| 
+TS| OK

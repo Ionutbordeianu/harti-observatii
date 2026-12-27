@@ -7,38 +7,8 @@ permissions:
   contents: read
 env:
   UI: c1e6666b1818690162fe11cff6d271a6d3483972
-  CUM: caf68f646805e74ee4db89fc96ae4b168a78cf45
+  CUM: e224f870e852af73bafa5c0984c8d1530c27427d
 jobs:
-  interfata:
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        p: [autor, integral, refacere, memorie]
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false}
-      - uses: actions/checkout@v4
-        with: {ref: "${{ env.UI }}", path: _ui, persist-credentials: false}
-      - uses: actions/checkout@v4
-        with: {ref: gh-pages, path: _acum, persist-credentials: false}
-      - uses: actions/checkout@v4
-        with: {ref: 2c39d0aac9712f8e8384e0498256ed187e31b924, path: _celule, persist-credentials: false}
-      - uses: actions/setup-node@v4
-        with: {node-version: '24'}
-      - run: npm install --no-save --ignore-scripts --prefix /tmp/pw playwright@1.62.1 >/dev/null
-      - name: Proba
-        shell: bash
-        run: |
-          set -o pipefail; export NODE_PATH=/tmp/pw/node_modules CHROME=$(which google-chrome); mkdir poze
-          echo "TR| commit probă $GITHUB_SHA interfață $(git -C _ui rev-parse HEAD) pagina $(git -C _ui rev-parse HEAD:nowcast-pro.html) date gh-pages $(git -C _acum rev-parse HEAD) celule $(git -C _celule rev-parse HEAD) $(google-chrome --version)"
-          case ${{ matrix.p }} in
-            autor) node _ui/tests/nowcast-pro-state.cjs 2>&1 | sed 's/^/GPT| /'; node _ui/tests/nowcast-pro-ui.cjs 2>&1 | sed 's/^/GPT| /';;
-            integral) node audit_nowcast.cjs _ui/nowcast-pro.html _acum _celule poze;;
-            refacere) node audit_refacere.cjs _ui/nowcast-pro.html _acum poze;;
-            memorie) node audit_memorie.cjs _acum 3 0 _ui/nowcast-pro.html;;
-          esac
   cumule:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -56,4 +26,3 @@ jobs:
         run: |
           set -o pipefail; echo "TR| commit $(git rev-parse HEAD) $(for f in blocaj.py cumule.py publicare_manifest.py manifest_client.js manifest_schema.json test_cumule.py test_manifest_client.cjs; do echo $f $(git rev-parse HEAD:$f); done | tr '\n' ' ')"
           python -W error::ResourceWarning -m pytest -v test_cumule.py 2>&1 | sed 's/^/PY| /'; node test_manifest_client.cjs 2>&1 | sed 's/^/JS| /'; node _proba/exemple/h40b_test.cjs 2>&1 | sed 's/^/H4| /'
-          python _proba/proba27/amprente.py

@@ -49,7 +49,7 @@ Un pas al fiecărei surse, în GitHub Actions, rularea 52099004156:
 
 1. Nimic nou nu se adaugă în jobul `radar`.
 2. ALADIN complet (zeci de câmpuri a câte 5–6 min) nu încape într-un flux scurt; se aleg puține câmpuri, o dată pe rulare, în flux separat.
-3. Sunt măsurători unice, nu medii pe zile. Înaintea aprobării arhitecturii este necesară o probă de cel puțin 7 zile, cu durate, eșecuri și spațiu.
+3. Sunt măsurători unice, nu medii pe zile. Proba de 7 zile, cu bugete, limite și compararea soluțiilor de stocare: `PLAN_PROBA_7_ZILE.md`.
 
 ## 1c. Spațiu: Cloudflare, opțiune neactivată
 
@@ -95,7 +95,7 @@ Capcane demonstrate:
 - **`stepType` nu este de încredere la ALADIN.** Precipitațiile sunt marcate „instant”, dar sunt cumulate:
   - *Documentația* CHMI, `Popis_obsahu.xlsx`: SURFPREC_TOTAL, SURFRAINFALL și SURFSNOWFALL sunt „kumul od startu předpovědi”, cumul de la startul prognozei. La fel fulgerele prognozate, `SURFDIAG_FLASH`, în km⁻².
   - *Aceleași celule*, rularea 27.12 00 UTC, 71 696 de celule în România, 72 de ore: nicio celulă nu scade cu mai mult de 0,01 mm. În 14 547 de celule ploaia s-a oprit cel puțin 3 ore, iar valoarea a rămas pe loc; un câmp instantaneu ar fi revenit la 0.
-  - Scăderi minuscule, de cel mult 0,0046 mm, apar în 91 % din celule, din calculul modelului. La diferența dintre două ore, valorile între −0,01 și 0 devin 0; sub −0,01 mm este eroare și câmpul se respinge.
+  - Scăderi minuscule, de cel mult 0,0046 mm, apar în 91 % din celule, din calculul modelului. *(Corectat 27.12.)* Diferența orară se păstrează **așa cum rezultă**, fără transformare în zero, iar numărul valorilor negative se scrie în jurnal. La afișarea cu pasul de 0,1 mm rotunjirea dă 0,0, fără ca datele să fie schimbate. Sub −0,01 mm câmpul se respinge, fiindcă nu mai poate fi eroare de rotunjire.
   - eccodes numește greșit câmpurile (SURFRAINFALL apare „Snow depth”). Identificarea se face după numele fișierului.
 - **Rafala ECMWF, lămurită** (rularea 27.12 00 UTC, toți pașii):
 

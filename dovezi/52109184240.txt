@@ -1,0 +1,24 @@
+## stare (cumule_real) · success · job 161127942699
+CR| cod main 178aeffc251271810e88645fa405a91f1d8b8d0a cod cumule caf68f646805e74ee4db89fc96ae4b168a78cf45 blob 6b9e0b608dc22f87e587332a06ed6db82f7b3080 stare restaurată, rulare 52109184240
+CR| ore 1 km în stare 27 2026122610 2026122712 grila 785 1023 varianta cu evaporare aleasă: True | analize orare 69
+CR| date folosite: sha256 al orelor și analizelor 02efb59a212b6239e0a7493bcfa26df530df08c2544c5b76132d2f2743574b10 | ore corectate 26 din 27 metode {None: 1, 'ked': 1, 'kedm': 10, 'kriging': 1, 'krigingm': 14}
+CR| grid_id 099907030da8193f185d1399e8793610ccb2836e6f260d92e19eac794f4bd7c5 {'nume': 'Galați 1 km, lat/lon', 'h': 785, 'w': 1023, 'lat0': 49.19762251062675, 'lon0': 18.22752671155614, 'dlat': -0.009044044496697268, 'dlon': 0.012801666607909823}
+CR| scriere 27 ore: 0.8 s, MB pe oră 0.35
+CR| repetare {'corectat, același moment: identic': 26, 'corectat, analiză mai nouă, date identice: confirmat': 26, 'corectat, analiză intermediară întârziată, alte valori: ignorat': 26, 'necorectat târziu: ignorat': 26, 'necorectat târziu: confirmat': 1}
+CR| 1 h față de accum_1km din producție: sfârșit 2026122712 2026122712 | valabil la fel: True | puncte 620642 | diferența maximă 0.0 | ore corectate 0
+CR| 24 h față de accum_1km din producție: sfârșit 2026122712 2026122712 | valabil la fel: True | puncte 620128 | diferența maximă 2.3709144443273544e-06 | ore corectate 23
+CR| antet cadru {'r0': 0, 'c0': 0, 'h': 590, 'w': 877, 'f': "[['dbz', 2], ['rate', 100], ['sfc', 1], ['cls', 1], ['zdr', 100], ['kdp', 100], ['rho', 1000], ['etop', 10], ['who', 1], ['t2', 10], ['gst', 1], ['wx', 1], ['pst', 1], ['phl', 1], ['pvj', 1], ['a1', 10], ['a24', 10], ['vil', 10], ['mesh', 10], ['poh', 1], ['wg"} (26, 590, 877)
+CR| câmpuri ['dbz', 'rate', 'sfc', 'cls', 'zdr', 'kdp', 'rho', 'etop', 'who', 't2', 'gst', 'wx', 'pst', 'phl', 'pvj', 'a1', 'a24', 'vil', 'mesh', 'poh', 'wg', 'et18', 'ett', 'hail', 'wind', 'risk']
+CR| a1 publicat pentru ora 2026-12-27T09:00Z versiuni: [(0, '88c851e338', '202612270920', '…', '202612270925', 'suma mm', 6423.3), (1, 'd089b89dec', '202612270930', '…', '202612271010', 'suma mm', 10.8)]
+CR|    prima față de ultima: puncte schimbate 27009 din 483025 | cel mult 4.7 mm
+CR| a1 publicat pentru ora 2026-12-27T10:00Z versiuni: [(0, '459bd8a44f', '202612271015', '…', '202612271030', 'suma mm', 3907.6), (1, '4cb85223fe', '202612271035', '…', '202612271110', 'suma mm', 1044.6)]
+CR|    prima față de ultima: puncte schimbate 13052 din 483029 | cel mult 4.9 mm
+CR| a1 publicat pentru ora 2026-12-27T11:00Z versiuni: [(0, '4783f78874', '202612271115', '…', '202612271125', 'suma mm', 1898.3), (1, 'e508ed6590', '202612271130', '…', '202612271210', 'suma mm', 242.1)]
+CR|    prima față de ultima: puncte schimbate 11064 din 483028 | cel mult 2.2 mm
+CR| a1 publicat pentru ora 2026-12-27T12:00Z versiuni: [(0, '54dc8a13b1', '202612271215', '…', '202612271220', 'suma mm', 1699.2)]
+CR| 24 h din ore rotunjite la 0,1 mm: abatere medie -0.021, cea mai mare 0.46 mm; puncte cu ≥ 0,1 mm diferență 5.8 %; puncte ude (≥0,1) exact 164788, din rotunjite 188612
+CR| monotonie, aceeași oră de sfârșit 2026122712 (620128, 0) {1: ('incomplet', 620642, 1), 3: ('incomplet', 620641, 1), 6: ('incomplet', 620637, 1), 12: ('incomplet', 620164, 1), 24: ('incomplet', 620128, 1)}
+CR| versiunea cumulului se schimbă la corecție: True | provizoriu {1: (True, True), 3: (True, True), 6: (True, True), 12: (True, True), 24: (True, True)}
+CR| necorectat → corectat, 24 h: puncte schimbate 249353, medie 1.00 → 0.48 mm
+CR| ora 2026122708 scoasă: 24 h lipsă ['2026122708'] | 3 h incomplet | minimul cunoscut ≤ cumulul: True
+CR| resurse (72 ore, umplute prin repetare, numai pentru cronometrare): toate cele 7 cumule 2.4 s, arhiva 25 MB, memorie maximă 695 MB

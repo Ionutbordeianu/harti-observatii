@@ -1,0 +1,262 @@
+## cumule · success · job 161124659259
+TR| commit caf68f646805e74ee4db89fc96ae4b168a78cf45 blocaj.py 5102b19a3d5bca3874a5b37f6ceb17871a88dbc6 cumule.py 6b9e0b608dc22f87e587332a06ed6db82f7b3080 publicare_manifest.py 55cc28832b32645a281a173afc579b81e695126a manifest_client.js 35cca5a3c881fec642c6eef6dd56c01e23cfd443 manifest_schema.json dea33a9eb90398327353acd440763c760d6b6276 test_cumule.py 96677869c39bce3a776d62ff9dfc05f3842729fa test_manifest_client.cjs 6065470da0b4edcd7e8200ced09a66cbec4e3e0d 
+PY| ============================= test session starts ==============================
+PY| platform linux -- Python 3.14.11, pytest-9.2.0, pluggy-1.7.0 -- /opt/hostedtoolcache/Python/3.14.11/x64/bin/python
+PY| cachedir: .pytest_cache
+PY| rootdir: /home/runner/work/harti-observatii/harti-observatii
+PY| collecting ... collected 44 items
+PY| 
+PY| test_cumule.py::Ore::test_corectia_mai_noua_castiga_in_orice_ordine PASSED [  2%]
+PY| test_cumule.py::Ore::test_corectie_intarziata_inlocuieste_in_toate_cumulele PASSED [  4%]
+PY| test_cumule.py::Ore::test_curatarea_tine_72h PASSED                      [  6%]
+PY| test_cumule.py::Ore::test_fisier_mutat_la_alta_ora_este_refuzat PASSED   [  9%]
+PY| test_cumule.py::Ore::test_fisier_stricat_este_lipsa PASSED               [ 11%]
+PY| test_cumule.py::Ore::test_intrerupere_apoi_reluare PASSED                [ 13%]
+PY| test_cumule.py::Ore::test_necorectatul_nu_revine PASSED                  [ 15%]
+PY| test_cumule.py::Ore::test_ora_duplicata_nu_se_aduna PASSED               [ 18%]
+PY| test_cumule.py::Ore::test_ora_lipsa_nu_devine_zero PASSED                [ 20%]
+PY| test_cumule.py::Ore::test_ora_locala_si_utc_sunt_aceeasi_ora PASSED      [ 22%]
+PY| test_cumule.py::Ore::test_punct_fara_nicio_ora_nu_are_minim PASSED       [ 25%]
+PY| test_cumule.py::Ore::test_punct_lipsa_doar_in_el PASSED                  [ 27%]
+PY| test_cumule.py::Ore::test_schimbarea_zilei_lunii_si_anului PASSED        [ 29%]
+PY| test_cumule.py::Ore::test_scriere_intrerupta_pastreaza_versiunea_veche PASSED [ 31%]
+PY| test_cumule.py::Ore::test_valori_si_ore_imposibile PASSED                [ 34%]
+PY| test_cumule.py::Surse::test_h40b_nu_are_cumule PASSED                    [ 36%]
+PY| test_cumule.py::Surse::test_opera_ramane_separat PASSED                  [ 38%]
+PY| test_cumule.py::Monotonie::test_doar_puncte_complete PASSED              [ 40%]
+PY| test_cumule.py::Monotonie::test_gaseste_greseala PASSED                  [ 43%]
+PY| test_cumule.py::Monotonie::test_ore_de_sfarsit_diferite_nu_se_compara PASSED [ 45%]
+PY| test_cumule.py::Versiuni::test_b43_1_necorectat_devine_corectat_cu_aceleasi_valori PASSED [ 47%]
+PY| test_cumule.py::Versiuni::test_b43_2_analiza_intermediara_intarziata PASSED [ 50%]
+PY| test_cumule.py::Versiuni::test_conflict_la_acelasi_moment PASSED         [ 52%]
+PY| test_cumule.py::Versiuni::test_momentul_din_viitor_nu_blocheaza_corectiile PASSED [ 54%]
+PY| test_cumule.py::Versiuni::test_orice_ordine_da_acelasi_rezultat PASSED   [ 56%]
+PY| test_cumule.py::Versiuni::test_reconfirmarea_nu_schimba_versiunea PASSED [ 59%]
+PY| test_cumule.py::Versiuni::test_versiunea_cuprinde_metoda_codul_intervalul_si_golurile PASSED [ 61%]
+PY| test_cumule.py::Identitate::test_aceeasi_forma_alta_grila PASSED         [ 63%]
+PY| test_cumule.py::Identitate::test_metadate_npz_nevalide_inseamna_lipsa PASSED [ 65%]
+PY| test_cumule.py::Identitate::test_provenienta_obligatorie PASSED          [ 68%]
+PY| test_cumule.py::Concurenta::test_blocajul_tinut_de_altul_refuza PASSED   [ 70%]
+PY| test_cumule.py::Concurenta::test_mai_multi_scriitori_ai_aceleiasi_ore PASSED [ 72%]
+PY| test_cumule.py::Concurenta::test_publicari_simultane_nu_pierd_produse PASSED [ 75%]
+PY| test_cumule.py::Manifest::test_cititorul_in_curs_isi_termina_descarcarea PASSED [ 77%]
+PY| test_cumule.py::Manifest::test_cumulul_intra_in_manifest_cu_aceleasi_nume PASSED [ 79%]
+PY| test_cumule.py::Manifest::test_fisier_corupt_cu_aceeasi_dimensiune PASSED [ 81%]
+PY| test_cumule.py::Manifest::test_indicator_absent_trunchiat_sau_gresit PASSED [ 84%]
+PY| test_cumule.py::Manifest::test_intrerupere_la_fiecare_inlocuire PASSED   [ 86%]
+PY| test_cumule.py::Manifest::test_o_sursa_nu_elimina_alte_produse PASSED    [ 88%]
+PY| test_cumule.py::Manifest::test_produse_si_provenienta_neconforme PASSED  [ 90%]
+PY| test_cumule.py::Manifest::test_schema_publicata_este_cea_verificata PASSED [ 93%]
+PY| test_cumule.py::Manifest::test_toate_versiunile_stricate_cer_interventie PASSED [ 95%]
+PY| test_cumule.py::Manifest::test_versiunea_de_baza_schimbata PASSED        [ 97%]
+PY| test_cumule.py::Izolare::test_nimic_operational_nu_importa PASSED        [100%]
+PY| 
+PY| ============================= 44 passed in 14.87s ==============================
+JS| ok citire normală, două surse
+JS| ok fără schimbare: numai indicatorul se cere din nou
+JS| ok fișier de date corupt, aceeași dimensiune: rezerva, cu metadatele ei; celelalte produse merg
+JS| ok fișier de date trunchiat: rezerva, cu metadatele ei; celelalte produse merg
+JS| ok fișier de date 404: rezerva, cu metadatele ei; celelalte produse merg
+JS| ok fișier de date 503: rezerva, cu metadatele ei; celelalte produse merg
+JS| ok copie stricată o singură dată: se recitește
+JS| ok indicator absent: rezerva la adresă fixă
+JS| ok indicator gol: rezerva la adresă fixă
+JS| ok indicator HTML: rezerva la adresă fixă
+JS| ok indicator null: rezerva la adresă fixă
+JS| ok indicator trunchiat: rezerva la adresă fixă
+JS| ok indicator cale străină: rezerva la adresă fixă
+JS| ok manifest corupt: rezerva
+JS| ok server oprit: rămân datele verificate, marcate rezervă
+JS| ok server oprit la prima deschidere: eroare, nu date
+JS| ok nimic verificabil: eroare
+JS| ok indicator vechi în CDN: versiunea veche, întreagă
+JS| ok alt nod CDN, mai vechi: pagina nu se întoarce în timp
+JS| ok indicatorul ajunge înaintea fișierului: rezerva, apoi versiunea nouă
+JS| ok cititor început înaintea a trei publicări: termină versiunea lui
+JS| ok 20 de cereri simultane
+JS| ok produs retras: motiv, fără date vechi
+JS| toate trec: 23
+H4| toate trec: 37 puncte, 214762 pixeli, 52 fișiere greșite refuzate
+HA| Popis_obsahu.xlsx | https://opendata.chmi.cz/meteorology/weather/nwp_aladin/Popis_obsahu.xlsx | 60b48f6f4715099617d308689b3211909357f93ac396f2fdb7d4093dd91bda62 | 25471 | același fișier
+HA| gribtab | https://opendata.chmi.cz/meteorology/weather/nwp_aladin/gribtab | 5f07a04fdd4390db197495789f1efeeb51d86194380df4e08283675fe1760eba | 1914 | același fișier
+HA| grib2table | https://opendata.chmi.cz/meteorology/weather/nwp_aladin/grib2table | d720f793b4af1099ad776d77fd7230f00f281b3a8799aed85c0cc41d8e1b3a51 | 2660 | același fișier
+HA| ALADIN 27.12 00 UTC SURFPREC_TOTAL | https://opendata.chmi.cz/meteorology/weather/nwp_aladin/Lambert_2.3km/00/ALADLAMB4opendata_2026122700_SURFPREC_TOTAL.grb.bz2 | 90f58e3776d1be0bf2c0223191ad8d5b1d83a03db961307dc0e494dd1fb07fb0 | 132355330 | același fișier
+HA| ALADIN 27.12 00 UTC SURFRAINFALL | https://opendata.chmi.cz/meteorology/weather/nwp_aladin/Lambert_2.3km/00/ALADLAMB4opendata_2026122700_SURFRAINFALL.grb.bz2 | 1a7af424a2715871b29d70bf0377cc51c6b0a3cedf74649cba8553a71a0dbde4 | 122311364 | același fișier
+HA| ALADIN 27.12 00 UTC SURFSNOWFALL | https://opendata.chmi.cz/meteorology/weather/nwp_aladin/Lambert_2.3km/00/ALADLAMB4opendata_2026122700_SURFSNOWFALL.grb.bz2 | 6915f3773d2f7a042c2eb4f7b3fed3a611c71a2b89f85414a5aec1719d1d5baa | 51823426 | același fișier
+HA| ALADIN 27.12 00 UTC CLSU_RAF_MOD_XFU | https://opendata.chmi.cz/meteorology/weather/nwp_aladin/Lambert_2.3km/00/ALADLAMB4opendata_2026122700_CLSU_RAF_MOD_XFU.grb.bz2 | 695ecd7142e525d9bb773f27620bf17e2557e9ecd62dacd4215eaaee60caaa40 | 67663237 | același fișier
+HA| ALADIN 27.12 00 UTC SURFCAPE_POS_F00 | https://opendata.chmi.cz/meteorology/weather/nwp_aladin/Lambert_2.3km/00/ALADLAMB4opendata_2026122700_SURFCAPE_POS_F00.grb.bz2 | d2fac8e7a49c111aab0bdb7f273929ec7814d6cf3f05dd5ac7aece258f145f8d | 42142340 | același fișier
+HA| radar MED 2026122700350200 | https://opendata.meteoromania.ro/radar/MED/MED_2026122700350200dBZ.hdf | ba6b3c9b56feb4ad84b6130f643c0d1cc169960a464976d1123e027d27368422 | 828993 | același fișier
+HA| radar BAR 2026122508000200 | https://opendata.meteoromania.ro/radar/BAR/BAR_2026122508000200dBZ.hdf | 5a9dea5fe66eeaad436f2bafad3441d1ebb1410afda5edb9e81a695f8e639331 | 987148 | același fișier
+HA| radar BUC 2026122508050200 | https://opendata.meteoromania.ro/radar/BUC/BUC_2026122508050200dBZ.hdf | 2d2119a5e374dbb66632bc283af76c494f7e3dce9c8cd91a5a110e9b3593a36c | 1065606 | același fișier
+HA| radar BOB 2026122508050200 | https://opendata.meteoromania.ro/radar/BOB/BOB_2026122508050200dBZ.hdf | 46377452e197853beb976161319e58d36a559226184dc85754844a17c394d9da | 636371 | același fișier
+HA| radar CRA 2026122614250200 | https://opendata.meteoromania.ro/radar/CRA/CRA_2026122614250200dBZ.hdf | 41f16b5b2e31b6a3b7c1094f034c4b8d9b58ae317dcb13aeaa11ba262ef7289e | 574831 | același fișier
+HA| radar TIM 2026122710150200 | https://opendata.meteoromania.ro/radar/TIM/TIM_2026122710150200dBZ.hdf | 4f5c22287d631a544da8d3fa36f7985019a09c404eafd6cec2e02fd08b27012b | 554341 | același fișier
+HA| ICON database_main.pdf | https://www.dwd.de/DWD/forschung/nwv/fepub/icon_database_main.pdf | b153233608bdd9454fdf44f59da7f09db141ede169dc09b14370fb4d861417b4 | 7796153 | același fișier
+HA| LI Validation Report | https://user.eumetsat.int/s3/eup-strapi-media/LI_Level_2_Data_Operational_Dissemination_Validation_Report_pub2_bd35cd8ccf.pdf | ede42ee137ef78e2c15d159f0f2203bd86b3c0795368fcb4fcd15ec567589bb1 | 8360351 | același fișier
+HA| LI Format Specification | https://user.eumetsat.int/s3/eup-strapi-media/MTG_LI_Level_2_Format_Specification_12c067c926.pdf | 55ca05c79ef17c6d5f430368471972b519660385d2ec2b6736576e41980252dd | 883545 | același fișier
+HA| pagina harti-aladin | https://ionutbordeianu.github.io/harti-aladin/ | fd3d0caa558f5dd33559cd337164f838f1ea1e2dc1e84985c4a869cc92281197 | 163961 | același fișier
+HA| pagina harti-icon | https://ionutbordeianu.github.io/harti-icon/ | 0bf86d838c9dd6ab71723554eef6aa2e5ebc34d8809cb80bd7320f537ce2ecf9 | 164724 | același fișier
+HA| pagina harti-ecmwf | https://ionutbordeianu.github.io/harti-ecmwf/ | 4c684ec8af751e5cdc4d54e261fdc3bd24058dbba546f3d25e40bf71999ef645 | 163669 | același fișier
+HA| pagina harti-meteo | https://ionutbordeianu.github.io/harti-meteo/ | f6a562f05cc2b416edade82dbeaf72cddd02199eb50ff7737330dad75a18f15b | 169442 | același fișier
+## interfata (autor) · success · job 161124659646
+TR| commit probă 9c05a9a4b36d5dbd1829647a38bae2a2fe3b1787 interfață c1e6666b1818690162fe11cff6d271a6d3483972 pagina 26bcbc9454abfed96bf63e1a1c0b6126bcff8256 date gh-pages 7c763658700c0f4cb535ccce696f17b7644e9c5e celule 2c39d0aac9712f8e8384e0498256ed187e31b924 Google Chrome 159.0.8154.58 
+GPT| OK: N1 (istoric/prospețime), N2 (oră valabilă, continuitate, cadru eliminat, live), R10 (frecvență/revenire după eșec)
+GPT| desktop: OK — zoom național, căutare, contururi/persistență, B1–B4, fullscreenchange, cache plafonat, N1/N2/R2/R10 și reîmprospătare; suite inițiale: celule 0/lipsă/active, praguri, dBZ, simboluri, sincronizare, animații radar și prognoză, fără depășire orizontală sau erori JS
+GPT| mobil: OK — zoom național, căutare, contururi/persistență, B1–B4, fullscreenchange, cache plafonat, N1/N2/R2/R10 și reîmprospătare; suite inițiale: celule 0/lipsă/active, praguri, dBZ, simboluri, sincronizare, animații radar și prognoză, fără depășire orizontală sau erori JS
+## interfata (refacere) · success · job 161124659675
+TR| commit probă 9c05a9a4b36d5dbd1829647a38bae2a2fe3b1787 interfață c1e6666b1818690162fe11cff6d271a6d3483972 pagina 26bcbc9454abfed96bf63e1a1c0b6126bcff8256 date gh-pages 7c763658700c0f4cb535ccce696f17b7644e9c5e celule 2c39d0aac9712f8e8384e0498256ed187e31b924 Google Chrome 159.0.8154.58 
+REF| TRECE  | harta | calculator: tot conturul României este vizibil la deschidere | {"puncte":8038,"fara":0,"w":1033,"h":617}
+REF| TRECE  | harta | calculator: atingerea citește exact pixelul de sub deget, la 4 niveluri de apropiere | {"gresite":0}
+REF| TRECE  | gesturi | calculator: tragerea mută harta, nu schimbă punctul ales și valoarea | {"a":[25,45.5],"b":[25.22948747129778,45.398670668953685]}
+REF| TRECE  | gesturi | calculator: rotița apropie ancorat la cursor | {"zoom":[4,6.464297608771574],"deriva_grade":0.00073}
+REF| TRECE  | gesturi | calculator: tastatura funcționează | {"zoom":[1,1.6,1.6,1],"focus_dupa_clic":""}
+REF| PICĂ   | gesturi | calculator: harta nu se poate trage complet în afara țării | {"centru":[59.4,29.3]}
+REF| TRECE  | localități | calculator: fiecare localitate din catalog se găsește după nume | {"n":3181,"g":0,"f":[],"sursa":3181}
+REF| MĂSURĂ | localități | calculator: numele repetate se pot deosebi | ["Mihai Viteazu46.536° N · 23.717° E","Mihai Viteazu44.645° N · 28.679° E"]
+REF| TRECE  | localități | calculator: căutare fără diacritice, cu Enter | Orăștie45.845° N · 23.202° E
+REF| TRECE  | localități | calculator: fără rezultat, mesaj; Escape închide | {"zero":"0 rezultate","apasari":2}
+REF| TRECE  | localități | calculator: etichetele reale nu se suprapun, în 16 vederi | {"etichete":431,"suprapuneri":0}
+REF| TRECE  | stații | calculator: valorile = fișierul | {"verificate":23,"gresite":0}
+REF| TRECE  | stații | calculator: căutarea unei localități fără stație spune ce stație s-a ales | ["Galați","1,6 °C","Stații ANM · observat · 27.12 11:00 UTC · 27.12, 13:00 RO · 87 min în urmă"]
+REF| PICĂ   | reîncărcare | calculator: butonul „Reîncarcă” cere și stațiile | {"cereri":[1,1]}
+REF| TRECE  | atingere | calculator: controalele au cel puțin 24 × 24 px | []
+REF| TRECE  | toate | calculator: fără erori JS | []
+REF| TRECE  | harta | telefon: tot conturul României este vizibil la deschidere | {"puncte":8038,"fara":0,"w":393,"h":409}
+REF| TRECE  | harta | telefon: atingerea citește exact pixelul de sub deget, la 4 niveluri de apropiere | {"gresite":0}
+REF| TRECE  | gesturi | telefon: tragerea mută harta, nu schimbă punctul ales și valoarea | {"a":[25,45.5],"b":[25.50691689008043,45.276172751055]}
+REF| TRECE  | gesturi | telefon: două degete apropie, ancorat între degete, fără să aleagă un punct | {"zoom":[4,9.999999999999998],"deriva_grade":0}
+REF| TRECE  | gesturi | telefon: control: același gest în afara hărții derulează pagina | [400,548]
+REF| PICĂ   | gesturi | telefon: la vederea întregii țări, degetul tras pe hartă derulează pagina | {"scroll":[0,0],"harta":409,"ecran":852,"pagina":2031,"procent_ecran":48}
+REF| PICĂ   | gesturi | telefon: harta nu se poate trage complet în afara țării | {"centru":[101,9.7]}
+REF| TRECE  | localități | telefon: fiecare localitate din catalog se găsește după nume | {"n":3181,"g":0,"f":[],"sursa":3181}
+REF| MĂSURĂ | localități | telefon: numele repetate se pot deosebi | ["Mihai Viteazu46.536° N · 23.717° E","Mihai Viteazu44.645° N · 28.679° E"]
+REF| TRECE  | localități | telefon: căutare fără diacritice, cu Enter | Orăștie45.845° N · 23.202° E
+REF| TRECE  | localități | telefon: fără rezultat, mesaj; Escape închide | {"zero":"0 rezultate","apasari":2}
+REF| TRECE  | localități | telefon: etichetele reale nu se suprapun, în 16 vederi | {"etichete":298,"suprapuneri":0}
+REF| TRECE  | stații | telefon: valorile = fișierul | {"verificate":23,"gresite":0}
+REF| TRECE  | stații | telefon: căutarea unei localități fără stație spune ce stație s-a ales | ["Galați","1,6 °C","Stații ANM · observat · 27.12 11:00 UTC · 27.12, 13:00 RO · 87 min în urmă"]
+REF| PICĂ   | reîncărcare | telefon: butonul „Reîncarcă” cere și stațiile | {"cereri":[1,1]}
+REF| TRECE  | atingere | telefon: controalele au cel puțin 24 × 24 px | []
+REF| TRECE  | toate | telefon: fără erori JS | []
+REF| TRECE  | harta | telefon mic: tot conturul României este vizibil la deschidere | {"puncte":8038,"fara":0,"w":320,"h":324}
+REF| TRECE  | harta | telefon mic: atingerea citește exact pixelul de sub deget, la 4 niveluri de apropiere | {"gresite":0}
+REF| TRECE  | gesturi | telefon mic: tragerea mută harta, nu schimbă punctul ales și valoarea | {"a":[25,45.5],"b":[25.630266666666667,45.22170812047838]}
+REF| TRECE  | gesturi | telefon mic: două degete apropie, ancorat între degete, fără să aleagă un punct | {"zoom":[4,9.999999999999998],"deriva_grade":0}
+REF| TRECE  | gesturi | telefon mic: control: același gest în afara hărții derulează pagina | [400,553]
+REF| PICĂ   | gesturi | telefon mic: la vederea întregii țări, degetul tras pe hartă derulează pagina | {"scroll":[0,0],"harta":324,"ecran":568,"pagina":1994,"procent_ecran":57}
+REF| PICĂ   | gesturi | telefon mic: harta nu se poate trage complet în afara țării | {"centru":[119.5,1]}
+REF| TRECE  | localități | telefon mic: fiecare localitate din catalog se găsește după nume | {"n":3181,"g":0,"f":[],"sursa":3181}
+REF| MĂSURĂ | localități | telefon mic: numele repetate se pot deosebi | ["Mihai Viteazu46.536° N · 23.717° E","Mihai Viteazu44.645° N · 28.679° E"]
+REF| TRECE  | localități | telefon mic: căutare fără diacritice, cu Enter | Orăștie45.845° N · 23.202° E
+REF| TRECE  | localități | telefon mic: fără rezultat, mesaj; Escape închide | {"zero":"0 rezultate","apasari":2}
+REF| TRECE  | localități | telefon mic: etichetele reale nu se suprapun, în 16 vederi | {"etichete":224,"suprapuneri":0}
+REF| TRECE  | stații | telefon mic: valorile = fișierul | {"verificate":23,"gresite":0}
+REF| TRECE  | stații | telefon mic: căutarea unei localități fără stație spune ce stație s-a ales | ["Galați","1,6 °C","Stații ANM · observat · 27.12 11:00 UTC · 27.12, 13:00 RO · 87 min în urmă"]
+REF| PICĂ   | reîncărcare | telefon mic: butonul „Reîncarcă” cere și stațiile | {"cereri":[1,1]}
+REF| TRECE  | atingere | telefon mic: controalele au cel puțin 24 × 24 px | []
+REF| TRECE  | toate | telefon mic: fără erori JS | []
+REF| TRECE  | contururi | memoria browserului blocată: pagina merge și spune că nu poate salva | []
+REF| TRECE  | contururi | preferință stricată {: culorile implicite
+REF| TRECE  | contururi | preferință stricată []: culorile implicite
+REF| TRECE  | contururi | preferință stricată {"country":"red","county":"#000000"}: culorile implicite
+REF| TRECE  | contururi | preferință stricată {"country":"#00000g","county":1}: culorile implicite
+REF| TRECE  | contururi | fără harta României: valorile rămân, căutarea spune că lipsește catalogul | []
+REF| MĂSURĂ | netezime | telefon ×4: timpul unui desen la tragere, mediană și p92 (ms) | {"zoom 1":[97,106],"zoom 4":[49,54],"zoom 12":[31,34]}
+REF| TOTAL 45 trec; 8 pică; 4 măsurători
+## interfata (integral) · success · job 161124659735
+TR| commit probă 9c05a9a4b36d5dbd1829647a38bae2a2fe3b1787 interfață c1e6666b1818690162fe11cff6d271a6d3483972 pagina 26bcbc9454abfed96bf63e1a1c0b6126bcff8256 date gh-pages 7c763658700c0f4cb535ccce696f17b7644e9c5e celule 2c39d0aac9712f8e8384e0498256ed187e31b924 Google Chrome 159.0.8154.58 
+AUD| instantanee: 2026-12-27T12:15Z 2026-12-27T12:00Z | celule 2026-12-26T20:20Z 3
+AUD| TRECE  | 1 | listă goală | {"v":["Nicio celulă detectată","Nicio celulă detectată","Nicio celulă detectată"],"status":"Date publicate","E":[]}
+AUD| TRECE  | 1 | 404 | {"v":["Date lipsă","Date lipsă","Date lipsă"],"status":"Date lipsă","E":[]}
+AUD| TRECE  | 1 | fișier trunchiat | {"v":["Date lipsă","Date lipsă","Date lipsă"],"status":"Date lipsă","E":[]}
+AUD| TRECE  | 1 | cells null | {"v":["Date lipsă","Date lipsă","Date lipsă"],"status":"Date lipsă","E":[]}
+AUD| TRECE  | 1 | fără oră | {"v":["Date lipsă","Date lipsă","Date lipsă"],"status":"Date lipsă","E":[]}
+AUD| TRECE  | 1 | fișier gol | {"v":["Date lipsă","Date lipsă","Date lipsă"],"status":"Date lipsă","E":[]}
+AUD| TRECE  | B2 | fișier de celule vechi de 6 h, fără celule: nu afirmă starea de acum | {"value":"Nicio celulă detectată · date vechi","status":"Date vechi","ora":"Radar ANM · estimat · 27.12 12:15 UTC · 27.12, 14:15 RO · 360 min în urmă · DATE VECHI"}
+AUD| TRECE  | 2 | praguri de culoare între −4 și 4 °C | [-2,-1,-0.5,0,0.5,1,2]
+AUD| TRECE  | 2 | treptele vecine se deosebesc vizual (ΔE > 10) | [22,18,21,31,48,19,21]
+AUD| TRECE  | 2 | toate stațiile reale: sub 0 și peste 0 nu au aceeași culoare | {"statii":159,"lipsa":1}
+AUD| TRECE  | 3 | ploaia: colorat dacă și numai dacă ≥ 0,1 mm/h (5 termene, fiecare pixel) | {"pixeli":2587150,"colorati":21907,"sub_prag":327741,"gresiti":0}
+AUD| TRECE  | 3 | cumulul: se colorează și sub 0,1 mm | {"colorati":10209,"sub_01":0,"legenda":"≥ 0,01≥ 1≥ 3≥ 5≥ 10≥ 20≥ 40"}
+AUD| TRECE  | 4 | dBZ: fiecare valoare din fișier are o singură culoare; valorile diferite, culori diferite | {"pixeli":8665,"valori":77,"pas":0.5,"min":5,"max":46,"sub_minus10":0,"gresiti":0}
+AUD| TRECE  | 4 | la mărire de 12 ori nu apar culori interpolate | {"smooth":false,"pixeli":87770,"culori_interpolate":0,"px_pe_celula":10.3}
+AUD| TRECE  | 4 | valoarea din punct = fișierul (300 de puncte) | {"diferite":0,"cu_ecou":5}
+AUD| TRECE  | B1 | „fără ecou” și „exclus” nu se confundă cu „lipsă” (300 de puncte) | {"fara_ecou":282,"exclus":13,"chiar_lipsa":0,"cu_ecou":5,"confundate":0}
+AUD| TRECE  | B1 | fiecare celulă a grilei, 3 cadre: starea = fișierul | {"celule":1552290,"lipsa":103203,"fara_ecou":1387596,"exclus":25924,"precipitatii":35567,"gresite":0}
+AUD| TRECE  | toate | fără erori JS pe date reale | []
+AUD| TRECE  | 5 | starea și diferența corecte la toate cele 37 de cadre | {"cadru_sincron":35,"gresite":0}
+AUD| TRECE  | 5 | în animație, eticheta corespunde mereu cadrului ales | {"cadre_ecran":528}
+AUD| MĂSURĂ | 8 | în animație, partea de timp în care harta e goală (la 150 ms întârziere) | {"goala":"4%","valoare_lipsa_la_incarcare":"4%"}
+AUD| TRECE  | B4 | cadrul radar lipsește (404): nu se declară „SINCRONĂ · radar și satelit” | {"stare":"NESINCRONĂ · radar neîncărcat | Radar 12:10 UTC / satelit 12:10 UTC","status":"Grilă lipsă · reîncarcă"}
+AUD| TRECE  | 5 | după 2 h, imaginea veche nu mai e prezentată drept „ultimul cadru” | EUMETSAT · Infraroșu 10,5 µm · observat · 27.12 12:10 UTC · 27.12, 14:10 RO · 137 min în urmă · DATE VECHI | Radar · 27.12 12:10 UTC · 27.12, 14:10 RO | SINCRONĂ ca oră · radar și satelit · 
+AUD| MĂSURĂ | 5 | comparația la o oră trecută cere satelitul de la acea oră | nu: se folosește numai ultima imagine, marcată „NESINCRONĂ”; doar 1 din 37 de cadre poate fi sincron
+AUD| TRECE  | 5 | satelit indisponibil: mesaj clar, radarul rămâne | Infraroșu 10,5 µm · imagine EUMETSAT indisponibilă. Stratul principal rămâne separat.
+AUD| TRECE  | 6 | calc: apropie, depărtează, limite | {"butoane":[[40,38,20],[40,38,20],[40,38,20]],"maxim":12}
+AUD| TRECE  | 6 | calc: ecran complet intră și iese | {"timp":false,"canvas":[1440,864],"ecran":[1440,900]}
+AUD| MĂSURĂ | 6 | calc: axa de timp se poate folosi în ecran complet | nu: rămân numai harta, legenda și butoanele
+AUD| TRECE  | 6 | tel: apropie, depărtează, limite | {"butoane":[[38,38,20],[38,38,20],[38,38,20]],"maxim":12}
+AUD| TRECE  | 6 | tel: ecran complet intră și iese | {"timp":false,"canvas":[393,797],"ecran":[393,852]}
+AUD| MĂSURĂ | 6 | tel: axa de timp se poate folosi în ecran complet | nu: rămân numai harta, legenda și butoanele
+AUD| TRECE  | 6 | telefon fără Fullscreen API: mesaj, fără eroare | {"status":"Ecran complet indisponibil","E":[]}
+AUD| TRECE  | 7 | calc: toate valorile, unitățile, istoricul și razele celulelor reale = fișierul | {"celule":3,"valori":54,"gresite":[]}
+AUD| TRECE  | 7 | calc: traiectoria trece prin punctele prognozate | {"traiectorie_eroare_px":0,"cercuri":18,"raze_km":[7,11,11.8,10.2]}
+AUD| TRECE  | 7 | calc: razele de incertitudine sunt desenate pe hartă | nu: apar numai ca text
+AUD| TRECE  | 7 | tel: toate valorile, unitățile, istoricul și razele celulelor reale = fișierul | {"celule":3,"valori":54,"gresite":[]}
+AUD| TRECE  | 7 | tel: traiectoria trece prin punctele prognozate | {"traiectorie_eroare_px":0,"cercuri":13,"raze_km":[7,11,11.8,10.2]}
+AUD| TRECE  | 7 | tel: razele de incertitudine sunt desenate pe hartă | nu: apar numai ca text
+AUD| TRECE  | 7 | celulă incompletă: „lipsă”, nu 0 și fără eroare | {"E":[]}
+AUD| TRECE  | 10 | dir = null se afișează ca „stă pe loc”, nu „lipsă” (contract) | Deplasare0,2 km/hDirecție sprestă pe locIstoric radar 
+AUD| TRECE  | 8 | radar, fără întârziere | {"cadre_in_12s":13,"ms_pe_cadru":957,"MB":7.9}
+AUD| TRECE  | 8 | radar, întârziere 400 ms | {"cadre_in_12s":9,"ms_pe_cadru":1335,"MB":5.5}
+AUD| TRECE  | 8 | radar, întârziere 1500 ms | {"cadre_in_12s":5,"ms_pe_cadru":2440,"MB":3.1}
+AUD| TRECE  | B3 | două parcurgeri complete: fiecare cadru se descarcă o singură dată | {"descarcari_pe_cadru":[1,1],"MB_pe_bucla":21.9}
+AUD| TRECE  | 8 | 90 de acțiuni la întâmplare, cu răspunsuri în dezordine: nicio hartă cu alt cadru decât cel ales | {"B":49,"rau":0,"key":"202612271015","cadru":"202612271015","val":"fără ecou","red":false,"asteptat":"fără ecou","E":[]}
+AUD| TRECE  | 8 | pauză în timpul unei descărcări: cadrul rămâne | {}
+AUD| TRECE  | 8 | schimbarea stratului oprește animația | {}
+AUD| TRECE  | 8 | cadru lipsă și cadru stricat: animația continuă, harta nu păstrează cadrul vechi | {"status":"Grilă lipsă · reîncarcă"}
+AUD| TRECE  | 8 | emitere nouă în timpul încărcării: nu se amestecă | Grilă lipsă · reîncarcă
+AUD| TRECE  | B4 | cât se încarcă cadrul de la aceeași oră nu se declară „SINCRONĂ”; după încărcare, da | {"citiri":60,"fara_harta":26}
+AUD| TRECE  | B4 | fișier stricat: nesincronă și nepăstrat; după reparare, sincronă | {"stricat":"NESINCRONĂ · radar neîncărcat | Radar 12:10 UTC / satelit 12:10 UTC","reparat":"SINCRONĂ ca oră · radar și satelit | Radar 12:10 UTC / satelit 12:10 UTC"}
+AUD| TRECE  | B4 | celelalte straturi nu sunt niciodată „sincrone” | ["NESINCRONĂ · comparație | Prognoză ploaie 12:30 UTC / satelit 12:10 UTC","NESINCRONĂ · comparație | Prognoză cumul 13:00 UTC / satelit 12:10 UTC","NESINCRONĂ · comparație | Calitate estimată 12:30 UTC / satelit 12:10 UTC","NESINCRONĂ · comparație | Stații 11:00 UTC / satelit 12:10 UTC","NESINCRONĂ · comparație | Celule 12:15 UTC / satelit 12:10 UTC"]
+AUD| TRECE  | B2 | cadru radar nou, pagina era pe: ultimul cadru | {"i":36,"key":"202612271215","harta":"202612271215","val":"fără ecou","loc":"Galați","zoom":1,"red":false,"st":"Date publicate"}
+AUD| TRECE  | B2 | cadru radar nou, pagina era pe: cadru mai vechi | {"i":10,"key":"202612271005","harta":"202612271005","val":"fără ecou","loc":"Galați","zoom":1,"red":false,"st":"Date publicate"}
+AUD| TRECE  | N2 | cadru radar nou, pagina era pe: în animație (animația continuă) | {"i":6,"key":"202612270945","harta":"202612270945","val":"fără ecou","loc":"Galați","zoom":1,"red":true,"st":"Date publicate"}
+AUD| TRECE  | B2 | cadru radar nou, pagina era pe: punct ales și mărire | {"i":36,"key":"202612271215","harta":"202612271215","val":"fără ecou","loc":"Punct ales","zoom":4,"red":false,"st":"Date publicate"}
+AUD| TRECE  | B2 | prognoză nouă, stratul 1: harta vine din emiterea nouă, primul termen viitor sau același termen | {"inainte":["+300 min · 27.12 16:50 UTC · 27.12, 18:50 RO","2026-12-27T16:50:00.000Z"],"dupa":["+300 min · 27.12 17:00 UTC · 27.12, 19:00 RO","2026-12-27T17:00:00.000Z",17,"0,04 mm/h"]}
+AUD| TRECE  | N2 | prognoză nouă, stratul 1: termenul ales de utilizator se păstrează (±15 min) | {"mutat_cu_min":10}
+AUD| TRECE  | B2 | prognoză nouă, stratul 3: harta vine din emiterea nouă, primul termen viitor sau același termen | {"inainte":["+180 min · 27.12 14:50 UTC · 27.12, 16:50 RO","2026-12-27T14:50:00.000Z"],"dupa":["+180 min · 27.12 15:00 UTC · 27.12, 17:00 RO","2026-12-27T15:00:00.000Z",5,"44 %"]}
+AUD| TRECE  | N2 | prognoză nouă, stratul 3: termenul ales de utilizator se păstrează (±15 min) | {"mutat_cu_min":10}
+AUD| TRECE  | B2 | server oprit: datele rămân, cu avertizare; apoi „vechi” la 45 min; apoi revenire | {"a":["Actualizare nereușită · verifică ora datelor afișate","fără ecou",true],"b":["Date vechi","DATE VECHI · ultimul cadru radar · 27.12 12:15 UTC · 27.12, 14:15 RO · 57 min în urmă | Actualizare nereușită · verifică ora datelor afișate"],"dupa":"Date publicate","E":[]}
+AUD| TRECE  | B2 | răspuns mai lent decât intervalul: cererile nu se suprapun | {"simultane":1}
+AUD| TRECE  | B2 | fila ascunsă nu cere date; la revenire le cere imediat | {"ascunsa":0}
+AUD| MĂSURĂ | B2 | traficul unei reîmprospătări, când nimic nu s-a schimbat (kB) | {"necomprimat":404,"gzip":52,"MB_pe_ora_gzip":3.1,"fisiere":{"radar/frames.js":49,"radar/mg_index.js":2,"radar/celule.js":0,"radar/avertizari.js":0,"instabilitate/index.js":1}}
+AUD| TRECE  | B2 | termenul prognozei expiră la minutul lui, straturile 1–3 | []
+AUD| TRECE  | B2 | pragurile de vechime: radar 30, stații 120, celule 30 min | []
+AUD| TRECE  | N1 | calc: în animația prognozei, harta nu sare când apare avertizarea | {"salt_px":0}
+AUD| TRECE  | N1 | tel: în animația prognozei, harta nu sare când apare avertizarea | {"salt_px":0}
+AUD| TRECE  | N1 | sursa radar e proaspătă: istoricul nu este anunțat drept „DATE VECHI” | {"calc":{"marcate_date_vechi":"0 din 37","pozitiile_hartii_px":[133]},"tel":{"marcate_date_vechi":"0 din 37","pozitiile_hartii_px":[179]}}
+AUD| TRECE  | B3 | istoricul întreg încape sub limită, iar socoteala e corectă | {"n":37,"MB":20.9,"suma":true,"plafon":48}
+AUD| TRECE  | 9 | fără depășire orizontală, 9 ecrane × 6 straturi | [["320×568",0,484,""],["360×740",0,516,""],["393×852",0,553,""],["430×932",0,592,""],["852×393",0,519,""],["768×1024",0,754,""],["1024×768",0,604,""],["1440×900",0,766,""],["1920×1080",0,946,""]]
+AUD| TRECE  | 9 | controalele de pe hartă nu se suprapun | []
+AUD| TRECE  | 9 | memoria JS nu crește în animație (telefon simulat, procesor de 4 ori mai lent) | {"inceput":[4.6,1419,71],"dupa":[[5.1,1428,71],[5.4,1428,71],[5.4,1426,71],[4.9,1425,71]],"cadre":69}
+AUD| MĂSURĂ | 9 | timpul de lucru pe cadru, procesor ×4 | {"raster_ms":68,"raster_max":85,"desen_ms":4}
+AUD| MĂSURĂ | 9 | grila 0–8 h ținută în memorie | {"grila_ploaie_MB":46}
+AUD| MĂSURĂ | 9 | memoria procesului cu interceptarea testului pornită (MB); proba concludentă este audit_memorie.cjs | {"inceput":572,"la_7s":[661,723,660,756,729,708]}
+AUD| TRECE  | B2 | la deschidere, termenul ales nu este deja trecut | {"pozitia":"+30 min · 27.12 12:30 UTC · 27.12, 14:30 RO","minute_fata_de_acum":3}
+AUD| TRECE  | B2 | prognoza întreagă expirată (9 h): avertizare vizibilă | ["Prognoză expirată","NOWCAST PRO · prognozat · 27.12 12:00 UTC · 27.12, 14:00 RO · 555 min în urmă","Grilă combinată 0–8 h. Intervalul 3–8 h nu este verificat la stații în evaluarea oficială."]
+AUD| TRECE  | B2 | radar vechi de 3 h: avertizare vizibilă | ["Date vechi","Radar ANM · observat · 27.12 12:15 UTC · 27.12, 14:15 RO · 180 min în urmă","Atinge harta pentru a citi pixelul radar."]
+AUD| TRECE  | B2 | pagina deschisă își ia singură datele noi (25 de cicluri de un minut, accelerate) | {"cereri_frames":28}
+AUD| TRECE  | 10 | lipsește frames.js: fără eroare JS | {"status":"Date lipsă","val":"lipsă","E":[]}
+AUD| TRECE  | 10 | lipsește mg_index.js: fără eroare JS | {"status":"Date lipsă","val":"lipsă","E":[]}
+AUD| TRECE  | 10 | lipsește stations.js: fără eroare JS | {"status":"Date lipsă","val":"lipsă","E":[]}
+AUD| TRECE  | 10 | lipsește harta_ro.js: fără eroare JS | {"status":"Date publicate","val":"fără ecou","E":[]}
+AUD| TRECE  | 10 | lipsește avertizari.js: fără eroare JS | {"status":"Date publicate","val":"fără ecou","E":[]}
+AUD| TRECE  | 10 | lipsește instabilitate: fără eroare JS | {"status":"Date publicate","val":"fără ecou","E":[]}
+AUD| TRECE  | 10 | lipsește mg_ultima.dat: fără eroare JS | {"status":"Grilă lipsă · reîncarcă","val":"lipsă","E":[]}
+AUD| TRECE  | 10 | stație parțială: null → „lipsă”, 0 rămâne 0 | TemperaturălipsăPloaie 1 h0,2 mmVânt0 km/hRafalălipsăDirecție vânt14 °
+AUD| TRECE  | 10 | riscuri: necalibrat și lipsă | Estimări · 27.12 12:15 UTC · 27.12, 14:15 RO · 12 min în urmăFurtunăcalibratGrindinănecalibratVijelielipsă
+AUD| TRECE  | 10 | nota despre ANM nowcasting și 3–8 h | {}
+AUD| TOTAL 82 trec; 0 pică; 8 măsurători
+## interfata (memorie) · success · job 161124659751
+TR| commit probă 9c05a9a4b36d5dbd1829647a38bae2a2fe3b1787 interfață c1e6666b1818690162fe11cff6d271a6d3483972 pagina 26bcbc9454abfed96bf63e1a1c0b6126bcff8256 date gh-pages 7c763658700c0f4cb535ccce696f17b7644e9c5e celule 2c39d0aac9712f8e8384e0498256ed187e31b924 Google Chrome 159.0.8154.58 
+AUD| MEMORIE | _ui/nowcast-pro.html | {"inceput_MB":277,"la_15_s":[356,448,401,347,488,342,347,348,343,342,345,444],"dupa_eliberare_la_1_min":[441,377,440],"la_oprire":327,"cadre_desenate":194,"descarcari_cadre":37,"MB_descarcati":22,"reporniri":0}

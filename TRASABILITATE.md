@@ -25,5 +25,54 @@ Limită: sursele care publică „ultima versiune” își șterg fișierele. Re
 |52097721893|2026-12-27 10:53|oprită|`6a17b47abaac3b03667387554c0a71b44755659f`|proba27/semantica.py `b21451cee093d5e28c7a7a72405b697c367db9c8`|oprită: repeta rezultatul ALADIN deja obținut|
 |52098785457|2026-12-27 11:02|reușită|`431a31a833db377715db3f9d543fcec15f6ad5fd`|proba27/documente.py `4652076cba343513e497b25acd7ec3bb45bc57a2`|`Popis_obsahu.xlsx` SHA-256 `60b48f6f47150996…`, `gribtab`, `grib2table`|
 |52099004156|2026-12-27 11:04|reușită|`78a210d44ff4b98a3ce3053d9d5b467836ce02f6`|proba27/resurse.py `6af9433ba8a1f7ceb9c2274b9fa77e180e48735b`|ultimele fișiere ale fiecărei surse la ora rulării; LI, un ciclu|
+|52100782850|2026-12-27 11:20|reușită|`b040511ce4daabd8cac13ff121b85737ad14858e`|test_cumule.py, cumule-ploaie `078cc19`|26 de teste, Python 3.14, codul dinaintea corecțiilor B43|
+|52108144848|2026-12-27 12:25|reușită|`9c05a9a4b36d5dbd1829647a38bae2a2fe3b1787`|audit_nowcast.cjs, audit_refacere.cjs, audit_memorie.cjs, testele autorului; testele `caf68f6`; h40b_test.cjs; proba27/amprente.py<br>audit_memorie.cjs `48a00cdd2c333ad1f201c38f74eed7d9533813d9`<br>audit_nowcast.cjs `730e915aa4ffa4bd1541c63e6c422a400c0d1782`<br>audit_refacere.cjs `660eb56272ab48eb81b57b4f3b893a4158f2eabb`<br>exemple/h40b_test.cjs `0ee17207a6a81c6bea19991835807f7c67c0b9d6`<br>proba27/amprente.py `522521d36364dabccf9f36be5eb1aad9ba3f36df`|interfața `c1e6666`; gh-pages `7c763658700c0f4cb535ccce696f17b7644e9c5e`; celule `2c39d0aac9712f8e8384e0498256ed187e31b924`|
+|52109050821|2026-12-27 12:32|oprită|`fd587e81a6e14b95818efac848df5b74c868acfb`|proba27/cumule_real.py<br>proba27/cumule_real.py `5774b66009ec86c0c22edd680c90592ee71316fc`|oprită corect de cod: proba folosea un moment din viitor|
+|52109184240|2026-12-27 12:33|reușită|`378dfbd79f1df552ae5c6da4311a20107b94bdb9`|proba27/cumule_real.py<br>proba27/cumule_real.py `1c2dc308af8f984fdbf4529a0cd01ae33e840118`|copia stării, 27 de ore, SHA-256 `02efb59a212b6239e0a7493bcfa26df530df08c2544c5b76132d2f2743574b10`; main `178aeff`, cod `caf68f6`|
+
+**52095314708 nu este integral reușită:** jobul `coloane` a eșuat, iar rezultatul radar vine din 52096422573. Celelalte joburi ale ei au reușit.
+
+## Amprente SHA-256 întregi
+
+Jurnalele inițiale le aveau prescurtate. La 27.12, 12:25 UTC, fișierele au fost recitite de la sursă; toate încep cu amprenta din jurnal, deci sunt aceleași.
+
+|Fișier|Octeți|SHA-256|
+|---|---|---|
+|[Popis_obsahu.xlsx](https://opendata.chmi.cz/meteorology/weather/nwp_aladin/Popis_obsahu.xlsx)|25471|`60b48f6f4715099617d308689b3211909357f93ac396f2fdb7d4093dd91bda62`|
+|[gribtab](https://opendata.chmi.cz/meteorology/weather/nwp_aladin/gribtab)|1914|`5f07a04fdd4390db197495789f1efeeb51d86194380df4e08283675fe1760eba`|
+|[grib2table](https://opendata.chmi.cz/meteorology/weather/nwp_aladin/grib2table)|2660|`d720f793b4af1099ad776d77fd7230f00f281b3a8799aed85c0cc41d8e1b3a51`|
+|[ALADIN 27.12 00 UTC SURFPREC_TOTAL](https://opendata.chmi.cz/meteorology/weather/nwp_aladin/Lambert_2.3km/00/ALADLAMB4opendata_2026122700_SURFPREC_TOTAL.grb.bz2)|132355330|`90f58e3776d1be0bf2c0223191ad8d5b1d83a03db961307dc0e494dd1fb07fb0`|
+|[ALADIN 27.12 00 UTC SURFRAINFALL](https://opendata.chmi.cz/meteorology/weather/nwp_aladin/Lambert_2.3km/00/ALADLAMB4opendata_2026122700_SURFRAINFALL.grb.bz2)|122311364|`1a7af424a2715871b29d70bf0377cc51c6b0a3cedf74649cba8553a71a0dbde4`|
+|[ALADIN 27.12 00 UTC SURFSNOWFALL](https://opendata.chmi.cz/meteorology/weather/nwp_aladin/Lambert_2.3km/00/ALADLAMB4opendata_2026122700_SURFSNOWFALL.grb.bz2)|51823426|`6915f3773d2f7a042c2eb4f7b3fed3a611c71a2b89f85414a5aec1719d1d5baa`|
+|[ALADIN 27.12 00 UTC CLSU_RAF_MOD_XFU](https://opendata.chmi.cz/meteorology/weather/nwp_aladin/Lambert_2.3km/00/ALADLAMB4opendata_2026122700_CLSU_RAF_MOD_XFU.grb.bz2)|67663237|`695ecd7142e525d9bb773f27620bf17e2557e9ecd62dacd4215eaaee60caaa40`|
+|[ALADIN 27.12 00 UTC SURFCAPE_POS_F00](https://opendata.chmi.cz/meteorology/weather/nwp_aladin/Lambert_2.3km/00/ALADLAMB4opendata_2026122700_SURFCAPE_POS_F00.grb.bz2)|42142340|`d2fac8e7a49c111aab0bdb7f273929ec7814d6cf3f05dd5ac7aece258f145f8d`|
+|[radar MED 2026122700350200](https://opendata.meteoromania.ro/radar/MED/MED_2026122700350200dBZ.hdf)|828993|`ba6b3c9b56feb4ad84b6130f643c0d1cc169960a464976d1123e027d27368422`|
+|[radar BAR 2026122508000200](https://opendata.meteoromania.ro/radar/BAR/BAR_2026122508000200dBZ.hdf)|987148|`5a9dea5fe66eeaad436f2bafad3441d1ebb1410afda5edb9e81a695f8e639331`|
+|[radar BUC 2026122508050200](https://opendata.meteoromania.ro/radar/BUC/BUC_2026122508050200dBZ.hdf)|1065606|`2d2119a5e374dbb66632bc283af76c494f7e3dce9c8cd91a5a110e9b3593a36c`|
+|[radar BOB 2026122508050200](https://opendata.meteoromania.ro/radar/BOB/BOB_2026122508050200dBZ.hdf)|636371|`46377452e197853beb976161319e58d36a559226184dc85754844a17c394d9da`|
+|[radar CRA 2026122614250200](https://opendata.meteoromania.ro/radar/CRA/CRA_2026122614250200dBZ.hdf)|574831|`41f16b5b2e31b6a3b7c1094f034c4b8d9b58ae317dcb13aeaa11ba262ef7289e`|
+|[radar TIM 2026122710150200](https://opendata.meteoromania.ro/radar/TIM/TIM_2026122710150200dBZ.hdf)|554341|`4f5c22287d631a544da8d3fa36f7985019a09c404eafd6cec2e02fd08b27012b`|
+|[ICON database_main.pdf](https://www.dwd.de/DWD/forschung/nwv/fepub/icon_database_main.pdf)|7796153|`b153233608bdd9454fdf44f59da7f09db141ede169dc09b14370fb4d861417b4`|
+|[LI Validation Report](https://user.eumetsat.int/s3/eup-strapi-media/LI_Level_2_Data_Operational_Dissemination_Validation_Report_pub2_bd35cd8ccf.pdf)|8360351|`ede42ee137ef78e2c15d159f0f2203bd86b3c0795368fcb4fcd15ec567589bb1`|
+|[LI Format Specification](https://user.eumetsat.int/s3/eup-strapi-media/MTG_LI_Level_2_Format_Specification_12c067c926.pdf)|883545|`55ca05c79ef17c6d5f430368471972b519660385d2ec2b6736576e41980252dd`|
+|[pagina harti-aladin](https://ionutbordeianu.github.io/harti-aladin/)|163961|`fd3d0caa558f5dd33559cd337164f838f1ea1e2dc1e84985c4a869cc92281197`|
+|[pagina harti-icon](https://ionutbordeianu.github.io/harti-icon/)|164724|`0bf86d838c9dd6ab71723554eef6aa2e5ebc34d8809cb80bd7320f537ce2ecf9`|
+|[pagina harti-ecmwf](https://ionutbordeianu.github.io/harti-ecmwf/)|163669|`4c684ec8af751e5cdc4d54e261fdc3bd24058dbba546f3d25e40bf71999ef645`|
+|[pagina harti-meteo](https://ionutbordeianu.github.io/harti-meteo/)|169442|`f6a562f05cc2b416edade82dbeaf72cddd02199eb50ff7737330dad75a18f15b`|
+
+## Dovezi arhivate
+
+Dosarul `dovezi/` păstrează rândurile de rezultat scrise de probele proprii, pentru că jurnalele GitHub expiră. Extrasele din documentele DWD și EUMETSAT nu sunt copiate; sunt date adresa și amprenta. Fișierele meteo brute nu sunt arhivate, din cauza mărimii (ALADIN: 132 MB pe câmp).
+
+|Rulare|Octeți|SHA-256 al arhivei|
+|---|---|---|
+|52088156277|11781|`e0b01898362364b20583fabc028747fdc87115e13df5d6753cbf774df2ddf1ea`|
+|52088786104|11627|`223c2bc37fe21d9c4ede2f33840b2cd20b21a958cb5586b30026086056b42dc7`|
+|52095314708|64125|`a693fe499b2a7a1aeac56a517b7e34eab53a1804809006f045035fca3c4f9a63`|
+|52096422573|8767|`8370586dd69fe320daa75f1fa9d69545da57eb64a39970c4bc18b94b5041e9fa`|
+|52099004156|4640|`37df06036dc942fae54f735d52ad2788e2830804076aa8d908d79ef74658a323`|
+|52100782850|2973|`320b80ef6e88c9131a93c292b48b3b24bd0ee769f2203769b18bc4be135c5a37`|
+|52108144848|33563|`b93f30b913a20a85dc34022b5ab29110f87088a0e45ce92e606136cbb703d802`|
+|52109184240|3885|`7cc06a3e8266432adf36fe60a47ccc72e7c8e78e6688269b041c4225da5b52e4`|
 
 Regulă pentru rulările viitoare: commitul, blobul scriptului și SHA-256 al datelor se scriu în prima linie a jurnalului; manifestul propus cere SHA-ul complet al codului și refuză publicarea fără el.

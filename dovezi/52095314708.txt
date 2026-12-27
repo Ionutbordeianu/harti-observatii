@@ -1,0 +1,410 @@
+## stare (coloane) · failure · job 161083424766
+CO| MED volume cu dBZ și Height 724 2026122421550200 2026122710250200 produse oferite ['Height', 'KDP', 'RhoHV', 'V', 'ZDR', 'dBR', 'dBZ']
+CO| BAR volume cu dBZ și Height 725 2026122421550200 2026122710250200 produse oferite ['Height', 'KDP', 'RhoHV', 'V', 'ZDR', 'dBR', 'dBZ']
+CO| BUC volume cu dBZ și Height 723 2026122422000200 2026122710250200 produse oferite ['Height', 'KDP', 'RhoHV', 'V', 'ZDR', 'dBR', 'dBZ']
+CO| BOB volume cu dBZ și Height 723 2026122422000200 2026122710250200 produse oferite ['Height', 'KDP', 'RhoHV', 'V', 'ZDR', 'dBR', 'dBZ']
+CO| CRA volume cu dBZ și Height 724 2026122422000200 2026122710250200 produse oferite ['Height', 'KDP', 'RhoHV', 'V', 'ZDR', 'dBR', 'dBZ']
+CO| ORA volume cu dBZ și Height 0 None None produse oferite ['KDP', 'RhoHV', 'V', 'ZDR', 'dBZ']
+CO| TIM volume cu dBZ și Height 723 2026122422000200 2026122710250200 produse oferite ['Height', 'KDP', 'RhoHV', 'V', 'ZDR', 'dBR', 'dBZ']
+## surse (ecmwf) · success · job 161083424900
+IV| ECMWF https://data.ecmwf.int/forecasts/20261227/00z/ifs/0p25/oper/ pași [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120, 123, 126, 129, 132, 135, 138, 141, 144, 150, 156, 162, 168, 174, 180, 186, 192, 198, 204, 210, 216, 222, 228, 234, 240, 246, 252, 258, 264, 270, 276, 282, 288, 294, 300, 306, 312, 318, 324, 330, 336, 342, 348, 354, 360]
+IV|   parametri rafală/CAPE și pașii la care există {'mucape': (85, 0, 360), '10fg': (67, 0, 360), '10fg3': (18, 93, 144)}
+IV|   +3 10fg {'name': 'Maximum 10 metre wind gust since previous post-processing', 'stepType': 'max', 'startStep': 2, 'endStep': 3, 'lengthOfTimeRange': 1, 'indicatorOfUnitForTimeRange': 1, 'typeOfStatisticalProcessing': 2, 'bitsPerValue': 10}
+IV|   +3  10fg/vânt instantaneu mediana 1.34; 10fg < vânt instantaneu în 0.00 % din puncte;
+IV|   +24 10fg {'name': 'Maximum 10 metre wind gust since previous post-processing', 'stepType': 'max', 'startStep': 23, 'endStep': 24, 'lengthOfTimeRange': 1, 'indicatorOfUnitForTimeRange': 1, 'typeOfStatisticalProcessing': 2, 'bitsPerValue': 10}
+IV|   +24  10fg/vânt instantaneu mediana 1.34; 10fg < vânt instantaneu în 0.00 % din puncte;
+IV|   +48 10fg {'name': 'Maximum 10 metre wind gust since previous post-processing', 'stepType': 'max', 'startStep': 47, 'endStep': 48, 'lengthOfTimeRange': 1, 'indicatorOfUnitForTimeRange': 1, 'typeOfStatisticalProcessing': 2, 'bitsPerValue': 10}
+IV|   +48  10fg/vânt instantaneu mediana 1.34; 10fg < vânt instantaneu în 0.00 % din puncte;
+IV|   +90 10fg {'name': 'Maximum 10 metre wind gust since previous post-processing', 'stepType': 'max', 'startStep': 89, 'endStep': 90, 'lengthOfTimeRange': 1, 'indicatorOfUnitForTimeRange': 1, 'typeOfStatisticalProcessing': 2, 'bitsPerValue': 10}
+IV|   +90  10fg/vânt instantaneu mediana 1.34; 10fg < vânt instantaneu în 0.00 % din puncte;
+IV|   +93 10fg3 {'name': 'Maximum 10 metre wind gust in the last 3 hours', 'stepType': 'max', 'startStep': 90, 'endStep': 93, 'lengthOfTimeRange': 3, 'indicatorOfUnitForTimeRange': 1, 'typeOfStatisticalProcessing': 2, 'bitsPerValue': 10}
+IV|   +93 
+IV|   +96 10fg3 {'name': 'Maximum 10 metre wind gust in the last 3 hours', 'stepType': 'max', 'startStep': 93, 'endStep': 96, 'lengthOfTimeRange': 3, 'indicatorOfUnitForTimeRange': 1, 'typeOfStatisticalProcessing': 2, 'bitsPerValue': 10}
+IV|   +96 
+IV|   +120 10fg3 {'name': 'Maximum 10 metre wind gust in the last 3 hours', 'stepType': 'max', 'startStep': 117, 'endStep': 120, 'lengthOfTimeRange': 3, 'indicatorOfUnitForTimeRange': 1, 'typeOfStatisticalProcessing': 2, 'bitsPerValue': 10}
+IV|   +120 
+IV|   +144 10fg3 {'name': 'Maximum 10 metre wind gust in the last 3 hours', 'stepType': 'max', 'startStep': 141, 'endStep': 144, 'lengthOfTimeRange': 3, 'indicatorOfUnitForTimeRange': 1, 'typeOfStatisticalProcessing': 2, 'bitsPerValue': 10}
+IV|   +144 
+IV|   +150 10fg {'name': 'Maximum 10 metre wind gust since previous post-processing', 'stepType': 'max', 'startStep': 144, 'endStep': 150, 'lengthOfTimeRange': 6, 'indicatorOfUnitForTimeRange': 1, 'typeOfStatisticalProcessing': 2, 'bitsPerValue': 10}
+IV|   +150  10fg/vânt instantaneu mediana 1.43; 10fg < vânt instantaneu în 0.00 % din puncte;
+IV|   +240 10fg {'name': 'Maximum 10 metre wind gust since previous post-processing', 'stepType': 'max', 'startStep': 234, 'endStep': 240, 'lengthOfTimeRange': 6, 'indicatorOfUnitForTimeRange': 1, 'typeOfStatisticalProcessing': 2, 'bitsPerValue': 10}
+IV|   +240  10fg/vânt instantaneu mediana 1.41; 10fg < vânt instantaneu în 0.00 % din puncte;
+IV|   rafala de la +24 față de vântul de la +21: rafală mai mică decât vântul de la început în 2.5 % din puncte (vânt > 5 m/s)
+IV|   rafala de la +48 față de vântul de la +45: rafală mai mică decât vântul de la început în 2.3 % din puncte (vânt > 5 m/s)
+IV|   rafala de la +96 față de vântul de la +93: rafală mai mică decât vântul de la început în 0.0 % din puncte (vânt > 5 m/s)
+IV|   rafala de la +144 față de vântul de la +141: rafală mai mică decât vântul de la început în 0.0 % din puncte (vânt > 5 m/s)
+IV|   CAPE ECMWF mucape {'name': 'Most-unstable CAPE', 'units': 'J kg**-1', 'typeOfLevel': 'mostUnstableParcel', 'level': 0, 'topLevel': 0, 'bottomLevel': 0, 'paramId': 228235} România min/medie/max 0.0 0.8 8.0 lipsă 0
+## li · success · job 161083424904
+LI| colecție EO:EUM:DAT:0782 LI Lightning Groups - MTG - 0 degree
+LI| colecție EO:EUM:DAT:0687 LI Accumulated Flash Area - MTG - 0 degree
+LI| colecție EO:EUM:DAT:0686 LI Accumulated Flashes - MTG - 0 degree
+LI| colecție EO:EUM:DAT:0688 LI Accumulated Flash Radiance - MTG - 0 degree
+LI| colecție EO:EUM:DAT:0690 LI Lightning Events Filtered - MTG - 0 degree
+LI| colecție EO:EUM:DAT:0691 LI Lightning Flashes - MTG - 0 degree
+LI| COL EO:EUM:DAT:0691 LI Lightning Flashes - MTG - 0 degree 18 | LI Level 2 Lightning Flashes (LFL) contains LI flashes. The definition of a flash is shared by LI and GLM; collections of groups that are correlated in space and time within the two windows of 330 milliseconds (temporal window) and 16.5km (space window), respectively. Even if the definition of a flash is not uniform among all lightning location systems, the simple fact that a flash is a collection of groups/strokes correlated in space and time somewhat mitigates the differences in the way different types of lightning sensors interpret different lightning processes. This makes flash datasets of different lightning location systems more comparable than group/stroke datasets.
+LI|   ultimul W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-LFL--FD--x-x--ARC-x_C_EUMT_20261227103022_L2PF_OPE_20261227102003_20261227103003_N__O_0063_0000 2026-12-27 10:20:03 2026-12-27 10:30:03 întârziere min 1.7
+LI|   sha256 eef3f21b70b5e306 123929 B
+LI|   FIȘIER W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-LFL--FD--CHK-BODY--ARC-NC4E_C_EUMT_20261227103019_L2PF_OPE_20261227102003_20261227103003_N__O_0063_0001.nc
+LI|      auxiliary_dataset (2,) {} (np.float32(0.0), np.float32(0.0))
+LI|      auxiliary_dataset_identifier (2,) {'long_name': 'Auxiliary dataset identifier'} 
+LI|      auxiliary_dataset_status (2,) {'long_name': 'Status of auxiliary dataset'} (np.int8(0), np.int8(0))
+LI|      enumtype_dim (1,) {} (np.float32(0.0), np.float32(0.0))
+LI|      flash_duration (3877,) {'long_name': 'Flash duration', 'units': 'ms'} (np.uint16(1), np.uint16(2229))
+LI|      flash_filter_confidence (3877,) {'long_name': 'L2 filtered flash confidence', 'add_offset': '[0.]', 'scale_factor': '[0.004]'} (np.uint8(0), np.uint8(250))
+LI|      flash_footprint (3877,) {'long_name': 'Flash footprint size'} (np.uint16(1), np.uint16(137))
+LI|      flash_id (3877,) {'long_name': 'LI L2 Flash IDs'} (np.uint32(91041934), np.uint32(91106066))
+LI|      flash_time (3877,) {'long_name': 'Nominal flash time', 'units': 'seconds since 2000-01-01 00:00:00.0'} (np.float64(851682002.9091), np.float64(851682602.8189))
+LI|      flashes (3877,) {} (np.float32(0.0), np.float32(0.0))
+LI|      l1b_geolocation_warning () {'long_name': 'L1b geolocation warning'} (np.int8(0), np.int8(0))
+LI|      l1b_missing_warning () {'long_name': 'Expected L1b inputs missing'} (np.int8(0), np.int8(0))
+LI|      l1b_radiometric_warning () {'long_name': 'L1b radiometric warning'} (np.int8(0), np.int8(0))
+LI|      latitude (3877,) {'long_name': 'Latitude of flash', 'units': 'degrees_north', 'scale_factor': '[0.0027]', 'add_offset': '[0.]'} (np.int16(-17721), np.int16(14094))
+LI|      longitude (3877,) {'long_name': 'Longitude of flash', 'units': 'degrees_east', 'scale_factor': '[0.0027]', 'add_offset': '[0.]'} (np.int16(-29951), np.int16(26752))
+LI|      number_of_events (3877,) {'long_name': 'Number of events in each flash'} (np.uint16(1), np.uint16(4102))
+LI|      number_of_groups (3877,) {'long_name': 'Number of groups in each flash'} (np.uint16(1), np.uint16(565))
+LI|      radiance (3877,) {'long_name': 'Radiance of flash', 'units': 'mW.m-2.sr-1', 'scale_factor': '[1.]', 'add_offset': '[0.]'} (np.uint16(3), np.uint16(63841))
+LI|      truncated_flash (0,) {} 
+LI|      truncated_flashes (0,) {'long_name': 'Truncated flash indices'} 
+LI|   FIȘIER W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-LFL--FD--CHK-TRAIL--ARC-NC4E_C_EUMT_20261227103022_L2PF_OPE_20261227102003_20261227103003_N__O_0063_0002.nc
+LI|      available_body_chunks (1,) {'long_name': 'Names of body chunk files produced for this product'} 
+LI|      average_bkg_gradient_flashes () {'long_name': 'Average background gradient in flashes'} (np.float32(-2.5301635), np.float32(-2.5301635))
+LI|      average_bkg_gradient_groups () {'long_name': 'Average background gradient in group'} (np.float32(0.017863873), np.float32(0.017863873))
+LI|      average_group_size () {'long_name': 'Average number of events per group'} (np.float32(3.8189957), np.float32(3.8189957))
+LI|      body_chunk (1,) {} (np.float32(0.0), np.float32(0.0))
+LI|      enumtype_dim (1,) {} (np.float32(0.0), np.float32(0.0))
+LI|      event_bkg_radiance_bins (10,) {} (np.float32(0.0), np.float32(0.0))
+LI|      event_bkg_radiance_histogram (10,) {'long_name': 'Frequency of event background radiances per histogram bin'} (np.int32(0), np.int32(87187))
+LI|      event_bkg_radiance_ranges (10,) {'long_name': 'Event background radiance histogram bin boundaries', 'units': 'W.m-2.sr-1.μm-1'} (np.float32(0.0), np.float32(450.0))
+LI|      event_energy_bins (16,) {} (np.float32(0.0), np.float32(0.0))
+LI|      event_energy_histogram (16,) {'long_name': 'Frequency of Events Energy per histogram bin'} (np.int32(15), np.int32(105270))
+LI|      event_energy_ranges (16,) {'long_name': 'Event Energy bin boundaries', 'units': 'mW.m-2.sr-1'} (np.float32(0.0), np.float32(500.0))
+LI|      events_per_flash_bins (10,) {} (np.float32(0.0), np.float32(0.0))
+LI|      events_per_flash_histogram (10,) {'long_name': 'Frequency of Events per Flash per histogram bin'} (np.int32(33), np.int32(816))
+LI|      events_per_flash_ranges (10,) {'long_name': 'Events per Flash histogram bin boundaries'} (np.uint16(3), np.uint16(600))
+LI|      events_per_group_bins (10,) {} (np.float32(0.0), np.float32(0.0))
+LI|      events_per_group_histogram (10,) {'long_name': 'Frequency of Events per Group per histogram bin'} (np.int32(31), np.int32(17510))
+LI|      events_per_group_ranges (10,) {'long_name': 'Events per Group histogram bin boundaries'} (np.uint16(1), np.uint16(50))
+LI|      filter_rejection_rates (17,) {'long_name': 'Rejection rates for each L2 filter'} (np.float32(0.0), np.float32(0.9825434))
+LI|      filters (17,) {} (np.float32(0.0), np.float32(0.0))
+LI|      flash_area_bins (11,) {} (np.float32(0.0), np.float32(0.0))
+LI|      flash_area_histogram (11,) {'long_name': 'Frequency of Flash Area per histogram bin'} (np.int32(60), np.int32(855))
+LI|      flash_area_ranges (11,) {'long_name': 'Flash Area histogram bin boundaries', 'units': 'km^2'} (np.float32(0.0), np.float32(1000.0))
+LI|      flash_duration_bins (15,) {} (np.float32(0.0), np.float32(0.0))
+LI|      flash_duration_histogram (15,) {'long_name': 'Frequency of Flash Duration per histogram bin'} (np.int32(0), np.int32(3877))
+LI|      flash_duration_ranges (15,) {'long_name': 'Flash Duration histogram bin boundaries', 'units': 's'} (np.float32(0.0), np.float32(2000.0))
+LI|      flash_rejection_rate () {'long_name': 'Overall flash rejection rate'} (np.float32(0.93963313), np.float32(0.93963313))
+LI|      flash_sobel_bins (12,) {} (np.float32(0.0), np.float32(0.0))
+LI|      flash_sobel_histogram (12,) {'long_name': 'Frequency of Flash Sobel per histogram bin'} (np.int32(0), np.int32(1000))
+LI|      flash_sobel_ranges (12,) {'long_name': 'Flash Sobel histogram bin boundaries'} (np.float32(0.0), np.float32(10.0))
+LI|      flash_total_energy_bins (16,) {} (np.float32(0.0), np.float32(0.0))
+LI|      flash_total_energy_histogram (16,) {'long_name': 'Frequency of Flash Total Energy per histogram bin'} (np.int32(1), np.int32(2827))
+LI|      flash_total_energy_ranges (16,) {'long_name': 'Flash Total Energy histogram bin boundaries', 'units': 'mW.m-2.sr-1'} (np.float32(0.0), np.float32(12500.0))
+LI|      group_area_bins (15,) {} (np.float32(0.0), np.float32(0.0))
+LI|      group_area_histogram (15,) {'long_name': 'Frequency of Group Area per histogram bin'} (np.int32(175), np.int32(23904))
+LI|      group_area_ranges (15,) {'long_name': 'Group Area histogram bin boundaries', 'units': 'km^2'} (np.float32(60.0), np.float32(900.0))
+LI|      group_rejection_rate () {'long_name': 'Overall group rejection rate'} (np.float32(0.4587257), np.float32(0.4587257))
+LI|      group_sobel_bins (12,) {} (np.float32(0.0), np.float32(0.0))
+LI|      group_sobel_histogram (12,) {'long_name': 'Frequency of Group Sobel per histogram bin'} (np.int32(0), np.int32(19695))
+LI|      group_sobel_ranges (12,) {'long_name': 'Group Sobel histogram bin boundaries'} (np.float32(0.0), np.float32(10.0))
+LI|      group_total_energy_bins (16,) {} (np.float32(0.0), np.float32(0.0))
+LI|      group_total_energy_histogram (16,) {'long_name': 'Frequency of Group total energy per histogram bin'} (np.int32(5), np.int32(45222))
+LI|      group_total_energy_ranges (16,) {'long_name': 'Group total energy histogram bin boundaries', 'units': 'mW.m-2.sr-1'} (np.float32(0.0), np.float32(2500.0))
+LI|      groups_per_flash_bins (10,) {} (np.float32(0.0), np.float32(0.0))
+LI|      groups_per_flash_histogram (10,) {'long_name': 'Frequency of Groups per Flash per histogram bin'} (np.int32(151), np.int32(886))
+LI|      groups_per_flash_ranges (10,) {'long_name': 'Groups per Flash histogram bin boundaries'} (np.uint16(1), np.uint16(50))
+LI|      l2_events_per_second (12,) {'long_name': 'Number of events per second'} (np.uint16(0), np.uint16(523))
+LI|      l2_flashes_per_second (12,) {'long_name': 'Number of flashes per second'} (np.uint16(0), np.uint16(7))
+LI|      l2_fragmented_flash_per_second (12,) {'long_name': 'Number of flashes with fragmented footprint per second'} (np.uint16(0), np.uint16(0))
+LI|      l2_groups_per_second (12,) {'long_name': 'Number of groups per second'} (np.uint16(0), np.uint16(128))
+LI|      l2_single_group_flash_per_second (12,) {'long_name': 'Number of single group flashes per second'} (np.uint16(0), np.uint16(0))
+LI|      l2_small_flash_per_second (12,) {'long_name': 'Number of flashes with small footprint per second'} (np.uint16(0), np.uint16(1))
+LI|      time_bins (12,) {} (np.float32(0.0), np.float32(0.0))
+LI| COL EO:EUM:DAT:0686 LI Accumulated Flashes - MTG - 0 degree 18 | LI Level 2 Accumulated Flashes (AF) complements the LI Level 2 Accumulated Flash Area (AFA) by providing one with the variation of the number of events within those regions reported to have lightning flashes in the Accumulated Flash Area (AFA). Accumulated Flashes provide users with data about the mapping of the number of LI events/detections rather than the mapping of flashes. One should keep in mind that the absolute value within each pixel of the Accumulated Flashes has no real physical meaning; it is rather a proxy for the pixel-by-pixel variation of the number of events. It is worth noting that one can derive the flash rate over a region encompassing a complete lightning feature (not within an FCI grid pixel) in Accumulated Flashes; this stems from the definition in Accumulated (gridded) data.
+LI|   ultimul W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-AF--FD--x-x--ARC-x_C_EUMT_20261227103026_L2PF_OPE_20261227102000_20261227103000_N__O_0063_0000 2026-12-27 10:20:00 2026-12-27 10:30:00 întârziere min 1.8
+LI|   sha256 55eb9ff1882748ab 257529 B
+LI|   FIȘIER W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-AF--FD--CHK-BODY--ARC-NC4E_C_EUMT_20261227103026_L2PF_OPE_20261227102000_20261227103000_N__O_0063_0001.nc
+LI|      accumulation_offsets (20,) {} (np.uint32(0), np.uint32(138219))
+LI|      accumulation_start_times (20,) {'long_name': 'Accumulation start time', 'units': 'seconds since 2000-01-01 00:00:00.0'} (np.float64(851682000.0), np.float64(851682570.0))
+LI|      accumulations (20,) {} (np.float32(0.0), np.float32(0.0))
+LI|      auxiliary_dataset (2,) {} (np.float32(0.0), np.float32(0.0))
+LI|      auxiliary_dataset_identifier (2,) {'long_name': 'Auxiliary dataset identifier'} 
+LI|      auxiliary_dataset_status (2,) {'long_name': 'Status of auxiliary dataset'} (np.int8(0), np.int8(0))
+LI|      average_flash_qa (20,) {'long_name': 'average flash confidence value', 'add_offset': '[0.]', 'scale_factor': '[0.004]'} (np.uint8(6), np.uint8(16))
+LI|      enumtype_dim (1,) {} (np.float32(0.0), np.float32(0.0))
+LI|      flash_accumulation (145426,) {'scale_factor': '[0.001]', 'long_name': 'Per area accumulation of flashes', 'units': 'flashes/pixel'} (np.uint16(0), np.uint16(5531))
+LI|      l1b_geolocation_warning (20,) {'long_name': 'L1b event geolocation warning'} (np.int8(0), np.int8(0))
+LI|      l1b_missing_warning (20,) {'long_name': 'Expected L1b inputs missing'} (np.int8(0), np.int8(0))
+LI|      l1b_radiometric_warning (20,) {'long_name': 'L1b event radiometric warning'} (np.int8(0), np.int8(0))
+LI|      mtg_geos_projection () {'long_name': 'MTG geostationary projection'} (np.int32(1), np.int32(1))
+LI|      pixels (145426,) {} (np.float32(0.0), np.float32(0.0))
+LI|      x (145426,) {'long_name': 'azimuth angle encoded as column', 'units': 'radian', 'scale_factor': '[-5.58871526e-05]', 'add_offset': '[0.15561778]', 'valid_range': '[   1 5568]'} (np.int16(62), np.int16(5429))
+LI|      y (145426,) {'long_name': 'Elevation angle encoded as row', 'units': 'radian', 'scale_factor': '[5.58871526e-05]', 'add_offset': '[-0.15561778]', 'valid_range': '[   1 5568]'} (np.int16(572), np.int16(4629))
+LI|   FIȘIER W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-AF--FD--CHK-TRAIL--ARC-NC4E_C_EUMT_20261227103026_L2PF_OPE_20261227102000_20261227103000_N__O_0063_0002.nc
+LI|      available_body_chunks (1,) {'long_name': 'Names of body chunk files produced for this product'} 
+LI|      body_chunk (1,) {} (np.float32(0.0), np.float32(0.0))
+LI| COL EO:EUM:DAT:0687 LI Accumulated Flash Area - MTG - 0 degree 18 | LI Level 2 Accumulated Flash Area (AFA) provides the user with data about flash mapping by using the area covered by the optical emission of each flash in LI Level 2 Lightning Flashes (LFL). It is important to keep in mind that each flash is treated as a flat (uniform) optical emission in this data. Accumulated Flash Area allows one to monitor the regions within a cloud top from which lightning-related optical emissions over 30 sec are emerging and accumulating and to know the number of flashes that were observed within the FCI grid pixels composing those regions. For example, from the Accumulated Flash Area, one can derive the flash rate for each pixel of the FCI 2km grid. This is a considerable improvement compared to the simple description of the flash using the variable flash_footprint available in Lightning Flashes. In EUMETView, this product is visualised as 5-minute accumulations,
+LI|   ultimul W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-AFA--FD--x-x--ARC-x_C_EUMT_20261227103026_L2PF_OPE_20261227102000_20261227103000_N__O_0063_0000 2026-12-27 10:20:00 2026-12-27 10:30:00 întârziere min 1.8
+LI|   sha256 11f6a83f9c5bc76f 294074 B
+LI|   FIȘIER W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-AFA--FD--CHK-BODY--ARC-NC4E_C_EUMT_20261227103020_L2PF_OPE_20261227102000_20261227103000_N__O_0063_0001.nc
+LI|      accumulated_flash_area (145426,) {'long_name': 'Number of contributing unique flashes to each pixel'} (np.uint32(1), np.uint32(21))
+LI|      accumulation_offsets (20,) {} (np.uint32(0), np.uint32(138219))
+LI|      accumulation_start_times (20,) {'long_name': 'Accumulation start time', 'units': 'seconds since 2000-01-01 00:00:00.0'} (np.float64(851682000.0), np.float64(851682570.0))
+LI|      accumulations (20,) {} (np.float32(0.0), np.float32(0.0))
+LI|      auxiliary_dataset (2,) {} (np.float32(0.0), np.float32(0.0))
+LI|      auxiliary_dataset_identifier (2,) {'long_name': 'Auxiliary dataset identifier'} 
+LI|      auxiliary_dataset_status (2,) {'long_name': 'Status of auxiliary dataset'} (np.int8(0), np.int8(0))
+LI|      average_flash_qa (20,) {'long_name': 'average flash confidence value', 'add_offset': '[0.]', 'scale_factor': '[0.004]'} (np.uint8(6), np.uint8(16))
+LI|      enumtype_dim (1,) {} (np.float32(0.0), np.float32(0.0))
+LI|      l1b_geolocation_warning (20,) {'long_name': 'L1b event geolocation warning'} (np.int8(0), np.int8(0))
+LI|      l1b_missing_warning (20,) {'long_name': 'Expected L1b inputs missing'} (np.int8(0), np.int8(0))
+LI|      l1b_radiometric_warning (20,) {'long_name': 'L1b event radiometric warning'} (np.int8(0), np.int8(0))
+LI|      mtg_geos_projection () {'long_name': 'MTG geostationary projection'} (np.int32(1), np.int32(1))
+LI|      pixels (145426,) {} (np.float32(0.0), np.float32(0.0))
+LI|      x (145426,) {'long_name': 'azimuth angle encoded as column', 'units': 'radian', 'scale_factor': '[-5.58871526e-05]', 'add_offset': '[0.15561778]', 'valid_range': '[   1 5568]'} (np.int16(62), np.int16(5429))
+LI|      y (145426,) {'long_name': 'Elevation angle encoded as row', 'units': 'radian', 'scale_factor': '[5.58871526e-05]', 'add_offset': '[-0.15561778]', 'valid_range': '[   1 5568]'} (np.int16(572), np.int16(4629))
+LI|   FIȘIER W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-AFA--FD--CHK-TRAIL--ARC-NC4E_C_EUMT_20261227103026_L2PF_OPE_20261227102000_20261227103000_N__O_0063_0002.nc
+LI|      available_body_chunks (1,) {'long_name': 'Names of body chunk files produced for this product'} 
+LI|      body_chunk (1,) {} (np.float32(0.0), np.float32(0.0))
+LI| COL EO:EUM:DAT:0688 LI Accumulated Flash Radiance - MTG - 0 degree 18 | LI Level 2 Accumulated Flash Radiance (AFR) is meant to describe the pixel-by-pixel variation of the optical emission accumulated over 30 sec within the FCI 2km grid. This stems from the events contributing to LI Level 2 Accumulated Flashes (AF) (each one contributing with its radiance) and it can be thought of as the 'appearance' of the accumulated optical emissions over 30 sec as seen by LI.
+LI|   ultimul W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-AFR--FD--x-x--ARC-x_C_EUMT_20261227103026_L2PF_OPE_20261227102000_20261227103000_N__O_0063_0000 2026-12-27 10:20:00 2026-12-27 10:30:00 întârziere min 1.8
+LI|   sha256 3de7422a2327c812 266685 B
+LI|   FIȘIER W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-AFR--FD--CHK-BODY--ARC-NC4E_C_EUMT_20261227103026_L2PF_OPE_20261227102000_20261227103000_N__O_0063_0001.nc
+LI|      accumulation_offsets (20,) {} (np.uint32(0), np.uint32(138219))
+LI|      accumulation_start_times (20,) {'long_name': 'Accumulation start time', 'units': 'seconds since 2000-01-01 00:00:00.0'} (np.float64(851682000.0), np.float64(851682570.0))
+LI|      accumulations (20,) {} (np.float32(0.0), np.float32(0.0))
+LI|      auxiliary_dataset (2,) {} (np.float32(0.0), np.float32(0.0))
+LI|      auxiliary_dataset_identifier (2,) {'long_name': 'Auxiliary dataset identifier'} 
+LI|      auxiliary_dataset_status (2,) {'long_name': 'Status of auxiliary dataset'} (np.int8(0), np.int8(0))
+LI|      average_flash_qa (20,) {'long_name': 'average flash confidence value', 'add_offset': '[0.]', 'scale_factor': '[0.004]'} (np.uint8(6), np.uint8(16))
+LI|      enumtype_dim (1,) {} (np.float32(0.0), np.float32(0.0))
+LI|      flash_radiance (145426,) {'long_name': 'Area averaged flash radiance accumulation', 'units': 'mW.m-2.sr-1', 'scale_factor': '[1.]', 'add_offset': '[0.]'} (np.uint16(0), np.uint16(6718))
+LI|      l1b_geolocation_warning (20,) {'long_name': 'L1b event geolocation warning'} (np.int8(0), np.int8(0))
+LI|      l1b_missing_warning (20,) {'long_name': 'Expected L1b inputs missing'} (np.int8(0), np.int8(0))
+LI|      l1b_radiometric_warning (20,) {'long_name': 'L1b event radiometric warning'} (np.int8(0), np.int8(0))
+LI|      mtg_geos_projection () {'long_name': 'MTG geostationary projection'} (np.int32(1), np.int32(1))
+LI|      pixels (145426,) {} (np.float32(0.0), np.float32(0.0))
+LI|      x (145426,) {'long_name': 'azimuth angle encoded as column', 'units': 'radian', 'scale_factor': '[-5.58871526e-05]', 'add_offset': '[0.15561778]', 'valid_range': '[   1 5568]'} (np.int16(62), np.int16(5429))
+LI|      y (145426,) {'long_name': 'Elevation angle encoded as row', 'units': 'radian', 'scale_factor': '[5.58871526e-05]', 'add_offset': '[-0.15561778]', 'valid_range': '[   1 5568]'} (np.int16(572), np.int16(4629))
+LI|   FIȘIER W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-AFR--FD--CHK-TRAIL--ARC-NC4E_C_EUMT_20261227103026_L2PF_OPE_20261227102000_20261227103000_N__O_0063_0002.nc
+LI|      available_body_chunks (1,) {'long_name': 'Names of body chunk files produced for this product'} 
+LI|      body_chunk (1,) {} (np.float32(0.0), np.float32(0.0))
+LI| COL EO:EUM:DAT:0690 LI Lightning Events Filtered - MTG - 0 degree 18 | LI Level 2 Lightning Events Filtered (LEF) is one of the initial products, along with Lightning Flashes (LFL) and Lightning Groups (LGR), and provides the finest scale over which LI can monitor lightning activity. Lightning Flashes and Lightning Groups contain two variables that provide the size of each group and flash in units of LI pixels, ie number_of_events and flash_footprint, respectively. To compute the exact physical size of a group/flash, users should use the information available in Lightning Events Filtered. One can derive such a descriptor only by knowing which events compose a group/flash and employing the physical size of the projection of each event on the Earth's surface for the computation.
+LI|   ultimul W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-LEF--FD--x-x---x_C_EUMT_20261227103025_L2PF_OPE_20261227102003_20261227103003_N__O_0063_0000 2026-12-27 10:20:03 2026-12-27 10:30:03 întârziere min 1.7
+LI|   sha256 025b02b8666f6715 1916377 B
+LI|   FIȘIER W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-LEF--FD--CHK-BODY---NC4E_C_EUMT_20261227103022_L2PF_OPE_20261227102003_20261227103003_N__O_0063_0001.nc
+LI|      data/east/detector () {'long_name': 'ID of detector for this group'} (np.uint8(1), np.uint8(1))
+LI|      data/east/detector_column (48621,) {'units': '1', 'long_name': 'Detector column position of event'} (np.uint16(58), np.uint16(1158))
+LI|      data/east/detector_row (48621,) {'units': '1', 'long_name': 'Detector row position of event pixel'} (np.uint16(73), np.uint16(983))
+LI|      data/east/epoch_time () {'long_name': 'Start time of integration frame', 'units': 'seconds since 2000-01-01 00:00:00.0'} (np.float64(851682003.4196696), np.float64(851682003.4196696))
+LI|      data/east/event_filter_qa (48621,) {'long_name': 'L2 event pre-filtering quality assurance value', 'add_offset': '[0.]', 'scale_factor': '[0.004]'} (np.uint8(0), np.uint8(0))
+LI|      data/east/event_id (48621,) {'long_name': 'ID of LI L2 Event'} (np.uint32(2798535335), np.uint32(2798980992))
+LI|      data/east/events (48621,) {} (np.float32(0.0), np.float32(0.0))
+LI|      data/east/flash_id (48621,) {'long_name': 'ID of associated LI L2 Flash object'} (np.uint32(91041934), np.uint32(91105263))
+LI|      data/east/group_id (48621,) {'long_name': 'ID of associated LI L2 Group object'} (np.uint32(540473942), np.uint32(540606471))
+LI|      data/east/latitude (48621,) {'long_name': 'Latitude of event', 'units': 'degrees_north', 'scale_factor': '[0.0027]', 'add_offset': '[0.]'} (np.int16(-11714), np.int16(3906))
+LI|      data/east/longitude (48621,) {'scale_factor': '[0.0027]', 'add_offset': '[0.]', 'long_name': 'Longitude of event', 'units': 'degrees_east'} (np.int16(1342), np.int16(26920))
+LI|      data/east/radiance (48621,) {'long_name': 'Radiance of event pixel', 'units': 'mW.m-2.sr-1', 'add_offset': '[0.]', 'scale_factor': '[0.1]'} (np.uint16(16), np.uint16(5608))
+LI|      data/east/time_offset (48621,) {'long_name': 'Time offset from epoch time', 'units': 'seconds'} (np.float32(-0.5105696), np.float32(595.1685))
+LI|      data/l1b_geolocation_warning () {'long_name': 'L1b event geolocation warning'} (np.int8(0), np.int8(0))
+LI|      data/l1b_missing_warning () {'long_name': 'Expected L1b inputs missing'} (np.int8(0), np.int8(0))
+LI|      data/l1b_radiometric_warning () {'long_name': 'L1b event radiometric warning'} (np.int8(0), np.int8(0))
+LI|      data/north/detector () {'long_name': 'ID of detector for this group'} (np.uint8(4), np.uint8(4))
+LI|      data/north/detector_column (29510,) {'units': '1', 'long_name': 'Detector column position of event'} (np.uint16(132), np.uint16(938))
+LI|      data/north/detector_row (29510,) {'units': '1', 'long_name': 'Detector row position of event pixel'} (np.uint16(19), np.uint16(438))
+LI|      data/north/epoch_time () {'long_name': 'Start time of integration frame', 'units': 'seconds since 2000-01-01 00:00:00.0'} (np.float64(851682003.33601), np.float64(851682003.33601))
+LI|      data/north/event_filter_qa (29510,) {'long_name': 'L2 event pre-filtering quality assurance value', 'add_offset': '[0.]', 'scale_factor': '[0.004]'} (np.uint8(0), np.uint8(0))
+LI|      data/north/event_id (29510,) {'long_name': 'ID of LI L2 Event'} (np.uint32(2798541075), np.uint32(2798986406))
+LI|      data/north/events (29510,) {} (np.float32(0.0), np.float32(0.0))
+LI|      data/north/flash_id (29510,) {'long_name': 'ID of associated LI L2 Flash object'} (np.uint32(91042771), np.uint32(91106066))
+LI|      data/north/group_id (29510,) {'long_name': 'ID of associated LI L2 Group object'} (np.uint32(540475806), np.uint32(540608181))
+LI|      data/north/latitude (29510,) {'long_name': 'Latitude of event', 'units': 'degrees_north', 'scale_factor': '[0.0027]', 'add_offset': '[0.]'} (np.int16(1917), np.int16(14151))
+LI|      data/north/longitude (29510,) {'scale_factor': '[0.0027]', 'add_offset': '[0.]', 'long_name': 'Longitude of event', 'units': 'degrees_east'} (np.int16(-2164), np.int16(11959))
+LI|      data/north/radiance (29510,) {'long_name': 'Radiance of event pixel', 'units': 'mW.m-2.sr-1', 'add_offset': '[0.]', 'scale_factor': '[0.1]'} (np.uint16(16), np.uint16(5682))
+LI|      data/north/time_offset (29510,) {'long_name': 'Time offset from epoch time', 'units': 'seconds'} (np.float32(0.57299006), np.float32(596.1483))
+LI|      data/south/detector () {'long_name': 'ID of detector for this group'} (np.uint8(2), np.uint8(2))
+LI|      data/south/detector_column (6145,) {'units': '1', 'long_name': 'Detector column position of event'} (np.uint16(11), np.uint16(772))
+LI|      data/south/detector_row (6145,) {'units': '1', 'long_name': 'Detector row position of event pixel'} (np.uint16(466), np.uint16(997))
+LI|      data/south/epoch_time () {'long_name': 'Start time of integration frame', 'units': 'seconds since 2000-01-01 00:00:00.0'} (np.float64(851682003.3361683), np.float64(851682003.3361683))
+LI|      data/south/event_filter_qa (6145,) {'long_name': 'L2 event pre-filtering quality assurance value', 'add_offset': '[0.]', 'scale_factor': '[0.004]'} (np.uint8(0), np.uint8(0))
+LI|      data/south/event_id (6145,) {'long_name': 'ID of LI L2 Event'} (np.uint32(2798554660), np.uint32(2798981795))
+LI|      data/south/events (6145,) {} (np.float32(0.0), np.float32(0.0))
+LI|      data/south/flash_id (6145,) {'long_name': 'ID of associated LI L2 Flash object'} (np.uint32(91044371), np.uint32(91105513))
+LI|      data/south/group_id (6145,) {'long_name': 'ID of associated LI L2 Group object'} (np.uint32(540479240), np.uint32(540606725))
+LI|      data/south/latitude (6145,) {'long_name': 'Latitude of event', 'units': 'degrees_north', 'scale_factor': '[0.0027]', 'add_offset': '[0.]'} (np.int16(-17770), np.int16(-8173))
+LI|      data/south/longitude (6145,) {'scale_factor': '[0.0027]', 'add_offset': '[0.]', 'long_name': 'Longitude of event', 'units': 'degrees_east'} (np.int16(-3572), np.int16(13415))
+LI|      data/south/radiance (6145,) {'long_name': 'Radiance of event pixel', 'units': 'mW.m-2.sr-1', 'add_offset': '[0.]', 'scale_factor': '[0.1]'} (np.uint16(16), np.uint16(4951))
+LI|      data/south/time_offset (6145,) {'long_name': 'Time offset from epoch time', 'units': 'seconds'} (np.float32(21.358831), np.float32(597.46295))
+LI|      data/west/detector () {'long_name': 'ID of detector for this group'} (np.uint8(3), np.uint8(3))
+LI|      data/west/detector_column (193407,) {'units': '1', 'long_name': 'Detector column position of event'} (np.uint16(0), np.uint16(1068))
+LI|      data/west/detector_row (193407,) {'units': '1', 'long_name': 'Detector row position of event pixel'} (np.uint16(93), np.uint16(983))
+LI|      data/west/epoch_time () {'long_name': 'Start time of integration frame', 'units': 'seconds since 2000-01-01 00:00:00.0'} (np.float64(851682003.3354414), np.float64(851682003.3354414))
+LI|      data/west/event_filter_qa (193407,) {'long_name': 'L2 event pre-filtering quality assurance value', 'add_offset': '[0.]', 'scale_factor': '[0.004]'} (np.uint8(0), np.uint8(0))
+LI|      data/west/event_id (193407,) {'long_name': 'ID of LI L2 Event'} (np.uint32(2798537329), np.uint32(2798985938))
+LI|      data/west/events (193407,) {} (np.float32(0.0), np.float32(0.0))
+LI|      data/west/flash_id (193407,) {'long_name': 'ID of associated LI L2 Flash object'} (np.uint32(91042357), np.uint32(91105925))
+LI|      data/west/group_id (193407,) {'long_name': 'ID of associated LI L2 Group object'} (np.uint32(540474597), np.uint32(540608026))
+LI|      data/west/latitude (193407,) {'long_name': 'Latitude of event', 'units': 'degrees_north', 'scale_factor': '[0.0027]', 'add_offset': '[0.]'} (np.int16(-7735), np.int16(10703))
+LI|      data/west/longitude (193407,) {'scale_factor': '[0.0027]', 'add_offset': '[0.]', 'long_name': 'Longitude of event', 'units': 'degrees_east'} (np.int16(-30088), np.int16(-2244))
+LI|      data/west/radiance (193407,) {'long_name': 'Radiance of event pixel', 'units': 'mW.m-2.sr-1', 'add_offset': '[0.]', 'scale_factor': '[0.1]'} (np.uint16(0), np.uint16(7652))
+LI|      data/west/time_offset (193407,) {'long_name': 'Time offset from epoch time', 'units': 'seconds'} (np.float32(-0.29754138), np.float32(599.62445))
+LI|      data/yaw_flip_summer () {'long_name': 'Summer yaw flip configuration'} (np.uint8(0), np.uint8(0))
+LI|      enumtype_dim (1,) {} (np.float32(0.0), np.float32(0.0))
+LI|      state/processor/auxiliary_dataset (2,) {} (np.float32(0.0), np.float32(0.0))
+LI|      state/processor/auxiliary_dataset_identifier (2,) {} 
+LI|      state/processor/auxiliary_dataset_status (2,) {'long_name': 'Status of auxiliary dataset'} (np.int8(0), np.int8(0))
+LI|   FIȘIER W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-LEF--FD--CHK-TRAIL---NC4E_C_EUMT_20261227103026_L2PF_OPE_20261227102003_20261227103003_N__O_0063_0002.nc
+LI|      available_body_chunks (1,) {'long_name': 'Names of body chunk files produced for this product'} 
+LI|      body_chunk (1,) {} (np.float32(0.0), np.float32(0.0))
+LI| COL EO:EUM:DAT:0782 LI Lightning Groups - MTG - 0 degree 18 | LI Level 2 Lightning Groups (LGR) contains LI groups. These are closely related to other similar space-born instruments. The definition of a group is shared by LI, GLM and ISS-LIS groups: collections of pixel-based lightning events that are acquired within the same acquisition frame and are spatially clustered. LI groups provide users with information about the time-slicing imaging (over the LI acquisition time, ie one millisecond) of lightning optical emissions. When comparing LI groups with either GLM or ISS-LIS groups, users must consider the differences in design between instruments, such as integration time and spatial sampling/resolution. Both GLM and ISS-LIS acquire over two milliseconds. When observing the same storm, this difference in design can potentially create considerable differences in the total number of groups, as well as differences between the acquisition times of the
+LI|   ultimul W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-LGR--FD--x-x--ARC-x_C_EUMT_20261227103026_L2PF_OPE_20261227102003_20261227103003_N__O_0063_0000 2026-12-27 10:20:03 2026-12-27 10:30:03 întârziere min 1.7
+LI|   sha256 d9753f6880da96a9 753556 B
+LI|   FIȘIER W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-LGR--FD--CHK-BODY--ARC-NC4E_C_EUMT_20261227103017_L2PF_OPE_20261227102003_20261227103003_N__O_0063_0001.nc
+LI|      auxiliary_dataset (2,) {} (np.float32(0.0), np.float32(0.0))
+LI|      auxiliary_dataset_identifier (2,) {'long_name': 'Auxiliary dataset identifier'} 
+LI|      auxiliary_dataset_status (2,) {'long_name': 'Status of auxiliary dataset'} (np.int8(0), np.int8(0))
+LI|      enumtype_dim (1,) {} (np.float32(0.0), np.float32(0.0))
+LI|      flash_id (72711,) {'long_name': 'ID of associated LI L2 Flash object with each group'} (np.uint32(91041934), np.uint32(91106066))
+LI|      group_filter_qa (72711,) {'long_name': 'L2 filtered group quality assurance value', 'add_offset': '[0.]', 'scale_factor': '[0.004]'} (np.uint8(0), np.uint8(0))
+LI|      group_id (72711,) {'long_name': 'LI L2 Group IDs'} (np.uint32(540473942), np.uint32(540608181))
+LI|      group_time (72711,) {'long_name': 'Start time of integration frame', 'units': 'seconds since 2000-01-01 00:00:00.0'} (np.float64(851682002.9091), np.float64(851682602.9599))
+LI|      groups (72711,) {} (np.float32(0.0), np.float32(0.0))
+LI|      l1b_geolocation_warning () {'long_name': 'L1b event geolocation warning'} (np.int8(0), np.int8(0))
+LI|      l1b_missing_warning () {'long_name': 'Expected L1b inputs missing'} (np.int8(0), np.int8(0))
+LI|      l1b_radiometric_warning () {'long_name': 'L1b event radiometric warning'} (np.int8(0), np.int8(0))
+LI|      latitude (72711,) {'long_name': 'Latitude of group', 'units': 'degrees_north', 'scale_factor': '[0.0027]', 'add_offset': '[0.]'} (np.int16(-17758), np.int16(14122))
+LI|      longitude (72711,) {'long_name': 'Longitude of group', 'units': 'degrees_east', 'scale_factor': '[0.0027]', 'add_offset': '[0.]'} (np.int16(-30000), np.int16(26846))
+LI|      number_of_events (72711,) {'long_name': 'Number of events in each group'} (np.uint16(1), np.uint16(105))
+LI|      radiance (72711,) {'long_name': 'Radiance of group', 'units': 'mW.m-2.sr-1', 'scale_factor': '[0.5]', 'add_offset': '[0.]'} (np.uint16(2), np.uint16(6923))
+LI|   FIȘIER W_XX-EUMETSAT-Darmstadt,IMG+SAT,MTI1+LI-2-LGR--FD--CHK-TRAIL--ARC-NC4E_C_EUMT_20261227103026_L2PF_OPE_20261227102003_20261227103003_N__O_0063_0002.nc
+LI|      available_body_chunks (1,) {'long_name': 'Names of body chunk files produced for this product'} 
+LI|      body_chunk (1,) {} (np.float32(0.0), np.float32(0.0))
+## surse (istoric) · success · job 161083424910
+IV| ISTORIC https://opendata.meteoromania.ro/radar/BUC/ 200 5086 202612242155 202612271025 62
+IV| ISTORIC https://opendata.geo.meteoromania.ro/observatii/ 200 127 None None 0
+IV| ISTORIC https://opendata.dwd.de/weather/nwp/v1/m/icon-eu/p/TOT_PREC/r/ 200 9 2026-12-26T09 2026-12-27T06 2
+IV| ISTORIC https://opendata.chmi.cz/meteorology/weather/nwp_aladin/Lambert_2.3km/00/ 200 463 20214867 20876265 6
+IV| ISTORIC https://data.ecmwf.int/forecasts/ 200 22 20012329745 20999223 107
+IV|   acum 0 zile: OPERA 24h 200 ECMWF 200 H40B WCS 200
+IV|   acum 1 zile: OPERA 24h 200 ECMWF 200 H40B WCS 200
+IV|   acum 2 zile: OPERA 24h 404 ECMWF 200 H40B WCS 200
+IV|   acum 7 zile: OPERA 24h 404 ECMWF 404 H40B WCS 200
+IV|   acum 30 zile: OPERA 24h 404 ECMWF 404 H40B WCS 200
+IV|   acum 150 zile: OPERA 24h 404 ECMWF 404 H40B WCS 200
+## stare (cumule_real) · success · job 161083424924
+CR| cod main 178aeffc251271810e88645fa405a91f1d8b8d0a cod cumule 078cc19e87a50795c6037e1e93f92df7665f203e blob 2adc77b367e3c5cae2ad35c75d96e525c64d71a8
+CR| ore 1 km în stare 27 2026122608 2026122710 grila 785 1023 varianta cu evaporare aleasă: True | analize orare 69
+CR| date folosite: sha256 al orelor și analizelor f5ed738275b52a51fd0c640937f61993a16569d0c768657d4732aec43ac74ce1 | ore corectate 26 din 27 metode {None: 1, 'kriging': 1, 'krigingm': 14, 'kedm': 10, 'ked': 1}
+CR| scriere 27 ore: 0.6 s, MB pe oră 0.37
+CR| repetare {'identic': 26, 'necorectat târziu: ignorat': 26, 'necorectat târziu: identic': 1}
+CR| 1 h față de accum_1km din producție: sfârșit 2026122710 2026122710 | valabil la fel: True | puncte 620644 | diferența maximă 0.0 | ore corectate 0
+CR| 24 h față de accum_1km din producție: sfârșit 2026122710 2026122710 | valabil la fel: True | puncte 620073 | diferența maximă 3.0049122869968414e-06 | ore corectate 23
+CR| antet cadru {'r0': 0, 'c0': 0, 'h': 590, 'w': 877, 'f': "[['dbz', 2], ['rate', 100], ['sfc', 1], ['cls', 1], ['zdr', 100], ['kdp', 100], ['rho', 1000], ['etop', 10], ['who', 1], ['t2', 10], ['gst', 1], ['wx', 1], ['pst', 1], ['phl', 1], ['pvj', 1], ['a1', 10], ['a24', 10], ['vil', 10], ['mesh', 10], ['poh', 1], ['wg"} (26, 590, 877)
+CR| câmpuri ['dbz', 'rate', 'sfc', 'cls', 'zdr', 'kdp', 'rho', 'etop', 'who', 't2', 'gst', 'wx', 'pst', 'phl', 'pvj', 'a1', 'a24', 'vil', 'mesh', 'poh', 'wg', 'et18', 'ett', 'hail', 'wind', 'risk']
+CR| a1 publicat pentru ora 2026-12-27T07:00Z versiuni: [(0, 'd0bc7b2aa4', '202612270720', '…', '202612270720', 'suma mm', 13382.0), (1, 'b7debeb347', '202612270725', '…', '202612270810', 'suma mm', 5954.8)]
+CR|    prima față de ultima: puncte schimbate 37553 din 483029 | cel mult 4.2 mm
+CR| a1 publicat pentru ora 2026-12-27T08:00Z versiuni: [(0, '16937b1244', '202612270815', '…', '202612270820', 'suma mm', 9916.7), (1, 'dc9b16f3a9', '202612270825', '…', '202612270910', 'suma mm', 3648.2)]
+CR|    prima față de ultima: puncte schimbate 30236 din 483029 | cel mult 3.5 mm
+CR| a1 publicat pentru ora 2026-12-27T09:00Z versiuni: [(0, '88c851e338', '202612270915', '…', '202612270925', 'suma mm', 6423.3), (1, 'd089b89dec', '202612270930', '…', '202612271010', 'suma mm', 10.8)]
+CR|    prima față de ultima: puncte schimbate 27009 din 483025 | cel mult 4.7 mm
+CR| a1 publicat pentru ora 2026-12-27T10:00Z versiuni: [(0, '459bd8a44f', '202612271015', '…', '202612271020', 'suma mm', 3907.6)]
+CR| 24 h din ore rotunjite la 0,1 mm: abatere medie -0.022, cea mai mare 0.48 mm; puncte cu ≥ 0,1 mm diferență 5.8 %; puncte ude (≥0,1) exact 163694, din rotunjite 186783
+CR| monotonie, aceeași oră de sfârșit 2026122710 (620073, 0) {1: ('partial', 620644, 1), 3: ('partial', 620640, 1), 6: ('partial', 620458, 1), 12: ('partial', 620147, 1), 24: ('partial', 620073, 1)}
+CR| necorectat → corectat, 24 h: puncte schimbate 255029, medie 1.02 → 0.48 mm
+CR| ora 2026122706 scoasă: 24 h indisponibil ['2026122706'] | 3 h partial | minimul cunoscut ≤ cumulul: True
+CR| resurse (72 ore, umplute prin repetare, numai pentru cronometrare): toate cele 7 cumule 1.6 s, arhiva 25 MB, memorie maximă 696 MB
+## surse (doc) · success · job 161083424954
+(extrase din documentele DWD și EUMETSAT: nearhivate, vezi adresele și SHA-256)
+## surse (aladin) · success · job 161083424957
+IV| CHMI https://opendata.chmi.cz/meteorology/weather/nwp_aladin/ ['CZ_1km/', 'Lambert_2.3km/', 'Popis_obsahu.xlsx', 'grib2table', 'gribtab']
+IV| CHMI https://opendata.chmi.cz/meteorology/weather/ ['alerts/', 'forecast/', 'forecast_maps_bio/', 'forecast_monthly/', 'nwp_aladin/', 'radar/', 'radiosounding/', 'satellite/', 'wind_profiles/']
+IV| CHMI https://opendata.chmi.cz/meteorology/weather/nwp_aladin/Lambert_2.3km/ ['00/', '06/', '12/', '18/']
+IV| rulare 2026122700 CAPE/convecție ['SURFCAPE_POS_F00', 'SURFCIEN_POS_F00', 'SURFDIAG_FLASH'] PREC ['PRECIP_TYPE', 'PRECIP_TYPESEV', 'SURFPREC_TOTAL', 'SURFRAINFALL', 'SURFRESERV_NEIGE', 'SURFSNOWFALL']
+IV| ALADIN CLSU_RAF_MOD_XFU sha256 695ecd7142e525d9 (73, 71696) termene 0 1 … 72 {'name': 'unknown', 'shortName': 'unknown', 'parameterName': '130', 'units': 'unknown', 'stepType': 'instant', 'typeOfStatisticalProcessing': None, 'discipline': None, 'parameterCategory': None, 'parameterNumber': None, 'indicatorOfParameter': 130, 'table2Version': 1, 'typeOfLevel': 'heightAboveGround', 'level': 0, 'bitsPerValue': 12, 'binaryScaleFactor': -6, 'decimalScaleFactor': 0}
+IV| ALADIN SURFCAPE_POS_F00 sha256 d2fac8e7a49c111a (73, 71696) termene 0 1 … 72 {'name': 'unknown', 'shortName': 'unknown', 'parameterName': '133', 'units': 'unknown', 'stepType': 'instant', 'typeOfStatisticalProcessing': None, 'discipline': None, 'parameterCategory': None, 'parameterNumber': None, 'indicatorOfParameter': 133, 'table2Version': 1, 'typeOfLevel': 'heightAboveGround', 'level': 0, 'bitsPerValue': 16, 'binaryScaleFactor': -6, 'decimalScaleFactor': 0}
+IV| ALADIN SURFPREC_TOTAL sha256 90f58e3776d1be0b (72, 71696) termene 1 2 … 72 {'name': 'unknown', 'shortName': 'unknown', 'parameterName': 'TP Total precipitation kg m**-2', 'units': 'unknown', 'stepType': 'instant', 'typeOfStatisticalProcessing': None, 'discipline': None, 'parameterCategory': None, 'parameterNumber': None, 'indicatorOfParameter': 61, 'table2Version': 1, 'typeOfLevel': 'heightAboveGround', 'level': 0, 'bitsPerValue': 24, 'binaryScaleFactor': -16, 'decimalScaleFactor': 0}
+IV|    pe CELULĂ în România: celule 71696 | celule care scad vreodată 65168 | cea mai mare scădere -0.0045928955078125 pas de împachetare ~ 1.52587890625e-05 | scăderi peste 0,01 mm: 0
+IV|    celule cu ploaie care s-a oprit ≥ 3 h și valoarea a rămas pe loc (un câmp instantaneu ar fi revenit la 0): 14547 | celule ude la final 67932 | prima oră, maxim 1.29133939743042 2.214371681213379 ultima 60.66404724121094 | cea mai mare creștere orară 4.2620086669921875
+IV| ALADIN SURFRAINFALL sha256 1a7af424a2715871 (72, 71696) termene 1 2 … 72 {'name': 'Snow depth', 'shortName': 'sde', 'parameterName': 'SD Snow depth m', 'units': 'm', 'stepType': 'instant', 'typeOfStatisticalProcessing': None, 'discipline': None, 'parameterCategory': None, 'parameterNumber': None, 'indicatorOfParameter': 66, 'table2Version': 1, 'typeOfLevel': 'heightAboveGround', 'level': 0, 'bitsPerValue': 24, 'binaryScaleFactor': -16, 'decimalScaleFactor': 0}
+IV|    pe CELULĂ în România: celule 71696 | celule care scad vreodată 68147 | cea mai mare scădere -0.0042877197265625 pas de împachetare ~ 1.52587890625e-05 | scăderi peste 0,01 mm: 0
+IV|    celule cu ploaie care s-a oprit ≥ 3 h și valoarea a rămas pe loc (un câmp instantaneu ar fi revenit la 0): 12709 | celule ude la final 63606 | prima oră, maxim 1.2913308143615723 2.214371681213379 ultima 14.50433349609375 | cea mai mare creștere orară 2.26007080078125
+IV| ALADIN SURFSNOWFALL sha256 6915f3773d2f7a04 (72, 71696) termene 1 2 … 72 {'name': 'Snow fall rate water equivalent', 'shortName': 'srweq', 'parameterName': 'None Snow fall rate water equivalent kg m**-2 s**-1', 'units': 'kg m**-2 s**-1', 'stepType': 'instant', 'typeOfStatisticalProcessing': None, 'discipline': None, 'parameterCategory': None, 'parameterNumber': None, 'indicatorOfParameter': 64, 'table2Version': 1, 'typeOfLevel': 'heightAboveGround', 'level': 0, 'bitsPerValue': 24, 'binaryScaleFactor': -17, 'decimalScaleFactor': 0}
+IV|    pe CELULĂ în România: celule 71696 | celule care scad vreodată 53450 | cea mai mare scădere -0.0015411376953125 pas de împachetare ~ 7.62939453125e-06 | scăderi peste 0,01 mm: 0
+IV|    celule cu ploaie care s-a oprit ≥ 3 h și valoarea a rămas pe loc (un câmp instantaneu ar fi revenit la 0): 14531 | celule ude la final 40403 | prima oră, maxim 1.1173020601272583 1.9899003505706787 ultima 59.99394989013672 | cea mai mare creștere orară 4.153114318847656
+IV|    total − ploaie: min 0.0 max 59.99394226074219
+## surse (palete) · success · job 161083425026
+IV| PAGINA harti-aladin 200 163961 fd3d0caa558f5dd3 Sun, 27 Dec 2026 05:34:46 GMT
+IV|    fișiere {'index': 162802, "'+window.DB+'meta.js": 0, '//gc.zgo.at/count.js': 0, 'data/runs.js': 328}
+IV|     index scara pr vs intensitate_mm_h_si_cumul_1h praguri True culori True 
+IV|     index scara pr vs cumul_3h_si_mai_mult_mm praguri False culori True ([0.01, 0.055, 0.2, 1, 2, 3, 4.5, 6, 8, 10, 12, 16, 20, 25, 30], [[225, 243, 254, 0], [133, 204, 250, 0.4], [113, 184, 250, 0.604], [0, 0, 255, 0.637], [10, 148, 10, 0.678], [66, 182, 8, 0.718], [197, 236, 3, 0.78], [255, 238, 0, 0.826], [255, 204, 0, 0.872], [255, 170, 0, 0.911], [255, 136, 0, 0.943], [255, 68, 0, 0.986], [255, 0, 0, 1], [255, 0, 0, 1], [255, 0, 0, 1]])
+IV|     index scara ps vs intensitate_mm_h_si_cumul_1h praguri False culori True ([0.1, 0.5, 1, 2.5, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 75, 100], [[225, 243, 254, 0], [133, 204, 250, 0.4], [113, 184, 250, 0.604], [0, 0, 255, 0.637], [10, 148, 10, 0.678], [66, 182, 8, 0.718], [197, 236, 3, 0.78], [255, 238, 0, 0.826], [255, 204, 0, 0.872], [255, 170, 0, 0.911], [255, 136, 0, 0.943], [255, 68, 0, 0.986], [255, 0, 0, 1], [255, 0, 0, 1], [255, 0, 0, 1]])
+IV|     index scara ps vs cumul_3h_si_mai_mult_mm praguri True culori True 
+IV|        index  {id:'p24',lab:'Precipitații 24 h',u:'mm',sc:OM.ps,dec:1,daily:'p24'},
+IV|        index  {id:'g',lab:'Rafală',u:'km/h',sc:OM.w,dec:0,obsH:'g'},{id:'pr',lab:'Precipitații 1 h',u:'mm',sc:OM.pr,dec:1,obsH:'pr'})}
+IV|        index function effScale(v,f){if(v.dyn)return divScale(f);if(v.acc){const n=intN();if(v.acc==='pt')return PTYPE_SC;if(v.acc==='sn')return OM.sn;return n===1?OM.pr:OM.ps}
+IV|        index  {id:'pr',lab:'Precipitații',acc:'pr',dec:1},
+IV|        index  {id:'p24',lab:'Precipitații 24 h',u:'mm',sc:OM.ps,dec:1,daily:'p24'},
+IV|        index const ACC={pr:{key:'pr',lab:'Precipitații'},cv:{key:'cr',lab:'Averse'},sn:{key:'sc',lab:'Ninsoare'},snw:{key:'sn',lab:'Ninsoare în apă'},fz:{key:'fz',lab:'Ploaie care îngheață'},pt:{key:'pr'}};
+IV|        index  {id:'g',lab:'Rafală',u:'km/h',sc:OM.w,dec:0,obsH:'g'},{id:'pr',lab:'Precipitații 1 h',u:'mm',sc:OM.pr,dec:1,obsH:'pr'})}
+IV|        index // la cumulări se decodează doar câmpul necesar (0,5 MB pe oră), nu toată ora
+IV|        index // acumulări pe interval din intervalele publicate de ANM
+IV|        index async function accumulate(idx,key,N){const h=HOURS[idx],first=PINT[0][0];const start=N==='tot'?first:h-N;
+IV|        index  if(v.acc==='pt'){const a=await accumulate(idx,'pr',N);if(a.err)return a;const s=await accumulate(idx,'sn',N);const out=new Float32Array(W*H);
+IV|        index  const a=await accumulate(idx,ACC[v.acc].key,N);if(a.err)return a;
+IV| PAGINA harti-icon 200 164724 0bf86d838c9dd6ab Sun, 27 Dec 2026 07:40:46 GMT
+IV|    fișiere {'index': 163537, "'+window.DB+'meta.js": 0, '//gc.zgo.at/count.js': 0, 'data/runs.js': 332}
+IV|     index scara pr vs intensitate_mm_h_si_cumul_1h praguri True culori True 
+IV|     index scara pr vs cumul_3h_si_mai_mult_mm praguri False culori True ([0.01, 0.055, 0.2, 1, 2, 3, 4.5, 6, 8, 10, 12, 16, 20, 25, 30], [[225, 243, 254, 0], [133, 204, 250, 0.4], [113, 184, 250, 0.604], [0, 0, 255, 0.637], [10, 148, 10, 0.678], [66, 182, 8, 0.718], [197, 236, 3, 0.78], [255, 238, 0, 0.826], [255, 204, 0, 0.872], [255, 170, 0, 0.911], [255, 136, 0, 0.943], [255, 68, 0, 0.986], [255, 0, 0, 1], [255, 0, 0, 1], [255, 0, 0, 1]])
+IV|     index scara ps vs intensitate_mm_h_si_cumul_1h praguri False culori True ([0.1, 0.5, 1, 2.5, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 75, 100], [[225, 243, 254, 0], [133, 204, 250, 0.4], [113, 184, 250, 0.604], [0, 0, 255, 0.637], [10, 148, 10, 0.678], [66, 182, 8, 0.718], [197, 236, 3, 0.78], [255, 238, 0, 0.826], [255, 204, 0, 0.872], [255, 170, 0, 0.911], [255, 136, 0, 0.943], [255, 68, 0, 0.986], [255, 0, 0, 1], [255, 0, 0, 1], [255, 0, 0, 1]])
+IV|     index scara ps vs cumul_3h_si_mai_mult_mm praguri True culori True 
+IV|        index  {id:'p24',lab:'Precipitații 24 h',u:'mm',sc:OM.ps,dec:1,daily:'p24'},
+IV|        index  {id:'g',lab:'Rafală',u:'km/h',sc:OM.w,dec:0,obsH:'g'},{id:'pr',lab:'Precipitații 1 h',u:'mm',sc:OM.pr,dec:1,obsH:'pr'})}
+IV|        index function effScale(v,f){if(v.dyn)return divScale(f);if(v.acc){const n=intN();if(v.acc==='pt')return PTYPE_SC;if(v.acc==='sn')return OM.sn;return n===1?OM.pr:OM.ps}
+IV|        index  {id:'pr',lab:'Precipitații',acc:'pr',dec:1},
+IV|        index  {id:'p24',lab:'Precipitații 24 h',u:'mm',sc:OM.ps,dec:1,daily:'p24'},
+IV|        index const ACC={pr:{key:'pr',lab:'Precipitații'},cv:{key:'cr',lab:'Averse'},sn:{key:'sc',lab:'Ninsoare'},snw:{key:'sn',lab:'Ninsoare în apă'},fz:{key:'fz',lab:'Ploaie care îngheață'},pt:{key:'pr'}};
+IV|        index  {id:'g',lab:'Rafală',u:'km/h',sc:OM.w,dec:0,obsH:'g'},{id:'pr',lab:'Precipitații 1 h',u:'mm',sc:OM.pr,dec:1,obsH:'pr'})}
+IV|        index // la cumulări se decodează doar câmpul necesar (0,5 MB pe oră), nu toată ora
+IV|        index // acumulări pe interval din intervalele publicate de ANM
+IV|        index async function accumulate(idx,key,N){const h=HOURS[idx],first=PINT[0][0];const start=N==='tot'?first:h-N;
+IV|        index  if(v.acc==='pt'){const a=await accumulate(idx,'pr',N);if(a.err)return a;const s=await accumulate(idx,'sn',N);const out=new Float32Array(W*H);
+IV|        index  const a=await accumulate(idx,ACC[v.acc].key,N);if(a.err)return a;
+IV| PAGINA harti-ecmwf 200 163669 4c684ec8af751e5c Sun, 27 Dec 2026 08:48:25 GMT
+IV|    fișiere {'index': 162507, "'+window.DB+'meta.js": 0, '//gc.zgo.at/count.js': 0, 'data/runs.js': 332}
+IV|     index scara pr vs intensitate_mm_h_si_cumul_1h praguri True culori True 
+IV|     index scara pr vs cumul_3h_si_mai_mult_mm praguri False culori True ([0.01, 0.055, 0.2, 1, 2, 3, 4.5, 6, 8, 10, 12, 16, 20, 25, 30], [[225, 243, 254, 0], [133, 204, 250, 0.4], [113, 184, 250, 0.604], [0, 0, 255, 0.637], [10, 148, 10, 0.678], [66, 182, 8, 0.718], [197, 236, 3, 0.78], [255, 238, 0, 0.826], [255, 204, 0, 0.872], [255, 170, 0, 0.911], [255, 136, 0, 0.943], [255, 68, 0, 0.986], [255, 0, 0, 1], [255, 0, 0, 1], [255, 0, 0, 1]])
+IV|     index scara ps vs intensitate_mm_h_si_cumul_1h praguri False culori True ([0.1, 0.5, 1, 2.5, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 75, 100], [[225, 243, 254, 0], [133, 204, 250, 0.4], [113, 184, 250, 0.604], [0, 0, 255, 0.637], [10, 148, 10, 0.678], [66, 182, 8, 0.718], [197, 236, 3, 0.78], [255, 238, 0, 0.826], [255, 204, 0, 0.872], [255, 170, 0, 0.911], [255, 136, 0, 0.943], [255, 68, 0, 0.986], [255, 0, 0, 1], [255, 0, 0, 1], [255, 0, 0, 1]])
+IV|     index scara ps vs cumul_3h_si_mai_mult_mm praguri True culori True 
+IV|        index  {id:'p24',lab:'Precipitații 24 h',u:'mm',sc:OM.ps,dec:1,daily:'p24'},
+IV|        index  {id:'g',lab:'Rafală',u:'km/h',sc:OM.w,dec:0,obsH:'g'},{id:'pr',lab:'Precipitații 1 h',u:'mm',sc:OM.pr,dec:1,obsH:'pr'})}
+IV|        index function effScale(v,f){if(v.dyn)return divScale(f);if(v.acc){const n=intN();if(v.acc==='pt')return PTYPE_SC;if(v.acc==='sn')return OM.sn;return n===1?OM.pr:OM.ps}
+IV|        index  {id:'pr',lab:'Precipitații',acc:'pr',dec:1},
+IV|        index  {id:'p24',lab:'Precipitații 24 h',u:'mm',sc:OM.ps,dec:1,daily:'p24'},
+IV|        index const ACC={pr:{key:'pr',lab:'Precipitații'},cv:{key:'cr',lab:'Averse'},sn:{key:'sc',lab:'Ninsoare'},snw:{key:'sn',lab:'Ninsoare în apă'},fz:{key:'fz',lab:'Ploaie care îngheață'},pt:{key:'pr'}};
+IV|        index  {id:'g',lab:'Rafală',u:'km/h',sc:OM.w,dec:0,obsH:'g'},{id:'pr',lab:'Precipitații 1 h',u:'mm',sc:OM.pr,dec:1,obsH:'pr'})}
+IV|        index // la cumulări se decodează doar câmpul necesar (0,5 MB pe oră), nu toată ora
+IV|        index // acumulări pe interval din intervalele publicate de ANM
+IV|        index async function accumulate(idx,key,N){const h=HOURS[idx],first=PINT[0][0];const start=N==='tot'?first:h-N;
+IV|        index  if(v.acc==='pt'){const a=await accumulate(idx,'pr',N);if(a.err)return a;const s=await accumulate(idx,'sn',N);const out=new Float32Array(W*H);
+IV|        index  const a=await accumulate(idx,ACC[v.acc].key,N);if(a.err)return a;
+IV| PAGINA harti-meteo 200 169442 f6a562f05cc2b416 Fri, 25 Dec 2026 17:33:11 GMT
+IV|    fișiere {'index': 168201, "'+window.DB+'meta.js": 0, '//gc.zgo.at/count.js': 0, 'data/runs.js': 328}
+IV|     index scara pr vs intensitate_mm_h_si_cumul_1h praguri True culori True 
+IV|     index scara pr vs cumul_3h_si_mai_mult_mm praguri False culori True ([0.01, 0.055, 0.2, 1, 2, 3, 4.5, 6, 8, 10, 12, 16, 20, 25, 30], [[225, 243, 254, 0], [133, 204, 250, 0.4], [113, 184, 250, 0.604], [0, 0, 255, 0.637], [10, 148, 10, 0.678], [66, 182, 8, 0.718], [197, 236, 3, 0.78], [255, 238, 0, 0.826], [255, 204, 0, 0.872], [255, 170, 0, 0.911], [255, 136, 0, 0.943], [255, 68, 0, 0.986], [255, 0, 0, 1], [255, 0, 0, 1], [255, 0, 0, 1]])
+IV|     index scara ps vs intensitate_mm_h_si_cumul_1h praguri False culori True ([0.1, 0.5, 1, 2.5, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 75, 100], [[225, 243, 254, 0], [133, 204, 250, 0.4], [113, 184, 250, 0.604], [0, 0, 255, 0.637], [10, 148, 10, 0.678], [66, 182, 8, 0.718], [197, 236, 3, 0.78], [255, 238, 0, 0.826], [255, 204, 0, 0.872], [255, 170, 0, 0.911], [255, 136, 0, 0.943], [255, 68, 0, 0.986], [255, 0, 0, 1], [255, 0, 0, 1], [255, 0, 0, 1]])
+IV|     index scara ps vs cumul_3h_si_mai_mult_mm praguri True culori True 
+IV|        index  {id:'p24',lab:'Precipitații 24 h',u:'mm',sc:OM.ps,dec:1,daily:'p24'},
+IV|        index  {id:'g',lab:'Rafală',u:'km/h',sc:OM.w,dec:0,obsH:'g'},{id:'pr',lab:'Precipitații 1 h',u:'mm',sc:OM.pr,dec:1,obsH:'pr'})}
+IV|        index function effScale(v,f){if(v.dyn)return divScale(f);if(v.acc){const n=intN();if(v.acc==='pt')return PTYPE_SC;if(v.acc==='sn')return OM.sn;return n===1?OM.pr:OM.ps}
+IV|        index // Rulările vechi (formatul 6, din 10.12.2026) au ploaia cumulată de la începutul rulării: (0,1], (0,2], (0,3] … Pagina arată diferența dintre două
+IV|        index  {id:'pr',lab:'Precipitații',acc:'pr',dec:1},
+IV|        index  {id:'p24',lab:'Precipitații 24 h',u:'mm',sc:OM.ps,dec:1,daily:'p24'},
+IV|        index const ACC={pr:{key:'pr',lab:'Precipitații'},cv:{key:'cr',lab:'Averse'},sn:{key:'sc',lab:'Ninsoare'},snw:{key:'sn',lab:'Ninsoare în apă'},fz:{key:'fz',lab:'Ploaie care îngheață'},pt:{key:'pr'}};
+IV|        index  {id:'g',lab:'Rafală',u:'km/h',sc:OM.w,dec:0,obsH:'g'},{id:'pr',lab:'Precipitații 1 h',u:'mm',sc:OM.pr,dec:1,obsH:'pr'})}
+IV|        index // la cumulări se decodează doar câmpul necesar (0,5 MB pe oră), nu toată ora
+IV|        index // acumulări pe interval din intervalele publicate de ANM
+IV|        index async function accumulate(idx,key,N){const h=HOURS[idx],first=PINT[0][0];const start=N==='tot'?first:h-N;
+IV|        index  if(CUMR&&key==='pr'&&PINT0[idx][0]===first){ // rulare veche cumulată: suma este chiar diferența dintre capete
+## surse (h40b) · success · job 161083425127
+IV| H40B 200 48295 121a697edcf0e06f097eb20d1d11cd5a78cbe3d08236113b7de0c84d61515bc4
+IV| etichete {'ImageWidth': '643', 'ImageLength': '334', 'BitsPerSample': '(64, 64)', 'Compression': '32946', 'PhotometricInterpretation': '1', 'SamplesPerPixel': '2', 'XResolution': '(1, 1)', 'YResolution': '(1, 1)', 'ResolutionUnit': '1', 'TileWidth': '512', 'TileLength': '336', 'TileOffsets': '(418, 34155)', 'TileByteCounts': '(33737, 14140)', 'SampleFormat': '(<SAMPLEFORMAT.IEEEFP: 3>, <SAMPLEFORMAT.IEEEFP: 3>)', 'ModelTransformationTag': '(0.015555555555555555, 0.0, 0.0, 20.00444444444443, 0.0, -0.015555555555555555, 0.0, 48.595555555555556, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0)', 'GeoKeyDirectoryTag': '(1, 1, 2, 3, 1024, 0, 1, 2, 1025, 0, 1, 1, 2048, 0, 1, 4326)', 'GDAL_NODATA': '-99.0'}
+IV| DescribeCoverage 200 <?xml version="1.0" encoding="UTF-8"?><wcs:CoverageDescriptions xmlns:wcs="http://www.opengis.net/wcs/2.0" xmlns:ows="http://www.opengis.net/ows/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:gmlcov="http://www.opengis.net/gmlcov/1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:swe="http://www.opengis.net/swe/2.0" xmlns:wcsgs="http://www.geoserver.org/wcsgs/2.0" xsi:schemaLocation=" http://www.opengis.net/wcs/2.0 http://schemas.opengis.net/wcs/2.0/wcsDescribeCoverage.xsd http://www.geoserver.org/wcsgs/2.0 https://view.eumetsat.int/geoserver/schemas/wcs/2.0/wcsgs.xsd"> <wcs:CoverageDescription gml:id="mtg_fd__h40b"> <gml:description>Generated from ImageMosaic</gml:description> <gml:name>Blended FCI / LEO MW precipitation - MTG - 0 degree</gml:name> <gml:boundedBy> <gml:EnvelopeWithTimePeriod srsName="http://www.opengis.net/def/crs/EPSG/0/4326" axisLabels="Lat Long time" uomLabels="Deg Deg s" srsDimension="2"> <gml:lowerCorner>-70.0 -70.0</gml:lowerCorner> <gml:upperCorner>70.0 70.0</gml:upperCorner> <gml:beginPosition>2026-07-23T00:00:00.000Z</gml:beginPosition> <gml:endPosition>2026-12-27T10:10:00.000Z</gml:endPosition> </gml:EnvelopeWithTimePeriod> </gml:boundedBy> <wcs:CoverageId>mtg_fd__h40b</wcs:CoverageId> <gml:coverageFunction> <gml:GridFunction> <gml:sequenceRule axisOrder="+2 +1">Linear</gml:sequenceRule> <gml:startPoint>0 0</gml:startPoint> </gml:GridFunction> </gml:coverageFunction> <gmlcov:metadata> <gmlcov:Extension> <ows:Keywords> <ows:Keyword>mtg_fd_h40b</ows:Keyword> <ows:Keyword>WCS</ows:Keyword> <ows:Keyword>ImageMosaic</ows:Keyword> </ows:Keywords> <wcsgs:TimeDomain default="2026-12-27T10:10:00.000Z"> <gml:TimePeriod gml:id="mtg_fd__h40b_tp_0"> <gml:beginPosition>2026-07-23T00:00:00.000Z</gml:beginPosition> <gml:endPosition>2026-12-27T10:10:00.000Z</gml:endPosition> <gml:timeInterval unit="minute">10</gml:timeInterval> </gml:TimePeriod> </wcsgs:TimeDomain> </gmlcov:Extension> </gmlcov:metadata> <gml:domainSet> <gml:RectifiedGrid gml:id="grid00__mtg_fd__h40b" dimension="2"> <gml:limits> <gml:GridEnvelope> <gml:low>0 0</gml:low> <gml:high>8999 8999</gml:high> </gml:GridEnvelope> </gml:limits> <gml:axisLabels>i j</gml:axisLabels> <gml:origin> <gml:Point gml:id="p00_mtg_fd__h40b" srsName="http://www.opengis.net/def/crs/EPSG/0/4326"> <gml:pos>69.99222222222222 -69.99222222222222</gml:pos> </gml:Point> </gml:origin> <gml:offsetVector srsName="http://www.opengis.net/def/crs/EPSG/0/4326">0.0 0.015555555555555555</gml:offsetVector> <gml:offsetVector srsName="http://www.opengis.net/def/crs/EPSG/0/4326">-0.015555555555555555 0.0</gml:offsetVector> </gml:RectifiedGrid> </gml:domainSet> <gmlcov:rangeType> <swe:DataRecord> <swe:field name="Instantaneous rain rate"> <swe:Quantity> <swe:description>Instantaneous rain rate</swe:description> <swe:nilValues> <swe:NilValues> <swe:nilValue reason="http://www.opengis.net/def/nil/OGC/0/unknown">-99.0</swe:nilValue> </swe:NilValues> </swe:nilValues> <swe:uom code="mm.h-1"/> <swe:constraint> <swe:AllowedValues> <swe:interval>-1.7976931348623157E308 1.7976931348623157E308</swe:interval> </swe:AllowedValues> </swe:constraint> </swe:Quantity> </swe:field> <swe:field name="Quality index"> <swe:Quantity> <swe:description>Quality index</swe:description> <swe:nilValues> <swe:NilValues> <swe:nilValue reason="http://www.opengis.net/def/nil/OGC/0/unknown">-99.0</swe:nilValue> </swe:NilValues> </swe:nilValues> <swe:uom code="%"/> <swe:constraint> <swe:AllowedValues> <swe:interval>-1.7976931348623157E308 1.7976931348623157E308</swe:interval> </swe:AllowedValues> </swe:constraint> </swe:Quantity> </swe:field> </swe:DataRecord> </gmlcov:rangeType> <wcs:ServiceParameters> <wcs:CoverageSubtype>RectifiedGridCoverage</wcs:CoverageSubtype> <

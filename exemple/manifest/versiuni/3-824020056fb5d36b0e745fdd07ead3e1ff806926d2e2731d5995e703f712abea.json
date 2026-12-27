@@ -1,0 +1,123 @@
+{
+ "schema": 2,
+ "versiune": 3,
+ "publicat": "2026-12-27T08:35:00Z",
+ "produse": [
+  {
+   "id": "cumul_radar_3h",
+   "flux": "cumule",
+   "nume": "Precipitații 3 h (EXEMPLU)",
+   "categorie": "radar",
+   "stare": "experimental",
+   "tip": "estimat",
+   "sursa": "radar ANM, corectat cu pluviometre",
+   "licenta": "CC BY 4.0",
+   "mentiune": "Date: ANM, prelucrate",
+   "unitate": "mm",
+   "activ": true,
+   "scara": 10,
+   "lipsa": -32768,
+   "paleta": "OM.ps",
+   "grid_id": "ea78b5235facf58e43c7c1c62697a5e818672d7deaf213061a338b9f075ad21a",
+   "grila": {
+    "nume": "exemplu 0,01°",
+    "h": 12,
+    "w": 16,
+    "lat0": 45.5,
+    "lon0": 28.0,
+    "dlat": -0.01,
+    "dlon": 0.01
+   },
+   "valabil": "2026-12-27T08:00:00Z",
+   "interval_h": 3,
+   "vechi_dupa_min": 120,
+   "ore_cerute": 3,
+   "ore_corectate": 3,
+   "ore_lipsa": 0,
+   "acoperire": "complet",
+   "provizoriu": false,
+   "versiune_continut": "4a00c237d060845762adb3aa0c1191941893df7036711197199a54fd449c8f77",
+   "limite": "Estimat din radar; 0 nu este măsurat.",
+   "publicat": "2026-12-27T08:35:00Z",
+   "proveniente": {
+    "commit": "e224f870e852af73bafa5c0984c8d1530c27427d",
+    "rulare": "1",
+    "sursa_date": "EXEMPLU SINTETIC, nu date meteorologice"
+   },
+   "fisier": "date/cumul_radar_3h-320de9d5f91beb89fc28615bc2a6d5e906bdef43d9be6cf9280780ae7699c5de.bin",
+   "octeti": 384,
+   "sha256": "320de9d5f91beb89fc28615bc2a6d5e906bdef43d9be6cf9280780ae7699c5de"
+  },
+  {
+   "id": "cumul_radar_6h",
+   "flux": "cumule",
+   "nume": "Precipitații 6 h (EXEMPLU)",
+   "categorie": "radar",
+   "stare": "experimental",
+   "tip": "estimat",
+   "sursa": "radar ANM, corectat cu pluviometre",
+   "licenta": "CC BY 4.0",
+   "mentiune": "Date: ANM, prelucrate",
+   "unitate": "mm",
+   "activ": true,
+   "scara": 10,
+   "lipsa": -32768,
+   "paleta": "OM.ps",
+   "grid_id": "ea78b5235facf58e43c7c1c62697a5e818672d7deaf213061a338b9f075ad21a",
+   "grila": {
+    "nume": "exemplu 0,01°",
+    "h": 12,
+    "w": 16,
+    "lat0": 45.5,
+    "lon0": 28.0,
+    "dlat": -0.01,
+    "dlon": 0.01
+   },
+   "valabil": "2026-12-27T08:00:00Z",
+   "interval_h": 6,
+   "vechi_dupa_min": 120,
+   "ore_cerute": 6,
+   "ore_corectate": 6,
+   "ore_lipsa": 0,
+   "acoperire": "incomplet",
+   "provizoriu": false,
+   "versiune_continut": "7bb17f381f3f1349cb6c98012becdfe0545fc02d37d9045f6953ab100f591a8d",
+   "limite": "Estimat din radar; 0 nu este măsurat.",
+   "publicat": "2026-12-27T08:35:00Z",
+   "proveniente": {
+    "commit": "e224f870e852af73bafa5c0984c8d1530c27427d",
+    "rulare": "1",
+    "sursa_date": "EXEMPLU SINTETIC, nu date meteorologice"
+   },
+   "fisier": "date/cumul_radar_6h-eaa7731ec6ff6816ba30c404cdc20a2ed980989aae2994ab55c492f50f85c170.bin",
+   "octeti": 384,
+   "sha256": "eaa7731ec6ff6816ba30c404cdc20a2ed980989aae2994ab55c492f50f85c170"
+  },
+  {
+   "id": "fulgere_li",
+   "flux": "fulgere",
+   "nume": "Fulgere LI (EXEMPLU)",
+   "categorie": "satelit",
+   "stare": "experimental",
+   "tip": "observat",
+   "sursa": "EUMETSAT LI, 0691",
+   "licenta": "politica EUMETSAT",
+   "mentiune": "© EUMETSAT 2026",
+   "unitate": "fulgere",
+   "activ": false,
+   "motiv": "Produs neaprobat încă",
+   "domeniu": [
+    20,
+    43.4,
+    30,
+    48.6
+   ],
+   "publicat": "2026-12-27T08:30:00Z",
+   "proveniente": {
+    "commit": "e224f870e852af73bafa5c0984c8d1530c27427d",
+    "rulare": "1",
+    "sursa_date": "EXEMPLU SINTETIC, nu date meteorologice"
+   }
+  }
+ ]
+}

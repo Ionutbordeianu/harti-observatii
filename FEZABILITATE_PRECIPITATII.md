@@ -116,7 +116,7 @@ Este mult mai bun decât H40B, dar mai slab decât produsul existent. Rol propus
 
 ### Arhiva orară: implementată experimental și probată
 
-Ramura `cumule-ploaie`, `cumule.py`, neimportat de niciun flux. 26 de teste (cu cele ale manifestului): ore lipsă, corecții târzii în orice ordine, ore duplicate, schimbarea zilei, lunii și anului, întreruperea colectării și a scrierii, fișier stricat, surse amestecate.
+Ramura `cumule-ploaie`, `cumule.py`, neimportat de niciun flux. 44 de teste Python și 23 de probe ale cititorului: ore lipsă, corecții târzii în orice ordine, ore duplicate, schimbarea zilei, lunii și anului, întreruperea colectării și a scrierii, fișier stricat, surse amestecate.
 
 Probă pe o copie a stării reale, 26.12 08 UTC – 27.12 10 UTC, 27 de ore, din care 26 corectate:
 
@@ -129,6 +129,8 @@ Probă pe o copie a stării reale, 26.12 08 UTC – 27.12 10 UTC, 27 de ore, din
 |Monotonie, aceeași oră de sfârșit, puncte complete|620 073 de puncte, 0 greșeli|
 |O oră scoasă|24 h devine „indisponibil”, nu o sumă mai mică|
 |Resurse la 72 de ore|25 MB pe disc; cele 7 cumule în 1,6 s|
+
+**Reluată după corectarea B43-1…5**, rularea 52109184240, 26.12 10 UTC – 27.12 12 UTC: 24 h egal cu producția în 620 128 de puncte (diferență maximă 0,0000024 mm). Analizele mai noi cu date identice: 26 „confirmat”; analizele intermediare întârziate, cu alte valori: 26 din 26 ignorate. Versiunea cumulului se schimbă la corecție.
 
 Limită: proba acoperă 27 de ore reale, cu ploaie slabă. 48 și 72 h sunt probate numai cu date de test.
 

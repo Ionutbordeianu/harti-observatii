@@ -138,12 +138,13 @@ Răspuns real: `{"features":[{"properties":{"Instantaneous_rain_rate":0,"Quality
 - Actualizare: o dată pe oră; ora se închide după cel puțin 20 min, corecția vine în jur de HH:30–HH:35.
 - Vechi: dacă sfârșitul are peste 2 h.
 - **Necorectat înseamnă provizoriu, și diferența este mare.** La 27.12, suma pe grilă a orei 07–08 UTC a scăzut de la 9 917 la 3 648 după corecție, iar a orei 08–09 de la 6 423 la 11. Cât timp `q["1"]` = 0 se scrie „provizoriu, necorectat cu pluviometrele”.
-- O oră corectată ulterior se schimbă în **toate** cumulele care o conțin. Câmpul `versiune` al cumulului se schimbă odată cu ea; interfața reîncarcă după `versiune`, nu după oră.
+- O oră corectată ulterior se schimbă în **toate** cumulele care o conțin. Câmpul `versiune_continut` se schimbă odată cu ea; interfața reîncarcă după el, nu după oră.
+- Dacă două analize diferite au același moment, ora devine „lipsă” până la o analiză mai nouă; nu se alege una la întâmplare.
 - **Monotonia** (cumulul mai lung nu poate fi mai mic) se verifică numai între cumule ale aceleiași surse, cu **aceeași oră de sfârșit**, și numai în punctele cu toate orele valide în toate cumulele comparate. `a1` și `a24` din același cadru pot avea ore de sfârșit diferite, deci întâi se compară `frames[].a1` cu `frames[].a24`.
 - **OPERA este produs separat**, de control și rezervă, cu nume și legendă proprii. Nu se adună și nu completează goluri în cumulul ANM: folosește aceleași radare.
 - **H40B nu corectează nicio prognoză și niciun cumul** înainte de validarea pe episoade reprezentative, inclusiv convecție de vară.
 
-Pentru câmpurile propuse, indexul va avea, pentru fiecare interval, `sfarsit`, `ore_cerute`, `ore_valide`, `ore_corectate`, `stare` („complet”, „incomplet”, „lipsă”), `provizoriu` și `versiune`. Interfața nu adună câmpuri și nu estimează intervale.
+Pentru câmpurile propuse, indexul va avea, pentru fiecare interval, `sfarsit`, `ore_cerute`, `ore_valide`, `ore_corectate`, `acoperire` („complet”, „incomplet”, „lipsă”), `provizoriu` și `versiune_continut`. Interfața nu adună câmpuri și nu estimează intervale.
 
 ### Cumule la stații
 
@@ -178,28 +179,44 @@ Nimic din această secțiune nu este publicat. Analiza: `RAPORT_EXTINDERE.md`; l
 
 ### Manifestul: `produse/index.json`
 
-Interfața citește întâi manifestul și afișează numai ce anunță el. Exemplu: `exemple/manifest_produse.json`.
+Un singur format, definit de publicator: `manifest_schema.json` (ramura `cumule-ploaie`), generat din aceleași reguli care verifică publicarea. Exemplu produs efectiv de publicator, cu valori sintetice: `exemple/manifest/`.
+
+|Fișier|Rol|
+|---|---|
+|`produse/index.json`|indicatorul: `schema`, `versiune`, `manifest` {`fisier`, `octeti`, `sha256`}; singurul care se schimbă|
+|`produse/index.anterior.json`|același format, pentru versiunea dinainte; **rezerva**, la adresă fixă|
+|`produse/versiuni/<n>-<sha256>.json`|manifestul: `schema`, `versiune`, `publicat`, `produse` (**listă**); imuabil|
+|`produse/date/<id>-<sha256>.<ext>`|datele; imuabile|
+
+Un produs:
 
 |Câmp|Înțeles|
 |---|---|
-|`id`, `nume`, `categorie`|identificator stabil și numele afișat|
-|`stare`|„oficial”, „validat” sau „experimental”; se afișează mereu|
+|`id`, `flux`, `nume`, `categorie`|identificator stabil; fluxul care are voie să îl schimbe; numele afișat; `model`, `satelit`, `radar`, `statii`, `probabilitati`, `combinat`|
+|`stare`|„oficial”, „validat” sau „experimental”: **cât de validat** este produsul; se afișează mereu|
+|`acoperire`|„complet”, „incomplet” sau „lipsă”: **cât de întreg** este cumulul|
 |`tip`|„observat”, „estimat”, „analizat” sau „prognozat”|
 |`sursa`, `licenta`, `mentiune`|mențiunea se afișează lângă hartă|
-|`unitate`, `scara`, `lipsa`, `paleta`|valoarea = întregul din fișier / `scara`; `lipsa` nu este 0|
-|`emis`, `valabil`, `interval_h`|ora emiterii, ora valabilității, intervalul (sfârșit − n, sfârșit]|
+|`unitate`, `scara`, `lipsa`, `paleta`|valoarea = întregul din fișier / `scara`; `lipsa` nu este 0; `paleta` = `OM.pr` sau `OM.ps`|
+|`emis`, `valabil`, `publicat`|ore UTC, `AAAA-LL-ZZThh:mm:ssZ`; vechimea se socotește din `valabil`, nu din `publicat`|
+|`interval_h`, `ore_cerute`, `ore_corectate`, `ore_lipsa`, `provizoriu`|intervalul (valabil − n, valabil]; `provizoriu` = cel puțin o oră necorectată|
+|`versiune_continut`|se schimbă la orice schimbare a ceea ce se afișează, **inclusiv când valorile rămân aceleași, dar ora devine corectată**|
 |`vechi_dupa_min`|pragul de vechime; interfața nu îl alege singură|
-|`domeniu`|conturul real; în afara lui se scrie „în afara domeniului”, nu „lipsă”|
-|`fisier`, `grila`|adresa și geometria|
+|`grila`, `grid_id`|geometria și amprenta ei, verificate împreună; aceleași dimensiuni nu înseamnă aceeași grilă|
+|`domeniu`|[vest, sud, est, nord]; în afara lui se scrie „în afara domeniului”, nu „lipsă”|
+|`fisier`, `octeti`, `sha256`|numai la produsele active|
 |`activ`, `motiv`|un produs oprit rămâne în listă, cu motivul|
+|`proveniente`|`commit` (40 de caractere), `rulare`, `sursa_date`|
 |`limite`|text scurt, afișat la informații|
 
-**Publicarea manifestului** (`publicare_manifest.py`, ramura `cumule-ploaie`, neactivat):
+**Citirea, în browser:** `manifest_client.js`. Verifică SHA-256 al fiecărui fișier. Ordinea: indicatorul, rezerva, apoi ultima versiune bună din memorie. Întoarce și `rezerva: true`, care se afișează. Un nod CDN rămas în urmă nu întoarce pagina la o versiune mai veche.
 
-- Manifestul are `schema`, `versiune` crescătoare, `publicat`, `proveniente` (SHA-ul complet al codului și ID-ul rulării) și propriul `sha256`. Fiecare produs are `octeti` și `sha256`.
-- Fișierele au nume după conținut și se scriu întâi; `manifest.json` se schimbă ultimul, dintr-o mișcare. O întrerupere lasă versiunea veche întreagă.
-- Dacă ultima versiune este stricată, se folosește cea mai nouă versiune întreagă, marcată „rezervă”. Se păstrează ultimele 3.
-- Interfața verifică `octeti`; dacă un fișier nu corespunde, păstrează ce afișa și arată vechimea reală.
+**Publicarea** (neactivată):
+
+- Un singur scriitor: blocaj pe aceeași mașină, plus versiunea de bază. Dacă între timp a publicat altcineva, se refuză și se reia. Între rulări diferite ordinea o dă grupul `concurrency` din Actions.
+- Un flux schimbă numai produsele lui; celelalte rămân neschimbate. Retragerea este explicită.
+- Fișierele înlocuite se păstrează încă 2 ore, peste TTL-ul de 10 minute al GitHub Pages.
+- **Ce nu garantează:** schimbarea dintr-o mișcare este dovedită numai pe disc. Prin HTTP și CDN, indicatorul poate ajunge înaintea fișierelor; de aceea fișierele sunt imuabile, iar cititorul cade pe rezervă. Comportamentul a fost probat cu un server local care imită CDN-ul, nu pe unul real; acesta intră în proba de 7 zile.
 
 ### Reguli pe categorii
 
