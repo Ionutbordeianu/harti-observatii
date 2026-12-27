@@ -44,9 +44,14 @@ class Restaurare(unittest.TestCase):
         for i, k in enumerate((dict(schimba={"stare.tar.zst": tar(self.st[:1])}), dict(schimba={"stare.tar.zst": tar([self.st[0], ("qpe/1.npy", b"abd")])}), dict(schimba={"stare.tar.zst": tar(self.st + [("plus", b"1")])}), dict(schimba={"stare.tar.zst": tar(self.st + self.st[:1])}),
                                dict(schimba={"stare.sha256": b""}), dict(schimba={h + "pages.tar.zst": tar(self.pag[1:])}), dict(schimba={h + "pages.tree": b"0" * 40}), dict(schimba={h + "main.sha": b"0" * 40}), dict(schimba={h + "main.bundle": self.bundle[:-30]}),
                                dict(nemanifest=(h + "pages.sha",)), dict(sterse=(h + "pages.sha",)), dict(schimba={"stare.tar.zst": tar(self.st)[:-9]}))):
-            with self.assertRaises((AssertionError, sp.CalledProcessError, zstd.ZstdError, tarfile.TarError, EOFError), msg=i): P.proba(*self.face(**k))
+            with self.assertRaises((P.Diferit, sp.CalledProcessError, zstd.ZstdError, tarfile.TarError, EOFError), msg=i): P.proba(*self.face(**k))
         p, _ = self.face()
-        with self.assertRaises(AssertionError): P.proba(p, "0" * 64)
+        with self.assertRaises(P.Diferit): P.proba(p, "0" * 64)
+        with self.assertRaisesRegex(P.Diferit, "nu este loc"): P.proba(*self.face(), None, 10 ** 18)
+
+    def test_mod_optimizat(self):
+        p, h = self.face(schimba={"stare.tar.zst": tar(self.st[:1])}); c = os.path.join(os.path.dirname(os.path.abspath(P.__file__)), "proba_restaurare.py")
+        self.assertEqual(sp.run([sys.executable, "-OO", c, p, h], capture_output=True).returncode, 1); p, h = self.face(); r = sp.run([sys.executable, "-I", "-OO", c, p, h, self.d.name, "1000"], capture_output=True, text=True, encoding="utf-8"); self.assertEqual((r.returncode, r.stdout.splitlines()[-1]), (0, "RESTAURARE BUNA " + h))
 
 
 if __name__ == "__main__": unittest.main()
