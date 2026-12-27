@@ -76,5 +76,6 @@
    "motiv": null,
    "limite": "Numai nordul României."
   }
- ]
+ ],
+ "nota": "Se adaugă la publicare: schema, versiune crescătoare, sha256 al manifestului, proveniente {commit, rulare}, iar la fiecare produs octeti și sha256. Vezi publicare_manifest.py, ramura cumule-ploaie."
 }

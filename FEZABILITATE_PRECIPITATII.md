@@ -10,7 +10,7 @@
 |**Cumul 1 h**|da|**Există** în producție: radar ANM corectat cu pluviometre|
 |**Cumul 3, 6, 12 h**|da|**Necesită dezvoltare**: suma orelor existente|
 |**Cumul 24 h**|da|**Există** în producție|
-|**Cumul 72 h**|da|**Necesită dezvoltare și timp**: orele se păstrează azi numai 26 h|
+|**Cumul 48 și 72 h**|da|**Necesită dezvoltare și timp**: orele se păstrează azi numai 26 h|
 |Cumule din H40B sau H42B|da|**Nu se pot realiza corect acum**: vezi verificarea|
 
 Harta cumulelor trebuie să vină din radar și pluviometre, nu din satelit.
@@ -26,7 +26,7 @@ Harta cumulelor trebuie să vină din radar și pluviometre, nu din satelit.
 |Mărimi|`Instantaneous_rain_rate`, mm/h, pas 0,1; `Quality_index`, 0–100 %|
 |Lipsă|−99, diferit de 0|
 |Citire la un punct|WMS GetFeatureInfo, JSON, 0,4–0,8 s; permis din browser (`Access-Control-Allow-Origin: *`)|
-|Citire pe grilă|WCS GetCoverage, GeoTIFF; România 334 × 643, 20–26 kB **numai cu** `geotiff:compression=DEFLATE` (fără: 5,5 MB și până la 214 s)|
+|Citire pe grilă|WCS GetCoverage, GeoTIFF; România 334 × 643, 19–48 kB, după cât de mare este zona cu ploaie, **numai cu** `geotiff:compression=DEFLATE` (fără: 5,5 MB și până la 214 s)|
 |Grila|EPSG:4326, pas 0,015556°, eșantionată de server. Pixelul real are 2 km sub satelit și este mai mare la latitudinea României|
 |Pas de timp|10 min|
 |Întârziere|24–31 min, în 6 citiri|
@@ -76,15 +76,17 @@ Sursa: radarele ANM la 5 minute, grila de 1 km, fiecare oră corectată cu pluvi
 |6 h|dezvoltare|suma a 6 ore|133|
 |12 h|dezvoltare|suma a 12 ore|132|
 |24 h|disponibil, câmpul `a24`|nimic|126|
+|48 h|dezvoltare și colectare|48 de ore păstrate separat|115|
 |72 h|dezvoltare și colectare|72 de ore păstrate separat|100|
 
 - **Acoperirea României:** `a1` 100 %, `a24` 99,8 % din suprafață. Acoperire nu înseamnă calitate: în munți, fasciculul radar este sus, iar pluviometrele sunt rare.
 - **Întârziere:** ora se închide după cel puțin 20 min; corecția cu pluviometrele vine în jur de HH:30–HH:35. Până atunci câmpul există, dar necorectat (`q["1"] = 0`).
 - **Calitate, validare încrucișată, 27.12:** abatere pătratică 0,05–0,13 mm pe oră la 137–154 de pluviometre, metoda „kriging cu derivă radar”. Ore cu ploaie slabă; pentru ploi puternice trebuie repetată.
 - Comparația dintre `a24` și aceleași pluviometre (r = 1,0) **nu este o dovadă**, pentru că sunt folosite la corecție.
-- **72 h:** colectarea se poate face pe o ramură separată, din câmpurile `a1` publicate, fără a schimba producția. Prima hartă completă apare după 72 h de colectare. Orele pierdute nu se pot reface.
+- **48 și 72 h:** *(corectat 27.12)* colectarea din câmpurile `a1` publicate, propusă inițial, **nu este corectă**. `a1` este rotunjit la 0,1 mm: pe 24 h reale, suma orelor rotunjite diferă cu cel puțin 0,1 mm în 5,8 % din puncte, cel mult 0,48 mm, iar numărul punctelor ude crește de la 163 694 la 186 783. Orele se iau din starea internă, cu precizia întreagă. Aceasta cere un pas nou în fluxul operațional, deci aprobare.
+- Prima hartă de 48 h apare după circa 22 h de la pornire (există deja 26 de ore), cea de 72 h după circa 46 h. Orele pierdute nu se pot reface.
 
-**La stații** toate cele șase intervale se pot calcula imediat din `data/stations.js`, care are exact 72 h. Se afișează ca puncte. O hartă interpolată numai din 160 de puncte nu este observație și nu o propun.
+**La stații** toate cele șapte intervale se pot calcula imediat din `data/stations.js`, care are exact 72 h. Se afișează ca puncte. O hartă interpolată numai din 160 de puncte nu este observație și nu o propun.
 
 ### Control independent: OPERA
 
@@ -104,22 +106,43 @@ Este mult mai bun decât H40B, dar mai slab decât produsul existent. Rol propus
 1. **Fără dublă numărare.** Un cumul este suma unor ore distincte, (h−1, h]. Pentru o oră se folosește o singură sursă. Totalurile SYNOP pe 6, 12 sau 24 h nu se adună la valorile orare; servesc numai la verificare.
 2. **Complet sau lipsă.** Dacă o singură oră lipsește într-un punct, cumulul acelui punct este „lipsă”, nu o sumă mai mică.
 3. **Parțial.** Se publică separat câte ore sunt valide. Suma parțială se poate scrie numai ca „cel puțin X mm”, fără culoare din paletă.
-4. **Zero este măsurat.** 0 apare numai când toate orele sunt valide și suma este 0.
+4. **Zero.** 0 apare numai când toate orele sunt valide și suma este 0. La pluviometre este **măsurat**; la radar este **estimat**; la H40B înseamnă numai că produsul nu estimează ploaie.
 5. **Expirat.** Dacă ultima oră inclusă este mai veche de 2 h, harta se marchează „veche”.
 6. **Fără extrapolare** a orelor lipsă din vecini, satelit sau model.
-7. **Control la fiecare rulare:** cumulul pe 24 h calculat din ore trebuie să fie egal cu `a24`; 3 h ≤ 6 h ≤ 12 h ≤ 24 h ≤ 72 h în fiecare punct complet.
+7. **Control la fiecare rulare:** cumulul pe 24 h calculat din ore trebuie să fie egal cu `a24`; 1 h ≤ 3 h ≤ 6 h ≤ 12 h ≤ 24 h ≤ 48 h ≤ 72 h **numai pentru cumule cu aceeași oră de sfârșit și în punctele cu toate orele valide în toate cumulele comparate**.
+8. **Corecții târzii.** O oră este un singur fișier; versiunea nouă îl înlocuiește întreg. Corectat înlocuiește necorectat, niciodată invers. Cumulele se recalculează din ore, nu se ajustează.
+9. **OPERA** rămâne produs distinct de control și rezervă, în arhivă separată. Codul refuză amestecul.
+10. **H40B** nu corectează prognozele operaționale înainte de validarea pe episoade reprezentative, inclusiv convecție de vară.
+
+### Arhiva orară: implementată experimental și probată
+
+Ramura `cumule-ploaie`, `cumule.py`, neimportat de niciun flux. 26 de teste (cu cele ale manifestului): ore lipsă, corecții târzii în orice ordine, ore duplicate, schimbarea zilei, lunii și anului, întreruperea colectării și a scrierii, fișier stricat, surse amestecate.
+
+Probă pe o copie a stării reale, 26.12 08 UTC – 27.12 10 UTC, 27 de ore, din care 26 corectate:
+
+|Verificare|Rezultat|
+|---|---|
+|24 h din arhivă față de calculul producției|620 073 de puncte, diferență maximă 0,000003 mm; aceleași puncte valide|
+|1 h|diferență 0|
+|Corecții retrimise|26 din 26 „identic”, nimic adunat|
+|Necorectate sosite după corecție|26 din 26 ignorate|
+|Monotonie, aceeași oră de sfârșit, puncte complete|620 073 de puncte, 0 greșeli|
+|O oră scoasă|24 h devine „indisponibil”, nu o sumă mai mică|
+|Resurse la 72 de ore|25 MB pe disc; cele 7 cumule în 1,6 s|
+
+Limită: proba acoperă 27 de ore reale, cu ploaie slabă. 48 și 72 h sunt probate numai cu date de test.
 
 ## 4. Propunerea, pentru aprobare
 
 |Pas|Conținut|Producție|
 |---|---|---|
 |A|Interfața citește H40B la cursor și atingere, din EUMETView, cu ora, calitatea și „estimat din satelit”|neatinsă; numai ramura interfeței|
-|B|Cumule la stații, șase intervale|neatinsă|
-|C|Hărți 3, 6, 12 h și colectarea pentru 72 h, pe ramură nouă, PR Draft|neatinsă|
-|D|Reverificarea lui H40B la primele episoade convective, înainte de orice cumul din satelit|neatinsă|
+|B|Cumule la stații, șapte intervale|neatinsă|
+|C|Hărți 3, 6, 12 h și colectarea pentru 48 și 72 h|codul este pe ramură, PR Draft; **colectarea cere un pas nou în flux, deci aprobare separată**|
+|D|Validarea lui H40B pe episoade reprezentative, inclusiv convecție de vară, înainte de orice cumul sau corecție|neatinsă. Arhiva WCS începe la 23.07.2026, deci vara trecută se poate reciti; măsurătorile orare de atunci nu au fost încă găsite: serviciul ANM a întors „No data available” și pentru 01.12, deci interogarea nu este concludentă|
 
 ## Reproducere
 
-Rulările 52082807392, 52083300541, 52085796824 (oprită de o eroare a scriptului, după măsurarea vitezei), 52088156277 și 52088786104. Scripturile `fez_ploaie*.py`, pe `proba-pas1`.
+Fiecare rulare, cu SHA-ul comis, scriptul exact și datele folosite: `TRASABILITATE.md`.
 
 Surse oficiale: [H40B, manual](https://user.eumetsat.int/s3/ope-eup-strapi-media/SAF_HSAF_PUM_H40_B_1_3f_c2e477fe85.pdf), [H42B, manual](https://user.eumetsat.int/s3/ope-eup-strapi-media/SAF_HSAF_PUM_H42_B_1_3f_bd2c1355dc.pdf), [H42B, validare](https://user.eumetsat.int/s3/ope-eup-strapi-media/saf_hsaf_pvr_42_B_v1_1_7143fdf05e.pdf), [OPERA NIMBUS](https://eumetnet.eu/wp-content/uploads/2024/06/NIMBUS_datasheet_composites_1.0_13062024.pdf).

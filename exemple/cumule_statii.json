@@ -52,6 +52,14 @@
      "stare": "incomplet"
     },
     {
+     "interval_h": 48,
+     "mm": null,
+     "ore_valide": 41,
+     "ore_cerute": 48,
+     "minim_cunoscut_mm": 0.3,
+     "stare": "incomplet"
+    },
+    {
      "interval_h": 72,
      "mm": null,
      "ore_valide": 65,
@@ -104,6 +112,14 @@
      "mm": 0.0,
      "ore_valide": 24,
      "ore_cerute": 24,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 48,
+     "mm": 0.0,
+     "ore_valide": 48,
+     "ore_cerute": 48,
      "minim_cunoscut_mm": null,
      "stare": "complet"
     },
@@ -164,6 +180,14 @@
      "stare": "complet"
     },
     {
+     "interval_h": 48,
+     "mm": 1.7,
+     "ore_valide": 48,
+     "ore_cerute": 48,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
      "interval_h": 72,
      "mm": 11.9,
      "ore_valide": 72,
@@ -216,6 +240,14 @@
      "mm": null,
      "ore_valide": 0,
      "ore_cerute": 24,
+     "minim_cunoscut_mm": null,
+     "stare": "lipsă"
+    },
+    {
+     "interval_h": 48,
+     "mm": null,
+     "ore_valide": 0,
+     "ore_cerute": 48,
      "minim_cunoscut_mm": null,
      "stare": "lipsă"
     },
@@ -273,6 +305,14 @@
      "ore_valide": 21,
      "ore_cerute": 24,
      "minim_cunoscut_mm": 13.3,
+     "stare": "incomplet"
+    },
+    {
+     "interval_h": 48,
+     "mm": null,
+     "ore_valide": 44,
+     "ore_cerute": 48,
+     "minim_cunoscut_mm": 14.4,
      "stare": "incomplet"
     },
     {

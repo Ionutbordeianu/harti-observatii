@@ -10,20 +10,15 @@ env:
   SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a
   WIS2_MOD: produse
 jobs:
-  surse:
+  teste:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        p: [resurse]
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false}
+        with: {ref: 078cc19e87a50795c6037e1e93f92df7665f203e, persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: '3.14'}
-      - run: pip install --quiet numpy eccodes h5py hdf5plugin tifffile imagecodecs "eumdac>=4"
-      - run: python -u proba27/${{ matrix.p }}.py
-        env:
-          EUMETSAT_KEY: ${{ secrets.EUMETSAT_KEY }}
-          EUMETSAT_SECRET: ${{ secrets.EUMETSAT_SECRET }}
+      - run: pip install --quiet numpy
+      - run: |
+          echo "TS| commit $(git rev-parse HEAD) cumule $(git rev-parse HEAD:cumule.py) manifest $(git rev-parse HEAD:publicare_manifest.py) teste $(git rev-parse HEAD:test_cumule.py)"
+          python -m unittest -v test_cumule 2>&1 | sed 's/^/TS| /'; exit ${PIPESTATUS[0]}

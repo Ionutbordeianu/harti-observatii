@@ -11,6 +11,16 @@
 - Vechimea se calculează din ora observației sau a emiterii, nu din `updated`, care este ora prelucrării.
 - Fiecare valoare arată sursa, ora și tipul: observat, prognozat sau estimat.
 
+### Cei trei „zero” la precipitații
+
+|Unde|Ce înseamnă 0|Text afișat|
+|---|---|---|
+|Pluviometru (`data/stations.js`, cumule la stații)|**zero măsurat**: aparatul nu a colectat precipitații în interval|„0 mm, măsurat”|
+|Radar și cumule radar (`a1`, `a24`, `a3`–`a72`)|**zero estimat**: analiza radar, eventual corectată cu pluviometre, dă 0 în acel punct; nu există acolo un aparat|„0 mm, estimat din radar”|
+|H40B|**produsul nu estimează ploaie**; nu dovedește că nu plouă (a găsit 3 % din orele cu ploaie slabă)|„satelitul nu estimează ploaie”|
+
+„Lipsă” (`null`, −32768 sau −99) este a patra stare și nu se confundă cu niciun zero. La radar, −32767 („fără ecou”) privește imaginea de moment, nu un cumul.
+
 ## Disponibile acum, publicate
 
 Prefix: `https://ionutbordeianu.github.io/harti-observatii/`
@@ -109,7 +119,7 @@ Răspuns real: `{"features":[{"properties":{"Instantaneous_rain_rate":0,"Quality
 - `time` este obligatoriu: valoarea și imaginea trebuie să aibă aceeași oră.
 - Serverul limitează cererile (20 pe secundă la WMS). Se cere numai la atingere sau după o pauză a cursorului, iar cererea veche se anulează.
 - Eroare sau răspuns gol: „indisponibil”, niciodată 0.
-- Pentru toată grila: WCS 2.0.1, `coverageId=mtg_fd__h40b`, `format=image/tiff`, obligatoriu `geotiff:compression=DEFLATE`. Banda 1 = intensitate, banda 2 = calitate. Exemplu: `exemple/h40b_decupaj.json`, 16 × 12 celule, de la nord-vest, pe rânduri.
+- Pentru toată grila: WCS 2.0.1, `coverageId=mtg_fd__h40b`, `format=image/tiff`, obligatoriu `geotiff:compression=DEFLATE`. **Specificația completă: `SPEC_H40B_WCS.md`**, cu decodor de referință și test.
 - **Fără cumule din H40B.** În ploaia stratiformă din 24–27.12 a găsit 3 % din orele cu ploaie. Se afișează textul: „estimare din satelit; poate rata ploaia slabă”.
 
 ### Cumule din radar și pluviometre
@@ -118,28 +128,34 @@ Răspuns real: `{"features":[{"properties":{"Instantaneous_rain_rate":0,"Quality
 |---|---|---|
 |1 h|`a1` în `radar/<cheie>_C.dat`|publicat|
 |24 h|`a24` în același fișier|publicat|
-|3, 6, 12 h|`a3`, `a6`, `a12`|**propus**, nepublicat|
-|72 h|`a72`|**propus**, nepublicat; după 72 h de colectare|
+|3, 6, 12 h|`a3`, `a6`, `a12`|**propus**, nepublicat; arhiva: PR Draft, ramura `cumule-ploaie`|
+|48, 72 h|`a48`, `a72`|**propus**, nepublicat; după 48, respectiv 72 h de colectare|
 
-- mm = valoarea din fișier / 10. **−32768 = lipsă**; 0 = zero măsurat. −32767 nu apare la cumule.
+- mm = valoarea din fișier / 10. **−32768 = lipsă**; 0 = zero **estimat**, nu măsurat. −32767 nu apare la cumule.
 - Sfârșitul intervalului: `frames[].a1`, `frames[].a24`, nu ora cadrului. Intervalul de n ore este (sfârșit − n, sfârșit].
 - `frames[].n24`: câte ore sunt incluse. `frames[].q["1"]`, `q["24"]`: câte ore sunt corectate cu pluviometre. Când q este mai mic decât numărul orelor se scrie „parțial necorectat”.
 - Tipul afișat: „estimat, radar corectat cu pluviometre”.
 - Actualizare: o dată pe oră; ora se închide după cel puțin 20 min, corecția vine în jur de HH:30–HH:35.
 - Vechi: dacă sfârșitul are peste 2 h.
+- **Necorectat înseamnă provizoriu, și diferența este mare.** La 27.12, suma pe grilă a orei 07–08 UTC a scăzut de la 9 917 la 3 648 după corecție, iar a orei 08–09 de la 6 423 la 11. Cât timp `q["1"]` = 0 se scrie „provizoriu, necorectat cu pluviometrele”.
+- O oră corectată ulterior se schimbă în **toate** cumulele care o conțin. Câmpul `versiune` al cumulului se schimbă odată cu ea; interfața reîncarcă după `versiune`, nu după oră.
+- **Monotonia** (cumulul mai lung nu poate fi mai mic) se verifică numai între cumule ale aceleiași surse, cu **aceeași oră de sfârșit**, și numai în punctele cu toate orele valide în toate cumulele comparate. `a1` și `a24` din același cadru pot avea ore de sfârșit diferite, deci întâi se compară `frames[].a1` cu `frames[].a24`.
+- **OPERA este produs separat**, de control și rezervă, cu nume și legendă proprii. Nu se adună și nu completează goluri în cumulul ANM: folosește aceleași radare.
+- **H40B nu corectează nicio prognoză și niciun cumul** înainte de validarea pe episoade reprezentative, inclusiv convecție de vară.
 
-Pentru câmpurile propuse, indexul va avea, pentru fiecare interval, `sfarsit`, `ore_cerute`, `ore_valide`, `ore_corectate`, `stare` („complet”, „incomplet”, „lipsă”). Interfața nu adună câmpuri și nu estimează intervale.
+Pentru câmpurile propuse, indexul va avea, pentru fiecare interval, `sfarsit`, `ore_cerute`, `ore_valide`, `ore_corectate`, `stare` („complet”, „incomplet”, „lipsă”), `provizoriu` și `versiune`. Interfața nu adună câmpuri și nu estimează intervale.
 
 ### Cumule la stații
 
 Format propus și date reale: `exemple/cumule_statii.json` (cinci stații: completă, uscată, ploioasă, incompletă, fără date).
 
+- Intervale: 1, 3, 6, 12, 24, 48 și 72 h.
 - `mm` = `null` dacă lipsește o singură oră. `minim_cunoscut_mm` este suma orelor existente și se afișează numai ca „cel puțin X mm (n din N ore)”.
 - `stare`: „complet”, „incomplet”, „lipsă”. „Complet” cu 0 mm înseamnă fără ploaie măsurată.
 
 ### Paleta
 
-Exact cea din hărțile modelelor, extrasă din cod: `exemple/palete_precipitatii.json`. Verificată identică în portal, în pagina ALARO și în pagina IMGW. Paginile separate ALADIN, ICON și ECMWF nu au putut fi citite din această sesiune; de comparat înainte de integrare.
+Exact cea din hărțile modelelor, extrasă din cod: `exemple/palete_precipitatii.json`. Verificată individual la 27.12, praguri și culori, valoare cu valoare: **identică** în portal, IMGW, ALARO, **ALADIN, ICON și ECMWF**. Toate folosesc regula `n === 1 ? OM.pr : OM.ps`. Dovada: rularea 52095314708, cu SHA-256 al fiecărei pagini.
 
 |Mărime|Paletă|Praguri|
 |---|---|---|
@@ -152,9 +168,11 @@ Exact cea din hărțile modelelor, extrasă din cod: `exemple/palete_precipitati
 
 ### Cazuri de probat în interfață
 
-zero măsurat; lipsă; incomplet; peste 100 mm; oră veche de peste 2 h; termen H40B indisponibil (503); intervalul de 72 h încă inexistent.
+zero măsurat; lipsă; incomplet; peste 100 mm; oră veche de peste 2 h; termen H40B indisponibil (503); intervalele de 48 și 72 h încă inexistente; oră provizorie care se schimbă după corecție.
 
 ## Extinderea la portal profesional (27.12.2026, propunere)
+
+ChatGPT nu a dat încă avizul final pentru această secțiune.
 
 Nimic din această secțiune nu este publicat. Analiza: `RAPORT_EXTINDERE.md`; lista produselor: `INVENTAR_EXTINS.csv`.
 
@@ -176,10 +194,27 @@ Interfața citește întâi manifestul și afișează numai ce anunță el. Exem
 |`activ`, `motiv`|un produs oprit rămâne în listă, cu motivul|
 |`limite`|text scurt, afișat la informații|
 
+**Publicarea manifestului** (`publicare_manifest.py`, ramura `cumule-ploaie`, neactivat):
+
+- Manifestul are `schema`, `versiune` crescătoare, `publicat`, `proveniente` (SHA-ul complet al codului și ID-ul rulării) și propriul `sha256`. Fiecare produs are `octeti` și `sha256`.
+- Fișierele au nume după conținut și se scriu întâi; `manifest.json` se schimbă ultimul, dintr-o mișcare. O întrerupere lasă versiunea veche întreagă.
+- Dacă ultima versiune este stricată, se folosește cea mai nouă versiune întreagă, marcată „rezervă”. Se păstrează ultimele 3.
+- Interfața verifică `octeti`; dacă un fișier nu corespunde, păstrează ce afișa și arată vechimea reală.
+
 ### Reguli pe categorii
 
 - **Modele.** Cumulele, extremele, direcția predominantă, durata peste prag, indicii și curbele sondajului se calculează pe server. Interfața nu derivă nimic. ECMWF nu are interval de 1 h; IMGW nu are date în afara conturului propriu.
-- **CAPE.** Se afișează și parcela: „strat amestecat” sau „cea mai instabilă”. Valorile a două modele nu se compară fără această precizare.
+- **CAPE.** Fiecare model are altă definiție; nu se face medie, diferență sau scară comună fără precizare:
+
+|Model|Câmp|Parcela, după documentația sursei|Nume afișat|
+|---|---|---|---|
+|ALADIN|`SURFCAPE_POS_F00`|stratul cel mai instabil|CAPE maxim (ALADIN)|
+|ECMWF|`mucape`, singurul CAPE din datele deschise la 27.12|cea mai instabilă până la 350 hPa; în primii 60 hPa, straturi amestecate de 30 hPa; cu temperatura virtuală|CAPE maxim (ECMWF)|
+|ICON|`CAPE_ML`|strat mediu lângă sol|CAPE strat amestecat (ICON)|
+|ICON|`CAPE_CON`|valoarea din schema de convecție|nu se afișează drept CAPE de prognoză|
+
+  Chiar și ALADIN și ECMWF, ambele „cel mai instabil”, folosesc calcule diferite.
+- **Rafala ECMWF.** Câmpul acoperă numai: ultima **1 oră** până la +90 h (deci 2 ore din 3 nu sunt acoperite), ultimele 3 h la +93…+144, ultimele 6 h de la +150. Se scrie intervalul real. Maximul pe 3, 6 sau 24 h până la +90 h **nu se poate calcula** și nu se afișează. La ALADIN și ICON rafala este maximul fiecărei ore, deci maximul pe intervale este corect.
 - **RGB.** La punct se afișează explicația culorilor, nu o valoare. Textele: `exemple/interpretare_rgb.json`. Culoarea citită nu se convertește în temperatură sau altitudine.
 - **Radar pe elevații.** Doppler se arată numai pentru un radar ales. Secțiunile vin gata calculate, cu golurile marcate; nu se interpolează.
 - **Probabilități.** Se scriu pragul și fereastra: „probabilitate de peste 10 mm în 24 h”. Împrăștierea dintre modele nu este probabilitate.
@@ -202,7 +237,10 @@ WFS `msg_fes:rdt`. Se afișează „celulă identificată din satelit”, cu ora
 
 Interfața nu apelează Data Store: cheia rămâne pe server. Va primi fișiere gata decupate.
 
-- **Fulgere LI:** `lon`, `lat`, `ora`, `durata_ms`, `incredere` (0–1). Lipsa fulgerelor se afirmă numai dacă ciclul a fost citit; altfel „date indisponibile”.
+- **Fulgere LI** (produsul LFL, 0691): `lon`, `lat`, `ora`, `durata_ms`, `incredere` (0–1, **1 = sigur**, inversată pe server față de fișierul EUMETSAT, unde 0 = încredere mare). Numai din LFL se scrie „număr de fulgere”.
+  - Produsele pe pixel nu sunt numere de fulgere care se pot aduna: AFA arată câte fulgere au atins pixelul în 30 s, iar un fulger acoperă mai mulți pixeli; AF este o sumă normalizată fără sens fizic propriu, după EUMETSAT.
+  - LI vede fulgerele totale de deasupra norilor și nu deosebește nor–sol de nor–nor. Eficiența raportată față de rețeaua GLD360 este de 72 %.
+  - Lipsa se scrie „niciun fulger detectat de LI”, numai dacă ciclul a fost citit; altfel „date indisponibile”.
 - **Vârful norilor:** temperatură (K, afișată în °C), înălțime (m), presiune (hPa), calitate. Fără nor: „cer senin”, nu „lipsă”.
 - **Instabilitate:** K, Lifted Index, apă precipitabilă; sub nori: „nedisponibil sub nori”.
 
