@@ -3,7 +3,7 @@ on:
   push:
     branches: [prognoza-4-6h]
     paths: [prognoza46/sonda.py, .github/workflows/prognoza46_sonda.yml]
-permissions: {contents: read}
+permissions: {contents: read, actions: read}
 jobs:
   sonda:
     runs-on: ubuntu-latest
@@ -13,4 +13,5 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: '3.14'}
-      - run: pip install -q pandas pyarrow numpy && python -u prognoza46/sonda.py
+      - run: pip install -q pandas pyarrow numpy pyproj h5py && gh run download 52156468245 -R ${{ github.repository }} -p 'p46_radar_*' -D date && python -u -W ignore prognoza46/sonda.py
+        env: {GH_TOKEN: '${{ github.token }}'}
