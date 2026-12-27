@@ -16,7 +16,7 @@ for z in [z for i, z in enumerate(zile(ZI0, ZI1)) if i % N == K]:
             with tifffile.TiffFile(io.BytesIO(b)) as tf:
                 a = tf.asarray(); g = {x.name: x.value for x in tf.pages[0].tags.values()}
             a = np.moveaxis(a, -1, 0) if a.shape[-1] < 8 else a; r = np.where(a[0] <= -90, np.nan, a[0]).astype(np.float16); q = np.where(a[1] <= -90, np.nan, a[1]).astype(np.float16)
-            geo = [g["ModelTiepointTag"][3], g["ModelTiepointTag"][4], g["ModelPixelScaleTag"][0], g["ModelPixelScaleTag"][1]]
+            m = g.get("ModelTransformationTag") or g.get("ModelTransformation"); geo = [m[3], m[7], m[0], -m[5]] if m is not None else [g["ModelTiepointTag"][3], g["ModelTiepointTag"][4], g["ModelPixelScaleTag"][0], g["ModelPixelScaleTag"][1]]
             if A is None: A = np.full((8, 2, 2) + r.shape, np.nan, np.float16)
             A[i, j] = r, q
     np.savez_compressed(f"{D}/sat_{z:%Y%m%d}.npz", a=A if A is not None else np.zeros(0), geo=np.array(geo or [0] * 4), lipsa=json.dumps(L))
