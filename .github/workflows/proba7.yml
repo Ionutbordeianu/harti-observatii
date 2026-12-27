@@ -1,0 +1,23 @@
+name: Codul probei de 7 zile, încercare (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/proba7.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  incercare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: {fail-fast: false, max-parallel: 2, matrix: {f: [usor, aladin, modele]}}
+    env: {GH_TOKEN: "${{ github.token }}", TOT: "1", FARA_CDN: "1"}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy h5py tifffile imagecodecs eccodes
+      - run: |
+          cd nowcast-proba; mkdir /tmp/rez; python -u proba.py ${{ matrix.f }} /tmp/rez
+          if [ ${{ matrix.f }} = usor ]; then echo "PR| --- a doua rulare"; GITHUB_RUN_ATTEMPT=2 python -u proba.py usor /tmp/rez; fi
