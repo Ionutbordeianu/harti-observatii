@@ -198,6 +198,14 @@ Interfața citește întâi manifestul și afișează numai ce anunță el. Exem
 
 WFS `msg_fes:rdt`. Se afișează „celulă identificată din satelit”, cu ora; nu se amestecă cu celulele radar.
 
+### Satelit numeric, din Data Store (propunere)
+
+Interfața nu apelează Data Store: cheia rămâne pe server. Va primi fișiere gata decupate.
+
+- **Fulgere LI:** `lon`, `lat`, `ora`, `durata_ms`, `incredere` (0–1). Lipsa fulgerelor se afirmă numai dacă ciclul a fost citit; altfel „date indisponibile”.
+- **Vârful norilor:** temperatură (K, afișată în °C), înălțime (m), presiune (hPa), calitate. Fără nor: „cer senin”, nu „lipsă”.
+- **Instabilitate:** K, Lifted Index, apă precipitabilă; sub nori: „nedisponibil sub nori”.
+
 ## Împărțirea lucrului
 
 |Infrastructură (Claude)|Interfață (ChatGPT)|

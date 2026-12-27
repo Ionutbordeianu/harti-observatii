@@ -11,7 +11,7 @@ Inventarul: `INVENTAR_EXTINS.md` (decizie) și `INVENTAR_EXTINS.csv` (toate colo
 3. **DWD a închis la 30.11.2026 vechea structură ICON.** ICON-EU este acum numai pe grila nativă, iar câmpul de vizibilitate a fost eliminat. Portalul ia ICON prin Open-Meteo, deci funcționează, dar vizibilitatea ICON întoarce `null`.
 4. **ALARO ANM nu are date noi:** rulările din 24, 25 și 26.12 au 0 octeți, iar cea din 27.12 lipsea la probă. Rafala și 8 niveluri sunt în documentație, dar nu în fișiere.
 5. **Modelele IMGW acoperă numai nordul României**, circa 18–19 % din dreptunghiul țării. Nu se extrapolează.
-6. **Aproape toate produsele satelitare publice sunt imagini.** Fără cont, numai H40B dă valori fizice utilizabile. Fulgerele, temperatura vârfului norilor și instabilitatea MTG cer un cont gratuit EUMETSAT.
+6. **Contul EUMETSAT al proprietarului există și funcționează.** *(Corectat 27.12: versiunea `b8e9b9c` îl trecea greșit drept de creat.)* Cu el s-au citit valori numerice pentru temperatura și înălțimea vârfului norilor, fulgere LI și indicii de instabilitate MTG. Fără cont, serverul public dă aproape numai imagini.
 7. **Radarul ANM are toate datele brute** pentru Doppler, polarizare duală și secțiuni verticale: 12 elevații, la 5 minute.
 8. **Spațiul este limita tehnică:** site-ul are 332 MB din 1 GB. Depozitul are 2,2 GB, peste recomandarea GitHub de 1 GB.
 
@@ -24,11 +24,12 @@ Inventarul: `INVENTAR_EXTINS.md` (decizie) și `INVENTAR_EXTINS.csv` (toate colo
 |52092340176|catalogul ANM, ALARO, LSA SAF, ansambluri, IMS, sondaj|
 |52092713833|orizonturi ICON-EU, dosarul COSMO IMGW, avertizări ANM|
 |52092923073|identitatea modelului IMGW și licența|
+|52093958283|EUMETSAT Data Store, cu cheia existentă: 0681, 0683, 0684, 0686, 0691, 0678|
 |52088156277, 52088786104|H40B și OPERA față de pluviometre|
 
 Scripturile sunt în `inventar/`, pe `proba-pas1`. Toate numai citesc.
 
-**Ce nu s-a verificat:** datele care cer cont (Data Store, H SAF, LSA SAF); EDO; serverul Copernicus Land, care a refuzat conexiunea; ICON IMGW, ale cărui fișiere sunt listate, dar nu se descarcă; conținutul GFS, din care am citit numai indexul.
+**Ce nu s-a verificat:** datele H SAF și LSA SAF, care au înregistrare proprie; umiditatea solului ASCAT, fără produse în ultimele 14 h; EDO; serverul Copernicus Land, care a refuzat conexiunea; ICON IMGW, ale cărui fișiere sunt listate, dar nu se descarcă; conținutul GFS, din care am citit numai indexul.
 
 ## 3. Modele numerice
 
@@ -55,7 +56,18 @@ Capcane demonstrate:
 ## 4. Satelit
 
 - Compozițiile RGB sunt disponibile. La un punct serverul întoarce culoarea; interfața afișează interpretarea, niciodată o valoare fizică.
-- Night Microphysics nu există ca strat gata. Se poate calcula numai din canale brute, cu cont.
+- Night Microphysics nu există ca strat gata. Se poate calcula din canalele FCI, accesibile cu cheia existentă.
+- **Date numerice citite din Data Store:**
+
+|Produs|Mărime pe ciclu de 10 min|Întârziere după încheierea ciclului|Conținut|
+|---|---|---|---|
+|Fulgere LI (0691)|0,12 MB|sub 1 min|poziție, oră, durată, amprentă, încredere|
+|Fulgere cumulate (0686)|0,27 MB|sub 1 min|fulgere pe pixel|
+|Instabilitate (0683)|12 MB|10 min|K, Lifted Index, apă precipitabilă, numai în zone fără nori|
+|Vârful norilor (0681)|87,5 MB|10 min|temperatură, înălțime, presiune, calitate|
+|Analiza optimă a norilor (0684)|216 MB|10 min|fază, grosime optică, înălțime|
+
+- Întârzierile sunt dintr-o singură citire, la 10:20 UTC. Fulgerele sunt cel mai bun raport între folos și cost.
 - H40B: vezi `FEZABILITATE_PRECIPITATII.md`. Cumulele satelitare 1–72 h sunt respinse acum.
 - RDT se descarcă ca poligoane, cu fază, răcire, presiune la vârf, viteză și direcție.
 - Zăpada: analiza IMS, 1 km, zilnic, fără cont.
@@ -138,10 +150,10 @@ Traficul: o oră cu interfața nouă înseamnă circa 45 MB (o parcurgere a isto
 |Etapă|Conținut|Condiție|
 |---|---|---|
 |**0. Închiderea celor deschise**|bilanțul PR #36, decizia PR #38, auditurile PR #39–#42, N1 și N2 din interfață|în curs|
-|**1. Folos mare, risc mic**|manifestul și jurnalul de prospețime; avertizările ANM din GeoJSON; observațiile extinse; cumulele la stații; cumulele radar 3, 6, 12 h și colectarea pentru 48 și 72 h; poligoanele RDT; H40B la punct|aprobare după audit|
+|**1. Folos mare, risc mic**|manifestul și jurnalul de prospețime; avertizările ANM din GeoJSON; observațiile extinse; cumulele la stații; cumulele radar 3, 6, 12 h și colectarea pentru 48 și 72 h; poligoanele RDT; H40B la punct; **fulgerele LI ca date**|aprobare după audit|
 |**2. Prognoză mai bogată**|vânt pe intervale și durata peste praguri; tipul precipitațiilor; probabilitățile ECMWF; multimodel; K, LI, Showalter, forfecare; sondaj prognozat|verificarea câmpurilor cu semnificație neclară|
 |**3. Analiză avansată**|secțiuni radar; istoricul VIL pe celulă; zăpadă IMS; calitatea aerului; stres termic; SPI; climatologie|spațiu separat pregătit|
-|**4. Cu cont EUMETSAT**|fulgere, temperatura norilor, instabilitate; inițierea convecției|decizia și contul proprietarului|
+|**4. Satelit numeric**|temperatura și înălțimea norilor, instabilitatea; inițierea convecției|spațiu separat; frecvență aleasă după volum (12,6 GB pe zi la vârful norilor)|
 |**5. Experimentale**|helicicitate, viituri, incendii, combinarea cu satelitul|minimum 10 episoade și câștig demonstrat|
 
 Fiecare produs trece prin: ramură, test, rulare paralelă, audit ChatGPT, aprobare, activare, retragere pregătită.
@@ -150,7 +162,7 @@ Fiecare produs trece prin: ramură, test, rulare paralelă, audit ChatGPT, aprob
 
 1. Aprobă etapa 1, după auditul ChatGPT.
 2. Depozit separat pentru produsele noi. Recomand da.
-3. Cont gratuit EUMETSAT, pentru etapa 4. Contul îl creează proprietarul; cheia se păstrează numai ca secret GitHub.
+3. Folosirea regulată a cheii EUMETSAT existente, în module separate. Cheia rămâne numai ca secret GitHub și nu ajunge în interfață.
 4. Portalul rămâne necomercial? Open-Meteo este gratuit numai așa.
 5. Confirmarea modului WIS2.
 

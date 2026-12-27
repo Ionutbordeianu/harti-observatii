@@ -2,11 +2,11 @@
 
 27.12.2026. Generat de `inventar/genereaza.py`. Toate cele 14 coloane cerute sunt în `INVENTAR_EXTINS.csv`; aici sunt numai cele de decizie.
 
-133 de produse: **A 66**, **B 37**, **C 24**, **D 6**.
+133 de produse: **A 69**, **B 38**, **C 20**, **D 6**.
 
 - **A**: date citite efectiv în probele din 27.12 sau produs deja verificat în portal sau în PR-urile #39–#41.
 - **B**: se calculează riguros din date A.
-- **C**: experimental, sau datele nu au fost citite (de exemplu, cer un cont gratuit).
+- **C**: experimental, sau datele nu au fost citite (de exemplu, H SAF și LSA SAF, care au înregistrare proprie).
 - **D**: indisponibil, respins sau suspendat.
 - Prioritate: 1 = prima, 4 = ultima.
 
@@ -71,29 +71,29 @@
 |True Colour și GeoColour|mtg_fd:rgb_truecolour, rgb_geocolour|EUMETSAT, EUMETView|A|2|există|**la punct nu există mărime fizică**; se scrie interpretarea, nu o valoare|
 |Air Mass RGB|msg_fes:rgb_airmass|EUMETSAT, EUMETView|A|2|există|**la punct nu există mărime fizică**; se scrie interpretarea, nu o valoare|
 |Day Microphysics RGB|msg_fes:rgb_microphysics; RSS la 5 min|EUMETSAT, EUMETView|A|2|există|**la punct nu există mărime fizică**; se scrie interpretarea, nu o valoare|
-|Night Microphysics RGB|de calculat din FCI IR 3,8; 10,5; 12,3|EUMETSAT Data Store|C|3|nu|**nu există strat gata în EUMETView**; cere cont gratuit și volum mare|
+|Night Microphysics RGB|de calculat din FCI IR 3,8; 10,5; 12,3|EUMETSAT Data Store|B|3|nu|**nu există strat gata în EUMETView**; canalele se citesc cu cheia existentă; circa 1 GB pe ciclu dacă nu se aleg numai porțiunile României|
 |Ceață și nori joși RGB|mtg_fd:rgb_fog|EUMETSAT, EUMETView|A|2|există|**la punct nu există mărime fizică**; se scrie interpretarea, nu o valoare|
 |Fază și tip de nor, zăpadă, praf, convecție, foc|mtg_fd:rgb_cloudphase, _cloudtype, _snow, _dust, _firetemperature; msg_fes:rgb_convection|EUMETSAT, EUMETView|A|2|există|**la punct nu există mărime fizică**; se scrie interpretarea, nu o valoare|
 |Cenușă vulcanică RGB|msg_fes:rgb_ash|EUMETSAT, EUMETView|A|4|nu|**la punct nu există mărime fizică**; se scrie interpretarea, nu o valoare|
 |Infraroșu 10,5 µm, imagine|mtg_fd:ir105_hrfi|EUMETSAT, EUMETView|A|1|există|valoarea întoarsă este nuanța de gri, nu temperatura|
 |Vapori de apă 6,2 µm, imagine|msg_fes:wv062|EUMETSAT, EUMETView|A|2|există|fără valoare fizică la punct|
-|Temperatura vârfului norilor, valori|EO:EUM:DAT:0681 (MTG CTTH)|EUMETSAT Data Store|C|2|nu|colecție din 10.12.2025; cere cont gratuit; neverificată|
+|Temperatura vârfului norilor, valori|EO:EUM:DAT:0681 (MTG CTTH)|EUMETSAT Data Store|A|1|nu|citit la 27.12: temperatură, înălțime, presiune, nebulozitate și calitate; 87,5 MB pe ciclu; deplasarea de paralaxă este în fișier|
 |Altitudinea vârfului norilor, imagine|msg_fes:cth|EUMETSAT, EUMETView|A|2|există|la punct întoarce culoarea, nu metrii; nu se convertește|
-|Dezvoltarea verticală și inițierea convecției|tendința IR 10,5 pe 10–30 min|calcul propriu, din produsele portalului|C|3|test nepublic|din imagini se poate vedea numai tendința nuanței|
+|Dezvoltarea verticală și inițierea convecției|tendința IR 10,5 pe 10–30 min|calcul propriu, din produsele portalului|C|3|test nepublic|advecția norului trebuie separată de răcirea lui|
 |H40B, intensitatea precipitațiilor|P-IN-FCI, mtg_fd:h40b|EUMETSAT H SAF|A|1|imagine, da; valori, nu|în ploaia de iarnă: POD 0,03, FAR 0,74|
 |H42B, cumul oficial 1 h și 24 h|P-AC-FCI|EUMETSAT H SAF, FTP|C|4|nu|aceleași limite ca H40B; cere cont|
 |Cumule satelitare 1–72 h|din H40B|EUMETSAT H SAF|D|—|—|respinse acum: subestimează de circa 11 ori cumulul de 12 h din 24.12; date lipsă|
 |Furtuni în dezvoltare rapidă, celule urmărite|msg_fes:rdt|EUMETSAT, RDT (NWC SAF)|A|1|imagine, da; date, nu|−9999 înseamnă lipsă; întârziere mare pentru primele minute|
 |Activitatea electrică, imagine|mtg_fd:li_afa|EUMETSAT, EUMETView|A|1|există|la punct întoarce culoarea; numărul de fulgere nu este public aici|
-|Fulgere LI, date|EO:EUM:DAT:0691, 0686|EUMETSAT Data Store|C|2|nu|cere cont gratuit; neverificată|
+|Fulgere LI, date|EO:EUM:DAT:0691, 0686|EUMETSAT Data Store|A|1|nu|citit la 27.12: poziție, oră, durată, amprentă, încredere; 0,12 MB la 10 min; fulgerele cu încredere mică se marchează|
 |Zăpada pe sol, satelit și analiză|IMS 1 km|NOAA/NSIDC, IMS G02156|A|2|nu|da/nu, fără grosime; o hartă pe zi|
 |Temperatura suprafeței|LSA-007 MTLST|EUMETSAT LSA SAF, LSA-007 MTLST|C|3|nu|la Galați, sub nori, a întors −26,84 și incertitudine −300: **codul de lipsă trebuie înțeles înainte de folosire**|
 |Radiația solară la sol|MTDSSFTD|EUMETSAT LSA SAF|C|3|nu|cere cont gratuit|
 |Evapotranspirația de referință|MTETREF|EUMETSAT LSA SAF|C|3|nu|cere cont gratuit|
-|Umiditatea solului din satelit|ASCAT; EO:EUM:DAT:METOP:SOMO12|EUMETSAT H SAF, FTP|C|3|nu|cere cont gratuit; sol înghețat sau înzăpezit: fără valoare|
+|Umiditatea solului din satelit|ASCAT; EO:EUM:DAT:METOP:SOMO12|EUMETSAT H SAF, FTP|C|3|nu|colecția nu a întors niciun produs în ultimele 14 h la probă; sol înghețat sau înzăpezit: fără valoare|
 |Focare active și puterea radiativă|mtg_fd:frp|EUMETSAT, MTG FRP|A|3|nu|lipsa focarului sub nori nu înseamnă lipsa focului|
 |Indicele K și Lifted Index din satelit, imagine|msg_fes:gii_kindex, gii_liftedindex|EUMETSAT, EUMETView|A|3|există|numai în zone fără nori; fără valoare la punct|
-|Instabilitate globală MTG, valori|EO:EUM:DAT:0683|EUMETSAT Data Store|C|3|nu|cere cont gratuit; neverificată|
+|Instabilitate globală MTG, valori|EO:EUM:DAT:0683|EUMETSAT Data Store|A|2|nu|citit la 27.12: K, Lifted Index și apa precipitabilă pe straturi; numai în zone fără nori, 22 % din disc valid|
 
 ## 3. Radar
 
@@ -185,7 +185,7 @@
 |[NOAA, GFS și GEFS](https://registry.opendata.aws/noaa-gfs-bdp-pds/)|da, fără cont|domeniu public SUA|globală|0,25°|3 h la probă (+24 h)|rularea de 00 UTC citită|
 |[EUMETSAT, EUMETView](https://view.eumetsat.int/)|da, fără cont|politica EUMETSAT; serverul declară fără taxe și fără restricții; mențiune © EUMETSAT|România integral|0,5–3 km sub satelit|10 min (MTG), 15 min (MSG), 5 min (RSS)|întârziere 10–44 min la probă|
 |[EUMETSAT H SAF](https://user.eumetsat.int/s3/ope-eup-strapi-media/SAF_HSAF_PUM_H40_B_1_3f_c2e477fe85.pdf)|da, fără cont|politica SAF EUMETSAT, gratuit, mențiune © EUMETSAT|România integral|2 km sub satelit; grila servită 0,0156°|10 min|24–44 min în probe|
-|[EUMETSAT Data Store](https://data.eumetsat.int/)|**cont gratuit și cheie; date neverificate**|politica EUMETSAT|discul întreg|1–2 km sub satelit|10 min|nemăsurată|
+|[EUMETSAT Data Store](https://data.eumetsat.int/)|cont gratuit; **cheia proprietarului există ca secret și funcționează**|politica EUMETSAT|discul întreg, cu România|2 km sub satelit; instabilitatea 6 km|10 min|ultimul ciclu disponibil la 0–10 min după încheiere|
 |[EUMETSAT H SAF, FTP](https://hsaf.meteoam.it/)|**cont gratuit; date neverificate**|politica SAF EUMETSAT, gratuit|discul întreg|2 km sub satelit|1 h și 24 h|circa 30 min, după manual|
 |[EUMETSAT, RDT (NWC SAF)](https://view.eumetsat.int/)|da, fără cont|politica EUMETSAT, mențiune © EUMETSAT|România integral|poligoane|15 min|26–54 min|
 |[EUMETSAT, MTG FRP](https://view.eumetsat.int/)|da, fără cont|politica EUMETSAT, mențiune © EUMETSAT|România integral|pixel MTG|10 min|44 min|
