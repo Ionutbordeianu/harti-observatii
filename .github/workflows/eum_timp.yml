@@ -8,12 +8,12 @@ permissions:
 jobs:
   timp:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with: {ref: main, path: vechi, persist-credentials: false}
       - uses: actions/checkout@v4
-        with: {ref: 7799c4077ff9540645c513b13c713cb0aa46066e, path: nou, persist-credentials: false}
+        with: {ref: b044a546ed36190bd85b59dda83b807a604e00f3, path: nou, persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: '3.14'}
       - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs osmium
@@ -27,4 +27,4 @@ jobs:
           ); done
       - run: |
           cd vechi; python -m unittest discover -p 'test_*.py' > ../a 2>&1 || true; cd ../nou; python -m unittest discover -p 'test_*.py' > ../b 2>&1 || true; cd ..
-          for f in a b; do echo "ET| $f $(grep -E '^(Ran|OK|FAILED)' $f | tr '\n' ' ')"; done; diff <(grep -E '^(FAIL|ERROR):' a) <(grep -E '^(FAIL|ERROR):' b) && echo "ET| aceleași eșecuri (sau niciunul) ca pe main"
+          grep -aA3 "test_eumetnet_asteptare" b | head -20; for f in a b; do echo "ET| $f $(grep -E '^(Ran|OK|FAILED)' $f | tr '\n' ' ')"; done; diff <(grep -E '^(FAIL|ERROR):' a) <(grep -E '^(FAIL|ERROR):' b) && echo "ET| aceleași eșecuri (sau niciunul) ca pe main"
