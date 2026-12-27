@@ -139,7 +139,7 @@ Format propus și date reale: `exemple/cumule_statii.json` (cinci stații: compl
 
 ### Paleta
 
-Exact cea din hărțile modelelor, extrasă din cod: `exemple/palete_precipitatii.json`.
+Exact cea din hărțile modelelor, extrasă din cod: `exemple/palete_precipitatii.json`. Verificată identică în portal, în pagina ALARO și în pagina IMGW. Paginile separate ALADIN, ICON și ECMWF nu au putut fi citite din această sesiune; de comparat înainte de integrare.
 
 |Mărime|Paletă|Praguri|
 |---|---|---|
