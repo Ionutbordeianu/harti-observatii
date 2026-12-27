@@ -62,6 +62,15 @@ La R2 se adaugă domeniul, dacă nu există deja unul; prețul lui nu a fost ver
 
 **Ordinea propusă, dacă proba confirmă estimarea:** întâi al doilea depozit cu GitHub Pages, gratuit; apoi R2, numai dacă arhiva trebuie să fie publică; B2 pentru arhiva care nu se servește public. Un server numai dacă GitHub Actions nu poate ține orele.
 
+### Bugetul proprietarului: cel mult 3 € pe lună
+
+Comunicat la 27.12. Este o limită de cost, nu aprobarea unui serviciu anume; contractarea se aprobă separat, după raportul probei.
+
+- **Intră în buget:** al doilea depozit GitHub (0); R2 cu cel mult 100 GB (circa 1,35 $), plus domeniul, al cărui preț trebuie verificat; B2 cu 100 GB (circa 0,63 $).
+- **Nu intră:** Hetzner Object Storage (6,49 €) și serverul CX23 (5,99 €). Dacă GitHub Actions nu ține orele, se reduce frecvența produselor, nu se ia server.
+- **Prag tehnic propus:** 100 GB. La 80 GB se anunță proprietarul; la 100 GB scrierea se oprește și se șterg întâi datele cele mai vechi, după o regulă aprobată. La 15–22 GB pe lună, 100 GB înseamnă circa 4,5–6,5 luni de istoric.
+- Prețurile sunt fără TVA. Nu s-a verificat dacă furnizorii au o limită automată de cheltuieli, deci limita se aplică în codul nostru.
+
 ## 4. Cum se izolează proba
 
 - **Depozit nou, public**, de exemplu `nowcast-proba`. Motivul: programările GitHub pornesc numai de pe ramura principală, iar în depozitul actual nu punem nimic pe `main`. Rulările publice sunt gratuite.
