@@ -36,7 +36,9 @@ for te in teste:
     R.append(f"\n## {nume}, varianta {var}, prag {mm} mm/h\n\n{len(u)} zile ({int((ploz >= .001).sum())} cu ploaie), {o.size:,} cazuri. Praguri pe blocuri: {pr}\n\n|Categorie|Termen|Algoritm|Lovituri|Ratări|Alarme false|POD|FAR|CSI|ETS|BIAS|\n|---|---|---|---|---|---|---|---|---|---|---|")
     for cat, k in {**CAT, **CO}.items():
         for L in (4, 5, 6):
-            q = k & (D["L"] == L); T = {n: tabel(o[q], f[q], z[q], len(u)) for n, f in {**F, **(ALT if cat in ("toate", "formare fără ecou") else {})}.items()}; b = boot(T["existent"], T["nou"]) if q.any() else None
+            q = k & (D["L"] == L)
+            if not (q & o).any() and cat != "zile uscate": continue
+            T = {n: tabel(o[q], f[q], z[q], len(u)) for n, f in {**F, **(ALT if cat in ("toate", "formare fără ecou") else {})}.items()}; b = boot(T["existent"], T["nou"])
             for n, t in T.items():
                 s = t.sum(0); c = scor(*s); obs = cat in CO; x = [f"{c[a]:.4f}" if not obs or a == "POD" else "" for a in ("POD", "FAR", "CSI", "ETS", "BIAS")]; ex = [""] * 12
                 if n == "nou": d = c["POD"] - scor(*T["existent"].sum(0))["POD"]; ex = [f"{d:.4f}"] + [f"{v:.4f}" for v in b["POD"]] + ([""] * 6 if obs else [f"{v:.4f}" for a in ("CSI", "ETS", "FAR") for v in b[a]]) + ([""] * 3 if obs else [int(s[2] - T["existent"].sum(0)[2])] + [int(v) for v in b["alarme"]])

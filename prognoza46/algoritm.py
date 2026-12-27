@@ -38,21 +38,25 @@ class Logistic:
     def p(s, X): return s.m.predict_proba(s.tr(X))[:, 1]
 
 
-def arbori(X, y):
-    from sklearn.ensemble import HistGradientBoostingClassifier as G
-    return G(max_iter=200, learning_rate=0.05, max_leaf_nodes=12, min_samples_leaf=500, l2_regularization=20.0, max_features=0.3, early_stopping=False, random_state=46).fit(X, y)
+class Arbori:
+    """arbori cu gradient; coloanele aproape goale în calibrare sunt scoase"""
+    def fit(s, X, y):
+        from sklearn.ensemble import HistGradientBoostingClassifier as G
+        s.k = np.isfinite(X).mean(0) > 0.05; s.m = G(max_iter=200, learning_rate=0.05, max_leaf_nodes=12, min_samples_leaf=500, l2_regularization=20.0, max_features=0.3, early_stopping=False, random_state=46).fit(X[:, s.k], y); return s
+
+    def p(s, X): return s.m.predict_proba(X[:, s.k])[:, 1]
 
 
 class Prognoza46:
     def fit(s, X, y, zi, nume):
-        e = X[:, nume.index("ecou_km")]; s.nume = nume; s.G = (Logistic().fit(X, y, nume), arbori(X, y)); s.R = {}
+        e = X[:, nume.index("ecou_km")]; s.nume = nume; s.G = (Logistic().fit(X, y, nume), Arbori().fit(X, y)); s.R = {}
         for r, k in (("fara", e > FARA_ECOU_KM), ("cu", ~(e > FARA_ECOU_KM))):
             z = np.unique(zi[k & (y > 0)]).size
-            if z >= 5 and (y[k] > 0).sum() >= 300: s.R[r] = (Logistic().fit(X[k], y[k], nume), arbori(X[k], y[k]))
+            if z >= 5 and (y[k] > 0).sum() >= 300: s.R[r] = (Logistic().fit(X[k], y[k], nume), Arbori().fit(X[k], y[k]))
         return s
 
     def p(s, X):
-        f = lambda M, Z: (logit(clip(M[0].p(Z))) + logit(clip(M[1].predict_proba(Z)[:, 1]))) / 2
+        f = lambda M, Z: (logit(clip(M[0].p(Z))) + logit(clip(M[1].p(Z)))) / 2
         o = f(s.G, X); e = X[:, s.nume.index("ecou_km")]
         for r, k in (("fara", e > FARA_ECOU_KM), ("cu", ~(e > FARA_ECOU_KM))):
             if r in s.R and k.any(): o[k] = (o[k] + f(s.R[r], X[k])) / 2

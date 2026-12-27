@@ -1,33 +1,15 @@
-import json,re,urllib.request as U,urllib.error,urllib.parse as Q,io,time
-def ia(u,n=None,h={}):
-    for k in range(3):
-        try:
-            with U.urlopen(U.Request(u,headers={"User-Agent":"harti-observatii prognoza46",**h}),timeout=60) as r: b=r.read(n) if n else r.read(); return r.status,b,dict(r.headers)
-        except urllib.error.HTTPError as e: return e.code,e.read()[:300],{}
-        except Exception as e: er=(type(e).__name__,str(e).encode()[:200],{}); time.sleep(2)
-    return er
+import io,re,urllib.request as U,collections
+import pandas as pd, numpy as np
+B="https://www.ncei.noaa.gov/oa/global-historical-climatology-network/"
 S=lambda *a:print("SD|",*a,flush=True)
-def om(p,n=1000):
-    s,b,_=ia("https://openmeteo.s3.amazonaws.com/?list-type=2&delimiter=/&prefix=%s&max-keys=%d"%(Q.quote(p),n)); t=b.decode("utf8","replace"); return s,re.findall(r"<Prefix>([^<]+)</Prefix>",t)[1:],re.findall(r"<Key>([^<]+)</Key>.*?<Size>(\d+)</Size>",t)
-for m in ("ecmwf_ifs025","ecmwf_ifs","dwd_icon_eu","dwd_icon_eu_native","chmi_aladin_central_europe_2km","meteofrance_arpege_europe","ncep_gfs025","ncep_gfs013"):
-    for l in ("09","10","11"):
-        s,d,k=om("data_run/%s/2026/%s/"%(m,l)); S(m,l,s,len(d),d[0][-3:] if d else None,d[-1][-3:] if d else None)
-s,d,k=om("data_run/ecmwf_ifs025/2026/10/05/"); S(d); s,d,k=om("data_run/dwd_icon_eu/2026/10/05/"); S(d); s,d,k=om("data_run/chmi_aladin_central_europe_2km/2026/10/05/"); S(d)
-for m in ("ecmwf_ifs025","dwd_icon_eu","chmi_aladin_central_europe_2km"):
-    s,b,_=ia("https://openmeteo.s3.amazonaws.com/data_run/%s/2026/10/05/0000Z/meta.json"%m); S(m,s,b[:3500])
-    s,d,k=om("data_run/%s/2026/10/05/0000Z/"%m); S(m,[(a.split("/")[-1],b) for a,b in k][-60:])
-import subprocess; print(subprocess.run("pip install -q omfiles fsspec s3fs aiohttp h5py numpy",shell=True,capture_output=True,text=True).stderr[-500:])
-import numpy as np, omfiles; S("omfiles",omfiles.__version__ if hasattr(omfiles,"__version__") else "",[x for x in dir(omfiles) if x[0]!="_"],[x for x in dir(omfiles.OmFileReader) if x[0]!="_"])
-import fsspec
-fs=fsspec.filesystem("s3",anon=True)
-for m in ("ecmwf_ifs025","dwd_icon_eu","chmi_aladin_central_europe_2km"):
-    t=time.time(); r=omfiles.OmFileReader.from_fsspec(fs,"openmeteo/data_run/%s/2026/10/05/0000Z/precipitation.om"%m); S(m,r.shape,r.dtype,getattr(r,"chunks",None),round(time.time()-t,2))
-    try: S("copii",r.num_children,[ (r.get_child_by_index(i).name,r.get_child_by_index(i).shape) for i in range(min(8,r.num_children))])
-    except Exception as e: S(repr(e)[:200])
-    t=time.time(); a=r[100:140,100:140,0:36] if len(r.shape)==3 else r[0:36]; S(a.shape,np.isnan(a).mean(),float(np.nanmax(a)),round(time.time()-t,2))
-import h5py
-for c in ("ACRR","RATE","DBZH"):
-    s,b,_=ia("https://s3.waw3-1.cloudferro.com/openradar-archive/2026/10/05/OPERA/COMP/"+Q.quote("OPERA@20261005T1200@0@%s.h5"%c)); f=h5py.File(io.BytesIO(b)); S(c,s,len(b)); f.visititems(lambda n,o:S("  ",n,getattr(o,"shape",""),getattr(o,"dtype",""),{k:(v.decode() if isinstance(v,bytes) else str(v)) for k,v in o.attrs.items()}))
-for q in ("service=WCS&version=2.0.1&request=DescribeCoverage&coverageId=mtg_fd__h40b",):
-    s,b,_=ia("https://view.eumetsat.int/geoserver/ows?"+q); t=b.decode("utf8","replace"); S("H40B",s,len(t),t[:300],re.findall(r"<gml:(?:begin|end)Position>([^<]+)",t)[:4],re.findall(r"<gml:timePosition>([^<]+)",t)[:2],re.findall(r"<gml:timePosition>([^<]+)",t)[-2:])
-s,b,_=ia("https://www.ncei.noaa.gov/oa/global-historical-climatology-network/?list-type=2&max-keys=1000&prefix=hourly/access/by-year/2026/parquet/GHCNh_RO"); k=re.findall(r"<Key>([^<]+)</Key>.*?<Size>(\d+)</Size>",b.decode()); S("GHCNh RO",len(k),k[:5],k[-3:])
+b=U.urlopen(B+"?list-type=2&max-keys=1000&prefix=hourly/access/by-year/2026/parquet/GHCNh_RO",timeout=60).read().decode(); K=re.findall(r"<Key>([^<]+)</Key>",b); S(len(K))
+o=[]
+for i,k in enumerate(K):
+    try: d=pd.read_parquet(io.BytesIO(U.urlopen(B+k,timeout=90).read()))
+    except Exception as e: S(k,repr(e)[:100]); continue
+    if i==0: S(list(d.columns)[:14],[c for c in d.columns if "precip" in c.lower()])
+    d["t"]=pd.to_datetime(d["DATE"] if "DATE" in d else d[["Year","Month","Day","Hour","Minute"]].rename(columns=str.lower)); d=d[(d.t>="2026-09-26")&(d.t<"2026-11-12")]; r=pd.to_numeric(d.get("precipitation"),errors="coerce")
+    cc=[c for c in d.columns if c.startswith("precipitation") and "Code" in c]; f=lambda x:pd.to_numeric(d.get(x,pd.Series(dtype=float)),errors="coerce").notna().sum()
+    o.append((k.split("_")[1],len(d),int(r.notna().sum()),int((r>=.5).sum()),float(r.sum()),f("precipitation_3_hour"),f("precipitation_6_hour"),float(pd.to_numeric(d.get("precipitation_6_hour",pd.Series(dtype=float)),errors="coerce").sum())))
+    if i in (3,40,60,109): S(k,d[["t"]+[c for c in d.columns if c.startswith("precipitation") and "hour" not in c]][r.notna()].head(12).to_string().replace("\n","\nSD| ")); S(collections.Counter(d.t.dt.minute).most_common(4), {c:collections.Counter(d[c].astype(str)).most_common(6) for c in cc[:4]})
+for x in o: S(*x)

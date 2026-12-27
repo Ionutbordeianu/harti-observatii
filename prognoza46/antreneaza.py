@@ -3,7 +3,7 @@ import datetime as dt, glob, json, os, sys, time
 import numpy as np
 from algoritm import MARJA, TALG, Prognoza46, consens, prag
 from comun import ZI0, ZI1, zile
-TRD, IES, VAR, SCH, BL = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]); MM = float(sys.argv[6]) if len(sys.argv) > 6 else 0.5; FARA = [x for x in (sys.argv[7] if len(sys.argv) > 7 else "").split(",") if x]
+_a = sys.argv if len(sys.argv) > 5 else [""] * 5 + ["0"]; TRD, IES, VAR, SCH, BL = _a[1], _a[2], _a[3], _a[4], int(_a[5]); MM = float(sys.argv[6]) if len(sys.argv) > 6 else 0.5; FARA = [x for x in (sys.argv[7] if len(sys.argv) > 7 else "").split(",") if x]
 VAL0 = dt.date(2026, 10, 12); LUNG = 4
 
 

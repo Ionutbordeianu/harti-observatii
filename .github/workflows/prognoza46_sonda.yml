@@ -13,4 +13,4 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: '3.14'}
-      - run: python -u prognoza46/sonda.py
+      - run: pip install -q pandas pyarrow numpy && python -u prognoza46/sonda.py

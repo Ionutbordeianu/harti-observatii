@@ -73,7 +73,7 @@ class Rulare:
 
 class Date:
     def __init__(s, d):
-        s.f = {k: sorted(glob.glob(f"{d}/**/{m}_*.npz", recursive=True), key=lambda p: p[-14:]) for k, m in SCURT.items()}; s.r = {}; s.d = d; s.zi = {}
+        s.f = {k: sorted(glob.glob(f"{d}/**/{m}_*.npz", recursive=True), key=lambda p: p[-14:]) for k, m in SCURT.items()}; s.r = {}; s.d = d; s.mem = {}
         s.creat = {p: dt.datetime.fromisoformat(str(np.load(p)["creat"]).replace("Z", "+00:00")) for q in s.f.values() for p in q}
 
     def ale(s, k, t, toate):
@@ -91,10 +91,10 @@ class Date:
 
     def zi(s, z, fel):
         c = (z, fel)
-        if c not in s.zi:
-            p = glob.glob(f"{s.d}/**/{fel}_{z:%Y%m%d}.npz", recursive=True); s.zi[c] = dict(np.load(p[0])) if p else None
-            for q in [q for q in s.zi if q[0] < z - dt.timedelta(days=2)]: del s.zi[q]
-        return s.zi[c]
+        if c not in s.mem:
+            p = glob.glob(f"{s.d}/**/{fel}_{z:%Y%m%d}.npz", recursive=True); s.mem[c] = dict(np.load(p[0])) if p else None
+            for q in [q for q in s.mem if q[0] < z - dt.timedelta(days=2)]: del s.mem[q]
+        return s.mem[c]
 
     def acrr(s, t):
         z = s.zi_(t, "radar"); return None if z is None else z["acrr"][t.hour].astype(np.float32)
