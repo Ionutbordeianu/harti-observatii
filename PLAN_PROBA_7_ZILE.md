@@ -45,31 +45,103 @@ Prețuri citite la 27.12.2026, fără TVA; se recitesc înaintea oricărei deciz
 |**GitHub Pages, al doilea depozit**|încă 1 GB|nu se extinde|produsele noi, separate de radar|aceleași limite; altă adresă|
 |**GitHub Actions cache**|10 GB pe depozit, șters după 7 zile de nefolosire|circa 0,07 $ pe GB pe lună|starea de lucru|nu este arhivă; poate fi evacuată|
 |**Cloudflare Pages**|500 de publicări pe lună, 20 000 de fișiere|abonament|numai interfața|la 5 min ar trebui 8 640 de publicări|
-|**Cloudflare R2**|10 GB, 1 mil. scrieri, 10 mil. citiri, trafic gratuit|0,015 $ pe GB pe lună|hărți și istoric public|**adresa gratuită `r2.dev` nu este pentru producție; trebuie domeniu propriu**|
+|**Cloudflare R2**|10 GB, 1 mil. scrieri, 10 mil. citiri, trafic gratuit|0,0185 $ pe GB pe lună, la abonamentele noi din 01.01.2027|hărți și istoric public|**adresa gratuită `r2.dev` nu este pentru producție; trebuie domeniu propriu**|
 |**Backblaze B2**|10 GB, trafic de 3 ori cât stocarea|6,95 $ pe TB pe lună; 0,01 $ pe GB trafic|arhivă de episoade, copie de siguranță|traficul public depășește ușor limita, fără CDN|
-|**Hetzner Object Storage**|nimic|6,49 € pe lună, 1 TB și 1 TB trafic|arhivă mare, preț fix|un singur centru de date|
-|**Server Hetzner CX23**|nimic|5,99 € pe lună, 40 GB, 20 TB trafic|calcul la ore exacte|administrare și actualizări în sarcina noastră; disponibilitatea variază|
+
+Soluțiile Hetzner (stocare 6,49 €, server 5,99 € pe lună) au fost eliminate: depășesc bugetul aprobat.
 
 Cost lunar estimat al stocării, calculat din prețurile de mai sus:
 
-|Arhivă păstrată|R2|B2|Hetzner|
+|Arhivă păstrată|R2, tariful din 2027|B2|
+|---|---|---|
+|10 GB|0|0|
+|50 GB|0,74 $|0,28 $|
+|60 GB|0,93 $|0,35 $|
+|70 GB|1,11 $|0,42 $|
+
+La R2 se adaugă domeniul, dacă nu există deja unul: `.ro` 12 € + TVA pe an, direct la RoTLD, sau `.com` 11,17 $ pe an la Cloudflare Registrar, înaintea taxelor. Un abonament R2 pornit înainte de 01.01.2027 ar păstra 0,015 $ numai până la 15.03.2027; nu este un motiv de grabă.
+
+**Ordinea propusă, dacă proba confirmă estimarea:** întâi al doilea depozit cu GitHub Pages, gratuit; apoi R2, numai dacă arhiva trebuie să fie publică; B2 pentru arhiva care nu se servește public. Dacă GitHub Actions nu poate ține orele, se reduce frecvența produselor.
+
+### Bugetul proprietarului: cel mult 3 € pe lună, în total
+
+Este o limită de cost, nu aprobarea unui serviciu. Contractarea se aprobă separat, după raportul probei.
+
+Costul lunar al R2, calculat prudent: lună de 31 de zile, TVA 21 % la toate, domeniul împărțit la 12, **1 $ socotit drept 1 €**:
+
+|Ocupare|cu `.ro`|cu `.com`|
+|---|---|---|
+|50 GB|2,16 €|2,07 €|
+|60 GB|2,38 €|2,30 €|
+|70 GB|**2,63 €**|**2,54 €**|
+
+Domeniul se plătește însă o dată pe an: circa 14,5 € cu TVA într-o singură lună. Bugetul este respectat ca medie, nu în luna plății; proprietarul trebuie să confirme că acceptă aceasta. Tratamentul TVA pentru PFA nu a fost verificat.
+
+### Praguri de capacitate
+
+|Prag|Ce se întâmplă|
+|---|---|
+|50 GB|avertizare către proprietar|
+|60 GB|curățare controlată, până la 55 GB, cel mult 500 de ștergeri pe rulare|
+|70 GB|orice scriere care ar depăși se refuză **înainte** de trimitere|
+
+- Între 69 și 70 GB scriu numai clasele protejate. Altfel, un depozit plin ar împiedica manifestul și corecțiile.
+- R2 facturează media vârfurilor zilnice. Curățarea nu scade costul zilelor deja trecute, deci pragul contează la fiecare scriere.
+- 1 GB = 10⁹ octeți.
+
+### Retenție diferențiată
+
+|Clasă|Protejată|Expiră normal|La 60 GB se poate șterge după|
 |---|---|---|---|
-|10 GB|0|0|6,49 €|
-|100 GB|1,35 $|0,63 $|6,49 €|
-|500 GB|7,35 $|3,41 $|6,49 €|
+|manifeste și tot ce folosesc|da|nu|niciodată|
+|ore de precipitații și cumule|da|nu|niciodată|
+|episoade importante|da|nu|niciodată|
+|date de validare|da|nu|niciodată|
+|istoric radar|nu|60 de zile|14 zile|
+|satelit|nu|30 de zile|7 zile|
+|modele|nu|14 zile|3 zile|
 
-La R2 se adaugă domeniul, dacă nu există deja unul; prețul lui nu a fost verificat.
+Ordinea la curățare: întâi expiratele, apoi modele, satelit, radar, de la vechi la nou. Un fișier folosit de un manifest păstrat nu se șterge, chiar dacă a expirat. Dacă un manifest nu se poate citi, nu se șterge nimic.
 
-**Ordinea propusă, dacă proba confirmă estimarea:** întâi al doilea depozit cu GitHub Pages, gratuit; apoi R2, numai dacă arhiva trebuie să fie publică; B2 pentru arhiva care nu se servește public. Un server numai dacă GitHub Actions nu poate ține orele.
+**Cât ar ocupa după un an**, din estimarea de la punctul 2:
 
-### Bugetul proprietarului: cel mult 3 € pe lună
+|Parte|GB|
+|---|---|
+|date rotative (radar, satelit, modele)|18–23, constant|
+|ore de precipitații|3,1 pe an|
+|hărțile cumulelor 3–72 h|15,3 pe an|
+|episoade: ipoteză, 20 pe an × 2 zile, radar și cumule|11 pe an|
+|**total după un an**|**circa 48–52**|
 
-Comunicat la 27.12. Este o limită de cost, nu aprobarea unui serviciu anume; contractarea se aprobă separat, după raportul probei.
+Datele protejate cresc cu circa 30 GB pe an și nu se șterg singure. În mai puțin de doi ani ar ocupa ele limita, iar curățarea nu ar mai avea ce șterge. **Propunere pentru audit:** pe termen lung se protejează orele, nu hărțile cumulelor, care se recalculează exact din ele. Creșterea scade la circa 14 GB pe an, iar pragul de 50 GB se atinge după circa doi ani. Până la decizie, codul le protejează pe ambele.
 
-- **Intră în buget:** al doilea depozit GitHub (0); R2 cu cel mult 100 GB (circa 1,35 $), plus domeniul, al cărui preț trebuie verificat; B2 cu 100 GB (circa 0,63 $).
-- **Nu intră:** Hetzner Object Storage (6,49 €) și serverul CX23 (5,99 €). Dacă GitHub Actions nu ține orele, se reduce frecvența produselor, nu se ia server.
-- **Prag tehnic propus:** 100 GB. La 80 GB se anunță proprietarul; la 100 GB scrierea se oprește și se șterg întâi datele cele mai vechi, după o regulă aprobată. La 15–22 GB pe lună, 100 GB înseamnă circa 4,5–6,5 luni de istoric.
-- Prețurile sunt fără TVA. Nu s-a verificat dacă furnizorii au o limită automată de cheltuieli, deci limita se aplică în codul nostru.
+### Operațiuni facturabile
+
+**Riscul mare nu este spațiul.** Peste limita gratuită, R2 rotunjește în sus la milion: o singură scriere peste 1 000 000 pe lună costă 4,50 $, mai mult decât tot bugetul.
+
+|Operațiuni|Gratuit pe lună|Avertizare|Restrângere|Oprire|
+|---|---|---|---|---|
+|Clasa A: scrieri, copieri, **liste**|1 milion|600 000|800 000: scriu numai clasele protejate|950 000: nu mai scrie nimeni|
+|Clasa B: citiri|10 milioane|5 milioane|8 milioane: se restrânge accesul|9 milioane: se oprește accesul public|
+
+- Se numără încercările. Și cererile respinse după autentificare se pot factura. Ștergerile sunt gratuite.
+- Estimare: circa 2 000 de scrieri pe zi, adică 62 000 pe lună, dacă un câmp de model este un singur fișier pe rulare. Cu un fișier pentru fiecare termen ar fi circa 360 000.
+- **Citirile publice nu trec prin codul nostru.** Un val de cereri poate aduce cost fără nicio scriere. Sunt necesare memoria CDN, limitarea cererilor și statistica furnizorului, citită zilnic. Dacă statistica lipsește peste 26 de ore, starea este „necunoscut”, nu „normal”.
+- Oprirea accesului public nu este scrisă: cere contul furnizorului. Nu s-a verificat dacă Cloudflare oferă o limită fixă de cheltuieli.
+
+### Codul și testele
+
+`retentie.py`, ramura `retentie-stocare`, commit `cb4b176ecf7d171549ea33b3534600038e1fc0d4`, neconectat la niciun serviciu. 28 de teste noi; împreună cu cele ale PR #43, 72 trec.
+
+|Situație cerută|Rezultat|
+|---|---|
+|depășirea pragurilor|nivel corect la 50, 60 și 69 GB; scrierea respinsă nu ajunge la depozit și nu consumă operațiuni|
+|publicări simultane|4 procese, 160 de încercări a câte 1 GB: intră exact 69, niciodată mai mult|
+|întreruperi|scriere fără răspuns: spațiul rămâne rezervat până la verificare; curățare oprită la mijloc: registrul arată mai mult, nu mai puțin|
+|eșecul ștergerii|obiectul rămâne socotit; se încearcă altul; alertă|
+|lipsa datelor eligibile|nu se forțează nimic; alertă; scrierile se opresc la limită|
+
+Testele folosesc un depozit imitat. Comportamentul real R2 rămâne de verificat după o eventuală aprobare. În proba de 7 zile, modulul rulează numai în umbră: calculează ce ar scrie, ce ar șterge și cât ar costa.
 
 ## 4. Cum se izolează proba
 
@@ -102,7 +174,7 @@ Cumulele folosesc ore sintetice fiindcă orele reale există numai în starea pr
 
 ## 6. Ce se scrie la fiecare rulare
 
-Ora programată și ora reală a pornirii; commit și ID; sursa, ora datelor și întârzierea; cereri, octeți, coduri de eroare; secunde de descărcare și de prelucrare; memorie maximă; mărimea rezultatului; SHA-256; motivul opririi.
+Ora programată și ora reală a pornirii; commit și ID; sursa, ora datelor și întârzierea; cereri, octeți, coduri de eroare; secunde de descărcare și de prelucrare; memorie maximă; mărimea rezultatului; numărul de obiecte și operațiunile de clasa A și B pe care le-ar consuma; SHA-256; motivul opririi.
 
 În paralel, numai prin citire: durata joburilor de producție și golurile din `frames.js`.
 
@@ -120,7 +192,7 @@ Ora programată și ora reală a pornirii; commit și ID; sursa, ora datelor și
 |---|---|
 |site total sub 0,7 GB, eșecuri sub 2 %|al doilea depozit GitHub Pages, cost 0|
 |0,7–1 GB sau istoric de peste 7 zile|R2 sau B2, cu buget stabilit de proprietar|
-|întârzieri la pornire de peste 10 min în peste 5 % din cazuri|server mic pentru produsele cu oră fixă|
+|întârzieri la pornire de peste 10 min în peste 5 % din cazuri|frecvență mai mică sau altă oră de pornire; fără server|
 |un produs depășește bugetul|se reduce frecvența sau numărul de câmpuri; produsul rămâne în obiectiv|
 
 Raportul va avea mediană, p95 și maxim pe fiecare reprezentant, numărul de rulări și produsele rămase nedimensionate. Șapte zile de iarnă nu arată mărimile din episoadele convective; acestea se măsoară din nou vara.
@@ -134,4 +206,4 @@ Raportul va avea mediană, p95 și maxim pe fiecare reprezentant, numărul de ru
 
 Până la fiecare aprobare nu se creează și nu se pornește nimic.
 
-Surse pentru prețuri și limite: [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits), [GitHub Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [Cloudflare Pages](https://developers.cloudflare.com/pages/platform/limits/), [Cloudflare R2](https://developers.cloudflare.com/r2/pricing/), [R2, adrese publice](https://developers.cloudflare.com/r2/buckets/public-buckets/), [Backblaze B2](https://www.backblaze.com/cloud-storage/pricing), Hetzner: [prezentare din noiembrie 2026](https://betterstack.com/community/guides/web-servers/hetzner-cloud-review/) (sursă terță; prețul oficial se verifică înainte de decizie).
+Surse pentru prețuri și limite: [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits), [GitHub Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [Cloudflare Pages](https://developers.cloudflare.com/pages/platform/limits/), [Cloudflare R2](https://developers.cloudflare.com/r2/pricing/), [R2, adrese publice](https://developers.cloudflare.com/r2/buckets/public-buckets/), [Backblaze B2](https://www.backblaze.com/cloud-storage/pricing), [RoTLD](https://forms.rotld.ro/register_domain/). Prețul `.com` la Cloudflare este confirmat numai din surse terțe, de exemplu [aceasta](https://costgoat.com/pricing/cloudflare-domains); cel oficial se vede în cont, înainte de cumpărare.

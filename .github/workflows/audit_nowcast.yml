@@ -7,7 +7,7 @@ permissions:
   contents: read
 env:
   UI: c1e6666b1818690162fe11cff6d271a6d3483972
-  CUM: e224f870e852af73bafa5c0984c8d1530c27427d
+  CUM: cb4b176ecf7d171549ea33b3534600038e1fc0d4
 jobs:
   cumule:
     runs-on: ubuntu-latest
@@ -24,5 +24,5 @@ jobs:
       - run: pip install --quiet numpy pytest
       - shell: bash
         run: |
-          set -o pipefail; echo "TR| commit $(git rev-parse HEAD) $(for f in blocaj.py cumule.py publicare_manifest.py manifest_client.js manifest_schema.json test_cumule.py test_manifest_client.cjs; do echo $f $(git rev-parse HEAD:$f); done | tr '\n' ' ')"
-          python -W error::ResourceWarning -m pytest -v test_cumule.py 2>&1 | sed 's/^/PY| /'; node test_manifest_client.cjs 2>&1 | sed 's/^/JS| /'; node _proba/exemple/h40b_test.cjs 2>&1 | sed 's/^/H4| /'
+          set -o pipefail; echo "TR| commit $(git rev-parse HEAD) $(for f in blocaj.py cumule.py publicare_manifest.py manifest_client.js manifest_schema.json test_cumule.py test_manifest_client.cjs retentie.py test_retentie.py; do echo $f $(git rev-parse HEAD:$f); done | tr '\n' ' ')"
+          python -W error::ResourceWarning -m pytest -v test_cumule.py test_retentie.py 2>&1 | sed 's/^/PY| /'; node test_manifest_client.cjs 2>&1 | sed 's/^/JS| /'; node _proba/exemple/h40b_test.cjs 2>&1 | sed 's/^/H4| /'
