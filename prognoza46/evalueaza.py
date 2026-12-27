@@ -30,7 +30,7 @@ def main():
     WZ = csv.writer(open(f"{IES}/pe_zile.csv", "w", newline="")); WZ.writerow("test,varianta,prag_mm,termen,zi,algoritm,lovituri,ratari,alarme_false,corecte_uscate".split(",")); R = []; ACC = []
     teste = sorted({"_".join(os.path.basename(p).split("_")[1:-1]) for p in glob.glob(f"{PR}/**/pr_*.npz", recursive=True)})
     for te in teste:
-        D, pr = incarca("pr_" + te); var, sch, mm, gr = te.split("_"); mm = float(mm); nume = f"{sch}{'' if gr == 'tot' else ' fără ' + gr}"; zi = np.array([s[:8] for s in D["t"]]); u, z = np.unique(zi, return_inverse=True); o = D["y"] >= mm; F = {"existent": D["ref"] >= mm, "nou": D["da"]}
+        D, pr = incarca("pr_" + te); var, sch, mm, gr = te.split("_", 3); mm = float(mm); nume = f"{sch}{'' if gr == 'tot' else ' fără ' + gr}"; zi = np.array([s[:8] for s in D["t"]]); u, z = np.unique(zi, return_inverse=True); o = D["y"] >= mm; F = {"existent": D["ref"] >= mm, "nou": D["da"]}
         ALT = {"existent, calibrare păstrată": D["refK"] >= mm, "modele brute": D["brut"] >= mm, "numai consens": D["simplu"]}; fe = D["ecou"] > 50; ploz = np.bincount(z, o, len(u)) / np.bincount(z); usc = ploz[z] < .001
         CAT = {"toate": np.ones(o.size, bool), "formare fără ecou": fe, "cu ecou la emitere": ~fe, "zile uscate": usc, "zile cu ploaie": ~usc}
         CO = {"0,5–1 mm/h (slabă)": (D["y"] >= .5) & (D["y"] < 1), "1–2,5 mm/h": (D["y"] >= 1) & (D["y"] < 2.5), "≥ 2,5 mm/h": D["y"] >= 2.5, "convectivă": o & (D["mx"] >= 5), "stratiformă": o & (D["mx"] < 5), "convectivă, fără ecou": o & (D["mx"] >= 5) & fe, "stratiformă, fără ecou": o & (D["mx"] < 5) & fe}

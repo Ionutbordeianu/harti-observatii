@@ -57,4 +57,9 @@ Intervale de încredere de 95 %: reeșantionare pereche pe blocuri de 2 zile, 2 
 
 ## Abateri
 
-Niciuna până acum.
+Protocolul a fost publicat în `138afd4`, înaintea primului scor (rularea 52172090357, `d0bdb8d`). După `138afd4` s-au schimbat numai:
+
+- mecanica: descărcarea fișierelor întregi, ordinea fixă a trăsăturilor când lipsește satelitul, scoaterea coloanelor goale din arbori;
+- a fost adăugată verificarea la pluviometre, scrisă înaintea rezultatelor.
+
+Nu s-au schimbat datele, trăsăturile, regula pragului, marja, împărțirea sau criteriile. `diagnostic.py` și ablația sunt făcute după validare și nu intră în verdict.

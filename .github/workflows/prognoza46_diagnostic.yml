@@ -2,9 +2,9 @@ name: Prognoza 4–6 h, diagnostic după validare (izolat)
 on:
   push:
     branches: [prognoza-4-6h]
-    paths: [prognoza46/diagnostic.py, .github/workflows/prognoza46_diagnostic.yml]
+    paths: [prognoza46/diagnostic.py, prognoza46/ablatie.py]
 permissions: {contents: read, actions: read}
-env: {RUL: '52172090357', GH_TOKEN: '${{ github.token }}'}
+env: {RUL: '52172090357', ABL: '52178861824', GH_TOKEN: '${{ github.token }}'}
 jobs:
   diagnostic:
     runs-on: ubuntu-latest
@@ -15,7 +15,7 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: '3.13'}
-      - run: pip install -q numpy scipy pandas pyarrow && gh run download $RUL -R ${{ github.repository }} -p 'pr46_*' -D pr && gh run download $RUL -R ${{ github.repository }} -p 'tr46_*' -D tr && mkdir -p rez && python -u -W ignore prognoza46/diagnostic.py pr tr rez
+      - run: pip install -q numpy scipy pandas pyarrow && gh run download $RUL -R ${{ github.repository }} -p 'pr46_*' -D pr && gh run download $RUL -R ${{ github.repository }} -p 'tr46_*' -D tr && mkdir -p rez && python -u -W ignore prognoza46/diagnostic.py pr tr rez && gh run download $ABL -R ${{ github.repository }} -p 'ab46_*' -D ab && python -u -W ignore prognoza46/ablatie.py pr ab rez
       - run: |
           mkdir r && cd r && git init -q && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add origin https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}; git fetch -q origin prognoza-4-6h-rezultate && git checkout -q -b prognoza-4-6h-rezultate FETCH_HEAD
