@@ -1,8 +1,8 @@
-name: Prognoza 4–6 h, rezervă ICON și ALADIN (experimental)
+name: Prognoza 4–6 h, colectarea ICON și ALADIN (experimental)
 on:
   push:
     branches: [prognoza-4-6h]
-    paths: [.github/workflows/prognoza46_rezerva.yml]
+    paths: [.github/workflows/prognoza46_rezerva.yml] # ICON și ALADIN, fișiere întregi
 permissions: {contents: read}
 jobs:
   date:

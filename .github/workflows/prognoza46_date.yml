@@ -2,7 +2,7 @@ name: Prognoza 4–6 h, colectarea datelor (experimental)
 on:
   push:
     branches: [prognoza-4-6h]
-    paths: [prognoza46/aduna_radar.py, prognoza46/aduna_model.py]
+    paths: [prognoza46/aduna_radar.py]
 permissions: {contents: read}
 jobs:
   date:
@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        t: [radar 0 6, radar 1 6, radar 2 6, radar 3 6, radar 4 6, radar 5 6, model ecmwf_ifs025 0 2, model ecmwf_ifs025 1 2, model dwd_icon_eu 0 2, model dwd_icon_eu 1 2, model chmi_aladin_central_europe_2km 0 2, model chmi_aladin_central_europe_2km 1 2]
+        t: [radar 0 6, radar 1 6, radar 2 6, radar 3 6, radar 4 6, radar 5 6, model ecmwf_ifs025 0 2, model ecmwf_ifs025 1 2]
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}

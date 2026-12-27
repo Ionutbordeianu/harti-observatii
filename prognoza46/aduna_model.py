@@ -1,7 +1,7 @@
 """Rulările individuale ale modelelor (Open-Meteo, arhiva publică AWS „data_run”, reținere 90 de zile), numai fereastra României, pașii 0–42 h.
    aduna_model.py MODEL K N DIR. Un npz pe rulare, cu ora reală a disponibilității (created_at)."""
-import concurrent.futures as cf, datetime as dt, json, os, sys, time
-import numpy as np, omfiles, fsspec
+import concurrent.futures as cf, datetime as dt, json, os, sys, tempfile, time
+import numpy as np, omfiles
 from comun import UTC, ZI0, ZI1, ia, zile
 M, K, N, D = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]; os.makedirs(D, exist_ok=True)
 pl = lambda s, l: [f"{s}_{x}hPa" for x in l]
@@ -10,7 +10,7 @@ VAR = {"ecmwf_ifs025": ["precipitation", "showers", "snowfall_water_equivalent",
        "dwd_icon_eu": ["precipitation", "showers", "cape", "convective_inhibition", "convective_cloud_top", "relative_humidity_2m", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high", "wind_u_component_10m", "wind_v_component_10m"]
                       + pl("relative_humidity", (700, 850)) + pl("temperature", (500, 850)) + pl("wind_u_component", (700, 850)) + pl("wind_v_component", (700, 850)),
        "chmi_aladin_central_europe_2km": ["precipitation", "cape", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high"] + pl("relative_humidity", (700, 850)) + pl("vertical_velocity", (700, 850)) + pl("wind_u_component", (850,)) + pl("wind_v_component", (850,))}[M]
-LA, LO = (42.25, 49.25), (18.0, 32.0); fs = fsspec.filesystem("s3", anon=True, config_kwargs={"max_pool_connections": 32})
+LA, LO = (42.25, 49.25), (18.0, 32.0)
 
 
 def grila(sh):
@@ -29,11 +29,13 @@ def camp(a):
     run, v = a
     for k in range(4):
         try:
-            r = omfiles.OmFileReader.from_fsspec(fs, f"openmeteo/data_run/{M}/{run:%Y/%m/%d/%H%M}Z/{v}.om"); nt = 15 if M == "ecmwf_ifs025" else 43
+            c, b = ia(f"https://openmeteo.s3.amazonaws.com/data_run/{M}/{run:%Y/%m/%d/%H%M}Z/{v}.om", 180)      # fișierul întreg: blocurile sunt pe un singur rând, citirea parțială cere zeci de mii de cereri
+            if c == 404: return v, None, "lipsă"
+            if c != 200: raise OSError(c)
+            tmp = tempfile.NamedTemporaryFile(suffix=".om"); tmp.write(b); tmp.flush(); r = omfiles.OmFileReader.from_path(tmp.name); nt = 15 if M == "ecmwf_ifs025" else 43
             if M.startswith("chmi"): ys, xs = slice(ACH[0], ACH[1]), slice(ACH[2], ACH[3])
             else: ys, xs, _, _ = grila(r.shape)
             o = r[ys, xs, 0:min(nt, r.shape[2])]; return v, np.asarray(o, np.float32), r.shape
-        except FileNotFoundError: return v, None, "lipsă"
         except Exception as e: er = repr(e)[:120]; time.sleep(2 * (k + 1))
     return v, None, er
 
@@ -44,7 +46,7 @@ for run in runs:
     s, b = ia(f"https://openmeteo.s3.amazonaws.com/data_run/{M}/{run:%Y/%m/%d/%H%M}Z/meta.json")
     if s != 200: print("MD|", M, run, "LIPSĂ rulare", s, flush=True); continue
     me = json.loads(b); o = {}; L = []; t0 = time.time()
-    with cf.ThreadPoolExecutor(12) as ex:
+    with cf.ThreadPoolExecutor(6) as ex:
         for v, a, sh in ex.map(camp, [(run, v) for v in VAR]):
             if a is None: L.append([v, str(sh)]); continue
             if M.startswith("chmi") and v != "precipitation": a = a[::2, ::2]
