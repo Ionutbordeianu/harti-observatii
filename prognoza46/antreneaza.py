@@ -28,7 +28,7 @@ def incarca():
     for p in P:
         z = np.load(p)
         for k in D: D[k].append(z[k])
-        nume, term, pla, plo = list(z["nume"]), list(z["term"]), z["pla"], z["plo"]
+        assert not D["t"][:-1] or list(z["nume"]) == nume; nume, term, pla, plo = list(z["nume"]), list(z["term"]), z["pla"], z["plo"]
     D = {k: np.concatenate(v) for k, v in D.items()}; D["X"] = D.pop("X" + VAR); return D, nume, term, pla, plo
 
 

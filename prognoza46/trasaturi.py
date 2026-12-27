@@ -185,8 +185,8 @@ def trasaturi(D, t, toate, sc, fss):
         else: f.update({a + n: nan for a in ("sat_or_", "sat_loc_") for n in ("m", "f", "v", "m2")})
         for k in "AIE": f["fss_" + k] = np.full(NP, np.nan if fss.get(k) is None else fss[k]); f["varsta_" + k] = np.full(NP, (t - R[k][0].run).total_seconds() / 3600 if R[k] else np.nan)
         hl = (t.hour + L + 2) % 24; f["ora_s"] = np.full(NP, np.sin(hl / 12 * np.pi)); f["ora_c"] = np.full(NP, np.cos(hl / 12 * np.pi)); f["L"] = np.full(NP, float(L))
-        if not NUME: NUME.extend(f)
-        assert list(f) == NUME, set(f) ^ set(NUME); X.append(np.stack([np.asarray(f[n], np.float64) for n in NUME], 1))
+        if not NUME: NUME.extend(sorted(f))                 # ordine fixă, aceeași în toate fișierele
+        assert sorted(f) == NUME, set(f) ^ set(NUME); X.append(np.stack([np.asarray(f[n], np.float64) for n in NUME], 1))
     return np.clip(np.stack(X), -6e4, 6e4).astype(np.float16)
 
 
