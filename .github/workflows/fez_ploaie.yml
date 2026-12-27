@@ -1,0 +1,18 @@
+name: Fezabilitate precipitații (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/fez_ploaie.yml]
+permissions:
+  contents: read
+jobs:
+  proba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy h5py tifffile imagecodecs
+      - run: python fez_ploaie.py
