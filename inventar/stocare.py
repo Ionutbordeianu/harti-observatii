@@ -2,7 +2,7 @@
 Se compară conținutul, nu numele: întâi SHA-256 pe fișier, apoi, pentru arhiva orară, zile.json și prognoze, valoare cu valoare."""
 import glob, hashlib, io, json, os, shutil, subprocess as sp, sys, zipfile, collections
 import numpy as np
-R = os.environ["GITHUB_REPOSITORY"]
+R = os.environ.get("GITHUB_REPOSITORY", "")
 S = lambda *a: print("IS|", *a, flush=True)
 def api(p): return json.loads(sp.run(["gh", "api", p], check=True, capture_output=True).stdout)
 def toate():
@@ -141,4 +141,4 @@ def ore():
     S("ORE în toate copiile", len(T), "absente din starea vie", sum(k not in v for k in T), "dintre ele cu ploaie orară cunoscută", sum(k not in v and json.loads(y)[4] is not None for k, y in T.items() if len(json.loads(y)) > 4))
     for i, (n, x) in V.items():
         if n == "copie_completa": S("ORE", i, len(x), "absente din copiile de evaluare", sum(k not in U for k in x), "absente din copii și din starea vie", sum(k not in U and k not in v for k in x))
-{"mici": mici, "complete": complete, "ore": ore}[sys.argv[1]]()
+if __name__ == "__main__": {"mici": mici, "complete": complete, "ore": ore}[sys.argv[1]]()

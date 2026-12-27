@@ -1,0 +1,30 @@
+name: Exemplarele păstrate, înainte de expirare (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/exemplare.yml]
+permissions:
+  contents: read
+  actions: read
+env: {GH_TOKEN: "${{ github.token }}", R: "${{ github.repository }}"}
+jobs:
+  prelungeste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          mkdir _e
+          for i in 17848242488 17867643365 16703601439 16703189846 16703613973 16706691188 16720302364 16719459905 16720038435 16723409268; do
+            gh api repos/$R/actions/artifacts/$i > m.json; n=$(jq -r .name m.json); d=$(jq -r .digest m.json); gh api repos/$R/actions/artifacts/$i/zip > _e/${n}_$i.zip
+            [ "sha256:$(sha256sum _e/${n}_$i.zip | cut -d' ' -f1)" = "$d" ] && echo "EX| $i $n $(stat -c %s _e/${n}_$i.zip) identic cu originalul" || { echo "EX| $i NEPOTRIVIT"; exit 1; }
+          done; cd _e; sha256sum *.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: exemplare_pastrate, path: _e, retention-days: 90, compression-level: 0, if-no-files-found: error}
+  verifica:
+    needs: prelungeste
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: exemplare_pastrate, path: e}
+      - run: cd e && sha256sum --quiet -c SHA256SUMS.txt && for z in *.zip; do unzip -tqq $z || exit 1; done && echo "EX| descărcate înapoi, $(ls *.zip | wc -l) arhive întregi"
+# 27.12.2026

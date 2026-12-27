@@ -1,0 +1,68 @@
+name: Arhiva permanentă a orelor (scrie numai pe ramura arhiva-ore)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/arhiva_ore.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency: {group: arhiva-ore, cancel-in-progress: false}
+env: {GH_TOKEN: "${{ github.token }}"}
+jobs:
+  construieste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions: {contents: write, actions: read}
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - run: mkdir acum && mv arhiva_orara.json acum/ && rm -rf radar_cache qpe radar radar_ore2 data rezultate_precipitatii drumuri_date drumuri inundatii
+      - uses: actions/checkout@v4
+        with: {path: _p, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy
+      - name: Ramura arhiva-ore, dacă există
+        run: |
+          git init -q _a; cd _a; git remote add origin https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git
+          if git ls-remote --exit-code -q origin refs/heads/arhiva-ore > /dev/null; then git fetch -q origin arhiva-ore && git checkout -q -b arhiva-ore FETCH_HEAD; else git checkout -q --orphan arhiva-ore; fi; ls
+      - run: python _p/inventar/ore_arhiva.py construieste _a
+      - name: Fără --force, numai pe arhiva-ore
+        run: |
+          cp _p/inventar/ARHIVA_ORE_README.md _a/README.md; cd _a; git config user.name nowcast; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -A; git diff --cached --quiet || git commit -qm "Arhiva orelor-stație, rularea $GITHUB_RUN_ID"; git push -q origin arhiva-ore:arhiva-ore; echo "OA| ramura arhiva-ore $(git rev-parse HEAD)"
+      - uses: actions/upload-artifact@v4
+        with: {name: arhiva_ore, path: "_a/*", retention-days: 90, if-no-files-found: error}
+  verifica:
+    needs: construieste
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _p, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {ref: arhiva-ore, path: _a, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy
+      - run: python _p/inventar/ore_arhiva.py verifica _a
+# 27.12.2026
