@@ -1,0 +1,81 @@
+name: Verificările din 27.12 (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/proba27.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a
+  WIS2_MOD: produse
+jobs:
+  stare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        p: [cumule_real, coloane]
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _cum, ref: cumule-ploaie, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, doar citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - run: |
+          rm -rf _main/.git; for x in qpe radar radar_cache data rezultate_precipitatii arhiva_orara.json; do [ -e "$x" ] && rm -rf "_main/$x" && mv "$x" _main/; done
+          cd _main && CUMULE=$GITHUB_WORKSPACE/_cum SHA_CUM=$(git -C $GITHUB_WORKSPACE/_cum rev-parse HEAD) python -u ../_proba/proba27/${{ matrix.p }}.py
+  surse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        p: [aladin, ecmwf, doc, palete, h40b, istoric]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy eccodes h5py tifffile imagecodecs; sudo apt-get -qq install -y poppler-utils >/dev/null
+      - run: python -u proba27/semantica.py ${{ matrix.p }}
+  li:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy h5py hdf5plugin "eumdac>=4"
+      - run: python -u proba27/li.py
+        env:
+          EUMETSAT_KEY: ${{ secrets.EUMETSAT_KEY }}
+          EUMETSAT_SECRET: ${{ secrets.EUMETSAT_SECRET }}
