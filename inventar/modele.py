@@ -94,5 +94,6 @@ def imgw():
                 if s == 200 and b[:4] == b"GRIB": citeste(b, f"IMGW {m} {run} +{h}"); break
             else: S("  nedescărcat", c, s, b[:100])
 import sys
-for f in (anm, chmi, ecmwf, dwd, imgw):
+if __name__ == "__main__":
+  for f in (anm, chmi, ecmwf, dwd, imgw):
     if f.__name__ in sys.argv[1:]: sigur(f)

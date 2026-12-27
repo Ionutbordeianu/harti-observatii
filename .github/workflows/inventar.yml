@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        p: ['modele.py anm', 'modele.py chmi', 'modele.py ecmwf', 'modele.py dwd', 'modele.py imgw', 'satelit.py', 'radar_statii.py', 'auxiliare.py']
+        p: ['runda2.py anm alaro', 'runda2.py radar_anm', 'runda2.py dwd', 'runda2.py lsa', 'runda2.py imgw', 'runda2.py chmi', 'runda2.py diverse']
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
