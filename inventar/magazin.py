@@ -11,9 +11,15 @@ def cur(e):
 S("secrete prezente", {k: bool(E(k)) for k in ("EUMETSAT_KEY", "EUMETSAT_SECRET", "EUMDAC_USER", "EUMDAC_PW", "EUMETSAT_USER", "EUMETSAT_PASSWORD")})
 ds = None
 for n, mk in (("v1", lambda: eumdac.AccessToken((E("EUMETSAT_KEY"), E("EUMETSAT_SECRET")), urls=v1_urls())), ("v2", lambda: OAuth2Token().set_credentials(Creds(E("EUMETSAT_USER") or E("EUMDAC_USER"), E("EUMETSAT_PASSWORD") or E("EUMDAC_PW"))))):
-    try: d = eumdac.DataStore(mk()); c = d.get_collection("EO:EUM:DAT:0681"); x = c.search(dtstart=datetime.now() - timedelta(hours=3), dtend=datetime.now()).first(); 
-        with x.open() as h_: h_.read(1024)
-        ds = d; S("autentificare", n, "merge"); break
+    try:
+        d = eumdac.DataStore(mk()); c = d.get_collection("EO:EUM:DAT:0681"); ok_ = False
+        for x, _ in zip(c.search(dtstart=datetime.now() - timedelta(hours=3), dtend=datetime.now()), range(6)):
+            try:
+                with x.open() as h_: h_.read(1024)
+                ok_ = True; break
+            except Exception as e: S("  produs refuzat", cur(e)[-140:])
+        S("autentificare", n, "merge și descarcă" if ok_ else "căutarea merge, descărcarea nu")
+        if ok_: ds = d; break
     except Exception as e: S("autentificare", n, cur(e))
 if ds:
     now = datetime.now(timezone.utc).replace(tzinfo=None)

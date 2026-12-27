@@ -24,3 +24,4 @@ jobs:
           EUMETSAT_USER: ${{ secrets.EUMETSAT_USER }}
           EUMETSAT_PASSWORD: ${{ secrets.EUMETSAT_PASSWORD }}
 # 2
+# 3
