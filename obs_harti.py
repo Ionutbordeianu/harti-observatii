@@ -36,6 +36,7 @@ import re
 import shutil
 import struct
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -66,9 +67,11 @@ EDR2 = "https://observations.meteogate.eu/collections/observations"
 EDR_LAG_H = 2                     # o variabilă e „în urmă” la o stație dacă ultima ei oră e mai veche de atât (ca în buletin.py)
 EDR_BUDGET_S = 300                # limita totală a citirii: după ea nu se mai cere nicio stație (server blocat); prima adresă are cel
                                   # mult jumătate, ca a doua să aibă timp și când prima răspunde foarte greu
-EDR_LISTA_S = 20                  # cât se așteaptă lista stațiilor de la o adresă (27.12.2026: serviciul oprit ținea conexiunea deschisă, 228 s la fiecare
-                                  # citire, de două ori pe oră). Când merge, lista și toate cele 158 de stații vin în 12–18 s (22–23.12.2026)
-EDR_REPEDE_S = 5                  # o eroare venită mai repede de atât poate fi trecătoare: lista se mai cere o dată
+EDR_LISTA_S = 20                  # termen TOTAL pentru lista stațiilor, la fiecare adresă: conectarea, citirea întregului răspuns, pauza și reîncercarea.
+                                  # 27.12.2026: serviciul oprit ținea conexiunea deschisă, 228 s la fiecare citire, de două ori pe oră. Când merge, lista
+                                  # și toate cele 158 de stații vin împreună în 12–18 s (22–23.12.2026)
+EDR_REPEDE_S = 5                  # o eroare venită mai repede de atât poate fi trecătoare: lista se mai cere o dată, în timpul rămas
+EDR_PAUZA_S = 3                   # pauza dinaintea reîncercării
 EDR_DIRECT = 16                   # până la atâtea stații cu lipsuri se cer direct la a doua adresă (obișnuit sunt 3–5 din 160:
                                   # Obârșia Lotrului închisă, Blaj și Zimnicea fără ploaie, verificat pe 21–24.12.2026)
 EDR_PROBE = 8                     # peste EDR_DIRECT: întâi atâtea stații, răspândite pe hartă; restul doar dacă a doua are ceva nou
@@ -228,15 +231,31 @@ def daily_csv(years):
 
 
 def edr_ids(base=EDR):
-    """{stație: (lon, lat)} pentru stațiile din România"""
-    url = base + "/locations?bbox=20.2,43.6,29.9,48.4"; t0 = time.monotonic()
-    try:
-        b = http(url, tries=1, timeout=EDR_LISTA_S)
-    except Exception as e:
-        if getattr(e, "code", None) in (400, 404) or time.monotonic() - t0 > EDR_REPEDE_S:
-            raise                                      # refuz clar sau server care nu răspunde: se trece la adresa următoare
-        time.sleep(3)
-        b = http(url, tries=1, timeout=EDR_LISTA_S)
+    """{stație: (lon, lat)} pentru stațiile din România, sau o eroare după cel mult EDR_LISTA_S secunde în total.
+       http() are limită numai pe fiecare citire din rețea: un server care trimite câte puțin o poate ocoli. De aceea lista se cere într-un fir
+       separat, iar aici se așteaptă până la termen; un fir întârziat se abandonează (este „daemon”, deci nu ține programul deschis) și
+       răspunsul lui nu se mai folosește"""
+    url = base + "/locations?bbox=20.2,43.6,29.9,48.4"; t0 = time.monotonic(); rez = []
+
+    def cere():
+        try:
+            try:
+                b = http(url, tries=1, timeout=EDR_LISTA_S)
+            except Exception as e:
+                trecut = time.monotonic() - t0; rest = EDR_LISTA_S - trecut - EDR_PAUZA_S
+                if getattr(e, "code", None) in (400, 404) or trecut > EDR_REPEDE_S or rest <= 0:
+                    raise                              # refuz clar sau server care nu răspunde: se trece la adresa următoare
+                time.sleep(EDR_PAUZA_S)
+                b = http(url, tries=1, timeout=rest)
+            rez.append((b, None))
+        except Exception as e:
+            rez.append((None, e))
+    fir = threading.Thread(target=cere, name="lista EUMETNET", daemon=True); fir.start(); fir.join(EDR_LISTA_S)
+    if not rez:
+        raise TimeoutError("lista nu a venit întreagă în %g s" % EDR_LISTA_S)
+    b, e = rez[0]
+    if e is not None:
+        raise e
     j = json.loads(b)
     out = {}
     for f in j["features"]:
