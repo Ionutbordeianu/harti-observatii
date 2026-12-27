@@ -1,6 +1,6 @@
 # Proba de șapte zile: dimensionarea infrastructurii
 
-27.12.2026, actualizat la 16:15. Proba **nu este pornită**: depozitul public trebuie creat de proprietar. Nimic nu este contractat. Obiectivul celor 134 de produse rămâne neschimbat.
+27.12.2026, actualizat la 16:15. **Proba a pornit la 27.12.2026, 16:30, și se oprește singură la 03.01.2027, 16:30** (ora României), în depozitul public `nowcast-proba`, commit 028d67d39b1f9aa60ed583fbb0fed9d6dfe692b6. Primele rulări: 52123262469, 52123265129, 52123556515. Nimic nu este contractat. Obiectivul celor 134 de produse rămâne neschimbat.
 
 ## 1. Ce trebuie să aflăm
 
