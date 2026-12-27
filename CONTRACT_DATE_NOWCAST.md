@@ -4,7 +4,9 @@
 
 ## Reguli comune
 
-- `null`, `NaN` sau −32767 înseamnă **lipsă**. Se afișează „lipsă”, niciodată 0.
+- `null`, `NaN` sau, în fișierele `.dat`, **−32768** înseamnă **lipsă**: punct nevăzut. Se afișează „lipsă”, niciodată 0.
+- În fișierele `.dat`, **−32767** înseamnă **fără ecou**: radarul vede punctul și nu detectează nimic. Se afișează „fără ecou”, nu „lipsă”. *(Corectat 27.12.2026: versiunea `7efd591` spunea greșit că −32767 înseamnă lipsă.)*
+- Pentru reflectivitate contează și clasa `cls`: 0 = fără ecou; 1 sau 2 = ecou nemeteorologic, exclus; 3 sau mai mult = precipitații. `radar.html` face deja aceste deosebiri.
 - Orele sunt UTC. Se afișează și ora României.
 - Vechimea se calculează din ora observației sau a emiterii, nu din `updated`, care este ora prelucrării.
 - Fiecare valoare arată sursa, ora și tipul: observat, prognozat sau estimat.
@@ -26,7 +28,7 @@ Prefix: `https://ionutbordeianu.github.io/harti-observatii/`
 
 ### Celule: `CELULE.cells[]`
 
-`id`, `lat`, `lon`, `area` (km²), `zmax` (dBZ), `vil` (kg/m²), `mesh` (**mm**; stratul de pe hartă folosește cm), `poh` (%), `et` (vârful ecourilor, km), `wg` (rafală estimată, km/h), `kmh`, `dir` (grade, direcția **spre care** se deplasează; `null` dacă stă pe loc), `contur` (`[lon, lat]`).
+`id`, `lat`, `lon`, `area` (km²), `zmax` (dBZ), `vil` (kg/m²), `mesh` (**mm**; stratul de pe hartă folosește cm), `poh` (%), `et` (vârful ecourilor, km), `wg` (rafală estimată, km/h), `kmh`, `dir` (grade, direcția **spre care** se deplasează; `null` dacă stă pe loc), `contur` (`[lon, lat]`). `wg` = 0 apare și când rafala nu s-a putut estima (VIL sub 10 kg/m²), deci nu trebuie citit ca „fără vânt”; corecția ține de infrastructură.
 
 - `hist`: `[ora, lat, lon, dBZ]`. **Numai reflectivitatea are istoric.** VIL, vârful, POH și MESH au doar valoarea curentă. Evoluția lor nu trebuie desenată până nu este furnizată.
 - `fc`: `[minute, lat, lon, raza de incertitudine în km]`, la 15–60 min. `cone` arată numărul de cazuri din spatele razei.
