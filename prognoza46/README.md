@@ -47,7 +47,7 @@ Toate intervalele de încredere ale ΔPOD includ zero, deci îmbunătățirea la
 
 ## De ce nu a reușit (analiză după validare)
 
-1. **Calibrare insuficientă.** Primul bloc a avut 15 zile de calibrare, aproape toate uscate: circa 300 de cazuri cu ploaie pe termen. B are alarme în plus mai ales în primele două blocuri (12–19.10).
+1. **Calibrare insuficientă.** Primul bloc a avut 15 zile de calibrare, aproape toate uscate: circa 300 de cazuri cu ploaie pe termen în punctele folosite la antrenare. B are alarme în plus mai ales în primele două blocuri (12–19.10).
 2. **La număr egal de alarme** B ar fi peste referință cu +11,5, +8,1 și +5,5 pp. Pragul este ales aici pe validare, deci cifra este optimistă și nu contează la acceptare.
 3. **Rulările mai noi ajută cel mai mult** (diferența A–B). Radarul la emitere ajută mai puțin. H40B nu aduce câștig măsurabil. Contribuția umidității, instabilității, ascendenței și norilor este vizibilă la formarea fără ecou, dar nedemonstrată statistic (`rezultate/ABLATIE.md`).
 
