@@ -17,7 +17,7 @@ const forecast = {issue:times[0],key:frames[0].key,leads:[10,20,30,360,480],w:{}
 const metadata = {
  'radar/frames.js':fixtureGeometry,'radar/mg_index.js':forecast,
  'data/stations.js':{st:[['15310','Galați',28.008,45.4353,0]],h:{'2026-12-27T06':{t:[-.5],pr:[.1],w:[10],g:[15],wd:[null]}}},
- 'radar/harta_ro.js':{judete:{features:[]},loc:[[28.008,45.4353,'Galați',305805,'m'],[27.9595,45.2652,'Brăila',212986,'m'],[27.7849,45.6474,'Pechea',11435,'c'],[27.727,45.502,'Piscu',4955,'c']]},
+ 'radar/harta_ro.js':{judete:{features:[]},loc:[[28.008,45.4353,'Galați',305805,'m'],[27.9595,45.2652,'Brăila',212986,'m'],[27.7849,45.6474,'Pechea',11435,'c'],[27.727,45.502,'Piscu',4955,'c'],[22.876,47.7928,'Satu Mare',102411,'m'],[27.6014,47.1585,'Iași',357192,'m'],[21.2087,45.7489,'Timișoara',333613,'m'],[28.6348,44.1598,'Constanța',319168,'m']]},
  'radar/avertizari.js':{w:[],updated:times[2]},
  'instabilitate/index.js':{issue:times[0],calibrat:{furtuna:true,grindina:false,vijelie:false}}
 };
@@ -66,10 +66,49 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   const settled=()=>pg.waitForFunction(()=>!/Încarc/.test($('status').textContent));
   const select=async name=>{await pg.getByRole('button',{name,exact:true}).click();await ready()};
   const text=id=>pg.locator('#'+id).textContent();
+  const findPlace=async (q,n)=>{
+   await pg.click('#localities');await pg.fill('#localityQuery',q);
+   await pg.locator('#localityResults button').filter({has:pg.getByText(n,{exact:true})}).first().click();
+  };
   const open=async()=>{await pg.goto('http://127.0.0.1:'+server.address().port);await settled()};
   const slide=async i=>{await pg.locator('#time').evaluate((e,i)=>{e.value=i;e.dispatchEvent(new Event('input'))},i);await ready()};
   const overflow=async()=>assert.equal(await pg.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
-  await open();await select('Celule');
+  await open();
+  // Zoomul inițial este național; alegerea altui strat păstrează zona și nivelul.
+  await pg.click('#plus');assert.deepEqual(await pg.evaluate(()=>center),await pg.evaluate(()=>national));
+  await pg.click('#country');
+  for(const [q,n] of [['satu mare','Satu Mare'],['iasi','Iași'],['timisoara','Timișoara'],['constanta','Constanța']]){
+   await findPlace(q,n);
+   const v=await pg.evaluate(()=>({center:[...center],zoom,point:[...point],name:$('place').textContent}));
+   assert.equal(v.name,n);assert.deepEqual(v.center,v.point);assert.ok(v.zoom>=4);
+   for(const layer of ['Radar','Ploaie 0–8 h','Stații','Celule','Radar']){
+    await select(layer);assert.deepEqual(await pg.evaluate(()=>[...center]),v.center);assert.equal(await pg.evaluate(()=>zoom),v.zoom);
+   }
+   assert.equal(await text('place'),n);
+  }
+  // Contururi: selecție separată, redare pe canvas, memorare și păstrare între produse.
+  const key='meteo.map.contours.v1',blackCyan={country:'#000000',county:'#00cfe8'};
+  await pg.click('#borderStyle');await pg.selectOption('#boundaryPreset','black-cyan');
+  await pg.check('#rememberBoundaries');await pg.click('#applyBoundaries');
+  assert.deepEqual(await pg.evaluate(()=>boundaryStyle),blackCyan);
+  assert.deepEqual(await pg.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),blackCyan);
+  for(const layer of ['Radar','Ploaie 0–8 h','Stații','Celule','Radar']){
+   await select(layer);assert.deepEqual(await pg.evaluate(()=>boundaryStyle),blackCyan);
+  }
+  await pg.selectOption('#overlay','ir');await pg.waitForFunction(()=>!!sat);
+  const strokes=await pg.evaluate(()=>{const a=[],fn=CanvasRenderingContext2D.prototype.stroke;try{CanvasRenderingContext2D.prototype.stroke=function(...args){a.push(this.strokeStyle);return fn.apply(this,args)};draw();return a}finally{CanvasRenderingContext2D.prototype.stroke=fn}});
+  assert.ok(strokes.includes('#000000'));assert.ok(strokes.includes('#00cfe8'));
+  await pg.selectOption('#overlay','');await pg.click('#borderStyle');
+  await pg.fill('#countryColor','#123456');await pg.fill('#countyColor','#a1b2c3');
+  await pg.click('#applyBoundaries');await open();
+  assert.deepEqual(await pg.evaluate(()=>boundaryStyle),{country:'#123456',county:'#a1b2c3'});
+  await pg.click('#borderStyle');assert.equal(await pg.locator('#rememberBoundaries').isChecked(),true);
+  assert.equal(await pg.inputValue('#boundaryPreset'),'custom');
+  await pg.click('#resetBoundaries');await pg.uncheck('#rememberBoundaries');
+  await pg.click('#applyBoundaries');assert.equal(await pg.evaluate(k=>localStorage.getItem(k),key),null);
+  await open();assert.deepEqual(await pg.evaluate(()=>boundaryStyle),{country:'#425f71',county:'#8b9ba4'});
+  await pg.click('#country');await findPlace('galati','Galați');await pg.click('#country');
+  await select('Celule');
   for(const id of ['value','mobileVal','details'])assert.match(await text(id),/Nicio celulă detectată/);
   assert.equal(await pg.locator('#cell').isDisabled(),true);await overflow();
   cellCase='missing';await open();await pg.getByRole('button',{name:'Celule',exact:true}).click();
@@ -111,14 +150,14 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   await pg.click('#plus');assert.equal(await pg.evaluate(()=>zoom),1.6);await pg.click('#minus');assert.equal(await pg.evaluate(()=>zoom),1);
   // Navigare: ancorare zoom, deplasare și revenire la România, fără schimbarea pixelului ales.
   const overview=await pg.evaluate(()=>visiblePlaceLabels.map(l=>l.name??l.n??l.label));assert.ok(!overview.includes('Piscu'));
-  await pg.click('#home');assert.equal(await pg.evaluate(()=>zoom),4);
+  await findPlace('galati','Galați');assert.equal(await pg.evaluate(()=>zoom),4);
   const nav=await pg.evaluate(()=>{
    const x=$('map').clientWidth*.55,y=$('map').clientHeight*.54,a=reverse(x,y),selectedPoint=[...point];
    zoomAt(1.6,[x,y]);const b=reverse(x,y),before=[...center];zoomAt(1,[x,y],[x+40,y+25]);
    return {anchor:Math.hypot(a[0]-b[0],a[1]-b[1]),moved:center[0]<before[0]&&center[1]>before[1],samePoint:JSON.stringify(point)===JSON.stringify(selectedPoint),smooth:$('map').getContext('2d').imageSmoothingEnabled};
   });
   assert.ok(nav.anchor<1e-8);assert.ok(nav.moved);assert.ok(nav.samePoint);assert.equal(nav.smooth,false);
-  await pg.click('#home');await pg.click('#plus');await pg.click('#plus');
+  await findPlace('galati','Galați');await pg.click('#plus');await pg.click('#plus');
   const localNames=await pg.evaluate(()=>visiblePlaceLabels);
   assert.ok(localNames.some(l=>l.pop<30000));assert.ok(localNames.some(l=>l.name==='Galați'));
   for(let i=0;i<localNames.length;i++)for(let j=i+1;j<localNames.length;j++){
@@ -182,7 +221,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   assert.match(await text('value'),/1,2 mm\/h/);
   failMetadata=false;await pg.waitForFunction(()=>$('freshness').hidden);
   assert.deepEqual(errors,[]);await overflow();
-  console.log(name+': OK — B1–B4, fullscreenchange, cache plafonat și reîmprospătare; suite inițiale: celule 0/lipsă/active, praguri, dBZ, simboluri, sincronizare, animații radar și prognoză, fără depășire orizontală sau erori JS');
+  console.log(name+': OK — zoom național, căutare, contururi/persistență, B1–B4, fullscreenchange, cache plafonat și reîmprospătare; suite inițiale: celule 0/lipsă/active, praguri, dBZ, simboluri, sincronizare, animații radar și prognoză, fără depășire orizontală sau erori JS');
   await cx.close();
  }
  }finally{await browser.close();server.close()}

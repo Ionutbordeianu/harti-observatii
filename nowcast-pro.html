@@ -161,6 +161,35 @@ aside section:first-child>small:first-child{font-size:11px;letter-spacing:1.1px;
  #legend span{gap:3px}
 }
 
+
+#localityDialog{width:min(440px,calc(100% - 24px));max-height:85dvh;margin:auto;padding:16px;border:1px solid #c9d5db;border-radius:10px;background:#fff;color:var(--ink);box-shadow:0 12px 36px #16334529;overflow:auto}
+#localityDialog::backdrop{background:#243b4b55}
+.localityHeader{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:8px}
+.localityHeader h2{font-size:19px;margin:0;font-weight:650}
+#closeLocalities{font-size:23px;min-width:40px;padding:2px 8px}
+#localityDialog label{display:block;color:var(--muted);font-size:13px;font-weight:600;margin-bottom:5px}
+#localityQuery{width:100%;height:44px;font:inherit;padding:9px 10px;border:1px solid #b8c9d0;border-radius:6px;color:var(--ink);background:#fff}
+#localityCount{margin:8px 0;color:var(--muted);font-size:12px}
+#localityResults{display:grid;gap:3px;max-height:46dvh;overflow:auto;overscroll-behavior:contain}
+#localityResults button{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;width:100%;border:0;border-bottom:1px solid #e4eaed;border-radius:3px;padding:8px 6px;min-height:44px}
+#localityResults small{font-size:11px;flex-shrink:0;white-space:nowrap}
+@media(max-width:360px){.tools button{padding-inline:7px}.tools .icon-button{width:34px}}
+
+
+#boundaryDialog{width:min(440px,calc(100% - 24px));max-height:85dvh;margin:auto;padding:16px;border:1px solid #c9d5db;border-radius:10px;background:#fff;color:var(--ink);box-shadow:0 12px 36px #16334529;overflow:auto}
+#boundaryDialog::backdrop{background:#243b4b28}
+#boundaryDialog label{font-size:14px;color:var(--ink);font-weight:550}
+#boundaryPreset{display:block;width:100%;margin:5px 0 12px}
+.boundaryColorRow{display:grid;grid-template-columns:1fr 54px 75px;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #e4eaed}
+.boundaryColorRow input{width:50px;height:34px;padding:2px;border:1px solid var(--line);border-radius:5px;background:white;cursor:pointer}
+.boundaryColorRow code{font-size:12px;color:var(--muted)}
+.boundaryRemember{display:flex;align-items:center;gap:8px;margin-top:12px;line-height:1.35}
+.boundaryRemember input{width:18px;height:18px;flex:none;accent-color:var(--teal)}
+#boundaryPersistence{margin:8px 0 12px;font-size:12px}
+.boundaryActions{display:flex;justify-content:space-between;gap:10px}
+#applyBoundaries{background:var(--teal);color:white;border-color:var(--teal)}
+@media(max-width:360px){.tools{left:7px;right:7px}.tools .icon-button{width:33px}.tools button{padding-inline:7px}}
+
 </style>
 <header><strong><svg class="logo" aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="8" opacity=".55"/><path d="M16 16V2a14 14 0 0 1 11.46 5.96Z" fill="currentColor" stroke="none" opacity=".22"/><path d="M16 16 27.46 7.96"/><circle cx="16" cy="16" r="2" fill="currentColor"/><circle cx="10" cy="22" r="1.8" fill="currentColor" stroke="white" stroke-width=".8"/></svg> NOWCAST <em>PRO</em> <small>2.0 · TEST</small></strong><span id="brand">România &nbsp; / &nbsp; Monitorizare meteo</span><div class="row"><small id="status" role="status">Încarc datele…</small><button id="reload" onclick="refreshData()">↻ Reîncarcă</button></div></header>
 <main><article>
@@ -168,9 +197,22 @@ aside section:first-child>small:first-child{font-size:11px;letter-spacing:1.1px;
 <div id="strip"><select id="overlay" aria-label="Suprapunere EUMETSAT"><option value="">+ Satelit</option><option value="ir">Infraroșu</option><option value="li">Fulgere LI</option><option value="rdt">Furtuni RDT</option></select>
 <select id="layout" aria-label="Mod de comparare" disabled><option value="over">Suprapus</option><option value="split">Compară</option></select>
 <label>Opacitate<input id="opacity" type="range" min="0" max="100" value="65" disabled></label></div></div>
-<div id="freshness" role="status" hidden></div><small id="satInfo" role="status"></small><div id="geo"><canvas id="map" tabindex="0" aria-label="Hartă interactivă. Zoom cu rotița, gestul cu două degete sau butoanele. Trage harta pentru deplasare. Alege și din listele de stații și celule."></canvas>
-<div class="tools"><div><button id="country">România</button><button id="home">Galați</button></div><div><button id="plus" class="icon-button" aria-label="Apropie" title="Apropie"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M7.5 10.5h6M10.5 7.5v6M15.5 15.5l4.5 4.5"/></svg></button><button id="minus" class="icon-button" aria-label="Depărtează" title="Depărtează"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M7.5 10.5h6M15.5 15.5l4.5 4.5"/></svg></button><button id="expand" class="icon-button" aria-label="Ecran complet" title="Ecran complet"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="expandPath" d="M9 3H3v6M15 3h6v6M21 15v6h-6M3 15v6h6"/></svg></button></div></div>
-<div id="satState" hidden></div><div id="fullscreenFreshness" hidden></div><input type="range" min="5" max="95" value="50" hidden id="split" aria-label="Separator hărți"><div id="legend"></div></div>
+<div id="freshness" role="status" hidden></div><small id="satInfo" role="status"></small><div id="geo"><canvas id="map" tabindex="0" aria-label="Hartă interactivă a României. Zoom cu rotița, cu două degete sau butoanele. Trage harta pentru deplasare. Caută o localitate din toată țara."></canvas>
+<div class="tools"><div><button id="country" title="Revino la întreaga țară">România</button><button id="localities" title="Caută o localitate din România" aria-haspopup="dialog">Localități</button></div><div><button id="borderStyle" class="icon-button" aria-label="Culori contururi" title="Culori contururi" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2" fill="white"/><circle cx="16" cy="12" r="2" fill="white"/><circle cx="10" cy="19" r="2" fill="white"/></svg></button><button id="plus" class="icon-button" aria-label="Apropie" title="Apropie"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M7.5 10.5h6M10.5 7.5v6M15.5 15.5l4.5 4.5"/></svg></button><button id="minus" class="icon-button" aria-label="Depărtează" title="Depărtează"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M7.5 10.5h6M15.5 15.5l4.5 4.5"/></svg></button><button id="expand" class="icon-button" aria-label="Ecran complet" title="Ecran complet"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="expandPath" d="M9 3H3v6M15 3h6v6M21 15v6h-6M3 15v6h6"/></svg></button></div></div>
+<dialog id="localityDialog" aria-labelledby="localityTitle">
+<div class="localityHeader"><h2 id="localityTitle">Localități din România</h2><button id="closeLocalities" aria-label="Închide">×</button></div>
+<label for="localityQuery">Caută după nume</label><input id="localityQuery" type="search" placeholder="Ex. Satu Mare, Iași, Măcin" autocomplete="off" spellcheck="false">
+<p id="localityCount" role="status"></p><div id="localityResults" aria-label="Rezultatele căutării"></div>
+</dialog>
+<dialog id="boundaryDialog" aria-labelledby="boundaryTitle">
+<div class="localityHeader"><h2 id="boundaryTitle">Culorile contururilor</h2><button id="closeBoundaries" aria-label="Închide setările de contur">×</button></div>
+<label for="boundaryPreset">Variantă</label>
+<select id="boundaryPreset"><option value="neutral">Grafit · gri discret</option><option value="black-cyan">Negru · cyan</option><option value="black-gray">Negru · gri</option><option value="white-cyan">Alb · cyan</option><option value="white-gold">Alb · galben</option><option value="black-white">Negru · alb</option><option value="custom">Personalizat</option></select>
+<div class="boundaryColorRow"><label for="countryColor">Contur România</label><input id="countryColor" type="color" value="#425f71"><code id="countryHex"></code></div>
+<div class="boundaryColorRow"><label for="countyColor">Contur județe</label><input id="countyColor" type="color" value="#8b9ba4"><code id="countyHex"></code></div>
+<label class="boundaryRemember"><input id="rememberBoundaries" type="checkbox"> Păstrează culorile pentru vizitele viitoare</label>
+<p id="boundaryPersistence" role="status"></p><div class="boundaryActions"><button id="resetBoundaries">Implicit</button><button id="applyBoundaries">Gata</button></div>
+</dialog><div id="satState" hidden></div><div id="fullscreenFreshness" hidden></div><input type="range" min="5" max="95" value="50" hidden id="split" aria-label="Separator hărți"><div id="legend"></div></div>
 <div id="mobile"><span id="mobileName"></span><b id="mobileVal"></b></div><div id="timeline">
 <div class="row"><b id="product"></b><small id="when"></small></div>
 <div id="scrub"><button id="prev" aria-label="Anterior">‹</button><button id="play" aria-label="Redă">▶︎</button><input type="range" min="0" max="0" value="0" id="time" aria-label="Termenul afișat"><button id="next" aria-label="Următor">›</button></div>
@@ -306,8 +348,22 @@ function legend(m){
  });
 }
 const home=[28.008,45.4353],national=[24.96,45.9];
+let gridPoint=home,gridPlace='Galați',zoomTarget=null;
 let S,M,O,C,R,A,I,mode=0,steps=[],center=national,point=home,zoom=1,field=null,img=null,gridData=null,project,reverse,markers=[],seq=0,cache,mg,mgKey,reference,obs,hr,selected=-1,loadedRadarKey=null;
-function choose(p,label){point=p;txt('place',label);if(zoom>1)center=p;draw()}
+function choose(p,label,recenter=true){
+ point=p;txt('place',label);
+ if(mode<4){gridPoint=p;gridPlace=label;zoomTarget=p}
+ if(recenter&&zoom>1)center=p;draw();
+}
+function nearestStation(p){
+ const cos=Math.cos(p[1]*Math.PI/180);let best=-1,min=Infinity;
+ for(const [i,s] of (O?.st||[]).entries()){
+  if(!good(s[2])||!good(s[3]))continue;
+  const d=((s[2]-p[0])*cos)**2+(s[3]-p[1])**2;
+  if(d<min){min=d;best=i}
+ }
+ return best;
+}
 function station(i){
  const s=O.st[i];if(!s)return;
  $('station').value=i;$('data').replaceChildren();
@@ -377,6 +433,54 @@ function boundaries(){
  return outline={land,counties,border,source:R};
 }
 let visiblePlaceLabels=[];
+// Preferință comună pentru toate straturile acestui prototip; cheia e stabilă pentru integrarea ulterioară în portal.
+const BOUNDARY_KEY='meteo.map.contours.v1';
+const boundaryPresets={
+ neutral:{country:'#425f71',county:'#8b9ba4'},
+ 'black-cyan':{country:'#000000',county:'#00cfe8'},
+ 'black-gray':{country:'#000000',county:'#8b9ba4'},
+ 'white-cyan':{country:'#ffffff',county:'#00e5ff'},
+ 'white-gold':{country:'#ffffff',county:'#ffd400'},
+ 'black-white':{country:'#000000',county:'#ffffff'}
+};
+const hexColor=v=>typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v);
+function readBoundaryPreference(){
+ try{const x=JSON.parse(localStorage.getItem(BOUNDARY_KEY)||'null');
+  if(x&&hexColor(x.country)&&hexColor(x.county))return {country:x.country.toLowerCase(),county:x.county.toLowerCase()}
+ }catch(e){}return null;
+}
+const storedBoundary=readBoundaryPreference();
+let boundaryStyle=storedBoundary||{...boundaryPresets.neutral},rememberBoundary=!!storedBoundary;
+function presetName(){
+ return Object.keys(boundaryPresets).find(k=>boundaryPresets[k].country===boundaryStyle.country&&boundaryPresets[k].county===boundaryStyle.county)||'custom';
+}
+function syncBoundaryControls(){
+ $('boundaryPreset').value=presetName();$('countryColor').value=boundaryStyle.country;$('countyColor').value=boundaryStyle.county;
+ txt('countryHex',boundaryStyle.country.toUpperCase());txt('countyHex',boundaryStyle.county.toUpperCase());$('rememberBoundaries').checked=rememberBoundary;
+}
+function persistBoundary(){
+ try{
+  if(rememberBoundary){localStorage.setItem(BOUNDARY_KEY,JSON.stringify(boundaryStyle));txt('boundaryPersistence','Salvată în acest browser. Se păstrează la următoarea vizită.')}
+  else{localStorage.removeItem(BOUNDARY_KEY);txt('boundaryPersistence','Setare temporară pentru această vizită.')}
+ }catch(e){txt('boundaryPersistence','Browserul nu permite salvarea. Culorile rămân valabile în această pagină.')}
+}
+function changeBoundary(style){
+ if(!style||!hexColor(style.country)||!hexColor(style.county))return;
+ boundaryStyle={country:style.country.toLowerCase(),county:style.county.toLowerCase()};
+ syncBoundaryControls();persistBoundary();draw();
+}
+function haloFor(c){
+ const [r,g,b]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
+ return .2126*r+.7152*g+.0722*b>160?'#122c3d88':'#ffffffae';
+}
+$('borderStyle').onclick=()=>{syncBoundaryControls();persistBoundary();$('boundaryDialog').showModal()};
+$('closeBoundaries').onclick=$('applyBoundaries').onclick=()=>$('boundaryDialog').close();
+$('boundaryPreset').onchange=e=>{if(boundaryPresets[e.target.value])changeBoundary(boundaryPresets[e.target.value])};
+$('countryColor').oninput=e=>changeBoundary({...boundaryStyle,country:e.target.value});
+$('countyColor').oninput=e=>changeBoundary({...boundaryStyle,county:e.target.value});
+$('rememberBoundaries').onchange=e=>{rememberBoundary=e.target.checked;persistBoundary()};
+$('resetBoundaries').onclick=()=>changeBoundary(boundaryPresets.neutral);
+window.addEventListener('storage',e=>{if(e.key===BOUNDARY_KEY){const v=readBoundaryPreference();rememberBoundary=!!v;boundaryStyle=v||{...boundaryPresets.neutral};syncBoundaryControls();draw()}});
 function draw(){
  const cv=$('map'),w=cv.clientWidth,h=cv.clientHeight,d=Math.min(devicePixelRatio,2);
  cv.width=w*d;cv.height=h*d;const ctx=cv.getContext('2d');ctx.scale(d,d);
@@ -400,8 +504,8 @@ function draw(){
  compare(ctx,w,h);
  const inside=shape(counties),outside=shape(border);
  const stroke=(p,c,n)=>{ctx.strokeStyle=c;ctx.lineWidth=n;ctx.stroke(p)};
- stroke(inside,'#ffffff8c',2);stroke(inside,'#435f7099',zoom>3?1.05:.85);
- stroke(outside,'#ffffffbf',3.3);stroke(outside,'#425f71',w<550?1.25:1.55);
+ stroke(inside,haloFor(boundaryStyle.county),2.2);stroke(inside,boundaryStyle.county,zoom>3?1.1:.95);
+ stroke(outside,haloFor(boundaryStyle.country),3.7);stroke(outside,boundaryStyle.country,w<550?1.45:1.8);
  function label(x,y,t,col='#1c3444',size=13,weight=500){
   ctx.font=weight+' '+size+'px Arial, sans-serif';ctx.lineWidth=3.5;ctx.strokeStyle='#fffffff2';ctx.strokeText(t,x,y);ctx.fillStyle=col;ctx.fillText(t,x,y);
  }
@@ -438,10 +542,11 @@ function draw(){
  }
  if(mode!==4){
   // Aceleași trepte de populație ca pe harta radar. Un nivel în plus dublează scara.
-  const level=6.2+Math.log2(zoom),minPop=level>=8.9?3000:level>=8.4?5000:level>=7.8?10000:level>=7.3?20000:level>=6.8?50000:level>=6.4?100000:150000;
+  const level=6.2+Math.log2(zoom),minPop=zoom>=11.5?0:zoom>=9?1500:level>=8.9?3000:level>=8.4?5000:level>=7.8?10000:level>=7.3?20000:level>=6.8?50000:level>=6.4?100000:150000;
   for(const l of R?.loc||[]){
-   const [,,name,pop]=l;if(pop<minPop)continue;
+   const [,,name,pop]=l;
    const [x,y]=project(l),highlight=hasPoint&&Math.hypot(x-px,y-py)<7;
+   if(pop<minPop&&!highlight)continue;
    const size=(pop>=150000?14:pop>=50000?13:12)+(w<550?-1:0)+Math.min(3,Math.floor(Math.log2(zoom)));
    placeName(x,y,name,pop,size,highlight||pop>=1000000?700:500,highlight);
   }
@@ -486,16 +591,15 @@ function setTimeline(m,index){
  t.value=index===undefined?(m===0?t.max:m<=3?futureIndex(steps):0):Math.max(0,Math.min(+t.max,index));
 }
 function select(m){
- pause();
- if(m<4&&mode>=4){point=home;txt('place','Galați')}
+ pause();const priorMode=mode;
+ if(m<4&&mode>=4){point=gridPoint;txt('place',gridPlace)}
  mode=m;[...$('modes').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===m));
  setTimeline(m);
  txt('first',m===0?'Istoric':steps.length?'+'+steps[0]+' min':'');txt('last',m===0?'Ultimul cadru':steps.length?'+8 h':'');
  txt('product',names[m]+' · '+units[m]);
  legend(m);
- if(m===4&&O?.st?.length){const s=O.st[+$('station').value];point=s.slice(2,4);txt('place',s[1])}
+ if(m===4&&O?.st?.length){if(priorMode!==4){const i=nearestStation(zoom>1?center:gridPoint);if(i>=0)station(i)}const s=O.st[+$('station').value];point=s.slice(2,4);txt('place',s[1])}
  if(m===5){const c=C?.cells?.[selected];point=c?[c.lon,c.lat]:national;txt('place',c?'Celula '+c.id:'Celule convective')}
- if(zoom>1&&m>=4)center=point;
  show();
 }
 async function show(){
@@ -541,19 +645,49 @@ function pickStation(i){station(i);const s=O.st[i];choose(s.slice(2,4),s[1])}
 function pickCell(i){const c=C?.cells?.[i];if(!c)return;cell(i);choose([c.lon,c.lat],'Celula '+c.id)}
 function pickMapPoint(x,y){
  if(mode>=4){const a=markers.map(([mx,my,i])=>[Math.hypot(x-mx,y-my),i]).sort((a,b)=>a[0]-b[0])[0];if(a&&a[0]<22)(mode===4?pickStation:pickCell)(a[1]);return}
- const p=reverse(x,y);point=p;txt('place',p[1].toFixed(3)+'° N · '+p[0].toFixed(3)+'° E');draw();
+ const p=reverse(x,y);choose(p,p[1].toFixed(3)+'° N · '+p[0].toFixed(3)+'° E',false);
 }
-$('country').onclick=()=>{zoom=1;center=national;draw()};
-$('home').onclick=()=>{zoom=4;if(mode===5)select(0);if(mode===4&&gal>=0)pickStation(gal);else if(mode===4){select(0);choose(home,'Galați')}else choose(home,'Galați')};
+$('country').onclick=()=>{zoom=1;center=national;zoomTarget=null;draw()};
+// Căutare națională din catalogul de localități al hărții existente. Fără geocodare sau date inventate.
+const normalizePlace=name=>name.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('ro').trim().replace(/[-\s]+/g,' ');
+const shortcuts=['București','Cluj-Napoca','Satu Mare','Timișoara','Iași','Constanța','Craiova','Galați'];
+let localityCatalog=[],localitySource;
+function catalog(){
+ if(localitySource!==R){localitySource=R;localityCatalog=(R?.loc||[]).filter(l=>good(l[0])&&good(l[1])&&typeof l[2]==='string').map(l=>({lon:l[0],lat:l[1],name:l[2],pop:l[3],key:normalizePlace(l[2])}))}
+ return localityCatalog;
+}
+function gotoLocality(l){
+ const p=[l.lon,l.lat];
+ zoom=Math.max(4,zoom);center=p;zoomTarget=p;gridPoint=p;gridPlace=l.name;
+ if(mode<4){point=p;txt('place',l.name)}
+ if(mode===4){const i=nearestStation(p);if(i>=0){station(i);point=O.st[i].slice(2,4);txt('place',O.st[i][1])}}
+ // La stații se selectează stația reală cea mai apropiată, la celule rămâne selecția exactă.
+ $('localityDialog').close();draw();
+}
+function renderLocalities(){
+ const q=normalizePlace($('localityQuery').value),all=catalog();let list;
+ if(q)list=all.filter(l=>l.key.includes(q)).sort((a,b)=>(b.key===q)-(a.key===q)||b.key.startsWith(q)-a.key.startsWith(q)||b.pop-a.pop||a.name.localeCompare(b.name,'ro'));
+ else list=shortcuts.map(name=>all.find(l=>l.name===name)).filter(Boolean);
+ const result=$('localityResults');result.replaceChildren();
+ txt('localityCount',!all.length?'Catalogul localităților nu este disponibil. Zoomul pe hartă rămâne activ.':q?list.length+' rezultate'+(list.length>50?' · primele 50 afișate':''):all.length.toLocaleString('ro-RO')+' localități disponibile · alegeri rapide');
+ for(const l of list.slice(0,50)){
+  const b=document.createElement('button'),name=document.createElement('span'),coord=document.createElement('small');b.type='button';name.textContent=l.name;coord.textContent=l.lat.toFixed(3)+'° N · '+l.lon.toFixed(3)+'° E';b.append(name,coord);b.addEventListener('click',()=>gotoLocality(l));result.append(b);
+ }
+}
+$('localities').onclick=()=>{ $('localityQuery').value='';renderLocalities();$('localityDialog').showModal();$('localityQuery').focus() };
+$('closeLocalities').onclick=()=>$('localityDialog').close();
+$('localityQuery').oninput=renderLocalities;
+$('localityQuery').onkeydown=e=>{if(e.key==='Enter'){const b=$('localityResults').querySelector('button');if(b){e.preventDefault();b.click()}}};
+
 function scale(f){
  const old=zoom;zoom=Math.max(1,Math.min(12,zoom*f));
- if(zoom===1)center=national;else if(old===1)center=point;
+ if(zoom===1){center=national;zoomTarget=null}else if(old===1&&zoomTarget)center=zoomTarget;
  draw();
 }
 // Zoom ancorat în punctul indicat și deplasare. Proiecția rămâne cea a grilei ANM.
 function zoomAt(f,from,to=from){
  const prev=zoom,next=Math.max(1,Math.min(12,prev*f));
- if(next===1){zoom=1;center=national;draw();return}
+ if(next===1){zoom=1;center=national;zoomTarget=null;draw();return}
  const a=reverse(...from),b=reverse(...to),ratio=next/prev;
  center=[a[0]-(b[0]-center[0])/ratio,a[1]-(b[1]-center[1])/ratio];zoom=next;draw();
 }
@@ -604,7 +738,7 @@ mapCanvas.addEventListener('keydown',e=>{
 });
 $('plus').onclick=()=>scale(1.6);$('minus').onclick=()=>scale(1/1.6);
 $('station').onchange=e=>{if(mode===5)select(4);pickStation(+e.target.value)};
-$('cell').onchange=e=>{pickCell(+e.target.value);select(5)};
+$('cell').onchange=e=>{if(mode!==5)select(5);pickCell(+e.target.value)};
 $('time').oninput=()=>{pause();show()};window.onresize=draw;
 [...$('modes').children].forEach((b,i)=>b.onclick=()=>select(i));
 let gal=-1;
@@ -681,6 +815,7 @@ async function refreshData(){
   const changed=next.map((v,i)=>JSON.stringify(v)!==JSON.stringify(old[i]));
   if(changed[1]&&next[1]?.key!==M?.key){mg=null;mgKey=null}
   [S,M,O,C,R,A,I]=next;
+  if(changed[4]&&$('localityDialog').open)renderLocalities();
   if(!initialized){
    initialized=true;populatePanels(stationID,cellID);select(M&&S?1:0);
   }else{
@@ -692,8 +827,8 @@ async function refreshData(){
     if(oldMode===0&&!wasLatest){const i=timelineSteps(0).findIndex(f=>f.key===oldStep?.key);if(i>=0)index=i}
     else if(oldMode>=1&&oldMode<=3&&old[1]?.key===M?.key){const i=timelineSteps(oldMode).indexOf(oldStep);if(i>=0)index=i}
     setTimeline(oldMode,index);
-    if(oldMode===4&&O?.st?.length){const st=O.st[+$('station').value];point=st.slice(2,4);txt('place',st[1]);if(zoom>1)center=point}
-    if(oldMode===5){const c=C?.cells?.[selected];point=c?[c.lon,c.lat]:national;txt('place',c?'Celula '+c.id:'Celule convective');if(zoom>1)center=point}
+    if(oldMode===4&&O?.st?.length){const st=O.st[+$('station').value];point=st.slice(2,4);txt('place',st[1]);}
+    if(oldMode===5){const c=C?.cells?.[selected];point=c?[c.lon,c.lat]:national;txt('place',c?'Celula '+c.id:'Celule convective');}
     show();
    }
   }
