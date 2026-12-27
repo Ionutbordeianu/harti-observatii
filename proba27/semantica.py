@@ -1,12 +1,13 @@
 import bz2, sys, os, hashlib, subprocess, tempfile, base64; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "inventar"))
 from comun import *; import numpy as np, eccodes as ec
-def mesaje(raw):
+def mesaje(raw, geo=None):
     with tempfile.TemporaryFile() as f:
         f.write(raw); f.seek(0)
         while (g := ec.codes_grib_new_from_file(f)):
-            G = lambda k: ec.codes_get(g, k) if ec.codes_is_defined(g, k) else None; v = ec.codes_get_values(g); la, lo = (ec.codes_get_array(g, k) for k in ("latitudes", "longitudes")); yield G, v, la, np.where(lo > 180, lo - 360, lo); ec.codes_release(g)
+            G = lambda k: ec.codes_get(g, k) if ec.codes_is_defined(g, k) else None; v = ec.codes_get_values(g); la, lo = geo if geo else tuple(ec.codes_get_array(g, k) for k in ("latitudes", "longitudes")); geo = (la, np.where(lo > 180, lo - 360, lo)); yield G, v, *geo; ec.codes_release(g)
 RO = lambda la, lo: (la > 43.6) & (la < 48.3) & (lo > 20.2) & (lo < 29.8)
 def aladin():
+    geo = None
     R = "https://opendata.chmi.cz/meteorology/weather/nwp_aladin/"
     for u in (R, "https://opendata.chmi.cz/meteorology/weather/", R + "Lambert_2.3km/"): S("CHMI", u, [x for x in leg(u)[1] if not x.startswith(("/", ".."))][:30])
     for x in [x for x in leg(R)[1] if re.search(r"\.(txt|md|html?|csv|json|pdf)$", x, re.I)]:
@@ -15,9 +16,9 @@ def aladin():
         t = b.decode("utf8", "replace"); [S("     ", l.strip()[:300]) for l in t.splitlines() if re.search(r"PREC|RAIN|NEIGE|SNOW|accum|kumul|úhrn|srážk|CAPE|RAF|gust|náraz", l, re.I)][:60]
     t = leg(R + "Lambert_2.3km/00/")[2]; F = re.findall(r'href="(ALADLAMB4opendata_(\d{10})_([A-Z0-9_]+)\.grb\.bz2)"', t); run = max(f[1] for f in F); N = sorted({f[2] for f in F if f[1] == run}); S("rulare", run, "CAPE/convecție", [n for n in N if re.search("CAPE|CIN|CIEN|FLASH", n)], "PREC", [n for n in N if re.search("PREC|RAIN|NEIGE|SNOW|GRAUP", n)])
     D = {}
-    for p in [n for n in N if re.search(r"^SURFPREC_TOTAL$|^SURFRAINFALL$|^SURFSNOWFALL$|^SURFGRAUPEL|^CLSU_RAF|CAPE", n)]:
+    for p in [n for n in N if re.search(r"^SURFPREC_TOTAL$|^SURFRAINFALL$|CAPE", n)]:
         b = ia(R + "Lambert_2.3km/00/" + "ALADLAMB4opendata_%s_%s.grb.bz2" % (run, p), 300)[2]; X = []; st = []
-        for G, v, la, lo in mesaje(bz2.decompress(b)): k = RO(la, lo); X.append(np.where(v[k] > 9e3, np.nan, v[k]) if "CAPE" not in p else v[k]); st.append(int(G("step") if G("step") is not None else len(st))); hd = {q: G(q) for q in ("name", "shortName", "parameterName", "units", "stepType", "typeOfStatisticalProcessing", "discipline", "parameterCategory", "parameterNumber", "indicatorOfParameter", "table2Version", "typeOfLevel", "level", "bitsPerValue", "binaryScaleFactor", "decimalScaleFactor")}
+        for G, v, la, lo in mesaje(bz2.decompress(b), geo): geo = (la, lo); k = RO(la, lo); X.append(np.where(v[k] > 9e3, np.nan, v[k]) if "CAPE" not in p else v[k]); st.append(int(G("step") if G("step") is not None else len(st))); hd = {q: G(q) for q in ("name", "shortName", "parameterName", "units", "stepType", "typeOfStatisticalProcessing", "discipline", "parameterCategory", "parameterNumber", "indicatorOfParameter", "table2Version", "typeOfLevel", "level", "bitsPerValue", "binaryScaleFactor", "decimalScaleFactor")}
         X = np.array(X); D[p] = X; S("ALADIN", p, "sha256", hashlib.sha256(b).hexdigest()[:16], X.shape, "termene", st[0], st[1], "…", st[-1], hd)
         if re.search("PREC|RAIN|SNOW|GRAUP", p):
             d = np.diff(X, axis=0); w = X[-1] > .1; q = np.array([2. ** (hd["binaryScaleFactor"] or 0) / 10 ** (hd["decimalScaleFactor"] or 0)]); S("   pe CELULĂ în România: celule", X.shape[1], "| celule care scad vreodată", int((d < 0).any(0).sum()), "| cea mai mare scădere", float(d.min()), "pas de împachetare ~", float(q[0]), "| scăderi peste 0,01 mm:", int((d < -.01).any(0).sum()))
