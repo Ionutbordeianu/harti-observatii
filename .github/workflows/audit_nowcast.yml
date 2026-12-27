@@ -8,12 +8,12 @@ permissions:
 jobs:
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/checkout@v4
-        with: {ref: c3a10dc025544fcdd7914e8f47278f6105b05b8c, path: _ui, persist-credentials: false}
+        with: {ref: 04bd7c9c8e13fab0db21f66674655998e516f055, path: _ui, persist-credentials: false}
       - uses: actions/checkout@v4
         with: {ref: gh-pages, path: _acum, persist-credentials: false}
       - uses: actions/checkout@v4
@@ -23,6 +23,8 @@ jobs:
       - run: npm install --no-save --ignore-scripts --prefix /tmp/pw playwright@1.62.1 >/dev/null
       - name: Testele ChatGPT, neschimbate
         run: cd _ui && NODE_PATH=/tmp/pw/node_modules CHROME=$(which google-chrome) node tests/nowcast-pro-ui.cjs 2>&1 | sed 's/^/GPT| /'
+      - name: Memoria
+        run: NODE_PATH=/tmp/pw/node_modules CHROME=$(which google-chrome) node audit_memorie.cjs _acum 3 0 _ui/nowcast-pro.html
       - name: Testele proprii
         run: mkdir poze; NODE_PATH=/tmp/pw/node_modules CHROME=$(which google-chrome) node audit_nowcast.cjs _ui/nowcast-pro.html _acum _celule poze
       - uses: actions/upload-artifact@v4
