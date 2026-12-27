@@ -18,20 +18,20 @@ $env:PATH = "$Lucru\bin;$env:PATH"; Add-Type -AssemblyName System.IO.Compression
 function Ok($ce, $da) { $script:n++; if ($da) { Write-Host "OK   $ce" } else { $script:rele++; Write-Host "RAU  $ce"; if ($script:iesire) { $script:iesire | ForEach-Object { Write-Host "       | $_" } } } }
 function Zip($p, $f) { $s = [IO.File]::Create($p); $z = New-Object IO.Compression.ZipArchive $s, ([IO.Compression.ZipArchiveMode]::Create); foreach ($q in $f) { $e = $z.CreateEntry($q[0], 'NoCompression').Open(); $e.Write($q[1], 0, $q[1].Length); $e.Close() }; $z.Dispose(); $s.Close() }
 function B($t) { ,[Text.Encoding]::UTF8.GetBytes($t) }
-function H([byte[]]$b) { ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b)) -replace '-', '').ToLower() }
+function Suma([byte[]]$b) { ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b)) -replace '-', '').ToLower() }
 function Alt($n, $s) { $b = New-Object byte[] $n; (New-Object Random $s).NextBytes($b); ,$b }
 function Nou($nume) { $script:F = "$Lucru\$nume.fals"; $script:A = "$Lucru\$nume arhiva"; New-Item -ItemType Directory -Force $F | Out-Null; $env:FALS = $F; $script:L = @() }
 function Pune($id, $nume, $f, $expira = '2027-03-01T00:00:00Z', $expirat = $false) {
-    Zip "$F\$id.zip" $f; $b = [IO.File]::ReadAllBytes("$F\$id.zip"); $script:L += [pscustomobject]@{ id = $id; name = $nume; size_in_bytes = $b.Length; digest = "sha256:$(H $b)"; expired = $expirat; created_at = '2026-12-25T10:00:00Z'; expires_at = $expira; workflow_run = @{ id = 7 } }; Lista }
+    Zip "$F\$id.zip" $f; $b = [IO.File]::ReadAllBytes("$F\$id.zip"); $script:L += [pscustomobject]@{ id = $id; name = $nume; size_in_bytes = $b.Length; digest = "sha256:$(Suma $b)"; expired = $expirat; created_at = '2026-12-25T10:00:00Z'; expires_at = $expira; workflow_run = @{ id = 7 } }; Lista }
 function Lista { [IO.File]::WriteAllText("$F\lista.json", (@{ artifacts = @($script:L) } | ConvertTo-Json -Depth 5)) }
 function Ruleaza { $script:iesire = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$Aici\arhiva_e.ps1" -Dosar $A @args 2>&1 | ForEach-Object { "$_" }); $script:cod = $LASTEXITCODE }
 function Registru { (Get-Content -Raw -Encoding UTF8 "$A\REGISTRU.json" | ConvertFrom-Json).artefacte }
 function Rand($id) { @(Registru | Where-Object { $_.artefact -eq "$id" })[0] }
-function Man($f) { ,@('SHA256SUMS.txt', (B ((($f | ForEach-Object { "$(H $_[1])  $($_[0])" }) -join "`n") + "`n"))) }
+function Mani($f) { ,@('SHA256SUMS.txt', (B ((($f | ForEach-Object { "$(Suma $_[1])  $($_[0])" }) -join "`n") + "`n"))) }
 function Amprenta($d) { if (Test-Path $d) { (Get-ChildItem $d -Recurse -Force | Sort-Object FullName | ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" }) -join "`n" } else { 'absent' } }
 $unu = @(, @('a.txt', (B 'unu'))); $doi = @(@('a.txt', (B 'unu')), @('d/b.txt', (B 'doi')))
 
-Nou 'baza'; Pune 101 'copie_evaluare' ($doi + (Man $doi)); Pune 102 'poze' $unu '2027-01-08T00:00:00Z'; Pune 103 'github-pages' $unu
+Nou 'baza'; Pune 101 'copie_evaluare' ($doi + (Mani $doi)); Pune 102 'poze' $unu '2027-01-08T00:00:00Z'; Pune 103 'github-pages' $unu
 Ruleaza -NumaiInventar; Ok 'NumaiInventar nu creeaza nimic' ((Amprenta $A) -eq 'absent' -and $cod -eq 1)
 Ruleaza; $x = Rand 101; Ok 'aduce tot, verifica, iese cu 0' ($cod -eq 0 -and $x.local -eq 'sha bun' -and $x.manifest_intern -eq 'componente bune: 2' -and $x.restaurare -eq 'neprobata' -and @(Registru).Count -eq 2)
 Ok 'expira mai devreme, vine primul; pozele nu sunt excluse' (((Get-Content "$F\apeluri.txt" | Select-String '/zip')[0] -match '/102/') -and (Rand 102).local -eq 'sha bun')
@@ -40,15 +40,15 @@ $i = Amprenta $A; Ruleaza -NumaiInventar; Ok 'NumaiInventar nu schimba nimic int
 Set-Content "$A\al_meu.txt" 'personal'; $z = @(Get-Content "$F\apeluri.txt" | Select-String '/zip').Count; Ruleaza; Ok 'a doua oara nu mai descarca; fisierul strain ramane' (@(Get-Content "$F\apeluri.txt" | Select-String '/zip').Count -eq $z -and (Get-Content "$A\al_meu.txt") -eq 'personal' -and ($iesire -join ' ') -match 'straine, neatinse: 1')
 $script:L = @($script:L | Where-Object { $_.id -ne 102 }); $script:L[0].expired = $true; Lista; Ruleaza -NumaiNume 'altceva'; $x = Rand 102; $c = Import-Csv "$A\INVENTAR.csv"
 Ok 'disparut si expirat pe GitHub, rulare cu filtru: dovada ramane' ($cod -eq 0 -and $x.github -eq 'disparut' -and $x.local -eq 'sha bun' -and (Rand 101).github -eq 'expirat' -and @($c).Count -eq 2 -and @($x.istoric).Count -ge 3)
-$p = "$A\$($x.cale)"; $b = [IO.File]::ReadAllBytes($p); $b[20] = $b[20] -bxor 1; [IO.File]::WriteAllBytes($p, $b); Ruleaza; Ok 'fisier local stricat, disparut de pe GitHub: GOL, fisierul neatins' ($cod -eq 1 -and (Rand 102).local -eq 'NEPOTRIVIT' -and (H ([IO.File]::ReadAllBytes($p))) -eq (H $b) -and ($iesire -join ' ') -match 'GOL: poze 102')
+$p = "$A\$($x.cale)"; $b = [IO.File]::ReadAllBytes($p); $b[20] = $b[20] -bxor 1; [IO.File]::WriteAllBytes($p, $b); Ruleaza; Ok 'fisier local stricat, disparut de pe GitHub: GOL, fisierul neatins' ($cod -eq 1 -and (Rand 102).local -eq 'NEPOTRIVIT' -and (Suma ([IO.File]::ReadAllBytes($p))) -eq (Suma $b) -and ($iesire -join ' ') -match 'GOL: poze 102')
 $r = [IO.File]::ReadAllBytes("$A\REGISTRU.json"); [IO.File]::WriteAllText("$A\REGISTRU.json", '{"schema":1,'); $i = Amprenta $A; Ruleaza; Ok 'registru stricat: se opreste, nimic scris' ($cod -eq 6 -and (Amprenta $A) -eq $i)
 $j = [Text.Encoding]::UTF8.GetString($r) | ConvertFrom-Json; $j.artefacte = @($j.artefacte)[0..0]; [IO.File]::WriteAllText("$A\REGISTRU.json", ($j | ConvertTo-Json -Depth 8)); Ruleaza; Ok 'registru cu randuri pierdute: se opreste' ($cod -eq 6)
 $j = [Text.Encoding]::UTF8.GetString($r) | ConvertFrom-Json; $j.artefacte[0].cale = '..\..\x_1.zip'; [IO.File]::WriteAllText("$A\REGISTRU.json", ($j | ConvertTo-Json -Depth 8)); Ruleaza; Ok 'registru cu cale in afara arhivei: se opreste' ($cod -eq 6)
 [IO.File]::WriteAllBytes("$A\REGISTRU.json", $r); New-Item -ItemType File "$F\cade" | Out-Null; $i = Amprenta $A; Ruleaza; Ok 'GitHub nu raspunde: nimic scris, nimic declarat disparut' ($cod -eq 4 -and (Amprenta $A) -eq $i)
 
 Nou 'manifest'; $v = B 'unu'
-Pune 201 'gol' ($unu + , @('SHA256SUMS.txt', (B "`n"))); Pune 202 'lipsa' ($unu + (Man $doi)); Pune 203 'inplus' ($doi + (Man $unu)); Pune 204 'gresit' (@(, @('a.txt', (B 'alt'))) + (Man $unu)); Pune 205 'repetat' ($unu + , @('SHA256SUMS.txt', (B "$(H $v)  a.txt`n$(H $v)  a.txt`n")))
-Pune 206 'linie' ($unu + , @('SHA256SUMS.txt', (B "$(H $v)  a.txt`nabc`n"))); Pune 207 'cale' ($unu + , @('SHA256SUMS.txt', (B "$(H $v)  ../a.txt`n"))); Pune 208 'dublu_in_zip' (@(@('a.txt', $v), @('a.txt', $v)) + (Man $unu))
+Pune 201 'gol' ($unu + , @('SHA256SUMS.txt', (B "`n"))); Pune 202 'lipsa' ($unu + (Mani $doi)); Pune 203 'inplus' ($doi + (Mani $unu)); Pune 204 'gresit' (@(, @('a.txt', (B 'alt'))) + (Mani $unu)); Pune 205 'repetat' ($unu + , @('SHA256SUMS.txt', (B "$(Suma $v)  a.txt`n$(Suma $v)  a.txt`n")))
+Pune 206 'linie' ($unu + , @('SHA256SUMS.txt', (B "$(Suma $v)  a.txt`nabc`n"))); Pune 207 'cale' ($unu + , @('SHA256SUMS.txt', (B "$(Suma $v)  ../a.txt`n"))); Pune 208 'dublu_in_zip' (@(@('a.txt', $v), @('a.txt', $v)) + (Mani $unu))
 Ruleaza; $m = 201..208 | ForEach-Object { (Rand $_).manifest_intern }; $script:iesire += $m; Ok 'manifest gol, incomplet, in plus, nepotrivit, repetat, nevalid, cale straina, nume repetat' ($cod -eq 1 -and $m[0] -eq 'manifest gol' -and $m[1] -like 'incomplet: lipseste*' -and $m[2] -like 'incomplet:*nu este in manifest' -and $m[3] -like 'nepotrivit*' -and $m[4] -like 'manifest cu nume repetat*' -and $m[5] -eq 'manifest cu linii nevalide' -and $m[6] -like 'manifest cu cale nepermisa*' -and $m[7] -like 'nume repetat in arhiva*')
 
 Nou 'nume'; Pune 301 '..\..\afara' $unu; Pune 302 'CON' $unu; Pune 303 'a b&calc' $unu; Pune 304 'punct.' $unu; Ruleaza; Ok 'nume neobisnuite: raman in arhiva' ($cod -eq 0 -and @(Get-ChildItem "$A\_alt_nume" -Filter *.zip).Count -eq 4 -and @(Get-ChildItem $A -Directory).Count -eq 1)
@@ -57,7 +57,7 @@ Nou 'reluare'; $mare = @(, @('m.bin', (Alt 3000000 1))); Pune 401 'm' $mare; [IO
 Ok 'intrerupere: reia cu Range de la octetul ajuns' ($cod -eq 0 -and $ap.Count -eq 2 -and $ap[1] -match 'bytes=1000000-' -and (Rand 401).local -eq 'sha bun' -and @(Get-ChildItem $A -Recurse -Filter *.part).Count -eq 0)
 foreach ($t in @(@('farareluare', 'Range ignorat'), @('', 'inceput stricat'))) {
     Nou "part$($t[0])"; Pune 402 'm' $mare; if ($t[0]) { [IO.File]::WriteAllText("$F\402.mod", $t[0]) }; $s = $script:L[0].digest.Substring(7); New-Item -ItemType Directory "$A\m" | Out-Null; $o = [IO.File]::ReadAllBytes("$F\402.zip"); $q = New-Object byte[] 500000; if ($t[0]) { [Array]::Copy($o, $q, 500000) }
-    [IO.File]::WriteAllBytes("$A\m\20261225_402.zip.$($s.Substring(0, 12)).part", $q); Ruleaza; Ok "$($t[1]): o ia de la zero si termina corect" ($cod -eq 0 -and (Rand 402).local -eq 'sha bun' -and (H ([IO.File]::ReadAllBytes("$A\m\20261225_402.zip"))) -eq $s) }
+    [IO.File]::WriteAllBytes("$A\m\20261225_402.zip.$($s.Substring(0, 12)).part", $q); Ruleaza; Ok "$($t[1]): o ia de la zero si termina corect" ($cod -eq 0 -and (Rand 402).local -eq 'sha bun' -and (Suma ([IO.File]::ReadAllBytes("$A\m\20261225_402.zip"))) -eq $s) }
 Nou 'preamare'; Pune 403 'm' $mare; [IO.File]::WriteAllText("$F\403.mod", 'mare'); Ruleaza; Ok 'raspuns mai mare decat anuntat: oprit, nimic acceptat' ($cod -eq 1 -and (Rand 403).local -eq 'lipseste' -and (Get-ChildItem $A -Recurse -Filter *.part).Length -eq 0)
 
 Nou 'limita'; Pune 501 'a' @(, @('m', (Alt 20000000 1))) '2027-01-01T00:00:00Z'; Pune 502 'b' @(, @('m', (Alt 20000000 2))) '2027-02-01T00:00:00Z'; Ruleaza -Limita 6e7 -Curatare 4e7 -Avertizare 1e7
