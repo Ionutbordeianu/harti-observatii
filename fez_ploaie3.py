@@ -13,7 +13,7 @@ def cov(t, bb=BB): return ia(W + "".join("&subset=" + P.quote(q, safe="(),") for
 def gri(b):
     with tifffile.TiffFile(io.BytesIO(b)) as tf: p = tf.pages[0]; a = tf.asarray(); g = {t.name: t.value for t in p.tags.values()}
     a = np.moveaxis(a, -1, 0) if a.ndim == 3 and a.shape[-1] < 8 else a; return a, g
-x = ia("https://view.eumetsat.int/geoserver/mtg_fd/h40b/ows?service=WMS&version=1.3.0&request=GetCapabilities")[2].decode(); end = dt.datetime.fromisoformat(re.search(r'<Dimension name="time"[^>]*>([^<]*)<', x).group(1).strip().split("/")[1].replace("Z", "+00:00")); S("ultimul H40B", end, "acum", dt.datetime.now(UTC).isoformat()[:19])
+x = ia("https://view.eumetsat.int/geoserver/mtg_fd/h40b/ows?service=WMS&version=1.3.0&request=GetCapabilities")[2].decode(); end = dt.datetime.fromisoformat(re.search(r'<Dimension name="time"[^>]*>([^<]*)<', x).group(1).strip().split("/")[1].replace("Z", "+00:00")); g = {}; S("ultimul H40B", end, "acum", dt.datetime.now(UTC).isoformat()[:19])
 s, h, b, d = cov(end); S("GetCoverage", s, len(b), "%.1f s" % d, {k: v for k, v in h.items() if k in ("content-type", "warning", "access-control-allow-origin", "x-rate-limit-limit", "content-disposition")}, b[:250] if s != 200 else "")
 if s == 200:
     a, g = gri(b); S("grilă", a.shape, a.dtype, {k: v for k, v in g.items() if k.startswith(("Model", "Geo", "GDAL"))})
@@ -24,30 +24,13 @@ st = json.loads((lambda t: t[t.index("=") + 1:].strip().rstrip(";"))(ia("https:/
 F = zi(HH[-1]);
 if F > end - dt.timedelta(minutes=0): F = end.replace(minute=0)
 T = [F - dt.timedelta(minutes=10 * i) for i in range(1, 433)]
-def una(t):
-    for k in range(3):
-        s, h, b, d = cov(t)
-        if s == 200 and b[:2] in (b"II", b"MM"): return t, gri(b)[0].astype("f4"), h.get("warning"), d
-        time.sleep(1)
-    return t, None, re.sub("<[^>]+>", " ", b[:500].decode("latin1"))[:120], d
-t0 = time.time()
-with ThreadPoolExecutor(4) as ex: R = {t: (a, w, d) for t, a, w, d in ex.map(una, T)}
-lips = sorted(t for t in T if R[t][0] is None); S("H40B 72 h până la", F, "termene", len(T), "primite", len(T) - len(lips), "lipsă", [str(t)[5:16] for t in lips][:30], "avertismente", sum(R[t][1] is not None for t in T if R[t][0] is not None), "%.0f s în total" % (time.time() - t0))
-bune = {t: R[t][0] for t in T if R[t][0] is not None}; ident = sum(np.array_equal(bune[t], bune[t - dt.timedelta(minutes=10)]) for t in bune if t - dt.timedelta(minutes=10) in bune); S("termene identice cu cel dinainte", ident)
-mz = lambda a: np.where(a[0] < -90, np.nan, a[0]); S("pixeli lipsă (−99), pe termen: max", max(int((a[0] < -90).sum()) for a in bune.values()), "calitate mediană", [float(np.median(a[1])) for a in list(bune.values())[:6]], "calitate sub 50 (%)", round(100 * np.mean([np.mean(a[1] < 50) for a in bune.values()])))
-sh = next(iter(bune.values())).shape; sx, sy = g["ModelPixelScaleTag"][:2]; x0, y0 = g["ModelTiepointTag"][3:5]
-ci = np.clip(((LO - x0) / sx).astype(int), 0, sh[2] - 1); cj = np.clip(((y0 - LA) / sy).astype(int), 0, sh[1] - 1)
-def sat(he, n):
-    ts = [he - dt.timedelta(minutes=10 * i) for i in range(1, 6 * n + 1)]; A = [mz(bune[t]) for t in ts if t in bune]; return (np.sum(A, 0) / 6 if len(A) == len(ts) else None), len(A), len(ts)
 def sco(o, f):
     k = np.isfinite(o) & np.isfinite(f); o, f = o[k], f[k]; r = {"n": int(k.sum()), "obs_medie": round(float(o.mean()), 2), "produs_mediu": round(float(f.mean()), 2), "MAE": round(float(abs(o - f).mean()), 2), "r": round(float(np.corrcoef(o, f)[0, 1]), 2) if o.std() > 0 and f.std() > 0 else None}
     for p in (.5, 1, 5, 10):
         a_, b_ = o >= p, f >= p; H, M, X = int((a_ & b_).sum()), int((a_ & ~b_).sum()), int((~a_ & b_).sum()); r["≥%g" % p] = "H%d M%d F%d CSI %s" % (H, M, X, round(H / (H + M + X), 2) if H + M + X else "—")
     return r
 for n in (1, 3, 6, 12, 24, 48, 72):
-    i1 = HH.index(F.strftime("%Y-%m-%dT%H")); w = G[max(0, i1 - n + 1):i1 + 1]; c = np.isfinite(w).all(0) if len(w) == n else np.zeros(len(LO), bool); o = np.where(c, w.sum(0), np.nan); A, na, nt = sat(F, n); S("CUMUL", n, "h | stații cu toate orele:", int(c.sum()), "din", len(LO), "| cu ≥ 90 % din ore:", int((np.isfinite(w).mean(0) >= .9).sum()), "| H40B", na, "/", nt, sco(o, A[cj, ci]) if A is not None and c.any() else "")
-# ziua cu cea mai multă ploaie din fereastră
-su = [np.nansum(G[i - 23:i + 1]) for i in range(23, len(HH))]; i = 23 + int(np.argmax(su)); w = G[i - 23:i + 1]; o = np.where(np.isfinite(w).all(0), w.sum(0), np.nan); A, na, nt = sat(zi(HH[i]), 24); S("24 h cele mai ploioase, până la", HH[i], na, nt, sco(o, A[cj, ci]) if A is not None else "")
+    i1 = HH.index(F.strftime("%Y-%m-%dT%H")); w = G[max(0, i1 - n + 1):i1 + 1]; S("PLUVIOMETRE", n, "h | toate orele:", int(np.isfinite(w).all(0).sum()), "| ≥ 90 % din ore:", int((np.isfinite(w).mean(0) >= .9).sum()), "din", len(LO), "| ore în fereastră", len(w), "/", n)
 # radarul ANM publicat
 def rgd(u):
     b = gzip.decompress(ia(u)[2]); n = struct.unpack("<I", b[4:8])[0]; j = json.loads(b[8:8 + n]); o = 8 + n; D = {}
@@ -79,3 +62,28 @@ if op:
         ts = [F - dt.timedelta(hours=k) for k in range(n)]; i = HH.index(F.strftime("%Y-%m-%dT%H")); w = G[i - n + 1:i + 1]; o = np.where(np.isfinite(w).all(0), w.sum(0), np.nan)
         if all(t in op for t in ts): S("OPERA", n, "h", sco(o, np.sum([op[t][oi, oj] for t in ts], 0)))
         else: S("OPERA", n, "h incomplet", sum(t in op for t in ts))
+
+def una(t):
+    for k in range(3):
+        s, h, b, d = cov(t)
+        if s == 200 and b[:2] in (b"II", b"MM"): return t, gri(b)[0].astype("f4"), h.get("warning"), d
+        time.sleep(1)
+    return t, None, re.sub("<[^>]+>", " ", b[:500].decode("latin1"))[:120], d
+for nume, bb in (("România", BB), ("România", BB), ("1° × 1°", (45, 46, 27, 28)), ("România", BB), ("0,2°", (45.4, 45.6, 27.9, 28.1))): t_ = T[7]; s, h, b, d = cov(t_, bb); T = T[1:]; S("VITEZA WCS", nume, t_, s, len(b), "%.1f s" % d)
+T = [F - dt.timedelta(minutes=10 * i) for i in range(1, 433)]; t0 = time.time(); R = {}
+with ThreadPoolExecutor(6) as ex:
+    def una_(t): return una(t) if time.time() - t0 < 780 else (t, None, 'nemaicerut', 0)
+    for t, a, w, d in ex.map(una_, T): R[t] = (a, w, d); print("FZ|D", str(t)[5:16], "%.1f" % d, a is not None, flush=True) if len(R) % 12 == 0 else None
+T = [t for t in T if R[t][1] != 'nemaicerut']
+lips = sorted(t for t in T if R[t][0] is None); S("H40B 72 h până la", F, "termene", len(T), "primite", len(T) - len(lips), "lipsă", [str(t)[5:16] for t in lips][:30], "avertismente", sum(R[t][1] is not None for t in T if R[t][0] is not None), "%.0f s în total" % (time.time() - t0))
+bune = {t: R[t][0] for t in T if R[t][0] is not None}; ident = sum(np.array_equal(bune[t], bune[t - dt.timedelta(minutes=10)]) for t in bune if t - dt.timedelta(minutes=10) in bune); S("termene identice cu cel dinainte", ident)
+mz = lambda a: np.where(a[0] < -90, np.nan, a[0]); S("pixeli lipsă (−99), pe termen: max", max(int((a[0] < -90).sum()) for a in bune.values()), "calitate mediană", [float(np.median(a[1])) for a in list(bune.values())[:6]], "calitate sub 50 (%)", round(100 * np.mean([np.mean(a[1] < 50) for a in bune.values()])))
+sh = next(iter(bune.values())).shape; sx, sy = g["ModelPixelScaleTag"][:2]; x0, y0 = g["ModelTiepointTag"][3:5]
+ci = np.clip(((LO - x0) / sx).astype(int), 0, sh[2] - 1); cj = np.clip(((y0 - LA) / sy).astype(int), 0, sh[1] - 1)
+def sat(he, n):
+    ts = [he - dt.timedelta(minutes=10 * i) for i in range(1, 6 * n + 1)]; A = [mz(bune[t]) for t in ts if t in bune]; return (np.sum(A, 0) / 6 if len(A) == len(ts) else None), len(A), len(ts)
+T_ = len(T) // 6
+for n in [n for n in (1, 3, 6, 12, 24, 48, 72) if n <= T_]:
+    i1 = HH.index(F.strftime("%Y-%m-%dT%H")); w = G[max(0, i1 - n + 1):i1 + 1]; c = np.isfinite(w).all(0) if len(w) == n else np.zeros(len(LO), bool); o = np.where(c, w.sum(0), np.nan); A, na, nt = sat(F, n); S("CUMUL", n, "h | stații cu toate orele:", int(c.sum()), "din", len(LO), "| cu ≥ 90 % din ore:", int((np.isfinite(w).mean(0) >= .9).sum()), "| H40B", na, "/", nt, sco(o, A[cj, ci]) if A is not None and c.any() else "")
+# ziua cu cea mai multă ploaie din fereastră
+su = [np.nansum(G[i - 23:i + 1]) for i in range(23, len(HH))]; i = 23 + int(np.argmax(su)); w = G[i - 23:i + 1]; o = np.where(np.isfinite(w).all(0), w.sum(0), np.nan); A, na, nt = sat(zi(HH[i]), 24); S("24 h cele mai ploioase, până la", HH[i], na, nt, sco(o, A[cj, ci]) if A is not None else "")
