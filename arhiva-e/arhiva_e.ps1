@@ -12,7 +12,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 function Gb($x) { '{0:N2} GB' -f ($x / 1e9) }
 function Disc { New-Object IO.DriveInfo ([IO.Path]::GetPathRoot([IO.Path]::GetFullPath($Dosar))) }
 function Ocupat { $s = [double]0; Get-ChildItem -LiteralPath $Dosar -Recurse -File -Force | ForEach-Object { $s += $_.Length }; $s }      # cu tot cu fisierele .part
-function Loc { [Math]::Max(0, [Math]::Min($Limita - (Ocupat), (Disc).AvailableFreeSpace - $Liber)) }
+function Loc { [Math]::Max([double]0, [Math]::Min([double]($Limita - (Ocupat)), [double]((Disc).AvailableFreeSpace - $Liber))) }
 function Sha($p) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLower() }
 function Intern($p) {      # sumele din interiorul arhivei
     $z = [IO.Compression.ZipFile]::OpenRead($p)

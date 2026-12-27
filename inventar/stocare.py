@@ -124,4 +124,21 @@ def complete():
     if os.path.isdir("acum"):
         A = fis("acum"); X = {sha(q) for q in A.values()}; o = valori("acum/arhiva_orara.json")
         for i in ids: S("FAȚĂ DE STAREA DE ACUM", i, "octeți absenți", sum(b for h, b in M[i].values() if h not in X), "arhiva orară", compara(ORA[i, "arhiva_orara.json"], o))
-{"mici": mici, "complete": complete}[sys.argv[1]]()
+def ore():
+    """orele-stație originale: ce există numai în copii, fiindcă arhiva vie păstrează o fereastră mobilă"""
+    A = [a for a in toate() if a["name"] in ("copie_evaluare", "copie_completa")]; V = {}
+    for a in sorted(A, key=lambda a: (a["name"], a["created_at"])):
+        if a["id"] in (17835077627, 17917533330, 17918866233, 17919248985): continue
+        adu(a, "c"); 
+        if a["name"] == "copie_completa": sp.run("zstd -dcq c/stare.tar.zst | tar x -C c arhiva_orara.json", shell=True, check=True)
+        V[a["id"]] = (a["name"], valori("c/arhiva_orara.json")); shutil.rmtree("c")
+    v = valori("acum/arhiva_orara.json"); U = {}; dif = 0
+    for n, x in V.values():
+        if n == "copie_evaluare":
+            for k, y in x.items(): dif += k in U and U[k] != y; U[k] = y
+    T = {k: y for _, x in V.values() for k, y in x.items()}
+    S("ORE vie", len(v), min(k[1] for k in v), max(k[1] for k in v)); S("ORE în copiile de evaluare", len(U), min(k[1] for k in U), max(k[1] for k in U), "contradicții", dif)
+    S("ORE în toate copiile", len(T), "absente din starea vie", sum(k not in v for k in T), "dintre ele cu ploaie orară cunoscută", sum(k not in v and json.loads(y)[4] is not None for k, y in T.items() if len(json.loads(y)) > 4))
+    for i, (n, x) in V.items():
+        if n == "copie_completa": S("ORE", i, len(x), "absente din copiile de evaluare", sum(k not in U for k in x), "absente din copii și din starea vie", sum(k not in U and k not in v for k in x))
+{"mici": mici, "complete": complete, "ore": ore}[sys.argv[1]]()

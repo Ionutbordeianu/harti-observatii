@@ -34,3 +34,4 @@ jobs:
           echo IS### 8 o copie completa & %P% -Dosar "D:\a b\D" -NumaiNume copie_completa -Liber 1e9 -Limita 4e9 & call echo IS cod %%ERRORLEVEL%%
           type "D:\a b\D\INVENTAR.csv" & type "D:\a b\A\al_meu.txt" & dir /s "D:\a b" | findstr /c:"File(s)"
           exit 0
+# 2
