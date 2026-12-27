@@ -1,0 +1,289 @@
+{
+ "exemplu": true,
+ "sursa": "data/stations.js, stații ANM",
+ "sfarsit": "2026-12-27T08:00Z",
+ "tip": "observat",
+ "unitate": "mm",
+ "statii": [
+  {
+   "id": "0-20000-0-15000",
+   "nume": "Dărăbani",
+   "lon": 26.573499,
+   "lat": 48.194898,
+   "cumul": [
+    {
+     "interval_h": 1,
+     "mm": 0.0,
+     "ore_valide": 1,
+     "ore_cerute": 1,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 3,
+     "mm": 0.0,
+     "ore_valide": 3,
+     "ore_cerute": 3,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 6,
+     "mm": 0.0,
+     "ore_valide": 6,
+     "ore_cerute": 6,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 12,
+     "mm": 0.0,
+     "ore_valide": 12,
+     "ore_cerute": 12,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 24,
+     "mm": null,
+     "ore_valide": 22,
+     "ore_cerute": 24,
+     "minim_cunoscut_mm": 0.0,
+     "stare": "incomplet"
+    },
+    {
+     "interval_h": 72,
+     "mm": null,
+     "ore_valide": 65,
+     "ore_cerute": 72,
+     "minim_cunoscut_mm": 0.6,
+     "stare": "incomplet"
+    }
+   ]
+  },
+  {
+   "id": "0-20000-0-15004",
+   "nume": "Sighetul Marmației",
+   "lon": 23.904296,
+   "lat": 47.93932,
+   "cumul": [
+    {
+     "interval_h": 1,
+     "mm": 0.0,
+     "ore_valide": 1,
+     "ore_cerute": 1,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 3,
+     "mm": 0.0,
+     "ore_valide": 3,
+     "ore_cerute": 3,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 6,
+     "mm": 0.0,
+     "ore_valide": 6,
+     "ore_cerute": 6,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 12,
+     "mm": 0.0,
+     "ore_valide": 12,
+     "ore_cerute": 12,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 24,
+     "mm": 0.0,
+     "ore_valide": 24,
+     "ore_cerute": 24,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 72,
+     "mm": 0.0,
+     "ore_valide": 72,
+     "ore_cerute": 72,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    }
+   ]
+  },
+  {
+   "id": "0-20000-0-15197",
+   "nume": "Bârlad",
+   "lon": 27.644449,
+   "lat": 46.233069,
+   "cumul": [
+    {
+     "interval_h": 1,
+     "mm": 0.0,
+     "ore_valide": 1,
+     "ore_cerute": 1,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 3,
+     "mm": 0.2,
+     "ore_valide": 3,
+     "ore_cerute": 3,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 6,
+     "mm": 0.4,
+     "ore_valide": 6,
+     "ore_cerute": 6,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 12,
+     "mm": 0.4,
+     "ore_valide": 12,
+     "ore_cerute": 12,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 24,
+     "mm": 0.4,
+     "ore_valide": 24,
+     "ore_cerute": 24,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 72,
+     "mm": 11.9,
+     "ore_valide": 72,
+     "ore_cerute": 72,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    }
+   ]
+  },
+  {
+   "id": "0-20000-0-15209",
+   "nume": "Blaj",
+   "lon": 23.935179,
+   "lat": 46.178438,
+   "cumul": [
+    {
+     "interval_h": 1,
+     "mm": null,
+     "ore_valide": 0,
+     "ore_cerute": 1,
+     "minim_cunoscut_mm": null,
+     "stare": "lipsă"
+    },
+    {
+     "interval_h": 3,
+     "mm": null,
+     "ore_valide": 0,
+     "ore_cerute": 3,
+     "minim_cunoscut_mm": null,
+     "stare": "lipsă"
+    },
+    {
+     "interval_h": 6,
+     "mm": null,
+     "ore_valide": 0,
+     "ore_cerute": 6,
+     "minim_cunoscut_mm": null,
+     "stare": "lipsă"
+    },
+    {
+     "interval_h": 12,
+     "mm": null,
+     "ore_valide": 0,
+     "ore_cerute": 12,
+     "minim_cunoscut_mm": null,
+     "stare": "lipsă"
+    },
+    {
+     "interval_h": 24,
+     "mm": null,
+     "ore_valide": 0,
+     "ore_cerute": 24,
+     "minim_cunoscut_mm": null,
+     "stare": "lipsă"
+    },
+    {
+     "interval_h": 72,
+     "mm": null,
+     "ore_valide": 0,
+     "ore_cerute": 72,
+     "minim_cunoscut_mm": null,
+     "stare": "lipsă"
+    }
+   ]
+  },
+  {
+   "id": "0-20000-0-15310",
+   "nume": "Galați",
+   "lon": 28.032308,
+   "lat": 45.472934,
+   "cumul": [
+    {
+     "interval_h": 1,
+     "mm": 0.0,
+     "ore_valide": 1,
+     "ore_cerute": 1,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 3,
+     "mm": 0.0,
+     "ore_valide": 3,
+     "ore_cerute": 3,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 6,
+     "mm": 3.0,
+     "ore_valide": 6,
+     "ore_cerute": 6,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 12,
+     "mm": 8.3,
+     "ore_valide": 12,
+     "ore_cerute": 12,
+     "minim_cunoscut_mm": null,
+     "stare": "complet"
+    },
+    {
+     "interval_h": 24,
+     "mm": null,
+     "ore_valide": 21,
+     "ore_cerute": 24,
+     "minim_cunoscut_mm": 13.3,
+     "stare": "incomplet"
+    },
+    {
+     "interval_h": 72,
+     "mm": null,
+     "ore_valide": 68,
+     "ore_cerute": 72,
+     "minim_cunoscut_mm": 30.0,
+     "stare": "incomplet"
+    }
+   ]
+  }
+ ]
+}
