@@ -29,7 +29,7 @@ def coloana(o, h0, az, s):
         P.append((h, v[int(az // (360 / v.shape[0])) % v.shape[0], i] if 0 <= i < v.shape[1] else np.nan))
     t = [h for h, z in P if np.isfinite(z) and z >= 18]; q = [(h, 3.44e-6 * (10 ** (min(z, 56) / 10)) ** (4 / 7) if np.isfinite(z) and z > -50 else 0) for h, z in P]
     return (max(t) if t else np.nan), sum((q[i][1] + q[i + 1][1]) / 2 * max(q[i + 1][0] - q[i][0], 0) for i in range(len(q) - 1))
-iso = {"grid": {"lat0": 40., "lon0": 15., "d": .5, "ny": 25, "nx": 40, "h0": [[2500.] * 40] * 25, "h20": [[5500.] * 40] * 25}}   # profil fix, doar ca funcția să ruleze: VIL și vârful nu depind de el
+iso = {"grid": {"lat0": 40., "lon0": 15., "d": .5, "ny": 25, "nx": 40, "h0": [[2500.] * 40] * 25, "h15": [[4800.] * 40] * 25, "h20": [[5500.] * 40] * 25, "h25": [[6300.] * 40] * 25}}   # profil fix, doar ca funcția să ruleze: VIL și vârful nu depind de el
 D, H = [], []; rng = np.random.default_rng(1); T0 = time.time(); oct_ = 0
 for c in R.RCODES:
     best = None
