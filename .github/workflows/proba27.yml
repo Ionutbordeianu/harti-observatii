@@ -16,11 +16,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        p: [aladin]
+        p: [documente]
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: '3.14'}
-      - run: pip install --quiet numpy eccodes h5py tifffile imagecodecs; sudo apt-get -qq install -y poppler-utils >/dev/null
-      - run: python -u proba27/semantica.py ${{ matrix.p }}
+      - run: pip install --quiet numpy openpyxl
+      - run: python -u proba27/${{ matrix.p }}.py
