@@ -47,8 +47,18 @@ jobs:
           for r in 17786369503 17787255938 17788876886 17834372778 17840784009 17843954299 17850207264 17852353254 17856575558 17860737420 17863177578 17874446887 17897821102 17910681217 17917617132 17919474778 17925885727 17927589967; do echo $r; done > /dev/null
           gh api --paginate "repos/$R/actions/artifacts?name=copie_evaluare&per_page=100" -q '.artifacts[]|select(.expired|not)|.id' > a.txt
           for i in $(cat a.txt); do mkdir -p s/e$i; gh api repos/$R/actions/artifacts/$i/zip > z.zip && unzip -q z.zip -d s/e$i; done; rm -f z.zip
-          gh api --paginate "repos/$R/actions/artifacts?name=copie_completa&per_page=100" -q '.artifacts[]|select(.expired|not)|.id' > c.txt
-          for i in $(cat c.txt); do mkdir -p s/c$i; gh api repos/$R/actions/artifacts/$i/zip > z.zip; unzip -p z.zip stare.tar.zst | zstd -dc | tar x -C s/c$i --wildcards 'radar_cache/sm_*' 'radar_cache/verif_sm.json' 'radar_cache/wis2_baza_*' 'radar/frames.js' 'radar/mg_*' 'radar/*_N.dat' 'qpe/ro_*' 'data/stations.js' 'arhiva_orara.json' 'drumuri_date/evaluare/*' 'drumuri_date/wis2/*' || true; rm z.zip; du -sh s/c$i; done
-          ls s; find s/e$(head -1 a.txt) | head -5; df -h . | tail -1
-      - run: cp _p/extrage08.py _m/ && cd _m && python -u extrage08.py ../s/*
-# 1
+          mkdir a; for n in arhiva_1 arhiva_2 arhiva_3 arhiva_prognoze arhiva_proba; do for i in $(gh api "repos/$R/actions/artifacts?name=$n&per_page=100" -q '.artifacts[]|select(.expired|not)|.id'); do mkdir -p a/$n; gh api repos/$R/actions/artifacts/$i/zip > z.zip && unzip -q z.zip -d a/$n; done; done
+          (cd a/arhiva_prognoze && for t in prognoza/*.tar; do tar xf $t -C prognoza; done; find . -type f | head -5)
+          python3 - <<'PY'
+          import json, glob, os, collections
+          for d in sorted(glob.glob("a/*")):
+              F = [os.path.join(r, f) for r, _, x in os.walk(d) for f in x]; m = json.load(open(d + "/manifest.json")) if os.path.exists(d + "/manifest.json") else {}
+              c = collections.defaultdict(lambda: [0, 0])
+              for f in F: k = os.path.relpath(f, d).split("/")[0] + "/" + os.path.basename(f).split("_")[0]; c[k][0] += 1; c[k][1] += os.path.getsize(f)
+              print("AR|", d, "octeți", sum(map(os.path.getsize, F)), dict(c)); print("AR|   manifest", {k: (len(v) if isinstance(v, (list, dict)) and len(str(v)) > 500 else v) for k, v in m.items()})
+              for k in ("lipsuri", "episoade"): print("AR|   ", k, str(m.get(k))[:1500])
+          PY
+      - uses: actions/checkout@v4
+        with: {path: _ev, ref: evaluare-0-8h, persist-credentials: false}
+      - run: export ARH=$PWD/a IESIRE=$PWD/date.xz; cp _p/extrage08.py _m/ && (cd _m && python -u extrage08.py ../s/*) && python _ev/evaluare_0_8.py date.xz r.md && sed 's/^/MD|/' r.md
+# 3

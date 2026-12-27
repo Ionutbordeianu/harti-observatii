@@ -72,10 +72,20 @@ for d in D:
             for s, w in y.items():
                 q = W.setdefault(t, {}).get(s)
                 if q is None or tuple(w["v"]) > tuple(q[1]): W[t][s] = (w["r"][4] if w["r"] else None, w["v"], w["r"][2] if w["r"] else None, w["r"][5] if w["r"] else None)
+import lzma as _l
+for p in sorted(glob.glob(os.environ.get("ARH", "-") + "/**/prognoza/statii_*.json.xz", recursive=True)):
+    x = json.loads(_l.open(p).read()); jj = [pos.get(i, -1) for i in x["ids"]]; e = str(x["emisa"])
+    for k, v in x["f"].items():
+        u = np.full(NS, np.nan)
+        for j, q in zip(jj, v):
+            if j >= 0 and q is not None: u[j] = q
+        MG[e, k] = u
+E_ = sorted({k[0] for k in MG}); P("emiteri ale paginii 0–8 h:", len(E_), E_[:2], E_[-2:], "câmpuri", sorted({k[1] for k in MG})[:30])
 P("NaN la stații în prognoza radar (fișier, termen, lipsă, stații):", sorted({(b, sum(x[2] for x in NAN if x[1] == b), sum(x[3] for x in NAN if x[1] == b)) for b in {x[1] for x in NAN}}, key=lambda q: q[0]))
 def pune(D_): K = sorted(D_, key=str); return np.array(["|".join(map(str, k)) for k in K]), np.array([np.where(np.isfinite(D_[k]), np.clip(np.round(D_[k] * 100), 0, 65000), 65535) for k in K], np.uint16).reshape(len(K), NS)
 fk = sorted(F, key=str); A = {"ids": np.array(ids), "nume": np.array([s[1] for s in st]), "lon": lon, "lat": lat, "alt": np.array([s[4] if len(s) > 4 and s[4] is not None else np.nan for s in st], float), "inraza": ok, "fk": np.array(["|".join(map(str, k)) for k in fk]), "fc": np.array([F[k][1] // 10 ** 9 for k in fk]), "fv": np.array([np.where(np.isfinite(F[k][0]), np.clip(np.round(F[k][0] * 100), 0, 65000), 65535) for k in fk], np.uint16)}
 A["smk"], A["smv"] = pune(SM); A["mgk"], A["mgv"] = pune(MG); A["qk"], A["qv"] = pune(Q); A["o"] = np.array(json.dumps(O)); A["w"] = np.array(json.dumps({t: {s: (w[0], w[2], w[3], w[1][0]) for s, w in y.items()} for t, y in W.items()})); A["nan"] = np.array(NAN, dtype=str)
 import lzma
 B = io.BytesIO(); np.savez(B, **A); z = lzma.compress(B.getvalue(), preset=6); b = base64.b64encode(z).decode(); P("mărime", len(z), {k: v.shape for k, v in A.items()})
-for i in range(0, len(b), 3000): print("X8B|" + b[i:i + 3000])
+open(os.environ["IESIRE"], "wb").write(z) if os.environ.get("IESIRE") else None
+for i in range(0, 0 if os.environ.get("IESIRE") else len(b), 3000): print("X8B|" + b[i:i + 3000])
