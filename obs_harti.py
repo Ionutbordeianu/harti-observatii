@@ -66,6 +66,9 @@ EDR2 = "https://observations.meteogate.eu/collections/observations"
 EDR_LAG_H = 2                     # o variabilă e „în urmă” la o stație dacă ultima ei oră e mai veche de atât (ca în buletin.py)
 EDR_BUDGET_S = 300                # limita totală a citirii: după ea nu se mai cere nicio stație (server blocat); prima adresă are cel
                                   # mult jumătate, ca a doua să aibă timp și când prima răspunde foarte greu
+EDR_LISTA_S = 20                  # cât se așteaptă lista stațiilor de la o adresă (27.12.2026: serviciul oprit ținea conexiunea deschisă, 228 s la fiecare
+                                  # citire, de două ori pe oră). Când merge, lista și toate cele 158 de stații vin în 12–18 s (22–23.12.2026)
+EDR_REPEDE_S = 5                  # o eroare venită mai repede de atât poate fi trecătoare: lista se mai cere o dată
 EDR_DIRECT = 16                   # până la atâtea stații cu lipsuri se cer direct la a doua adresă (obișnuit sunt 3–5 din 160:
                                   # Obârșia Lotrului închisă, Blaj și Zimnicea fără ploaie, verificat pe 21–24.12.2026)
 EDR_PROBE = 8                     # peste EDR_DIRECT: întâi atâtea stații, răspândite pe hartă; restul doar dacă a doua are ceva nou
@@ -226,7 +229,15 @@ def daily_csv(years):
 
 def edr_ids(base=EDR):
     """{stație: (lon, lat)} pentru stațiile din România"""
-    j = json.loads(http(base + "/locations?bbox=20.2,43.6,29.9,48.4", tries=2, timeout=60))
+    url = base + "/locations?bbox=20.2,43.6,29.9,48.4"; t0 = time.monotonic()
+    try:
+        b = http(url, tries=1, timeout=EDR_LISTA_S)
+    except Exception as e:
+        if getattr(e, "code", None) in (400, 404) or time.monotonic() - t0 > EDR_REPEDE_S:
+            raise                                      # refuz clar sau server care nu răspunde: se trece la adresa următoare
+        time.sleep(3)
+        b = http(url, tries=1, timeout=EDR_LISTA_S)
+    j = json.loads(b)
     out = {}
     for f in j["features"]:
         if str(f.get("id", "")).startswith("0-20000-0-15"):
