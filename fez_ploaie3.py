@@ -31,23 +31,12 @@ def sco(o, f):
     return r
 for n in (1, 3, 6, 12, 24, 48, 72):
     i1 = HH.index(F.strftime("%Y-%m-%dT%H")); w = G[max(0, i1 - n + 1):i1 + 1]; S("PLUVIOMETRE", n, "h | toate orele:", int(np.isfinite(w).all(0).sum()), "| ≥ 90 % din ore:", int((np.isfinite(w).mean(0) >= .9).sum()), "din", len(LO), "| ore în fereastră", len(w), "/", n)
-# radarul ANM publicat
-def rgd(u):
-    b = gzip.decompress(ia(u)[2]); n = struct.unpack("<I", b[4:8])[0]; j = json.loads(b[8:8 + n]); o = 8 + n; D = {}
-    for k, s_ in j["f"]: D[k] = (np.frombuffer(b, "<i2", j["w"] * j["h"], o).reshape(j["h"], j["w"]), s_); o += 2 * j["w"] * j["h"]
-    return j, D
-fr = json.loads((lambda t: t[t.index("=") + 1:].strip().rstrip(";"))(ia("https://ionutbordeianu.github.io/harti-observatii/radar/frames.js")[2].decode())); q = fr["frames"][-1]; j, D = rgd("https://ionutbordeianu.github.io/harti-observatii/radar/%s_C.dat" % q["key"]); S("radar", q["key"], {k: q.get(k) for k in ("a1", "a24", "n24", "q")}, list(D), j["w"], j["h"])
-rj = np.round(fr["gj"] + (LO - fr["center"][1]) * fr["kx"]).astype(int) - j["c0"]; ri = np.round(fr["gi"] - (LA - fr["center"][0]) * fr["ky"]).astype(int) - j["r0"]
-for k, n in (("a1", 1), ("a24", 24)):
-    if k in D and q.get(k):
-        v, sc = D[k]; v = np.where(v <= -32767, np.nan, v / sc); he = dt.datetime.fromisoformat(q[k].replace("Z", "+00:00")); K = he.strftime("%Y-%m-%dT%H"); S("radar", k, "până la", K, "celule valide %", round(100 * np.isfinite(v).mean(), 1), "max", float(np.nanmax(v)))
-        if K in HH and HH.index(K) >= n - 1: i = HH.index(K); w = G[i - n + 1:i + 1]; o = np.where(np.isfinite(w).all(0), w.sum(0), np.nan); S("  față de pluviometre (NU independent: orele sunt corectate cu ele)", sco(o, v[ri, rj]))
 # OPERA ACRR
 R0 = "https://s3.r1.cloud.eumetsat.int/openradar-24h/"
 def proj(la, lo):
     e = np.sqrt(0.0066943799901413165); qf = lambda p: (1 - e * e) * (np.sin(p) / (1 - e * e * np.sin(p) ** 2) + np.arctanh(e * np.sin(p)) / e); p0 = np.radians(55.); qp = qf(np.pi / 2); s0 = qf(p0) / qp; c0 = np.sqrt(1 - s0 * s0); rq = 6378137. * np.sqrt(qp / 2); d = 6378137. * np.cos(p0) / (np.sqrt(1 - e * e * np.sin(p0) ** 2) * rq * c0); s = qf(np.radians(la)) / qp; c = np.sqrt(1 - s * s); dl = np.radians(lo - 10.); b = rq * np.sqrt(2 / (1 + s0 * s + c0 * c * np.cos(dl))); return 1950000 + b * d * c * np.sin(dl), -2100000 + b / d * (c0 * s - s0 * c * np.cos(dl))
 X, Y = proj(LA, LO); oi, oj = (-Y / 2000).astype(int), (X / 2000).astype(int); op = {}
-for k in range(26):
+for k in range(24):
     t = F - dt.timedelta(hours=k); s, h, b, d = ia(R0 + t.strftime("%Y/%m/%d/OPERA/COMP/OPERA@%Y%m%dT%H%M@0@ACRR.h5"))
     if s != 200: S("ACRR lipsă", t, s); continue
     with h5py.File(io.BytesIO(b)) as z:
@@ -89,9 +78,24 @@ for n in [n for n in (1, 3, 6, 12, 24, 48, 72) if n <= T_]:
 S("avertismente / motive lipsă", {str(t)[5:16]: R[t][1] for t in lips[:6]}); S("valori care nu sunt multiplu de 0,1:", sum(int((abs(a[0] * 10 - np.round(a[0] * 10)) > .01).sum()) for a in bune.values()), "max pe România", max(float(a[0].max()) for a in bune.values())); S("mărimea unui răspuns comprimat (B)", len(cov(T[5])[2]))
 su = [np.nansum(G[i - 23:i + 1]) for i in range(23, len(HH))]; i = 23 + int(np.argmax(su)); w = G[i - 23:i + 1]; o = np.where(np.isfinite(w).all(0), w.sum(0), np.nan); A, na, nt = sat(zi(HH[i]), 24); S("24 h cele mai ploioase, până la", HH[i], na, nt, sco(o, A[cj, ci]) if A is not None else "")
 
-for he, n in ((F, 24), (F, 72), (dt.datetime(2026, 12, 25, 9, tzinfo=UTC), 24), (dt.datetime(2026, 12, 25, 0, tzinfo=UTC), 12), (dt.datetime(2026, 12, 25, 0, tzinfo=UTC), 6), (dt.datetime(2026, 12, 25, 0, tzinfo=UTC), 1)):
-    ts = [he - dt.timedelta(minutes=10 * i) for i in range(1, 6 * n + 1)]; A = [mz(bune[t]) for t in ts if t in bune]; K = he.strftime("%Y-%m-%dT%H")
-    if K in HH and HH.index(K) >= n - 1 and A: i = HH.index(K); w = G[i - n + 1:i + 1]; o = np.where(np.isfinite(w).all(0), w.sum(0), np.nan); S("H40B", K, n, "h, termene", len(A), "/", len(ts), "(DIAGNOSTIC, chiar incomplet: suma celor existente)", sco(o, (np.sum(A, 0) / 6)[cj, ci]))
-ore_c = [h for h in HH if all(zi(h) - dt.timedelta(minutes=10 * i) in bune for i in range(1, 7))]; O = np.concatenate([G[HH.index(h)] for h in ore_c]); V = np.concatenate([(np.sum([mz(bune[zi(h) - dt.timedelta(minutes=10 * i)]) for i in range(1, 7)], 0) / 6)[cj, ci] for h in ore_c]); r_ = sco(O, V)
-for p in (.1, .5, 1): a_, b_ = O[np.isfinite(O)] >= p, V[np.isfinite(O)] >= p; H = int((a_ & b_).sum()); S("ORAR, toate orele complete", len(ore_c), "prag", p, "POD", round(H / max(1, a_.sum()), 2), "FAR", round(int((~a_ & b_).sum()) / max(1, b_.sum()), 2), "CSI", round(H / max(1, (a_ | b_).sum()), 2), "observate", int(a_.sum()))
-S("ORAR", r_)
+from numpy.lib.stride_tricks import sliding_window_view as SW
+ore_c = [h for h in HH if all(zi(h) - dt.timedelta(minutes=10 * i) in bune for i in range(1, 7))]; HS = {h: np.nan_to_num(np.sum([mz(bune[zi(h) - dt.timedelta(minutes=10 * i)]) for i in range(1, 7)], 0) / 6) for h in ore_c}
+def vec(a, r): p = np.pad(a, r); return SW(p, (2 * r + 1, 2 * r + 1)).max((2, 3)) if r else a
+def st3(a_, b_): H = int((a_ & b_).sum()); return "POD %.2f FAR %.2f CSI %.2f" % (H / max(1, a_.sum()), int((~a_ & b_).sum()) / max(1, b_.sum()), H / max(1, (a_ | b_).sum()))
+VV = {r: {h: vec(v, r)[cj, ci] for h, v in HS.items()} for r in (0, 6, 16)}
+for r in VV:
+    for lag in (-3, -2, -1, 0, 1, 2, 3):
+        P2 = [(h, (zi(h) + dt.timedelta(hours=lag)).strftime("%Y-%m-%dT%H")) for h in ore_c]; P2 = [(x_, y_) for x_, y_ in P2 if y_ in HS]; O = np.concatenate([G[HH.index(x_)] for x_, _ in P2]); V = np.concatenate([VV[r][y_] for _, y_ in P2]); k_ = np.isfinite(O); O, V = O[k_], V[k_]; S("DECALAJ", lag, "h, vecinătate", r, "pixeli | ≥ 0,2 mm:", st3(O >= .2, V >= .2), "| r", round(float(np.corrcoef(O, V)[0, 1]), 3), "n", len(O))
+# așezarea: grila WCS față de GetFeatureInfo la același termen
+t = max(bune, key=lambda q: float((bune[q][0] > 0).mean())); a = bune[t]; jj, ii = np.nonzero(a[0] > .5); e_ = 0; n_ = 0
+for z in range(0, len(jj), max(1, len(jj) // 12)):
+    la, lo = y0 - (jj[z] + .5) * sy, x0 + (ii[z] + .5) * sx; q = json.loads(ia("https://view.eumetsat.int/geoserver/ows?" + P.urlencode(dict(service="WMS", version="1.1.1", request="GetFeatureInfo", layers="mtg_fd:h40b", query_layers="mtg_fd:h40b", styles="", srs="EPSG:4326", bbox=f"{lo-.003},{la-.003},{lo+.003},{la+.003}", width=3, height=3, x=1, y=1, info_format="application/json", time=t.strftime("%Y-%m-%dT%H:%M:%S.000Z"))))[2])["features"][0]["properties"]; n_ += 1; e_ += abs(q["Instantaneous_rain_rate"] - a[0][jj[z], ii[z]]) > .051 or abs(q["Quality_index"] - a[1][jj[z], ii[z]]) > .5
+S("WCS față de GetFeatureInfo", str(t), "puncte", n_, "diferite", int(e_))
+# H40B față de OPERA pe toată România, orar, ultimele 24 h
+la_, lo_ = np.mgrid[43.7:48.2:.04, 20.4:29.6:.05]; X_, Y_ = proj(la_.ravel(), lo_.ravel()); oj_, oi_ = (X_ / 2000).astype(int), (-Y_ / 2000).astype(int); cj_, ci_ = ((y0 - la_.ravel()) / sy).astype(int), ((lo_.ravel() - x0) / sx).astype(int)
+for r in (0, 6, 16):
+    a_, b_ = [], []
+    for t in op:
+        h = t.strftime("%Y-%m-%dT%H")
+        if h in HS: a_.append(op[t][oi_, oj_]); b_.append(vec(HS[h], r)[cj_, ci_])
+    a_, b_ = np.concatenate(a_), np.concatenate(b_); k_ = np.isfinite(a_); S("H40B față de OPERA ACRR, ore", len(op), "vecinătate", r, "≥ 0,2 mm:", st3(a_[k_] >= .2, b_[k_] >= .2), "≥ 1 mm:", st3(a_[k_] >= 1, b_[k_] >= 1), "medii", round(float(a_[k_].mean()), 3), round(float(np.concatenate([HS[t.strftime("%Y-%m-%dT%H")][cj_, ci_] for t in op if t.strftime("%Y-%m-%dT%H") in HS]).mean()), 3))
