@@ -21,3 +21,4 @@ jobs:
       - run: |
           cd nowcast-proba; mkdir /tmp/rez; python -u proba.py ${{ matrix.f }} /tmp/rez
           if [ ${{ matrix.f }} = usor ]; then echo "PR| --- a doua rulare"; GITHUB_RUN_ATTEMPT=2 python -u proba.py usor /tmp/rez; fi
+# 3

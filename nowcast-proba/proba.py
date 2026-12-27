@@ -151,12 +151,15 @@ def ecmwf(s):
                 for ec, g in grib(s.ia(B + f"{h}h-oper-fc.grib2", h={"Range": "bytes=%d-%d" % (j["_offset"], j["_offset"] + j["_length"] - 1)})): A.setdefault(p, []).append(ec.codes_get_values(g).reshape(721, 1440)[166:187, 800:842].astype("<f4"))
     s.info["campuri"] = {k: len(v) for k, v in A.items()}; s.rez = b"".join(np.array(v).tobytes() for v in A.values())
 def alaro(s):
-    t = s.ia("https://opendata.geo.meteoromania.ro/nwp/alaro4/").decode("utf8", "replace"); f = sorted(set(re.findall(r"[A-Za-z0-9_./:%-]+\.(?:grib2?|grb2?|nc)(?:\.gz)?", t))); s.info = {"fisiere_listate": len(f), "pagina_B": len(t)}
-    if not f: raise ValueError("niciun fișier listat")
-    x = max(f, key=lambda a: (re.findall(r"20\d{8}", a) or [""])[-1] + a); u = x if x.startswith("http") else "https://opendata.geo.meteoromania.ro" + x if x.startswith("/") else "https://opendata.geo.meteoromania.ro/nwp/alaro4/" + x; s.info["ultimul"] = u[-100:]; s.cer += 1
-    try:
-        with U.urlopen(U.Request(u, method="HEAD"), timeout=60) as r: s.info["ultimul_B"] = int(r.headers.get("Content-Length") or 0)
-    except Exception as e: s.info["ultimul_eroare"] = str(getattr(e, "code", "") or e)[:80]
+    """prezența și mărimea: în ultimele zile rulările erau goale sau lipseau"""
+    B = "https://opendata.geo.meteoromania.ro/nwp/alaro4/"; f = set(re.findall(r"alaro4_grib_(\d{10})_(\d+)", s.ia(B).decode("utf8", "replace"))); R = sorted({a for a, _ in f}); s.info = {"rulari_listate": len(R), "marimi_B": {}}
+    if not R: raise ValueError("nicio rulare listată")
+    for r in R[-2:]:
+        t = sorted(b for a, b in f if a == r); u = B + "alaro4_grib_%s_%s" % (r, t[min(24, len(t) - 1)]); s.cer += 1
+        try:
+            with U.urlopen(U.Request(u, method="HEAD"), timeout=60) as q: n = q.headers.get("Content-Length"); n = None if n is None else int(n)
+        except Exception as e: n = "eroare %s" % (getattr(e, "code", "") or type(e).__name__)
+        s.info["marimi_B"][r] = [len(t), n]
 def imgw(s):
     from urllib.parse import urlencode; s.info = {}
     for m in ("ALARO", "AROME"):
