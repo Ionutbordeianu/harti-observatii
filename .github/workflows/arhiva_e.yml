@@ -13,6 +13,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: cd arhiva-e; python -W error -m unittest -v test_proba_restaurare 2>&1 | % { "PY| $_" }
       - shell: powershell
         run: .\arhiva-e\test_arhiva_e.ps1 -Lucru D:\t
-# 6
+  repetitie:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - shell: cmd
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File arhiva-e\arhiva_e.ps1 -Dosar D:\NOWCAST_ARHIVA -Restaurare > a.txt 2>&1 & call echo cod %%ERRORLEVEL%%>> a.txt
+          powershell -NoProfile -ExecutionPolicy Bypass -File arhiva-e\arhiva_e.ps1 -Dosar D:\NOWCAST_ARHIVA -NumaiInventar > b.txt 2>&1 & call echo cod %%ERRORLEVEL%%>> b.txt
+          exit 0
+      - run: Get-Content a.txt | % { "RE1| $_" }; Get-Content b.txt | % { "RE2| $_" }; Import-Csv D:\NOWCAST_ARHIVA\INVENTAR.csv | % { "CSV| $($_.artefact) $($_.nume) $($_.octeti) $($_.local) | $($_.manifest_intern) | $($_.restaurare)" }
+# 7

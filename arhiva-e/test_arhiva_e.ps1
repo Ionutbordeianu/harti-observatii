@@ -27,7 +27,7 @@ function Lista { [IO.File]::WriteAllText("$Fals\lista.json", (@{ artifacts = @($
 function Ruleaza { $ErrorActionPreference = "Continue"; $script:iesire = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$Aici\arhiva_e.ps1" -Dosar $Arh @args 2>&1 | ForEach-Object { "$_" }); $script:cod = $LASTEXITCODE }
 function Registru { if (-not (Test-Path "$Arh\REGISTRU.json")) { return @() }; (Get-Content -Raw -Encoding UTF8 "$Arh\REGISTRU.json" | ConvertFrom-Json).artefacte }
 function Rand($id) { @(Registru | Where-Object { $_.artefact -eq "$id" })[0] }
-function Mani($f) { ,@('SHA256SUMS.txt', (B ((($f | ForEach-Object { "$(Suma $_[1])  $($_[0])" }) -join "`n") + "`n"))) }
+function Mani($f) { $t = (($f | ForEach-Object { "$(Suma $_[1])  $($_[0])" }) -join "`n") + "`n"; ,@(, @('SHA256SUMS.txt', (B $t))) }
 function Amprenta($d) { if (Test-Path $d) { (Get-ChildItem $d -Recurse -Force | Sort-Object FullName | ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" }) -join "`n" } else { 'absent' } }
 $unu = @(, @('a.txt', (B 'unu'))); $doi = @(@('a.txt', (B 'unu')), @('d/b.txt', (B 'doi')))
 
