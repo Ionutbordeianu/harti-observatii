@@ -1,0 +1,4 @@
+real | anulări 45 | pe 27.12 37 | cele mai lungi [(1271, '12-27T18:17'), (1281, '12-27T12:17'), (1307, '12-27T17:17')]
+PR #42 | anulări 19 | pe 27.12 11 | cele mai lungi [(894, '12-27T18:17'), (904, '12-27T12:17'), (930, '12-27T17:17')]
+EUMETNET în job separat | anulări 17 | pe 27.12 9 | cele mai lungi [(814, '12-27T18:17'), (824, '12-27T12:17'), (850, '12-27T17:17')]
+separat și drumuri.py în paralel: jumătate din rest | anulări 5 | pe 27.12 0 | cele mai lungi [(579, '12-24T07:27'), (591, '12-25T13:02'), (593, '12-26T14:17')]

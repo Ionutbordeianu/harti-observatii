@@ -1,0 +1,19 @@
+84 h | interval între schimbările vizibile | n 984 | mediana 5.0 | p95 7.3 | max 17.1 | >5: 476 >10: 18 >15: 4
+84 h | vârsta la apariție | n 985 | mediana 12.3 | p95 14.0 | max 16.9 | >5: 985 >10: 985 >15: 14
+84 h | vârsta maximă | n 984 | mediana 17.4 | p95 19.5 | max 28.9 | >5: 984 >10: 984 >15: 984
+2026-12-24 | interval între schimbările vizibile | n 210 | mediana 5.0 | p95 7.6 | max 11.8 | >5: 102 >10: 4 >15: 0
+2026-12-24 | vârsta la apariție | n 211 | mediana 12.6 | p95 14.4 | max 16.9 | >5: 211 >10: 211 >15: 6
+2026-12-24 | vârsta maximă | n 210 | mediana 17.6 | p95 19.7 | max 24.5 | >5: 210 >10: 210 >15: 210
+2026-12-25 | interval între schimbările vizibile | n 274 | mediana 5.0 | p95 7.8 | max 17.1 | >5: 137 >10: 8 >15: 3
+2026-12-25 | vârsta la apariție | n 275 | mediana 12.5 | p95 14.0 | max 15.9 | >5: 275 >10: 275 >15: 3
+2026-12-25 | vârsta maximă | n 274 | mediana 17.5 | p95 19.9 | max 28.9 | >5: 274 >10: 274 >15: 274
+2026-12-26 | interval între schimbările vizibile | n 279 | mediana 4.9 | p95 7.1 | max 15.8 | >5: 134 >10: 4 >15: 1
+2026-12-26 | vârsta la apariție | n 280 | mediana 12.0 | p95 13.7 | max 15.6 | >5: 280 >10: 280 >15: 4
+2026-12-26 | vârsta maximă | n 279 | mediana 17.0 | p95 19.1 | max 28.8 | >5: 279 >10: 279 >15: 279
+2026-12-27 | interval între schimbările vizibile | n 218 | mediana 4.9 | p95 7.3 | max 11.6 | >5: 102 >10: 2 >15: 0
+2026-12-27 | vârsta la apariție | n 219 | mediana 12.1 | p95 13.8 | max 15.7 | >5: 219 >10: 219 >15: 1
+2026-12-27 | vârsta maximă | n 218 | mediana 17.2 | p95 19.4 | max 23.0 | >5: 218 >10: 218 >15: 218
+imagini publicate 995 momente vizibile 985
+[(13.35, '2026-12-25 15:25:49', '2026-12-25 15:39:10'), (13.55, '2026-12-26 13:06:29', '2026-12-26 13:20:02'), (15.15, '2026-12-25 21:52:02', '2026-12-25 22:07:11'), (15.85, '2026-12-26 01:47:54', '2026-12-26 02:03:45'), (16.683333333333334, '2026-12-25 22:32:09', '2026-12-25 22:48:50'), (17.133333333333333, '2026-12-25 23:06:43', '2026-12-25 23:23:51')]
+riscuri calculate de 2 ori; după activarea WIS2: False n 650 etapa mediană 47.8 s job 207 s
+riscuri calculate de 2 ori; după activarea WIS2: True n 339 etapa mediană 61.5 s job 210 s

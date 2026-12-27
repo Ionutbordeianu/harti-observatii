@@ -1,0 +1,24 @@
+{False: 231, True: 262}
+ +14.7 s/rulare | înainte 0.0 (în 0) | după 14.7 (în 213) | corecția intensității cu pluviometrele# media pe # o → analizor# # celule ≥ # dBZ urmărite
+
+  -7.2 s/rulare | înainte 7.2 (în 189) | după 0.0 (în 0) | prognoza # h# extrapolare lagrangiană; termene afișa → analizor# # celule ≥ # dBZ urmărite
+
+  +3.0 s/rulare | înainte 0.0 (în 0) | după 3.0 (în 42) | corecția intensității cu pluviometrele# media pe # o → pagina # h# # termene # cumul [# # # #]# încredere l
+  +2.8 s/rulare | înainte 0.0 (în 0) | după 2.8 (în 255) | corecția intensității cu pluviometrele # ora # UTC#  → corecția cu pluviometrele# ninsoare la sol  pe #% di
+  +2.7 s/rulare | înainte 15.5 (în 215) | după 18.1 (în 226) | riscuri # h# analiza de la stații # UTC# corecția se → Observație radar · România  · # # UTC  | Precipitați
+  +2.0 s/rulare | înainte 0.0 (în 0) | după 2.0 (în 27) | riscuri # h# analiza de la stații # UTC# corecția se → Observație radar · România  · # # UTC  | Fără ecouri
+  -0.4 s/rulare | înainte 0.9 (în 211) | după 0.5 (în 132) | analizor# # celule ≥ # dBZ urmărite
+ → analiza de acum  peste ansamblul de modele# ca INCA
+
+  +0.4 s/rulare | înainte 0.1 (în 13) | după 0.5 (în 123) | efect de tren# # zone cu celule noi formate succesiv → analiza de acum  peste ansamblul de modele# ca INCA
+
+  -0.4 s/rulare | înainte 10.0 (în 448) | după 9.6 (în 510) | analiza de acum  peste ansamblul de modele# ca INCA
+ → riscuri # h# analiza de la stații # UTC# corecția se
+  -0.3 s/rulare | înainte 0.3 (în 5) | după 0.0 (în 0) | riscuri # h# analiza de la stații # UTC# corecția se → cadre recuperate# #
+
+  +0.3 s/rulare | înainte 0.0 (în 0) | după 0.3 (în 510) | corecția intensității cu pluviometrele # ora # UTC#  → corecția intensității cu pluviometrele # ora # UTC# 
+  -0.3 s/rulare | înainte 0.3 (în 4) | după 0.0 (în 0) | riscuri # h# analiza de la stații # UTC# corecția se → cadre recuperate# # #
+
+  +0.1 s/rulare | înainte 0.0 (în 13) | după 0.1 (în 123) | analizor# # celule ≥ # dBZ urmărite
+ → efect de tren# # zone cu celule noi formate succesiv
+  +0.1 s/rulare | înainte 0.0 (în 0) | după 0.1 (în 213) | prognoza # h# extrapolare lagrangiană; termene afișa → corecția intensității cu pluviometrele # ora # UTC# 

@@ -1,0 +1,21 @@
+rulări 1029 2026-12-24T06:02:08Z 2026-12-27T18:27:05Z radar 1029 Counter({'success': 1012, 'failure': 16, 'cancelled': 1}) fără publicare 17 fără cadru 18
+tot | interval între imagini (ora ANM) | n 994 | mediana 5.0 | p95 5.0 | max 15.0 | >5: 15 >10: 4 >15: 0
+tot | interval între publicări | n 994 | mediana 5.0 | p95 6.8 | max 16.6 | >5: 467 >10: 11 >15: 4
+tot | vârsta la publicare | n 995 | mediana 10.6 | p95 12.0 | max 15.0 | >5: 995 >10: 826 >15: 1
+tot | vârsta maximă pe site, chiar înaintea înlocuirii | n 994 | mediana 15.6 | p95 17.2 | max 27.1 | >5: 994 >10: 994 >15: 827
+2026-12-24 | interval între imagini (ora ANM) | n 212 | mediana 5.0 | p95 5.0 | max 10.0 | >5: 2 >10: 0 >15: 0
+2026-12-24 | interval între publicări | n 212 | mediana 4.9 | p95 6.8 | max 11.4 | >5: 99 >10: 2 >15: 0
+2026-12-24 | vârsta la publicare | n 213 | mediana 10.7 | p95 12.2 | max 15.0 | >5: 213 >10: 190 >15: 1
+2026-12-24 | vârsta maximă pe site, chiar înaintea înlocuirii | n 212 | mediana 15.7 | p95 17.3 | max 22.3 | >5: 212 >10: 212 >15: 189
+2026-12-25 | interval între imagini (ora ANM) | n 278 | mediana 5.0 | p95 5.0 | max 15.0 | >5: 7 >10: 3 >15: 0
+2026-12-25 | interval între publicări | n 278 | mediana 5.0 | p95 7.3 | max 16.6 | >5: 138 >10: 5 >15: 3
+2026-12-25 | vârsta la publicare | n 279 | mediana 10.6 | p95 12.0 | max 13.4 | >5: 279 >10: 235 >15: 0
+2026-12-25 | vârsta maximă pe site, chiar înaintea înlocuirii | n 278 | mediana 15.6 | p95 17.2 | max 27.1 | >5: 278 >10: 278 >15: 234
+2026-12-26 | interval între imagini (ora ANM) | n 280 | mediana 5.0 | p95 5.0 | max 15.0 | >5: 4 >10: 1 >15: 0
+2026-12-26 | interval între publicări | n 280 | mediana 4.9 | p95 6.8 | max 15.8 | >5: 124 >10: 4 >15: 1
+2026-12-26 | vârsta la publicare | n 281 | mediana 10.4 | p95 12.0 | max 13.9 | >5: 281 >10: 212 >15: 0
+2026-12-26 | vârsta maximă pe site, chiar înaintea înlocuirii | n 280 | mediana 15.4 | p95 17.0 | max 27.0 | >5: 280 >10: 280 >15: 212
+2026-12-27 | interval între imagini (ora ANM) | n 221 | mediana 5.0 | p95 5.0 | max 10.0 | >5: 1 >10: 0 >15: 0
+2026-12-27 | interval între publicări | n 221 | mediana 5.0 | p95 6.6 | max 9.0 | >5: 104 >10: 0 >15: 0
+2026-12-27 | vârsta la publicare | n 222 | mediana 10.6 | p95 12.0 | max 13.6 | >5: 222 >10: 189 >15: 0
+2026-12-27 | vârsta maximă pe site, chiar înaintea înlocuirii | n 221 | mediana 15.6 | p95 17.0 | max 19.2 | >5: 221 >10: 221 >15: 189

@@ -1,0 +1,74 @@
+PRODUSE 24.12 06 – 26.12 00 rulări 511 anulate 6 cu așteptare EUMETNET 22 așteptarea mediană pe rulare afectată 3.0 max 3.512612 durata p95 449.0 max 661.0
+PRODUSE 26.12 00 – 24 rulări 293 anulate 3 cu așteptare EUMETNET 24 așteptarea mediană pe rulare afectată 3.0 max 3.9273350000000002 durata p95 383.0 max 597.0
+PRODUSE 27.12 00 – 18:30 rulări 225 anulate 38 cu așteptare EUMETNET 19 așteptarea mediană pe rulare afectată 457.0 max 457.77288 durata p95 1020.0 max 1307.0
+ANULĂRI, rularea care ținea coada: {'rularea activă fără așteptare EUMETNET': 11, 'rularea activă aștepta EUMETNET ≥ 200 s': 36}
+[('12-27T15:27', 52128827567, 1113.0, 458), ('12-27T16:22', 52136300424, 1020.0, 457), ('12-27T16:27', 52136300424, 1020.0, 457), ('12-27T17:22', 52143724645, 1307.0, 457), ('12-27T17:27', 52143724645, 1307.0, 457), ('12-27T17:32', 52143724645, 1307.0, 457), ('12-27T18:22', 52151104956, 1271.0, 457), ('12-27T18:27', 52151104956, 1271.0, 457)]
+SIMULARE durate reale anulări 45 pe zile {'12-24': 3, '12-25': 3, '12-26': 2, '12-27': 37}
+SIMULARE fără așteptarea EUMETNET anulări 17 pe zile {'12-24': 3, '12-25': 3, '12-26': 2, '12-27': 9}
+SIMULARE EUMETNET limitat la 20 s pe adresă anulări 19 pe zile {'12-24': 3, '12-25': 3, '12-26': 2, '12-27': 11}
+REAL anulări pe zile {'12-24': 3, '12-25': 3, '12-26': 3, '12-27': 38}
+RADAR 24.12 06 – 26.12 00 n 499 mediana 210.0 p95 294.0 cache MB 1283 fișiere trimise 34 aria % 10.8 momente>1: 12
+    inițializare și memorii            n  499 mediana   35.3 medie   36.4 p95   47.5
+    descărcare și procesare volume     n  499 mediana   13.7 medie   13.7 p95   17.5
+    verificare reflectivitate          n  491 mediana   15.3 medie   15.5 p95   20.5
+    prognoza 0–6 h, îmbinare           n  491 mediana   24.8 medie   24.8 p95   32.8
+    prognoza 0–3 h                     n  490 mediana    9.8 medie   10.1 p95   13.8
+    pluviometre → observație           n  490 mediana   49.3 medie   48.8 p95   65.6
+    scriere și publicare               n  492 mediana   38.4 medie   57.2 p95  128.1
+    salvarea stării                    n  499 mediana   10.2 medie   10.8 p95   14.7
+RADAR 26.12 00 – 24 n 288 mediana 198.0 p95 285.0 cache MB 1007.0 fișiere trimise 33.0 aria % 3.1 momente>1: 8
+    inițializare și memorii            n  288 mediana   32.9 medie   34.4 p95   44.2
+    descărcare și procesare volume     n  288 mediana   13.3 medie   13.5 p95   17.2
+    verificare reflectivitate          n  282 mediana   14.7 medie   15.1 p95   21.5
+    prognoza 0–6 h, îmbinare           n  282 mediana   20.8 medie   20.8 p95   28.4
+    prognoza 0–3 h                     n  280 mediana    9.3 medie    9.6 p95   13.0
+    pluviometre → observație           n  280 mediana   48.0 medie   52.7 p95   84.9
+    scriere și publicare               n  282 mediana   33.7 medie   50.9 p95  115.3
+    salvarea stării                    n  288 mediana    9.2 medie    9.5 p95   12.8
+RADAR 27.12 00 – 18:30 n 225 mediana 209.0 p95 295.0 cache MB 1034 fișiere trimise 34 aria % 3.4 momente>1: 4
+    inițializare și memorii            n  225 mediana   33.2 medie   34.4 p95   46.8
+    descărcare și procesare volume     n  225 mediana   13.2 medie   13.1 p95   16.5
+    verificare reflectivitate          n  221 mediana   15.7 medie   15.9 p95   21.2
+    prognoza 0–6 h, îmbinare           n  221 mediana   20.2 medie   19.9 p95   27.0
+    prognoza 0–3 h                     n  219 mediana    9.0 medie    9.3 p95   13.4
+    pluviometre → observație           n  219 mediana   61.0 medie   61.6 p95   84.3
+    scriere și publicare               n  221 mediana   35.7 medie   51.9 p95  113.8
+    salvarea stării                    n  225 mediana    8.9 medie    9.3 p95   13.5
+RADAR 24 h înainte de PR #36 n 279 mediana 189.0 p95 277.0 cache MB 1005 fișiere trimise 34 aria % 2.6 momente>1: 13
+    inițializare și memorii            n  279 mediana   32.9 medie   34.4 p95   45.1
+    descărcare și procesare volume     n  279 mediana   13.1 medie   13.6 p95   17.6
+    verificare reflectivitate          n  273 mediana   14.1 medie   14.4 p95   19.4
+    prognoza 0–6 h, îmbinare           n  273 mediana   21.1 medie   20.9 p95   27.7
+    prognoza 0–3 h                     n  272 mediana    9.2 medie    9.4 p95   12.9
+    pluviometre → observație           n  272 mediana   46.1 medie   47.5 p95   64.5
+    scriere și publicare               n  274 mediana   34.7 medie   51.7 p95  115.3
+    salvarea stării                    n  279 mediana    9.0 medie    9.5 p95   12.8
+RADAR 24 h după n 293 mediana 209.0 p95 298.0 cache MB 1072 fișiere trimise 33 aria % 4.4 momente>1: 4
+    inițializare și memorii            n  293 mediana   33.3 medie   34.5 p95   45.8
+    descărcare și procesare volume     n  293 mediana   13.4 medie   13.2 p95   16.7
+    verificare reflectivitate          n  287 mediana   15.9 medie   16.0 p95   22.2
+    prognoza 0–6 h, îmbinare           n  287 mediana   20.6 medie   20.5 p95   28.4
+    prognoza 0–3 h                     n  285 mediana    9.1 medie    9.4 p95   13.5
+    pluviometre → observație           n  285 mediana   61.7 medie   62.5 p95   85.9
+    scriere și publicare               n  287 mediana   35.6 medie   51.9 p95  119.7
+    salvarea stării                    n  293 mediana    9.1 medie    9.5 p95   13.5
+CORELAȚIE durată–aria cu precipitații r=0.15 pantă 1.25 s la 1%
+   aria 0–3 %: n 203, mediana 192 s
+   aria 3–6 %: n 139, mediana 209 s
+   aria 6–10 %: n 264, mediana 211 s
+   aria 10–15 %: n 128, mediana 212 s
+   aria 15–60 %: n 137, mediana 214 s
+   24.12 06: n 72 durata 210 aria 14.3 publicare 41 cache 1260 fișiere 33 sha ['04186bf', '0723b0d', '1b10e6c', '32fa442', '358c725', '369c701', '46e6de3', '78675e5', '92459ea', 'aebc4ed', 'b0c9aaa', 'b9889d1', 'c1296c7', 'e1e41d5', 'efcf26a']
+   24.12 12: n 70 durata 217 aria 13.9 publicare 40 cache 1284 fișiere 33 sha ['0052794', '40db793', 'e1e41d5']
+   24.12 18: n 70 durata 210 aria 16.1 publicare 38 cache 1435 fișiere 34 sha ['0052794']
+   25.12 00: n 67 durata 214 aria 9.9 publicare 38 cache 1288 fișiere 33 sha ['0052794']
+   25.12 06: n 72 durata 208 aria 9.8 publicare 38 cache 1343 fișiere 34 sha ['0052794', '81cbe93']
+   25.12 12: n 70 durata 212 aria 7.2 publicare 38 cache 1242 fișiere 34 sha ['5ef0c28', '81cbe93']
+   25.12 18: n 59 durata 190 aria 4.1 publicare 34 cache 1186 fișiere 32 sha ['5ef0c28']
+   26.12 00: n 62 durata 184 aria 1.4 publicare 36 cache 958 fișiere 33 sha ['5ef0c28']
+   26.12 06: n 72 durata 182 aria 1.3 publicare 32 cache 996 fișiere 34 sha ['56fcc38', '5ef0c28', '901bcf2']
+   26.12 12: n 68 durata 207 aria 4.0 publicare 35 cache 1021 fișiere 34 sha ['178aeff', '56fcc38', 'b7a32c9', 'd9124ce']
+   26.12 18: n 72 durata 209 aria 5.8 publicare 33 cache 1154 fișiere 32 sha ['178aeff']
+   27.12 00: n 67 durata 215 aria 4.7 publicare 34 cache 1088 fișiere 34 sha ['178aeff']
+   27.12 06: n 45 durata 215 aria 1.6 publicare 37 cache 1048 fișiere 34 sha ['178aeff']
+   27.12 18: n 5 durata 196 aria 1.0 publicare 29 cache 918 fișiere 32 sha ['178aeff']
