@@ -24,7 +24,7 @@ function Nou($nume) { $script:Fals = "$Lucru\$nume.fals"; $script:Arh = "$Lucru\
 function Pune($id, $nume, $f, $expira = '2027-03-01T00:00:00Z', $expirat = $false) {
     Zip "$Fals\$id.zip" $f; $b = [IO.File]::ReadAllBytes("$Fals\$id.zip"); $script:Lst += [pscustomobject]@{ id = $id; name = $nume; size_in_bytes = $b.Length; digest = "sha256:$(Suma $b)"; expired = $expirat; created_at = '2026-12-25T10:00:00Z'; expires_at = $expira; workflow_run = @{ id = 7 } }; Lista }
 function Lista { [IO.File]::WriteAllText("$Fals\lista.json", (@{ artifacts = @($script:Lst) } | ConvertTo-Json -Depth 5)) }
-function Ruleaza { $script:iesire = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$Aici\arhiva_e.ps1" -Dosar $Arh @args 2>&1 | ForEach-Object { "$_" }); $script:cod = $LASTEXITCODE }
+function Ruleaza { $ErrorActionPreference = "Continue"; $script:iesire = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$Aici\arhiva_e.ps1" -Dosar $Arh @args 2>&1 | ForEach-Object { "$_" }); $script:cod = $LASTEXITCODE }
 function Registru { (Get-Content -Raw -Encoding UTF8 "$Arh\REGISTRU.json" | ConvertFrom-Json).artefacte }
 function Rand($id) { @(Registru | Where-Object { $_.artefact -eq "$id" })[0] }
 function Mani($f) { ,@('SHA256SUMS.txt', (B ((($f | ForEach-Object { "$(Suma $_[1])  $($_[0])" }) -join "`n") + "`n"))) }
