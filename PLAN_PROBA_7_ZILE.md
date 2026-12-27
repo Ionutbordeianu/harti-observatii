@@ -1,6 +1,6 @@
 # Proba de șapte zile: dimensionarea infrastructurii
 
-27.12.2026, actualizat la 18:30, după auditul ChatGPT 8122605816. **Proba a pornit la 27.12.2026, 16:30, și se oprește singură la 03.01.2027, 16:30** (ora României), în depozitul public `nowcast-proba`, commit 028d67d39b1f9aa60ed583fbb0fed9d6dfe692b6. Primele rulări: 52123262469, 52123265129, 52123556515. **Abatere de la plan:** programările GitHub nu au pornit nicio rulare în primele două ore, deci un job ține ritmul (`lant.sh`), rămânând la cel mult două joburi simultan. Nimic nu este contractat. Obiectivul celor 134 de produse rămâne neschimbat.
+27.12.2026, actualizat la 19:00, după auditurile ChatGPT 8122605816 și 8125016023. **Proba a pornit la 27.12.2026, 16:30, și se oprește singură la 03.01.2027, 16:30** (ora României), în depozitul public `nowcast-proba`, commit 028d67d39b1f9aa60ed583fbb0fed9d6dfe692b6. Primele rulări: 52123262469, 52123265129, 52123556515. **Abatere de la plan:** programările GitHub nu au pornit nicio rulare în primele două ore, deci un job ține ritmul (`lant.sh`), rămânând la cel mult două joburi simultan. Nimic nu este contractat. Obiectivul celor 134 de produse rămâne neschimbat.
 
 ## 1. Ce trebuie să aflăm
 
@@ -84,21 +84,30 @@ Laptopul nu trebuie ținut deschis permanent. Colectarea rulează pe GitHub; la 
 - **Ordinea este după expirare.** O dublură se sare numai pe ID și numai dacă exemplarul ei este deja pe E:, bun.
 - **Trei stări diferite:** SHA exterior, manifest intern, restaurare. `-Restaurare` probează revenirea; `-Suport2` face al doilea exemplar, pe alt disc.
 
-Teste pe Windows: 33 trec (rularea 52133250337). Repetiție completă pe date reale (52131823767): 11,74 GB aduși și verificați, iar **toate cele cinci copii complete s-au restaurat pe Windows**. Pe laptopul proprietarului nu a rulat încă.
+Runda finală (B44-P5…P7):
+
+- **Al doilea suport** înseamnă alt disc **fizic**, după identitatea din Windows. Se refuză altă partiție a aceluiași disc, un disc virtual, un disc fără identitate. Minimum 5 GB rămân liberi pe el. Ambele partiții sunt blocate cât timp se scrie.
+- **Confirmările sunt valabile numai în rularea care le-a făcut.** Restaurarea sau copierea nereușită dă cod 1.
+- **`DOVADA_STERGERE.json`:** după ce termină, programul recitește exemplarele păstrate de pe ambele discuri. Valabilă 24 h; orice pornire nouă o anulează. Nu este o autorizare.
+- **Spațiul se măsoară înaintea fiecărui bloc** de cel mult 1 MB, cu 32 MB rezervați pentru registru. Temporarele restaurării intră în aceeași rezervă. Programul nu poate opri alte programe să ocupe discul; se oprește el.
+- **Inventarul GitHub** se acceptă numai complet și cu toate identitățile valide; altfel nu se scrie nimic.
+- **`asteptate.json`**, cu suma fixată în program: 70 de artefacte. Ce lipsește și de pe laptop, și de pe GitHub apare ca gol, cod 1. Pentru cele 10 exemplare din pachetul 17983747806 păstrează legătura ID → fișier din pachet, ca să poată fi dovedite după expirare.
+
+Pașii pentru laptop: `arhiva-e/CITESTE.txt`.
 
 ### Retenția pe termen lung
 
 |Clasă|Regulă|
 |---|---|
 |orele originale, episoade, validare, evaluare, manifeste, originale, copii de restaurare|nu se propun niciodată|
-|copii complete|ultimele 2 fișiere și ultimele 2 conținuturi distincte nu apar în nicio listă; o copie mai veche numai cu dovezi legate de SHA-256: restaurare, alt exemplar întreg pe alt suport, fiecare fișier unic păstrat dublu|
+|copii complete|ultimele 2 fișiere și ultimele 2 conținuturi distincte nu apar în nicio listă; o copie mai veche numai la 90 GB și cu dovezi din ultimele 24 h: restaurare, alt exemplar pe alt disc fizic, fiecare fișier unic păstrat dublu; o dublură a ei numai cu acord|
 |derivate|numai cu dovada refacerii identice: algoritm la commit fix, mediu, toate dependențele în arhivă|
 |temporare|după 7 zile|
-|`.part`|după 48 h de la ultima modificare și numai dacă este declarat inactiv|
+|`.part`|după 48 h de la ultima modificare și numai dacă este declarat inactiv; altfel nu apare în nicio listă|
 |dubluri|rămâne un exemplar din mulțimea **finală**; dacă unul este protejat, numai cu acord|
-|un rând nevalid sau inventar incomplet|niciun plan și zero octeți liberi declarați|
+|un rând sau metadate nevalide, inventar incomplet|niciun plan și zero octeți liberi declarați|
 
-`retentie_locala.py`, ramura `retentie-stocare`, commit `943e3ee10830f7a2198dafe9ecce619962dd2d79`, **numai simulare**; rezultatul nu este o listă autorizată. 90 de teste trec (52133250311), inclusiv 3 000 de inventare aleatoare.
+`retentie_locala.py`, ramura `retentie-stocare`, commit `15db12745fedb2d5435186fcdfc144c163ba3095`, **numai simulare**; rezultatul nu este o listă autorizată. 94 de teste trec (52139291337), inclusiv 3 000 de inventare aleatoare și 6 000 cu metadate stricate.
 
 Cumulele nu se mai arhivează pe termen lung dacă refacerea lor din ore este probată identică pentru versiunea respectivă a codului.
 
