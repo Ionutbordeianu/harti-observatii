@@ -1,0 +1,30 @@
+name: Așteptarea EUMETNET, înainte și după (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/eum_timp.yml]
+permissions:
+  contents: read
+jobs:
+  timp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main, path: vechi, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {ref: 7799c4077ff9540645c513b13c713cb0aa46066e, path: nou, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs osmium
+      - run: |
+          for d in nou vechi nou; do (cd $d; echo "ET| $d $(git rev-parse --short HEAD)"; python - <<'P'
+          import time, logging, sys
+          logging.basicConfig(level=logging.INFO, format="ET|   %(message)s", stream=sys.stdout)
+          import obs_harti as o
+          t = time.time(); r, n = o.edr_all(); print("ET|   edr_all: %.1f s, %d stații așteptate, %d citite" % (time.time() - t, n, len(r)), flush=True)
+          P
+          ); done
+      - run: |
+          cd vechi; python -m unittest discover -p 'test_*.py' > ../a 2>&1 || true; cd ../nou; python -m unittest discover -p 'test_*.py' > ../b 2>&1 || true; cd ..
+          for f in a b; do echo "ET| $f $(grep -E '^(Ran|OK|FAILED)' $f | tr '\n' ' ')"; done; diff <(grep -E '^(FAIL|ERROR):' a) <(grep -E '^(FAIL|ERROR):' b) && echo "ET| aceleași eșecuri (sau niciunul) ca pe main"
