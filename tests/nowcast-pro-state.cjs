@@ -7,10 +7,14 @@ const code=[
   slice('function date(t){','function row('),
   slice('function futureIndex(list){','function select('),
   slice('const AGE=','function refreshAge('),
-  slice('async function refreshData(){','// Grilă geografică WMS')
+  slice('async function refreshData(forceStations=false){','// Grilă geografică WMS'),
+  slice('const countryBounds=','let gridPoint='),
+  slice('const OMpr=','const palettes='),
+  slice('const nationalOutline=','let visiblePlaceLabels=')
 ].join('\n');
 const elements=new Map(),$=id=>{if(!elements.has(id))elements.set(id,{value:0,max:0,hidden:false,textContent:'',dataset:{},open:false});return elements.get(id)};
-const c=vm.createContext({console,$,txt:(id,s)=>{$(id).textContent=s},assert});
+class Path2D{constructor(){this.commands=[]}moveTo(...p){this.commands.push(['M',...p])}lineTo(...p){this.commands.push(['L',...p])}closePath(){this.commands.push(['Z'])}}
+const c=vm.createContext({console,$,txt:(id,s)=>{$(id).textContent=s},assert,Path2D});
 vm.runInContext(`
 const nowBase=Date.parse('2026-12-27T06:46Z');let clock=nowBase;Date.now=()=>clock;
 const good=x=>Number.isFinite(x)&&x>-32767;
@@ -54,6 +58,29 @@ await vm.runInContext(`(async()=>{
  // Retry a failed initial geometry; don't reload after recovery.
  R=null;incoming[FEEDS[4]]=null;await refreshData();assert.equal(calls[FEEDS[4]],1);
  incoming[FEEDS[4]]={judete:{}};await refreshData();assert.equal(calls[FEEDS[4]],2);await refreshData();assert.equal(calls[FEEDS[4]],2);
+ // R11: explicit request bypasses 10-min interval; automatic request still throttled.
+ const manual=calls[FEEDS[2]];await refreshData(true);assert.equal(calls[FEEDS[2]],manual+1);
+ await refreshData();assert.equal(calls[FEEDS[2]],manual+1);
+ const auto=refreshData();await refreshData(true);await auto;
+ for(let i=0;i<20&&refreshing;i++)await Promise.resolve();
+ assert.equal(calls[FEEDS[2]],manual+2);assert.equal(calls[FEEDS[4]],2);
+ // N3, N4, R12: geometry only; no claims about native mobile events from VM.
+ assert.equal(mapTouchMode(1),'pan-y');assert.equal(mapTouchMode(1.6),'none');
+ assert.equal(JSON.stringify(constrainCenter([120,1])),JSON.stringify([29.687,43.6207]));
+ assert.equal(JSON.stringify(constrainCenter([25,45])),JSON.stringify([25,45]));
+ const r={type:'Polygon',coordinates:[[[24,45],[25,45],[25,46],[24,45]]]};
+ R={judete:{features:[{geometry:r}]}};
+ const p=boundaries(),b=p.border.commands;assert.equal(b.length,nationalOutline[0].length+1);
+ assert.ok(p.counties.commands.some(c=>c[1]===24&&c[2]===45));assert.ok(!b.some(c=>c[1]===24&&c[2]===45));
+ assert.equal(boundaries(),p);R=null;assert.deepEqual(boundaries().border.commands,b);
+ assert.equal(boundaries().counties.commands.length,0);
+ // R13: zero/missing/sub-transparent threshold and discrete thresholds; exact alpha.
+ assert.equal(rainRGBA(0,OMpr),null);assert.equal(rainRGBA(.01,OMpr),null);assert.equal(rainRGBA(.054,OMpr),null);
+ assert.equal(JSON.stringify(rainRGBA(.055,OMpr)),JSON.stringify([133,204,250,102]));
+ assert.equal(JSON.stringify(rainRGBA(.2,OMpr)),JSON.stringify([113,184,250,154]));
+ assert.equal(rainRGBA(-32768,OMps),null);
+ assert.equal(rainScale(1,360),OMpr);assert.equal(rainScale(2,60),OMpr);assert.equal(rainScale(2,180),OMps);
+ assert.equal(JSON.stringify(rainRGBA(1000,OMps)),JSON.stringify([255,0,0,255]));
 })()`,c);
-console.log('OK: N1 (istoric/prospețime), N2 (oră valabilă, continuitate, cadru eliminat, live), R10 (frecvență/revenire după eșec)');
+console.log('OK: N1 (istoric/prospețime), N2 (oră valabilă, continuitate, cadru eliminat, live), R10/R11 (frecvență, manual, coadă), N3/N4/R12 (stare hartă, contur, centru), R13 (praguri și alpha)');
 })().catch(e=>{console.error(e);process.exit(1)});

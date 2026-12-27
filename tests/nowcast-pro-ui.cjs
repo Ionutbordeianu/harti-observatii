@@ -143,12 +143,14 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   assert.equal(new Set(c).size,5);assert.match(await text('legend'),/−10/);
   await select('Ploaie 0–8 h');
   const rain=await pg.evaluate(()=>({zero:colorRGB(0,1),below:colorRGB(.09,1),threshold:colorRGB(.1,1),alpha:[...img.getContext('2d').getImageData(0,0,3,1).data].filter((v,i)=>i%4===3)}));
-  assert.equal(rain.zero,null);assert.equal(rain.below,null);assert.ok(rain.threshold);assert.deepEqual(rain.alpha,[0,0,221]);
-  assert.match(await text('legend'),/0,1/);assert.match(await text('value'),/0,1 mm\/h/);
+  assert.equal(rain.zero,null);assert.deepEqual(rain.below,[133,204,250]);assert.deepEqual(rain.threshold,[133,204,250]);assert.deepEqual(rain.alpha,[0,102,102]);
+  assert.match(await text('legend'),/0,055/);assert.match(await text('value'),/0,1 mm\/h/);
   await slide(3);assert.match(await text('value'),/0,7 mm\/h/);assert.match(await text('position'),/\+360 min/);
   // Animația prognozei: așteaptă o schimbare efectivă a termenului și rasterului, apoi verifică pauza.
   await pg.click('#play');await pg.waitForFunction(()=>+$('time').value!==3&&$('status').textContent==='Date publicate');await pg.click('#play');
   const pausedForecast=await pg.inputValue('#time');await pg.waitForTimeout(1000);assert.equal(await pg.inputValue('#time'),pausedForecast);
+  await select('Cumul');await slide(0);assert.match(await text('legend'),/0,055/);
+  await slide(1);assert.match(await text('legend'),/2,5/);assert.doesNotMatch(await text('legend'),/0,055/);
   await select('Radar');assert.match(await text('value'),/44 dBZ/);
   // B1: stări distincte la citirea punctului, transparență pentru toate cele trei.
   const pixels=await pg.evaluate(()=>{const v=[];for(let i=0;i<9;i++){
@@ -159,7 +161,25 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   assert.ok(pixels.v.every(([a,b])=>a===b));assert.deepEqual(pixels.alpha,[0,0,0,221,221,0,0,221,221]);
   assert.equal(await pg.evaluate(()=>new Set(Array.from({length:161},(_,i)=>JSON.stringify(colorRGB(i/2-10,0)))).size),161);
   assert.equal(await pg.locator('#plus svg').count(),1);assert.equal(await pg.locator('#expand svg').count(),1);
-  await pg.click('#plus');assert.equal(await pg.evaluate(()=>zoom),1.6);await pg.click('#minus');assert.equal(await pg.evaluate(()=>zoom),1);
+  // N3: state at overview and zoom; real browser touch scroll is tested below.
+  assert.equal(await pg.locator('#map').evaluate(e=>getComputedStyle(e).touchAction),'pan-y');
+  await pg.click('#plus');assert.equal(await pg.evaluate(()=>zoom),1.6);
+  assert.equal(await pg.locator('#map').evaluate(e=>getComputedStyle(e).touchAction),'none');
+  await pg.click('#minus');assert.equal(await pg.evaluate(()=>zoom),1);
+  assert.equal(await pg.locator('#map').evaluate(e=>getComputedStyle(e).touchAction),'pan-y');
+  if(opts.hasTouch){
+   await pg.evaluate(()=>scrollTo(0,0));const before=await pg.evaluate(()=>scrollY);
+   const b=await pg.locator('#map').boundingBox(),x=Math.round(b.x+b.width/2),y=Math.round(Math.min(b.y+b.height-30,opts.viewport.height-40));
+   assert.ok(y-130>b.y);
+   const dev=await cx.newCDPSession(pg);
+   await dev.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
+   for(let i=1;i<=12;i++){await dev.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-i*11,id:1}]});await sleep(20)}
+   await dev.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   await pg.waitForFunction(y=>scrollY>y,before);await dev.detach();await pg.evaluate(()=>scrollTo(0,0));
+  }
+  // R12: pan repeatedly beyond the bounds; chosen point must remain unchanged.
+  const pan=await pg.evaluate(()=>{const pt=[...point];zoom=6;center=[25,45.5];draw();for(let i=0;i<60;i++)zoomAt(1,[300,200],[0,0]);return {center:[...center],pt,same:String(pt)===String(point)}});
+  assert.ok(pan.center[0]<=29.687&&pan.center[1]>=43.6207);assert.equal(pan.same,true);await pg.click('#country');
   // Navigare: ancorare zoom, deplasare și revenire la România, fără schimbarea pixelului ales.
   const overview=await pg.evaluate(()=>visiblePlaceLabels.map(l=>l.name??l.n??l.label));assert.ok(!overview.includes('Piscu'));
   await findPlace('galati','Galați');assert.equal(await pg.evaluate(()=>zoom),4);
@@ -273,6 +293,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   assert.equal(mapRequests,mapN);assert.equal(stationRequests,stationN);
   await pg.clock.setFixedTime(new Date('2026-12-27T06:56Z'));await pg.evaluate(()=>refreshData());
   assert.equal(mapRequests,mapN);assert.equal(stationRequests,stationN+1);
+  // R11: forced station refresh even less than 10 minutes since previous request.
+  await pg.click('#reload');await pg.waitForFunction(()=>!refreshing);assert.equal(stationRequests,stationN+2);assert.equal(mapRequests,mapN);
   // B2: timer accelerat, nu apel direct; emisie nouă și revenire după 503.
   await pg.addInitScript(()=>{const interval=window.setInterval;window.setInterval=(f,ms,...a)=>interval(f,ms===60000?100:ms,...a)});
   newEmission=false;await pg.clock.setFixedTime(new Date('2026-12-27T06:46Z'));await open();
@@ -283,7 +305,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   assert.match(await text('value'),/1,2 mm\/h/);
   failMetadata=false;await pg.waitForFunction(()=>$('freshness').hidden);
   assert.deepEqual(errors,[]);await overflow();
-  console.log(name+': OK — zoom național, căutare, contururi/persistență, B1–B4, fullscreenchange, cache plafonat, N1/N2/R2/R10 și reîmprospătare; suite inițiale: celule 0/lipsă/active, praguri, dBZ, simboluri, sincronizare, animații radar și prognoză, fără depășire orizontală sau erori JS');
+  console.log(name+': OK — zoom național, căutare, contururi/persistență, B1–B4, fullscreenchange, cache plafonat, N1/N2/N3/R2/R10/R11/R12/R13 și reîmprospătare; suite inițiale: celule 0/lipsă/active, praguri, dBZ, simboluri, sincronizare, animații radar și prognoză, fără depășire orizontală sau erori JS');
   await cx.close();
  }
  }finally{await browser.close();server.close()}
