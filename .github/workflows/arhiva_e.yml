@@ -18,4 +18,4 @@ jobs:
       - run: cd arhiva-e; python -W error -m unittest -v test_proba_restaurare 2>&1 | % { "PY| $_" }
       - shell: powershell
         run: .\arhiva-e\test_arhiva_e.ps1 -Lucru D:\t
-# runda B44-L4, P5-P7: 1
+# runda B44-L4, P5-P7: 2

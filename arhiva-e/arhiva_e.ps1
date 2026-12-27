@@ -19,7 +19,7 @@ Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 function Iesi($cod, $text) { Write-Host $text; exit $cod }
 function Acum { [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ') }
 function Gb($x) { '{0:N2} GB' -f ($x / 1e9) }
-function Data($x) { if ($x -is [DateTime]) { $x.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } else { [string]$x } }
+function Text-Data($x) { if ($x -is [DateTime]) { $x.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } else { [string]$x } }
 
 # --- parametrii: se pot numai inaspri
 if (-not ($Avertizare -gt 0 -and $Avertizare -lt $Curatare -and $Curatare -lt $Limita -and $Avertizare -le 80e9 -and $Curatare -le 90e9 -and $Limita -le 100e9 -and $Liber -ge 20e9)) { Iesi 2 'Praguri nepermise: cel mult 80, 90 si 100 GB, in ordine crescatoare, si cel putin 20 GB liberi. Se pot numai inaspri.' }
@@ -197,7 +197,7 @@ Write-Host "Arhiva: $(Gb $inceput) ocupati; liber pe partitie: $(Gb $Unitate.Ava
 $As = @{}; $c = Join-Path $PSScriptRoot 'asteptate.json'
 try {
     if ((Sha $c) -ne $SumaAsteptate) { throw 'suma fisierului difera' }; $j = [IO.File]::ReadAllText($c, $UTF8) | ConvertFrom-Json; if ($j.schema -ne 1 -or $j.depozit -ne $Depozit -or @($j.artefacte).Count -ne $j.numar) { throw 'antet' }
-    foreach ($q in @($j.artefacte)) { $a = $q | Select-Object artefact, sha256, nume, octeti, rulare, creat, expira, dublura_a, conservat_in; $a.creat = Data $a.creat; $a.expira = Data $a.expira; if (-not (Identitate-Buna $a) -or $As.ContainsKey($a.artefact)) { throw "identitate nevalida: $($a.artefact)" }; $As[$a.artefact] = $a }
+    foreach ($q in @($j.artefacte)) { $a = $q | Select-Object artefact, sha256, nume, octeti, rulare, creat, expira, dublura_a, conservat_in; $a.creat = Text-Data $a.creat; $a.expira = Text-Data $a.expira; if (-not (Identitate-Buna $a) -or $As.ContainsKey($a.artefact)) { throw "identitate nevalida: $($a.artefact)" }; $As[$a.artefact] = $a }
     foreach ($a in $As.Values) { if ($a.dublura_a) { $p = $As[$a.dublura_a]; if (-not $p -or $p.dublura_a -or $p.nume -ne $a.nume) { throw "legatura nevalida: $($a.artefact)" } }; if ($a.conservat_in -and (-not $As[$a.conservat_in.artefact] -or -not $a.conservat_in.fisier)) { throw "pachet necunoscut: $($a.artefact)" } }
 } catch { Iesi 6 "asteptate.json nu este cel verificat ($($_.Exception.Message)). Nu s-a scris nimic." }
 Citeste-Registru; $L = @(Lista-GitHub); $vazute = @{}
@@ -206,7 +206,7 @@ $dupaId = @{}; foreach ($x in $R.Values) { if ($x.depozit -eq $Depozit) { $dupaI
 foreach ($q in $L) {      # intai se valideaza tot, apoi se schimba registrul
     try { $n = $q.name; $i = $q.id } catch { Iesi 4 'Artefact fara nume sau fara ID in raspunsul GitHub. Nu s-a scris nimic.' }
     if ($n -ceq 'github-pages') { continue }      # pachetul de publicare: expira in 24 h si se reface din ramura gh-pages
-    try { $a = [pscustomobject]@{ artefact = [string]$q.id; sha256 = $(if ([string]$q.digest -cmatch '\Asha256:[0-9a-f]{64}\z') { ([string]$q.digest).Substring(7) } else { '' }); nume = $q.name; octeti = [int64]$q.size_in_bytes; rulare = [string]$q.workflow_run.id; creat = (Data $q.created_at); expira = (Data $q.expires_at) }; $bun = (Identitate-Buna $a) -and $q.expired -is [bool] } catch { $bun = $false }
+    try { $a = [pscustomobject]@{ artefact = [string]$q.id; sha256 = $(if ([string]$q.digest -cmatch '\Asha256:[0-9a-f]{64}\z') { ([string]$q.digest).Substring(7) } else { '' }); nume = $q.name; octeti = [int64]$q.size_in_bytes; rulare = [string]$q.workflow_run.id; creat = (Text-Data $q.created_at); expira = (Text-Data $q.expires_at) }; $bun = (Identitate-Buna $a) -and $q.expired -is [bool] } catch { $bun = $false }
     if (-not $bun) { Iesi 4 "Artefact cu identitate nevalida pe GitHub: $i. Inventarul este refuzat; nu s-a scris nimic." }
     $p = $dupaId[$a.artefact]; if ($p -and ($p.sha256 -ne $a.sha256 -or $p.nume -cne $a.nume -or [int64]$p.octeti -ne $a.octeti)) { Iesi 4 "Artefactul $($a.artefact) are pe GitHub alta identitate decat cea cunoscuta. Nu s-a scris nimic." }
     $noi += , @($a, $(if ($q.expired) { 'expirat' } else { 'disponibil' }))
