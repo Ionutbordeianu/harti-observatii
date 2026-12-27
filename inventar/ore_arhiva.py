@@ -2,9 +2,9 @@
 Sursele: toate copiile din Actions (de evaluare și complete), starea vie și arhiva permanentă existentă. Se compară RÂNDUL ÎNTREG, valoare cu valoare,
 nu numai existența. Dacă aceeași oră are valori diferite, se păstrează toate variantele, cu sursa lor; nu se alege și nu se corectează nimic.
 Lipsa rămâne null; zero măsurat rămâne 0."""
-import collections, glob, gzip, hashlib, json, os, shutil, subprocess as sp, sys
+import collections, glob, gzip, hashlib, itertools, json, os, shutil, subprocess as sp, sys
 import stocare as st
-COL = ["vant_mediu", "rafala_orei", "temperatura", "directia_vantului", "ploaia_pe_ora", "punct_de_roua", "rafala_maxima_a_perioadei", "rafala_3h", "rafala_6h"]
+COL = ["vant_mediu", "rafala_orei", "temperatura", "directia_vantului", "ploaia_pe_ora", "punct_de_roua", "rafala_maxima_a_perioadei", "rafala_3h", "rafala_6h", "sursa_randului"]      # a zecea există numai la rândurile completate din buletinul ANM / WIS2
 S = lambda *a: print("OA|", *a, flush=True)
 stare = lambda v: "lipsă" if v is None else "zero" if v == 0 else "pozitivă"
 C = lambda r: json.dumps(r, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
@@ -14,7 +14,7 @@ def citeste(p):
     """(măsurători {(stație, oră): rând}, însemnări de proveniență {(cheie, oră): rând})"""
     M, P = {}, {}
     for w, x in json.load(open(p, encoding="utf-8")).items():
-        for t, r in x.items(): (P if len(r) > 9 or not w.startswith("0-") else M)[w, t] = r
+        for t, r in x.items(): (M if w.startswith("0-") else P)[w, t] = r
     return M, P
 
 
@@ -41,7 +41,7 @@ def arhiva(d):
 
 
 def scrie(d, k, X):
-    Z = collections.defaultdict(dict); F = {}
+    Z = collections.defaultdict(dict); F = {}; shutil.rmtree(d + "/" + k, True)
     for (w, t), v in sorted(X.items()): Z[t[:10]].setdefault(w, {})[t] = v[0] if len(v) == 1 else {"variante": v}
     os.makedirs(d + "/" + k, exist_ok=True)
     for z, x in Z.items():
@@ -51,7 +51,9 @@ def scrie(d, k, X):
 
 
 def construieste(d):
-    T, Pv = arhiva(d); vechi = (len(T), len(Pv)); U, L, viu, info = {}, [], None, []; dif = collections.Counter(); ex = []
+    T, Pv = arhiva(d)
+    for k in [k for k in Pv if k[0].startswith("0-")]: T.setdefault(k, []).extend(x for x in Pv.pop(k) if C(x) not in map(C, T[k]))      # prima versiune le pusese la proveniență
+    vechi = (len(T), len(Pv)); U, L, viu, info = {}, [], None, []; dif = collections.Counter(); ex = []
     def adauga(X, N):
         for k, r in N.items():
             v = X.setdefault(k, [])
@@ -68,7 +70,7 @@ def construieste(d):
             if k not in U: lip += 1; continue
             if all(C(x) == C(r) for x in U[k]): eg += 1; tr[stare(r[4])] += 1; continue
             for x in U[k]:
-                for c, a, b in zip(COL, r, x):
+                for c, a, b in itertools.zip_longest(COL, r, x):
                     if a != b or type(a) is not type(b): q["%s: %s → %s" % (c, stare(a), stare(b))] += 1
             if len(ex) < 12: ex.append((i, k, r, U[k]))
         S("COMPLET", i, "ore-stație", len(M), "egale pe rândul întreg", eg, "diferite", len(M) - eg - lip, "absente", lip, "ploaia la cele egale", dict(tr), "diferențe", dict(q))
@@ -78,16 +80,16 @@ def construieste(d):
     q = collections.Counter()
     for k, v in var.items():
         for a in v[1:]:
-            for c, x, y in zip(COL, v[0], a): q["%s: %s → %s" % (c, stare(x), stare(y))] += x != y
+            for c, x, y in itertools.zip_longest(COL, v[0], a): q["%s: %s → %s" % (c, stare(x), stare(y))] += x != y
     if var: S("  variante", dict(q), list(var.items())[:6])
     if viu is not None:
         lip = {k: v for k, v in T.items() if k not in viu}; S("ABSENTE din starea vie:", len(lip), "stații", len({w for w, _ in lip}), min(t for _, t in lip), max(t for _, t in lip), "ploaia", dict(collections.Counter(stare(v[-1][4]) for v in lip.values())))
         S("însemnări de proveniență, nu stații:", len(Pv), "în starea vie numai măsurători:", len(viu))
     F = {**scrie(d, "ore", T), **scrie(d, "provenienta", Pv)}
     vechi_s = json.load(open(d + "/MANIFEST.json", encoding="utf-8"))["surse"] if os.path.exists(d + "/MANIFEST.json") else []; st_ = {str(x["id"]) + x["digest"]: x for x in vechi_s + info}
-    json.dump({"schema": 1, "coloane": COL, "unitati": ["m/s", "m/s", "°C", "grade", "mm", "°C", "m/s", "m/s", "m/s"], "reguli": "null = lipsă; 0 = zero măsurat; variantele diferite se păstrează toate; ora este sfârșitul intervalului, UTC",
+    json.dump({"schema": 1, "coloane": COL, "unitati": ["m/s", "m/s", "°C", "grade", "mm", "°C", "m/s", "m/s", "m/s", None], "reguli": "null = lipsă; 0 = zero măsurat; variantele diferite se păstrează toate; ora este sfârșitul intervalului, UTC",
                "sursa_datelor": "stațiile ANM, prin EUMETNET E-SOH și completările descrise în obs_harti.py", "ore_statie": len(T), "cu_variante": len(var), "fisiere": F, "surse": sorted(st_.values(), key=lambda x: str(x["id"]))}, open(d + "/MANIFEST.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    S("SCRIS:", len(F), "fișiere", sum(x["octeti"] for x in F.values()), "octeți"); assert arhiva(d) == [T, Pv]
+    zz = collections.Counter(t[:10] for _, t in T); S("PE ZILE:", dict(sorted(zz.items())), "rânduri pe lungime", dict(collections.Counter(len(r) for v in T.values() for r in v))); S("SCRIS:", len(F), "fișiere", sum(x["octeti"] for x in F.values()), "octeți"); assert arhiva(d) == [T, Pv]
 
 
 def verifica(d):

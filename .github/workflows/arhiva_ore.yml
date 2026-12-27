@@ -65,4 +65,4 @@ jobs:
         with: {python-version: '3.14'}
       - run: pip install --quiet numpy
       - run: python _p/inventar/ore_arhiva.py verifica _a
-# 27.12.2026
+# 27.12.2026, 2
