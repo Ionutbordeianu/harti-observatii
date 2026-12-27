@@ -8,7 +8,8 @@ from datetime import datetime, timedelta, timezone
 import retentie_locala as L
 
 T = datetime(2027, 6, 1, tzinfo=timezone.utc); G = 10 ** 9; _n = itertools.count(1); H = lambda c: c * 64; ISO = lambda zile: (T - timedelta(days=zile)).isoformat()
-sup = lambda s, *n, zile=3: [{"suport": x, "sha256": s, "verificat_la": ISO(zile)} for x in n]
+E, F_ = "disc:SAMSUNG-00000001", "disc:WD-ELEMENTS-00000002"      # două discuri fizice
+sup = lambda o, *n, zile=.5: [{"disc": x, "sha256": o["sha256"], "octeti": o["octeti"], "verificat_la": ISO(zile)} for x in n]
 
 
 def f(clasa, gb=1.0, zile=30, sha=None, **k):
@@ -16,20 +17,20 @@ def f(clasa, gb=1.0, zile=30, sha=None, **k):
 
 
 def refacut(x, *dep):
-    x["refacere"] = {"rezultat_sha256": x["sha256"], "verificat_la": ISO(2), "rulare": 5, "algoritm": {"depozit": "a/b", "commit": "c" * 40, "mediu_sha256": H("d")}, "dependente": [{"sha256": o["sha256"], "octeti": o["octeti"]} for o in dep]}; return x
+    x["refacere"] = {"rezultat_sha256": x["sha256"], "verificat_la": ISO(.5), "rulare": 5, "algoritm": {"depozit": "a/b", "commit": "c" * 40, "mediu_sha256": H("d")}, "dependente": [{"sha256": o["sha256"], "octeti": o["octeti"]} for o in dep]}; return x
 
 
 def acoperit(x, *unice):
-    x["copii"] = sup(x["sha256"], "F:")
-    x["acoperire"] = {"arhiva_sha256": x["sha256"], "inventar_sha256": H("e"), "numar_fisiere": 4000, "numar_unice": len(unice), "restaurare": {"stare": "restaurata", "arhiva_sha256": x["sha256"], "la": ISO(2)},
-                      "fisiere_unice": [{"sha256": o["sha256"], "octeti": o["octeti"], "copii": sup(o["sha256"], "F:")} for o in unice]}; return x
+    x["copii"] = sup(x, F_)
+    x["acoperire"] = {"arhiva_sha256": x["sha256"], "inventar_sha256": H("e"), "numar_fisiere": 4000, "numar_unice": len(unice), "restaurare": {"stare": "restaurata", "arhiva_sha256": x["sha256"], "la": ISO(.5)},
+                      "fisiere_unice": [{"sha256": o["sha256"], "octeti": o["octeti"], "copii": sup(o, F_)} for o in unice]}; return x
 
 
 def cai(x): return {a["cale"] for a, _ in x}
 
 
 class Reguli(unittest.TestCase):
-    def s(self, F, liber=500 * G, complet=True): return L.simuleaza({"complet": complet, "fisiere": F}, liber, T)
+    def s(self, F, liber=500 * G, complet=True, disc=E): return L.simuleaza({"complet": complet, "disc": disc, "fisiere": F}, liber, T)
 
     def nevalid(self, F, **k):
         r = self.s(F, **k); self.assertEqual((r["stare"], r["propuse"], r["cu_acord"], r["mai_pot_scrie"], r["nivel"], r["ocupat"], r["autorizata"]), ("nevalid", [], [], 0, "blocare", None, False)); return r["motiv"]
@@ -71,30 +72,38 @@ class Reguli(unittest.TestCase):
 
     # --- B44-L3
     def test_L3_boolean_nu_este_dovada(self):
-        x = [f("copie_completa", 25, z, acoperita=True, acoperire=True) for z in (50, 40, 30, 20)]; r = self.s(x); self.assertEqual((r["nivel"], r["propuse"], r["alerta"]), ("blocare", [], True))
-        d = f("derivat", 95, sursa=H("a"), refacere_verificata=True, refacere=True); self.assertEqual(self.s([d])["propuse"], [])
+        x = [f("copie_completa", 25, z, acoperita=True) for z in (50, 40, 30, 20)]; r = self.s(x); self.assertEqual((r["nivel"], r["propuse"], r["alerta"]), ("blocare", [], True))
+        d = f("derivat", 95, sursa=H("a"), refacere_verificata=True); self.assertEqual(self.s([d])["propuse"], [])
+        for k in (dict(refacere=True), dict(acoperire=True), dict(copii=True)): self.nevalid([f("copie_completa", 25, 50, **k)])
 
     def test_L3_acoperirea(self):
         o = f("original", 1); v = acoperit(f("copie_completa", 25, 50), o); alte = [f("copie_completa", 35, z) for z in (20, 10)]; F = [o, v] + alte
         self.assertEqual(cai(self.s(F)["propuse"]), {v["cale"]})
         def fara(schimba):
-            g = copy.deepcopy(F); schimba(g[1], g[0]); return self.s(g)["propuse"]
+            g = copy.deepcopy(F); schimba(g[1], g[0]); return self.s(g)
         A = lambda v: v["acoperire"]
-        for i, s in enumerate((lambda v, o: v.pop("copii"), lambda v, o: v.update(copii=sup(v["sha256"], "E:")), lambda v, o: v.update(copii=sup(H("9"), "F:")), lambda v, o: v.update(copii=sup(v["sha256"], "F:", zile=400)),
-                  lambda v, o: A(v).update(arhiva_sha256=H("9")), lambda v, o: A(v).pop("inventar_sha256"), lambda v, o: A(v)["restaurare"].update(stare="netestata"), lambda v, o: A(v)["restaurare"].update(arhiva_sha256=H("9")),
-                  lambda v, o: A(v).update(numar_unice=2), lambda v, o: A(v).update(numar_fisiere=0), lambda v, o: A(v)["fisiere_unice"][0].update(copii=[]), lambda v, o: A(v)["fisiere_unice"][0].update(octeti=1),
-                  lambda v, o: A(v)["fisiere_unice"][0].update(sha256=H("9")), lambda v, o: o.update(clasa="temporar", creat=ISO(1)))): self.assertEqual(fara(s), [], i)
+        for i, s in enumerate((lambda v, o: v.pop("copii"), lambda v, o: v.update(copii=sup(v, E)), lambda v, o: v.update(copii=sup(v, E.upper().replace("DISC", "disc"))), lambda v, o: v["copii"][0].update(sha256=H("9")), lambda v, o: v["copii"][0].update(octeti=5), lambda v, o: v.update(copii=sup(v, F_, zile=1.1)),
+                  lambda v, o: A(v).update(arhiva_sha256=H("9")), lambda v, o: A(v)["restaurare"].update(stare="netestata"), lambda v, o: A(v)["restaurare"].update(arhiva_sha256=H("9")), lambda v, o: A(v)["restaurare"].update(la=ISO(1.1)),
+                  lambda v, o: A(v)["fisiere_unice"][0].update(copii=[]), lambda v, o: A(v)["fisiere_unice"][0].update(octeti=1), lambda v, o: A(v)["fisiere_unice"][0].update(sha256=H("9")), lambda v, o: o.update(clasa="temporar", creat=ISO(1)))):
+            q = fara(s); self.assertEqual((q["stare"], q["propuse"]), ("simulare", []), i)
+        for i, s in enumerate((lambda v, o: A(v).pop("inventar_sha256"), lambda v, o: A(v).update(numar_unice=2), lambda v, o: A(v).update(numar_fisiere=0), lambda v, o: v.update(copii=[{"suport": "F:", "sha256": v["sha256"], "verificat_la": ISO(.1)}]), lambda v, o: A(v)["fisiere_unice"].append(None),
+                  lambda v, o: A(v).update(restaurare="da"), lambda v, o: v["copii"][0].update(disc="F:\\"), lambda v, o: v["copii"][0].update(verificat_la=ISO(-3)))): self.assertEqual(fara(s)["stare"], "nevalid", i)
+        for d in (None, "E:", "", 5): self.assertEqual((self.s(F, disc=d)["stare"], self.s(F, disc=d)["propuse"]), ("nevalid", []))
+        q = L.simuleaza({"complet": True, "fisiere": F}, 500 * G, T); self.assertEqual((q["stare"], q["propuse"]), ("simulare", []))      # discul arhivei necunoscut: nimic nu este independent
 
     def test_L3_refacerea(self):
         o, o2 = f("original", 1), f("ora_ploaie", 1); d = refacut(f("derivat", 90), o, o2); F = [o, o2, d]; self.assertEqual(cai(self.s(F)["propuse"]), {d["cale"]}); self.assertEqual(self.s([o, o2, dict(d, octeti=50 * G)])["propuse"], [])
         for i, s in enumerate((lambda r: r.update(rezultat_sha256=H("9")), lambda r: r["algoritm"].update(commit="main"), lambda r: r["algoritm"].pop("mediu_sha256"), lambda r: r.update(dependente=[]), lambda r: r["dependente"].append({"sha256": H("9"), "octeti": 1}),
-                  lambda r: r.pop("verificat_la"), lambda r: r.pop("rulare"), lambda r: r["dependente"][0].update(octeti=3))):
+                  lambda r: r.pop("rulare"), lambda r: r["dependente"][0].update(octeti=3))):
             g = copy.deepcopy(F); s(g[2]["refacere"]); self.assertEqual(self.s(g)["propuse"], [], i)
         g = copy.deepcopy(F); g[0].update(clasa="derivat"); self.assertEqual(self.s(g)["propuse"], [])
 
     def test_L3_part_activ(self):
         bun = dict(activ=False, modificat=ISO(3)); self.assertEqual(len(self.s([f("part", 1, 9, **bun)])["propuse"]), 1)
-        for k in (dict(bun, activ=True), dict(modificat=ISO(3)), dict(activ=False), dict(bun, modificat=ISO(1)), dict(bun, activ=0)): self.assertEqual(self.s([f("part", 1, 9, **k)])["propuse"], [], k)
+        for k in (dict(bun, activ=True), dict(modificat=ISO(3)), dict(activ=False), dict(bun, modificat=ISO(1))):
+            for cu in L.CLASE - {"part"}:                  # și lângă un exemplar identic, de orice clasă
+                r = self.s([f("part", 1, 9, H("a"), **k), f(cu, 1, 1, H("a")), f("copie_completa"), f("copie_completa")]); self.assertEqual((r["propuse"], r["cu_acord"], r["stare"]), ([], [], "simulare"), (k, cu))
+        self.nevalid([f("part", 1, 9, **dict(bun, activ=0))]); self.nevalid([f("part", 1, 9, **dict(bun, modificat="ieri"))])
         a, b = f("part", 1, 9, H("a"), activ=True), f("part", 1, 9, H("a"), activ=True); self.assertEqual(self.s([a, b])["propuse"], [])
 
     # --- rămase de dinainte
@@ -107,7 +116,38 @@ class Reguli(unittest.TestCase):
             r = self.s([f("original", gb)], liber * G); self.assertEqual((r["nivel"], r["mai_pot_scrie"], r["autorizata"]), (n, mai * G, False), gb)
 
     def test_singura_copie(self):
-        a, b, c = f("ora_ploaie"), f("ora_ploaie"), f("ora_ploaie", a_doua_copie=True); b["copii"] = sup(b["sha256"], "F:"); self.assertEqual({x["cale"] for x in self.s([a, b, c])["singura_copie"]}, {a["cale"], c["cale"]})
+        a, b, c = f("ora_ploaie"), f("ora_ploaie"), f("ora_ploaie", a_doua_copie=True); b["copii"] = sup(b, F_); self.assertEqual({x["cale"] for x in self.s([a, b, c])["singura_copie"]}, {a["cale"], c["cale"]})
+
+    # --- B44-L4: cazurile reproduse de audit și vecinătatea lor
+    def test_L4_dublura_unei_copii_complete_vechi(self):
+        a, b = f("copie_completa", 1, 40, H("a")), f("copie_completa", 1, 30, H("a")); c, d = f("copie_completa", 1, 2), f("copie_completa", 1, 1); r = self.s([a, b, c, d], 50 * G)
+        self.assertEqual((r["propuse"], cai(r["cu_acord"]), len(r["singura_copie"])), ([], {b["cale"]}, 4)); self.assertIn("cere acord", r["cu_acord"][0][1])
+        for x in (a, b, c, d): x["octeti"] = 24 * G
+        self.assertEqual(self.s([a, b, c, d])["propuse"], [])      # nici la presiune de spațiu, fără dovezi
+        acoperit(a); acoperit(b); r = self.s([a, b, c, d]); self.assertEqual((len(r["propuse"]), r["cu_acord"]), (1, []))      # cu dovezi pleacă una; cealaltă nu mai este „dublură”
+
+    def test_L4_part_activ_langa_original(self):
+        r = self.s([f("original", 1, 40, H("a")), f("part", 1, 30, H("a"), activ=True, modificat=ISO(3))]); self.assertEqual((r["propuse"], r["cu_acord"]), ([], []))
+
+    def test_L4_acelasi_disc_nu_este_al_doilea_suport(self):
+        o = f("original")
+        for d in (E, E.lower().replace("samsung", "Samsung")): self.assertEqual(len(self.s([dict(o, copii=sup(o, d))])["singura_copie"]), 1)
+        self.assertEqual(self.s([dict(o, copii=sup(o, F_))])["singura_copie"], []); self.assertEqual(len(self.s([dict(o, copii=sup(o, F_, zile=2))])["singura_copie"]), 1)      # confirmare veche
+        for x in ("E:\\NOWCAST_ARHIVA", "F:", "F", "al doilea disc", "disc:", "disc:F", "", None, 7): self.nevalid([dict(o, copii=[{"disc": x, "sha256": o["sha256"], "octeti": o["octeti"], "verificat_la": ISO(0)}])])
+
+    def test_L4_metadate_nevalide_blocheaza_controlat(self):
+        for c in ([], {}, None, 5, ["original"], ("original",)): self.nevalid([dict(f("original"), clasa=c)])
+        gunoi = (None, True, 0, -1, 1.5, float("nan"), "", "x", [], {}, [[]], [{}], {"a": []}, b"a", {"sha256": []}, [{"disc": []}]); z = random.Random(4); st = set()
+        for _ in range(6000):
+            o = f("original"); g = [o, acoperit(f("copie_completa", 25, 50), o), refacut(f("derivat", 30, 9), o), f("part", 1, 9, activ=False, modificat=ISO(3)), f("copie_completa", 30, 2), f("copie_completa", 30, 1)]; x = z.choice(g)
+            while True:                                   # strică o valoare la o adâncime oarecare
+                k = z.choice(list(x) if isinstance(x, dict) else range(len(x)))
+                if isinstance(x[k], (dict, list)) and x[k] and z.random() < .8: x = x[k]; continue
+                x[k] = z.choice(gunoi); break
+            r = self.s(g); st.add(r["stare"]); self.assertIn(r["stare"], ("nevalid", "simulare")); self.assertFalse(r["autorizata"])
+            if r["stare"] == "nevalid": self.assertEqual((r["propuse"], r["mai_pot_scrie"]), ([], 0))
+        self.assertEqual(st, {"nevalid", "simulare"})
+        for inv in (None, [], 5, {"complet": True, "fisiere": {}}, {"complet": True, "fisiere": [None]}): self.assertEqual(L.simuleaza(inv, 5, T)["stare"], "nevalid")
 
     def test_nu_poate_sterge(self):
         s = pathlib.Path(L.__file__).read_text(encoding="utf-8")
@@ -126,10 +166,12 @@ class Reguli(unittest.TestCase):
             z.shuffle(F); r = self.s(F, z.choice((15, 60, 300)) * G); self.assertEqual(r["stare"], "simulare"); p = cai(r["propuse"]); propuse += len(p); ram = [x for x in F if x["cale"] not in p]
             cop = sorted((x for x in F if x["clasa"] == "copie_completa"), key=lambda x: (x["creat"], x["cale"]))
             self.assertFalse(p & {x["cale"] for x in F if x["clasa"] in L.PROTEJATE} or p & cai(r["cu_acord"]) or (p | cai(r["cu_acord"])) & {x["cale"] for x in cop[-2:]})
+            for x, m in r["propuse"] + r["cu_acord"]: self.assertFalse(x["clasa"] == "part" and (x["activ"] or x["modificat"] == ISO(0)))
             for x, m in r["propuse"]:
+                self.assertFalse(x["clasa"] == "copie_completa" and (r["nivel"] not in ("curățare", "blocare") or "acoperire" not in x))
                 if m.startswith("dublură a "): self.assertIn((m[10:], x["sha256"]), [(y["cale"], y["sha256"]) for y in ram])
             self.assertEqual(r["ocupat_dupa"], sum(x["octeti"] for x in ram))
-        self.assertGreater(propuse, 500)
+        self.assertGreater(propuse, 300)
 
 
 if __name__ == "__main__":
