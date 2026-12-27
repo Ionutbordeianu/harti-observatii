@@ -73,7 +73,7 @@ class Rulare:
 
 class Date:
     def __init__(s, d):
-        s.f = {k: sorted(glob.glob(f"{d}/**/{m}_*.npz", recursive=True), key=lambda p: p[-14:]) for k, m in SCURT.items()}; s.r = {}; s.d = d; s.mem = {}
+        s.f = {k: sorted({p[-14:]: p for p in glob.glob(f"{d}/**/{m}_*.npz", recursive=True)}.values(), key=lambda p: p[-14:]) for k, m in SCURT.items()}; s.r = {}; s.d = d; s.mem = {}
         s.creat = {p: dt.datetime.fromisoformat(str(np.load(p)["creat"]).replace("Z", "+00:00")) for q in s.f.values() for p in q}
 
     def ale(s, k, t, toate):

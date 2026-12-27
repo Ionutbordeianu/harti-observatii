@@ -1,0 +1,2 @@
+# rularea:tiparul artefactelor (colectările ICON/ALADIN din 52156468245 au fost oprite la jumătate și nu se folosesc)
+RULARI_DATE="52156468245:p46_radar_* 52156468245:p46_model_ecmwf* 52157266561:p46_satelit_* 52169731582:p46_model_*"
