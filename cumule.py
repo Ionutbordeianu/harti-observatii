@@ -198,7 +198,7 @@ class Arhiva:
                 nec.append(k)
         plin = ok == n
         d = {"schema": SCHEMA, "sursa": self.sursa, "grid_id": self.grid_id, "unitate": "mm", "interval_h": n, "sfarsit": cheie(h), "ore": ver}
-        return {"sursa": self.sursa, "grid_id": self.grid_id, "interval_h": n, "sfarsit": cheie(h), "inceput": cheie(h - timedelta(hours=n)),
+        return {"sursa": self.sursa, "grid_id": self.grid_id, "grila": self.grila, "interval_h": n, "sfarsit": cheie(h), "inceput": cheie(h - timedelta(hours=n)),
                 "mm": np.where(plin, suma, np.nan), "minim": np.where(ok > 0, suma, np.nan), "ore_valide": ok, "ore_cerute": n,
                 "ore_corectate": n - len(lipsa) - len(nec), "ore_lipsa": lipsa, "ore_necorectate": nec, "ore_conflict": conf,
                 "acoperire": "lipsă" if not plin.any() else "incomplet" if not plin.all() else "complet", "provizoriu": bool(nec),

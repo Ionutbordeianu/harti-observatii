@@ -288,8 +288,9 @@ class Manifest(unittest.TestCase):
 
     def test_produse_si_provenienta_neconforme(self):
         self.pub(b"unu")
-        for k, v in (("stare", "bun"), ("tip", "măsurat"), ("activ", False), ("activ", 1), ("valabil", "2026-12-27T09:00Z"), ("valabil", "2026-13-27T09:00:00Z"), ("nume", ""), ("scara", 0), ("scara", float("nan")), ("lipsa", -1.5), ("grid_id", "1x2"), ("interval_h", 3), ("necunoscut", 1), ("sha256", "0" * 64), ("id", "alt")):
+        for k, v in (("stare", "bun"), ("tip", "măsurat"), ("activ", False), ("activ", 1), ("valabil", "2026-12-27T09:00Z"), ("valabil", "2026-13-27T09:00:00Z"), ("nume", ""), ("scara", 0), ("scara", float("nan")), ("lipsa", -1.5), ("grid_id", "1x2"), ("interval_h", 3), ("necunoscut", 1), ("sha256", "0" * 64), ("id", "alt"), ("grid_id", ID), ("grila", G), ("domeniu", [29, 43, 20, 48]), ("domeniu", "România")):
             with self.assertRaises(M.Invalid, msg=(k, v)): M.publica(self.d, "cumule", {"c3": (b"x", "bin", {**META, k: v})}, T, PM, 1)
+        with self.assertRaises(M.Invalid): M.publica(self.d, "cumule", {"c3": (b"x", "bin", {**META, "grid_id": ID, "grila": {**G, "lat0": 46.0}})}, T, PM, 1)
         for p in ({**PM, "commit": "main"}, {**PM, "rulare": "x"}, {**PM, "sursa_date": ""}, {"commit": "a" * 40}, None):
             with self.assertRaises(M.Invalid): M.publica(self.d, "cumule", {"c3": (b"x", "bin", META)}, T, p, 1)
         with self.assertRaises(M.Invalid): M.publica(self.d, "cumule", {}, T, PM, 1)

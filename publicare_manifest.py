@@ -14,6 +14,7 @@ Publicarea unei surse schimbă numai produsele ei; celelalte rămân exact cum e
 import hashlib, json, math, os, re, sys
 from datetime import datetime, timedelta, timezone
 from blocaj import scriitor, scrie_atomic
+from cumule import GRILA, Refuz, grid_id
 
 SCHEMA = 2
 RETENTIE = timedelta(hours=2)       # mult peste TTL-ul GitHub Pages (10 min) și peste o descărcare lentă
@@ -51,6 +52,8 @@ def schema():
         P[k] = {"type": t, **({"enum": list(v)} if isinstance(v, tuple) else {"pattern": "^%s$" % v} if v else {})}
     P["proveniente"] = {"type": "object", "required": ["commit", "rulare", "sursa_date"], "additionalProperties": False,
                         "properties": {"commit": {"type": T_, "pattern": "^%s$" % HEX40}, "rulare": {"type": T_, "pattern": r"^\d{1,20}$"}, "sursa_date": {"type": T_}}}
+    P["grila"] = {"type": "object", "required": list(GRILA), "additionalProperties": False, "properties": {k: {"type": T_ if k == "nume" else I_ if k in ("h", "w") else N_} for k in GRILA}}
+    P["domeniu"] = {"type": "array", "items": {"type": N_}, "minItems": 4, "maxItems": 4, "description": "[vest, sud, est, nord], în grade; conturul exact, dacă diferă, stă în `limite`"}
     return {"$schema": "https://json-schema.org/draft/2020-12/schema", "title": "Manifestul produselor NOWCAST PRO", "type": "object", "additionalProperties": False,
             "required": ["schema", "versiune", "publicat", "produse"],
             "properties": {"schema": {"const": SCHEMA}, "versiune": {"type": I_, "minimum": 1}, "publicat": {"type": T_, "pattern": "^%s$" % ORA},
@@ -93,14 +96,28 @@ def verifica_produs(x):
     """un produs complet, așa cum apare în manifest"""
     if not isinstance(x, dict):
         raise Invalid("produsul nu este obiect")
-    if set(x) - set(CAMPURI) - {"proveniente"}:
-        raise Invalid("câmpuri necunoscute: %s" % sorted(set(x) - set(CAMPURI) - {"proveniente"}))
+    straine = set(x) - set(CAMPURI) - {"proveniente", "grila", "domeniu"}
+    if straine:
+        raise Invalid("câmpuri necunoscute: %s" % sorted(straine))
     for k, (_, ob, _) in CAMPURI.items():
         if k in x:
             _tip(k, x[k])
         elif ob:
             raise Invalid("lipsește %s" % k)
     verifica_proveniente(x.get("proveniente"))
+    if ("grila" in x) != ("grid_id" in x):
+        raise Invalid("grila și grid_id se dau împreună")
+    if "grila" in x:                                             # identificatorul trebuie să fie al geometriei publicate, nu doar un text
+        try:
+            if not isinstance(x["grila"], dict) or grid_id(x["grila"]) != x["grid_id"]:
+                raise Invalid("grid_id nu este al grilei descrise")
+        except Refuz as e:
+            raise Invalid(str(e)) from None
+    if "domeniu" in x:
+        q = x["domeniu"]
+        if not isinstance(q, list) or len(q) != 4 or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in q) \
+                or not (-180 <= q[0] < q[2] <= 180 and -90 <= q[1] < q[3] <= 90):
+            raise Invalid("domeniu: [vest, sud, est, nord]")
     d = [k in x for k in ("fisier", "octeti", "sha256")]
     if any(d) and not all(d):
         raise Invalid("fișier descris incomplet")
@@ -275,7 +292,7 @@ def meta_cumul(c, scara=10):
     f = c["sfarsit"]; anm = c["sursa"] == "anm"
     return {"nume": "Precipitații %d h" % c["interval_h"] + ("" if anm else " · OPERA (control)"), "categorie": "radar", "stare": "experimental", "tip": "estimat",
             "sursa": "radar ANM, corectat cu pluviometre" if anm else "EUMETNET OPERA, compozit ACRR", "licenta": "CC BY 4.0", "mentiune": "Date: ANM, prelucrate" if anm else "© EUMETNET OPERA, prelucrat",
-            "unitate": "mm", "activ": True, "scara": scara, "lipsa": -32768, "paleta": "OM.pr" if c["interval_h"] == 1 else "OM.ps", "grid_id": c["grid_id"],
+            "unitate": "mm", "activ": True, "scara": scara, "lipsa": -32768, "paleta": "OM.pr" if c["interval_h"] == 1 else "OM.ps", "grid_id": c["grid_id"], "grila": dict(c["grila"]),
             "valabil": "%s-%s-%sT%s:00:00Z" % (f[:4], f[4:6], f[6:8], f[8:]), "interval_h": c["interval_h"], "vechi_dupa_min": 120, "ore_cerute": c["ore_cerute"],
             "ore_corectate": c["ore_corectate"], "ore_lipsa": len(c["ore_lipsa"]), "acoperire": c["acoperire"], "provizoriu": c["provizoriu"], "versiune_continut": c["versiune"],
             "limite": "Estimat din radar; 0 nu este măsurat."}
