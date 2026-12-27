@@ -17,7 +17,7 @@ const forecast = {issue:times[0],key:frames[0].key,leads:[10,20,30,360,480],w:{}
 const metadata = {
  'radar/frames.js':fixtureGeometry,'radar/mg_index.js':forecast,
  'data/stations.js':{st:[['15310','Galați',28.008,45.4353,0]],h:{'2026-12-27T06':{t:[-.5],pr:[.1],w:[10],g:[15],wd:[null]}}},
- 'radar/harta_ro.js':{judete:{features:[]},loc:[]},
+ 'radar/harta_ro.js':{judete:{features:[]},loc:[[28.008,45.4353,'Galați',305805,'m'],[27.9595,45.2652,'Brăila',212986,'m'],[27.7849,45.6474,'Pechea',11435,'c'],[27.727,45.502,'Piscu',4955,'c']]},
  'radar/avertizari.js':{w:[],updated:times[2]},
  'instabilitate/index.js':{issue:times[0],calibrat:{furtuna:true,grindina:false,vijelie:false}}
 };
@@ -109,6 +109,23 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   assert.equal(await pg.evaluate(()=>new Set(Array.from({length:161},(_,i)=>JSON.stringify(colorRGB(i/2-10,0)))).size),161);
   assert.equal(await pg.locator('#plus svg').count(),1);assert.equal(await pg.locator('#expand svg').count(),1);
   await pg.click('#plus');assert.equal(await pg.evaluate(()=>zoom),1.6);await pg.click('#minus');assert.equal(await pg.evaluate(()=>zoom),1);
+  // Navigare: ancorare zoom, deplasare și revenire la România, fără schimbarea pixelului ales.
+  const overview=await pg.evaluate(()=>visiblePlaceLabels.map(l=>l.name??l.n??l.label));assert.ok(!overview.includes('Piscu'));
+  await pg.click('#home');assert.equal(await pg.evaluate(()=>zoom),4);
+  const nav=await pg.evaluate(()=>{
+   const x=$('map').clientWidth*.55,y=$('map').clientHeight*.54,a=reverse(x,y),selectedPoint=[...point];
+   zoomAt(1.6,[x,y]);const b=reverse(x,y),before=[...center];zoomAt(1,[x,y],[x+40,y+25]);
+   return {anchor:Math.hypot(a[0]-b[0],a[1]-b[1]),moved:center[0]<before[0]&&center[1]>before[1],samePoint:JSON.stringify(point)===JSON.stringify(selectedPoint),smooth:$('map').getContext('2d').imageSmoothingEnabled};
+  });
+  assert.ok(nav.anchor<1e-8);assert.ok(nav.moved);assert.ok(nav.samePoint);assert.equal(nav.smooth,false);
+  await pg.click('#home');await pg.click('#plus');await pg.click('#plus');
+  const localNames=await pg.evaluate(()=>visiblePlaceLabels);
+  assert.ok(localNames.some(l=>l.pop<30000));assert.ok(localNames.some(l=>l.name==='Galați'));
+  for(let i=0;i<localNames.length;i++)for(let j=i+1;j<localNames.length;j++){
+   const a=localNames[i],b=localNames[j];assert.ok(!(a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top));
+  }
+  await pg.click('#country');assert.equal(await pg.evaluate(()=>zoom),1);assert.deepEqual(await pg.evaluate(()=>center),await pg.evaluate(()=>national));
+  assert.match(await text('value'),/44 dBZ/);
   await pg.click('#expand');await pg.waitForFunction(()=>document.fullscreenElement?.id==='geo'&&$('expand').getAttribute('aria-label')==='Ieși din ecran complet');await pg.click('#expand');await pg.waitForFunction(()=>!document.fullscreenElement&&$('expand').getAttribute('aria-label')==='Ecran complet');
   await pg.selectOption('#overlay','ir');
   await pg.waitForFunction(()=>document.getElementById('satInfo').textContent.includes('SINCRONĂ ca oră'));

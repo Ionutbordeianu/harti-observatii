@@ -2,128 +2,178 @@
 <html lang="ro"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NOWCAST PRO 2.0 · România</title>
 <style>
-*{box-sizing:border-box}body{background:#07121e;color:#eef6ff;font:15px/1.5 system-ui;margin:0;--mint:#65f0cc;--line:#25394b;--muted:#aac1d4}
-header,nav,.row,.tools,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-header{padding:15px 3%;border-bottom:1px solid var(--line);justify-content:space-between}
-strong{font-size:20px;letter-spacing:1px}em,b{color:var(--mint);font-style:normal}small,footer,p{color:var(--muted);font-size:13px}
-button,select{background:#14273a;border:1px solid #2a4359;border-radius:10px;padding:10px 13px;color:inherit;font:inherit;cursor:pointer;max-width:100%}
-button:hover,select:hover{border-color:var(--mint)}button[aria-pressed=true]{background:var(--mint);color:#082433;font-weight:650}
-main{width:95%;max-width:1600px;margin:20px auto;display:grid;grid-template-columns:minmax(0,1fr) 342px;gap:16px}
-article,aside{min-width:0}section,.surface{background:#0d1d2c;border:1px solid var(--line);border-radius:16px;overflow:hidden}
-section{padding:16px;margin-bottom:12px}nav{margin-bottom:14px}h2,h3,p{margin:0 0 8px}h2{font-size:22px}h3{font-size:16px}
-#geo{position:relative;background:radial-gradient(ellipse at center,#1d3949,#0a1927);height:clamp(430px,62vh,800px);overflow:hidden}
-canvas{display:block;width:100%;height:100%;cursor:crosshair}
-.tools{position:absolute;left:12px;top:12px}.tools button{background:#091928ed}
-#legend{position:absolute;bottom:10px;left:10px;right:10px;pointer-events:none;display:flex;align-items:center;flex-wrap:wrap;gap:7px;font-size:12px;text-shadow:0 1px 3px #000}
-#legend span{background:#081623df;border-radius:6px;padding:4px 6px}
-i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px}
-#timeline{padding:14px}input{width:100%;accent-color:var(--mint);height:24px}
-.row{justify-content:space-between}#when{font-variant-numeric:tabular-nums}#value{font-size:30px}
-#station,#cell{width:100%;margin-bottom:10px}#data .row,#details .row{padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
-#alert{border-left:3px solid #ffbd62}#status{color:#ffd084}footer{margin:12px 0}a{color:var(--mint)}
-@media(max-width:900px){main{grid-template-columns:100%;margin:12px auto;gap:12px}#geo{height:48svh;min-height:320px}header{padding:10px}button,select{font-size:14px;padding:9px}nav{gap:5px;margin-bottom:8px}footer{font-size:11px}aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:10px}section{margin:0}strong{font-size:17px}}
-:root{color-scheme:dark}
-body{background:#07131f;font:16px/1.45 system-ui;color:#e9f4fc}
-header{background:#0b1c2a;padding:14px 2%;gap:10px}
-header strong{display:flex;align-items:center;gap:6px;letter-spacing:-.4px}
-.logo{height:34px;width:34px;border-radius:50%;border:1px solid #65f0cc;background:radial-gradient(circle,#68efc8 2px,transparent 3px 7px,#57cdac88 8px,transparent 9px 12px,#57cdac77 13px,transparent 14px),conic-gradient(transparent 65%,#4fe0b0 99%,transparent 100%);margin-right:5px}
-header small{font-weight:500;letter-spacing:0}header strong small{padding:3px 7px;background:#1a3347;border-radius:6px}
-#status{color:#87e8d1}
-#status[data-tone="warn"],.old-data{color:#ffcb78!important;font-weight:650}
-#status[data-tone="error"]{color:#ff9f9f}
-#freshness{margin:0;padding:9px 12px;color:#ffda8d;background:#533d1f99;border-bottom:1px solid #ad7943;font-size:13px;font-weight:650}
-#freshness[hidden]{display:none}
-#fullscreenFreshness{display:none}
-#geo:fullscreen #fullscreenFreshness:not([hidden]){display:block;position:absolute;bottom:65px;right:10px;max-width:90%;padding:7px 10px;border:1px solid #ad7943;background:#533d1fef;color:#ffda8d;border-radius:6px;font-size:13px;font-weight:650;pointer-events:none}
-#brand{color:#a7bfd1;font-size:14px}
-main{width:96%;margin:16px auto;grid-template-columns:minmax(0,1fr) clamp(315px,26vw,400px)}
-button,select{font-size:14px;font-weight:550;padding:9px 12px;min-height:40px}
-nav{gap:6px;margin-bottom:10px}nav button{background:#0d2032}
-#geo{height:clamp(440px,61vh,810px);touch-action:pan-y}
-.tools{left:10px;top:10px;gap:5px}.tools button{padding:6px 11px}
-#strip{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:9px 12px;background:#102639}
-#strip label{display:flex;align-items:center;gap:7px;font-size:13px;color:#c2d7e8}
-#strip select{min-height:35px;padding:5px 8px}#opacity{width:78px;margin:0}
-#satInfo{display:block;color:#ffda8d;font-size:13px;padding:0 12px}
-#satInfo:not(:empty){padding:8px 12px}
-#split{position:absolute;top:104px;left:5%;width:90%;margin:0}
-#legend{gap:3px}#legend span{font-variant-numeric:tabular-nums}
-#timeline{background:#0e2132}#scrub{display:flex;gap:8px;align-items:center;margin-top:8px}
-#scrub button{padding:4px 10px;min-height:34px}
-#scrub[hidden],#split[hidden]{display:none}
+:root{color-scheme:light;--ink:#1d3446;--teal:#086c69;--line:#d7e0e4;--muted:#526977;--soft:#f5f8f9;--pad:clamp(12px,1.4vw,30px)}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f4f6f7;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+[hidden],#mobile,#fullscreenFreshness{display:none!important}
+header,.row,header strong,nav,.tools,.tools div,#strip,#strip label,#scrub,footer{display:flex;align-items:center;gap:8px}
+header,.row,footer{flex-wrap:wrap}
+.row{justify-content:space-between}
+header{background:#fff;border-bottom:1px solid var(--line);padding:10px var(--pad);gap:20px}
+header strong{gap:4px;font-size:20px;letter-spacing:-.5px}
+header strong small{letter-spacing:.35px;font-weight:600;font-size:11px;margin-left:6px;color:var(--muted)}
+.logo{width:32px;height:32px;color:var(--teal);margin-right:5px}
+header .row{margin-left:auto;gap:15px}
+em,b,a{font-style:normal;color:var(--teal)}
+p,footer,small{font-size:13px;color:var(--muted)}
+p,h2,h3{margin:0 0 8px}
+h3{font-size:17px;font-weight:600;letter-spacing:-.2px;margin-bottom:12px}
+#brand{border-left:1px solid var(--line);padding-left:20px;color:var(--muted);font-size:14px}
+#status{font-weight:600;color:var(--teal)}
+#status[data-tone="warn"],.old-data{color:#8f5309;font-weight:600}
+#status[data-tone="error"]{color:#a2332b}
+button,select{cursor:pointer;max-width:100%;min-height:38px;border:1px solid #c9d5db;border-radius:6px;background:#fff;color:inherit;font-weight:500;line-height:1.25;padding:7px 11px;font-family:inherit;font-size:14px}
+button:enabled:hover,select:enabled:hover{border-color:var(--teal);background:#f0f7f6;color:var(--teal)}
+:focus-visible{outline:2px solid #067377;outline-offset:1px}
+select:disabled,input:disabled{cursor:default}
+select:disabled{background:var(--soft);color:#586c79;opacity:1}
+input[type=range]{accent-color:var(--teal);margin:0;width:100%;height:24px;min-width:0;cursor:pointer}
+input[type=range]:disabled{cursor:default}
+main{display:grid;grid-template-columns:minmax(0,3fr) minmax(270px,1fr);gap:var(--pad);margin:var(--pad)}
+article,aside,section{min-width:0}
+section,.surface{background:white;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+section{padding:clamp(14px,1.3vw,24px)}
+aside{display:grid;gap:14px;align-content:start}
+.toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;column-gap:10px;padding:0 13px;border-bottom:1px solid var(--line)}
+nav{gap:2px;flex:auto;justify-content:space-between}
+nav button{font-weight:600;color:#445b69;white-space:nowrap;position:relative;padding:0 clamp(6px,.8vw,15px);border:0;border-radius:0;height:52px}
+nav button[aria-pressed=true]{color:var(--teal)}
+nav button[aria-pressed=true]:after{content:"";position:absolute;inset:auto 4px 0;background:var(--teal);height:3px}
+#strip{padding:8px 0;gap:8px}
+#strip select{min-height:34px;padding:5px 6px;font-size:13px}
+#strip label{font-size:13px;color:var(--muted)}
+#opacity{width:70px}
+#freshness,#fullscreenFreshness,#satInfo:not(:empty),#satState{padding:7px 12px;color:#75430b;background:#fffaec;border-bottom:1px solid #e8d8ae;font-size:13px;font-weight:600}
+#satInfo{display:block}
+#satInfo:not(:empty){font-weight:400}
+#geo{position:relative;background:#edf2f4;display:flex;flex-direction:column;overflow:hidden;touch-action:pan-y}
+#map{display:block;width:100%;height:clamp(465px,calc(100svh - 283px),1300px);min-height:0;cursor:crosshair;outline-offset:-2px}
+#geo:fullscreen{height:100dvh}
+#geo:fullscreen #map{height:auto;flex:1}
+#geo:fullscreen #fullscreenFreshness:not([hidden]){display:block!important;order:-3}
+#satState{order:-2;font-size:12px;text-align:center;padding:5px 8px}
+#satState[data-sync=yes]{background:#e8f6f2;color:#195952;border-color:#c3dfd8}
+#split{order:-1;align-self:center;flex:none;height:26px}
+.tools{position:absolute;top:12px;left:12px;right:12px;justify-content:space-between;pointer-events:none}
+.tools div{background:white;gap:0;pointer-events:auto;border:1px solid #bdccd1;border-radius:7px;box-shadow:0 1px 4px #18364813;overflow:hidden}
+.tools button{min-height:38px;display:grid;place-items:center;border:0;border-radius:0;font-weight:600}
+.tools button+button{border-left:1px solid var(--line)}
+.tools .icon-button{width:40px;padding:8px}
+.icon-button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.tools button:focus-visible{outline-offset:-3px}
+#geo:has(#satState:not([hidden]),#split:not([hidden]),#fullscreenFreshness:not([hidden])) .tools{position:static;order:-1;padding:6px 10px}
+#geo:not(:fullscreen):has(#satState[hidden]):has(#split[hidden]) .tools{position:absolute;padding:0}
+#legend{background:#fff;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px clamp(8px,1.1vw,20px);padding:9px 12px;border-top:1px solid var(--line);font-size:12px;color:#394e5a;font-variant-numeric:tabular-nums;flex:none}
+#legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+#legend i{width:13px;height:13px;border-radius:3px;box-shadow:inset 0 0 0 1px #0002}
+#legend .ramp{display:grid;gap:3px;width:min(100%,580px)}
+#legend .ramp-bar{height:10px;margin:0 14px;border-radius:2px;box-shadow:inset 0 0 0 1px #0001}
+#legend .ramp-labels{display:flex;justify-content:space-between}
+#legend .ramp-labels small{width:28px;text-align:center;font-size:11px;line-height:1}
+#mobile,#timeline{border-top:1px solid var(--line)}
+#timeline{padding:11px 16px}
+#product{color:var(--ink)}
+#when,#position,#value,#data,#details,#chartbox,#mobileVal{font-variant-numeric:tabular-nums}
+#scrub{margin:7px 0 4px}
+#scrub button{padding:0;min-height:34px;flex:none;width:36px;font-size:21px;line-height:1}
+#scrub #play{font-size:14px;background:var(--teal);color:white;border-color:var(--teal)}
 #position{font-size:13px}
-aside section:first-child{background:linear-gradient(130deg,#123547,#0d2133);border-color:#275262}
-#place{margin:2px 0;font-size:25px}#value{font-size:34px;font-variant-numeric:tabular-nums}
-#origin{margin-top:5px}#place+div{align-items:center}
-#chart{display:flex;align-items:flex-end;gap:3px;height:68px;margin:7px 0}
-#chart button{min-width:0;min-height:0;border:0;border-radius:3px 3px 0 0;padding:0;flex:1;background:#478eaf;height:100%;position:relative}
-#chart button:hover,#chart button.active{background:var(--mint)}
-#chart button:focus-visible{outline:2px solid white}
+#note{display:block;margin-top:3px}
+footer{margin:10px 0 14px;font-size:12px}
+#alert{border-left:3px solid #d6a048}
+#alert h3{margin:0 0 5px}
+aside section:first-child>small:first-child{font-size:11px;letter-spacing:1.1px;font-weight:600}
+#place{margin:3px 0;font-size:24px;line-height:1.18;letter-spacing:-.5px}
+#value{font-size:32px;line-height:1.25;letter-spacing:-.7px}
+#value.empty{display:block;margin-top:6px;font-size:19px;letter-spacing:0}
+#origin{margin:8px 0 0}
+#extra:not(:empty),#data+small{display:block;margin-top:8px}
+#station,#cell{width:100%;margin-bottom:10px}
+#data .row,#details .row,#risks .row{padding:6px 0;border-top:1px solid #e4eaed;font-size:14px}
+#data b,#details b,#risks b{color:var(--ink);font-weight:600}
+#chartbox{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+#chart{display:flex;align-items:flex-end;gap:2px;height:62px;margin:8px 0}
+#chart button{min-height:0;min-width:0;border:0;padding:0;background:#70a5b6;border-radius:2px 2px 0 0;flex:1}
 #chart button.missing{background:transparent;border-bottom:1px dashed #7b96a9}
-#chart button.zero{background:#a2bace}
-#chartbox{border-top:1px solid #345266;margin-top:10px;padding-top:10px}
-#readout{color:var(--mint);display:block;min-height:20px}
-#map:focus{outline:1px solid var(--mint);outline-offset:-1px}
-#geo:fullscreen{height:100vh}
-#geo:fullscreen canvas{height:100vh}
-.tools .icon-button{width:42px;min-height:40px;padding:8px;display:grid;place-items:center}
-.icon-button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-#satState{position:absolute;top:61px;left:10px;right:10px;width:fit-content;max-width:calc(100% - 20px);padding:5px 8px;border-radius:6px;background:#102234ed;color:#ffda8d;font-size:12px;pointer-events:none;border:1px solid #c6934d}
-#satState[data-sync="yes"]{color:#9df6d8;border-color:#65f0cc}
-#satState[hidden]{display:none}
-#legend .ramp{display:grid;gap:3px;flex:0 1 420px;min-width:170px;width:100%;padding:5px 8px}
-#legend .ramp-bar{height:12px;border-radius:3px}
-#legend .ramp-labels{display:flex;justify-content:space-between;font-size:10px;gap:2px}#legend .ramp-labels small{font-size:10px;color:#e3edf8}
-#value.empty{font-size:21px;line-height:1.25}
-#mobileVal.empty{white-space:normal;text-align:right;font-size:13px}
-#cell:disabled{opacity:.8;cursor:default}
-@media(max-width:540px){.tools .icon-button{width:36px;min-height:36px;padding:6px}.icon-button svg{width:18px;height:18px}#satState{top:56px;font-size:11px}#legend .ramp{flex-basis:100%}}
-#mobile{display:none}
+#chart button.zero{background:#bccdd3}
+#chart button:hover,#chart button.active{background:var(--teal)}
+#readout{display:block;color:var(--teal);min-height:19px}
+@media(max-width:1280px){
+ .toolbar{padding:0 10px}
+ nav button{height:44px}
+ #strip{flex:1;justify-content:flex-start}
+ #map{height:clamp(430px,calc(100svh - 313px),1040px)}
+}
 @media(max-width:980px){
- main{grid-template-columns:100%;width:96%;margin-top:10px;gap:10px}
- aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:10px}
- section{margin:0}#brand{display:none}
- #geo{height:47svh;min-height:320px}
- header{gap:5px;padding:9px 2%}header strong{font-size:16px}
- #mobile{display:flex;padding:9px 12px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);gap:10px;font-size:14px}
- #mobile b{white-space:nowrap}nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}nav button{flex:none}
- #timeline{padding:10px}#strip{padding:6px 8px;gap:6px}
- #legend span{font-size:11px;padding:3px}#legend i{width:8px;height:8px;margin-right:2px}
- .tools button{padding:5px 9px;min-height:36px}
- #status{font-size:12px}#legend{left:5px;right:5px}
+ main{grid-template-columns:100%;margin:12px}
+ aside{grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));align-items:start}
+ #brand{display:none}
+ #mobile{display:flex!important;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;font-size:14px}
+ #mobileVal{text-align:right}
+ #map{height:clamp(370px,59svh,740px)}
+ #timeline{padding:10px 12px}
+ #status{font-size:12px}
 }
-@media(max-width:540px){
- #strip label{font-size:12px}#opacity{width:62px}#strip select{font-size:13px}
- #when,#note{font-size:12px}#status{max-width:95px;line-height:1.15}
- header strong small{font-size:11px}header button{font-size:0;padding:6px 9px}header button:after{content:'↻';font-size:18px}
- .logo{width:28px;height:28px}#geo{height:43svh}
- #legend span{font-size:10px}
- #chart{gap:2px}
-}
-@media(max-width:540px){
- nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
- nav button{min-height:34px;padding:5px 2px;font-size:13px}
- #strip{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
- #strip select{width:100%;padding:5px 2px;font-size:12px}
+@media(max-width:620px){
+ header{gap:6px;padding:8px 10px}
+ header strong{font-size:16px;gap:3px}
+ header strong small{font-size:10px;margin-left:3px}
+ .logo{width:26px;height:26px;margin-right:2px}
+ header .row{gap:6px}
+ #status{line-height:1.15;max-width:90px}
+ #reload{font-size:0;padding:5px 9px;min-height:36px}
+ #reload:after{content:"↻";font-size:18px}
+ main{margin:0;gap:12px}
+ aside,footer,#alert{margin-inline:10px}
+ .surface{border:0;border-bottom:1px solid var(--line);border-radius:0}
+ .toolbar{display:block;padding:0}
+ nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-bottom:1px solid var(--line)}
+ nav button{font-size:13px;padding:0 2px;height:36px;min-height:36px}
+ nav button[aria-pressed=true]{background:#edf7f5}
+ #strip{display:grid;grid-template-columns:1fr 1fr 1fr;padding:6px 9px;gap:6px}
+ #strip select{width:100%;font-size:12px;padding:4px 1px}
  #strip label{display:grid;gap:0;justify-items:center;font-size:11px}
- #opacity{width:85px}
+ #opacity{width:90%}
+ #map{height:clamp(303px,48svh,480px)}
+ .tools{top:9px;left:9px;right:9px}
+ .tools button{padding:6px 9px;font-size:13px}
+ .tools .icon-button{width:38px}
+ #legend{gap:4px 9px;font-size:11px;padding:7px 6px}
+ #legend i{width:10px;height:10px}
+ #mobile{padding:7px 10px}
+ #mobileVal.empty{font-size:13px}
  #first,#last{display:none}
- #position{font-size:12px;margin:5px auto 0}
- #geo{height:44svh}
+ #when,#note,#position{font-size:12px}
+ #position:not(:empty){margin:4px 0}
+ #timeline .row{gap:2px 8px}
+ #freshness,#fullscreenFreshness,#satInfo:not(:empty),#satState{font-size:12px;line-height:1.35}
 }
+@media(max-width:360px){header strong small{font-size:9px}#status{max-width:63px;font-size:11px}.logo{width:22px;height:22px}}
+
+#map{touch-action:none}#map.dragging{cursor:grabbing}
+
+#scrub #play{font-size:0}
+#play::before{content:"";display:block;width:0;height:0;margin:auto;border-left:10px solid white;border-top:6px solid transparent;border-bottom:6px solid transparent}
+#play[aria-label="Pauză"]::before{width:11px;height:12px;border:0;border-inline:3px solid white}
+@media(max-width:620px){
+ #geo:not(:fullscreen) #map{height:max(48svh,calc(70vw + 100px))}
+ #legend:has(>span:nth-child(9):last-child){display:grid;grid-template-columns:repeat(5,minmax(0,1fr));justify-items:center;gap:6px;padding:8px 6px}
+ #legend span{gap:3px}
+}
+
 </style>
-<header><strong><span class="logo"></span> NOWCAST <em>PRO</em> <small>2.0 · TEST</small></strong><span id="brand">România &nbsp; / &nbsp; Monitorizare meteo</span><div class="row"><small id="status" role="status">Încarc datele…</small><button id="reload" onclick="refreshData()">↻ Reîncarcă</button></div></header>
+<header><strong><svg class="logo" aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="8" opacity=".55"/><path d="M16 16V2a14 14 0 0 1 11.46 5.96Z" fill="currentColor" stroke="none" opacity=".22"/><path d="M16 16 27.46 7.96"/><circle cx="16" cy="16" r="2" fill="currentColor"/><circle cx="10" cy="22" r="1.8" fill="currentColor" stroke="white" stroke-width=".8"/></svg> NOWCAST <em>PRO</em> <small>2.0 · TEST</small></strong><span id="brand">România &nbsp; / &nbsp; Monitorizare meteo</span><div class="row"><small id="status" role="status">Încarc datele…</small><button id="reload" onclick="refreshData()">↻ Reîncarcă</button></div></header>
 <main><article>
-<nav id="modes" aria-label="Stratul hărții"><button>Radar</button><button>Ploaie 0–8 h</button><button>Cumul</button><button>Calitate</button><button>Stații</button><button>Celule</button></nav>
-<div class="surface"><div id="strip"><select id="overlay" aria-label="Suprapunere EUMETSAT"><option value="">+ Satelit</option><option value="ir">Infraroșu</option><option value="li">Fulgere LI</option><option value="rdt">Furtuni RDT</option></select>
+<div class="surface"><div class="toolbar"><nav id="modes" aria-label="Stratul hărții"><button>Radar</button><button>Ploaie 0–8 h</button><button>Cumul</button><button>Calitate</button><button>Stații</button><button>Celule</button></nav>
+<div id="strip"><select id="overlay" aria-label="Suprapunere EUMETSAT"><option value="">+ Satelit</option><option value="ir">Infraroșu</option><option value="li">Fulgere LI</option><option value="rdt">Furtuni RDT</option></select>
 <select id="layout" aria-label="Mod de comparare" disabled><option value="over">Suprapus</option><option value="split">Compară</option></select>
-<label>Opacitate<input id="opacity" type="range" min="0" max="100" value="65" disabled></label></div>
-<div id="freshness" role="status" hidden></div><small id="satInfo" role="status"></small><div id="geo"><canvas id="map" aria-label="Hartă interactivă. Alege și din listele de stații și celule."></canvas>
-<div class="tools"><button id="country">România</button><button id="home">Galați</button><button id="plus" class="icon-button" aria-label="Apropie" title="Apropie"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M7.5 10.5h6M10.5 7.5v6M15.5 15.5l4.5 4.5"/></svg></button><button id="minus" class="icon-button" aria-label="Depărtează" title="Depărtează"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M7.5 10.5h6M15.5 15.5l4.5 4.5"/></svg></button><button id="expand" class="icon-button" aria-label="Ecran complet" title="Ecran complet"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="expandPath" d="M9 3H3v6M15 3h6v6M21 15v6h-6M3 15v6h6"/></svg></button></div>
+<label>Opacitate<input id="opacity" type="range" min="0" max="100" value="65" disabled></label></div></div>
+<div id="freshness" role="status" hidden></div><small id="satInfo" role="status"></small><div id="geo"><canvas id="map" tabindex="0" aria-label="Hartă interactivă. Zoom cu rotița, gestul cu două degete sau butoanele. Trage harta pentru deplasare. Alege și din listele de stații și celule."></canvas>
+<div class="tools"><div><button id="country">România</button><button id="home">Galați</button></div><div><button id="plus" class="icon-button" aria-label="Apropie" title="Apropie"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M7.5 10.5h6M10.5 7.5v6M15.5 15.5l4.5 4.5"/></svg></button><button id="minus" class="icon-button" aria-label="Depărtează" title="Depărtează"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M7.5 10.5h6M15.5 15.5l4.5 4.5"/></svg></button><button id="expand" class="icon-button" aria-label="Ecran complet" title="Ecran complet"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="expandPath" d="M9 3H3v6M15 3h6v6M21 15v6h-6M3 15v6h6"/></svg></button></div></div>
 <div id="satState" hidden></div><div id="fullscreenFreshness" hidden></div><input type="range" min="5" max="95" value="50" hidden id="split" aria-label="Separator hărți"><div id="legend"></div></div>
 <div id="mobile"><span id="mobileName"></span><b id="mobileVal"></b></div><div id="timeline">
 <div class="row"><b id="product"></b><small id="when"></small></div>
-<div id="scrub"><button id="prev" aria-label="Anterior">‹</button><button id="play" aria-label="Redă">▶</button><input type="range" min="0" max="0" value="0" id="time" aria-label="Termenul afișat"><button id="next" aria-label="Următor">›</button></div>
+<div id="scrub"><button id="prev" aria-label="Anterior">‹</button><button id="play" aria-label="Redă">▶︎</button><input type="range" min="0" max="0" value="0" id="time" aria-label="Termenul afișat"><button id="next" aria-label="Următor">›</button></div>
 <div class="row"><small id="first"></small><b id="position"></b><small id="last"></small></div>
 <small id="note"></small></div></div>
 <footer>Radar © ANM · CC BY 4.0 · Limite INS / civicnet · Modele ČHMÚ, DWD, ECMWF, IMGW <a href="Inventar_ANM_NOWCAST_2026-12-26.html">Inventar · 253</a></footer>
@@ -215,7 +265,7 @@ const names=['Reflectivitate','Intensitate','Cumul de la emitere','Calitate faț
 const units=['dBZ','mm/h','mm','%','°C','dBZ'];
 // Palete locale de afișare: nu modifică valorile meteo sau rezoluția grilei.
 const common=['#819de9','#38c5ef','#34e0a1','#b1e552','#ffca55','#ff7951','#ef68c3'];
-const radarStops=[[-10,'#b9e8ff'],[0,'#4599ef'],[10,'#174bd5'],[20,'#00c64c'],[30,'#008020'],[40,'#f8ee00'],[48,'#ff9200'],[55,'#e80000'],[60,'#a00075'],[65,'#e46bff'],[70,'#ffffff']];
+const radarStops=[[-10,'#b9e8ff'],[0,'#4599ef'],[10,'#174bd5'],[20,'#00c64c'],[30,'#008020'],[40,'#f8ee00'],[48,'#ff9200'],[55,'#e80000'],[60,'#a00075'],[65,'#e46bff'],[70,'#4c186c']];
 const palettes=[
  radarStops,
  [[.1,'#93b7f9'],[.2,'#58acf3'],[.5,'#217dd4'],[1,'#25cbbd'],[2,'#34e0a1'],[5,'#d7e74e'],[10,'#ffca55'],[20,'#ff7951'],[40,'#ef68c3']],
@@ -296,17 +346,50 @@ function raster(){
  for(let i=0;i<w*h;i++){const rgb=colorRGB(sample(i));if(rgb){im.data.set(rgb,4*i);im.data[4*i+3]=221}}
  ctx.putImageData(im,0,0);
 }
+// Coordonatele sunt în pixeli CSS. Păstrăm la vedere ambele extremități ale țării.
+function mapView(w,h){
+ const kx=S?.kx||78.115,ky=S?.ky||110.57,cx=w/2,cy=h/2;
+ const margin=w<550?10:17;
+ const dx=Math.max(national[0]-20.263,29.687-national[0])*kx;
+ const dy=Math.max(national[1]-43.621,48.263-national[1])*ky;
+ const base=Math.max(.01,Math.min((cx-margin)/dx,(cy-margin)/dy));
+ return {kx,ky,base,cx,cy};
+}
+// Segmentele comune la două județe se trasează o singură dată. Cele unice formează frontiera.
+let outline;
+function boundaries(){
+ if(outline&&outline.source===R)return outline;
+ const land=new Path2D(),counties=new Path2D(),border=new Path2D(),edges=new Map();
+ for(const {geometry:g} of R?.judete?.features||[]){
+  for(const ring of g.type==='Polygon'?g.coordinates:g.coordinates.flat()){
+   if(!ring.length)continue;
+   land.moveTo(...ring[0]);
+   for(let i=1;i<ring.length;i++){
+    const a=ring[i-1],b=ring[i],key=String(a)<String(b)?a+'|'+b:b+'|'+a;
+    land.lineTo(...b);
+    if(edges.has(key)){counties.moveTo(...a);counties.lineTo(...b);edges.delete(key)}
+    else edges.set(key,[a,b]);
+   }
+   land.closePath();
+  }
+ }
+ for(const [a,b] of edges.values()){border.moveTo(...a);border.lineTo(...b)}
+ return outline={land,counties,border,source:R};
+}
+let visiblePlaceLabels=[];
 function draw(){
  const cv=$('map'),w=cv.clientWidth,h=cv.clientHeight,d=Math.min(devicePixelRatio,2);
  cv.width=w*d;cv.height=h*d;const ctx=cv.getContext('2d');ctx.scale(d,d);
- const k=Math.min(w/955,h/720)*zoom,kx=S?.kx||78.115,ky=S?.ky||110.57;
- project=([x,y])=>[w/2+(x-center[0])*kx*k,h/2-(y-center[1])*ky*k];
- reverse=(x,y)=>[center[0]+(x-w/2)/kx/k,center[1]-(y-h/2)/ky/k];
+ const {kx,ky,base,cx,cy}=mapView(w,h),k=base*zoom;
+ project=([x,y])=>[cx+(x-center[0])*kx*k,cy-(y-center[1])*ky*k];
+ reverse=(x,y)=>[center[0]+(x-cx)/kx/k,center[1]-(y-cy)/ky/k];
+ ctx.lineJoin=ctx.lineCap='round';
  function path(p,col,width=1,fill=''){
   ctx.beginPath();p.forEach((v,i)=>ctx[i?'lineTo':'moveTo'](...project(v)));ctx.lineWidth=width;ctx.strokeStyle=col;if(fill){ctx.fillStyle=fill;ctx.fill()}ctx.stroke()
  }
- const rings=(R?.judete?.features||[]).flatMap(({geometry:g})=>g.type==='Polygon'?g.coordinates:g.coordinates.flat());
- rings.forEach(p=>path(p,'#35566a',1,'#203d50'));
+ const {land,counties,border}=boundaries(),transform=new DOMMatrix([kx*k,0,0,-ky*k,cx-center[0]*kx*k,cy+center[1]*ky*k]);
+ const shape=source=>{const p=new Path2D();p.addPath(source,transform);return p};
+ ctx.fillStyle='#fff';ctx.fill(shape(land),'evenodd');
  let val=null;
  if(img&&S){
   const [x,y]=project([S.center[1],S.center[0]]),a=gridData;
@@ -315,24 +398,75 @@ function draw(){
   if(i>=0&&i<a.h&&j>=0&&j<a.w)val=mode===0?radarPoint(i*a.w+j):sample(i*a.w+j);
  }
  compare(ctx,w,h);
- rings.forEach(p=>path(p,'#98bacc99',.85));
- function label(x,y,t,col='#edf6ff'){
-  ctx.font='600 12px system-ui';ctx.lineWidth=3;ctx.strokeStyle='#091727';ctx.strokeText(t,x,y);ctx.fillStyle=col;ctx.fillText(t,x,y);
+ const inside=shape(counties),outside=shape(border);
+ const stroke=(p,c,n)=>{ctx.strokeStyle=c;ctx.lineWidth=n;ctx.stroke(p)};
+ stroke(inside,'#ffffff8c',2);stroke(inside,'#435f7099',zoom>3?1.05:.85);
+ stroke(outside,'#ffffffbf',3.3);stroke(outside,'#425f71',w<550?1.25:1.55);
+ function label(x,y,t,col='#1c3444',size=13,weight=500){
+  ctx.font=weight+' '+size+'px Arial, sans-serif';ctx.lineWidth=3.5;ctx.strokeStyle='#fffffff2';ctx.strokeText(t,x,y);ctx.fillStyle=col;ctx.fillText(t,x,y);
  }
- markers=[];
- const used=[];if(mode!==4)for(const l of R?.loc||[])if(l[3]>(zoom>2?30000:w<550?230000:110000)||l[2]==='Galați'){
-  const [x,y]=project(l),size=l[2].length*7; if(x<0||x+size>w||y<62||y>h-40||used.some(([a,b,n])=>Math.abs(y-b)<15&&x<a+n&&a<x+size))continue;used.push([x,y,size]);label(x,y,l[2])
+ function dot(x,y,r,fill,edge,width=1.5){
+  ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=edge;ctx.lineWidth=width;ctx.stroke();
  }
- if(mode===4)(O?.st||[]).forEach((s,i)=>{
-  const [x,y]=project(s.slice(2)),t=obs?.t?.[i];ctx.fillStyle=color(t)||'#687887';ctx.beginPath();ctx.arc(x,y,4,0,7);ctx.fill();
-  markers.push([x,y,i]);if(zoom>=3||i===+$('station').value)label(x+6,y,fmt(t,'°C'))
- });
+ markers=[];visiblePlaceLabels=[];
+ const used=[],intersects=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+ const mapRect=cv.getBoundingClientRect();
+ for(const el of document.querySelectorAll('.tools div')){
+  const r=el.getBoundingClientRect();
+  used.push({left:r.left-mapRect.left-4,top:r.top-mapRect.top-4,right:r.right-mapRect.left+4,bottom:r.bottom-mapRect.top+4});
+ }
+ const [px,py]=project(point),hasPoint=mode!==5||C?.cells?.[selected];
+ const target={left:px-12,top:py-12,right:px+12,bottom:py+12};
+ if(hasPoint)used.push(target);
+ function placeName(x,y,name,pop,size,weight,highlight=false,stationLabel=false){
+  if(x<4||x>w-4||y<4||y>h-4)return;
+  ctx.font=weight+' '+size+'px Arial, sans-serif';
+  const width=ctx.measureText(name).width,dy=highlight?17:stationLabel?10:7;
+  for(const baseline of [y-dy,y+dy+size*.8]){
+   const left=Math.round(Math.max(5,Math.min(w-5-width,x-width/2)));
+   const rect={left:left-4,right:left+width+4,top:baseline-size-2,bottom:baseline+5};
+   if(rect.left<0||rect.right>w||rect.top<0||rect.bottom>h||used.some(b=>intersects(rect,b)))continue;
+   const box=stationLabel?rect:{left:Math.min(x-5,rect.left),right:Math.max(x+5,rect.right),top:Math.min(y-5,rect.top),bottom:Math.max(y+5,rect.bottom)};
+   if(used.some(b=>!(highlight&&b===target)&&intersects(box,b)))continue;
+   label(left,baseline,name,highlight?'#005954':'#1b3240',size,weight);
+   if(!stationLabel){
+    if(!highlight)dot(x,y,pop>=150000?3:2.4,'#263f4c','#fff',1.25);
+    visiblePlaceLabels.push({name,pop,x,y,...box});
+   }
+   used.push(box);return;
+  }
+ }
+ if(mode!==4){
+  // Aceleași trepte de populație ca pe harta radar. Un nivel în plus dublează scara.
+  const level=6.2+Math.log2(zoom),minPop=level>=8.9?3000:level>=8.4?5000:level>=7.8?10000:level>=7.3?20000:level>=6.8?50000:level>=6.4?100000:150000;
+  for(const l of R?.loc||[]){
+   const [,,name,pop]=l;if(pop<minPop)continue;
+   const [x,y]=project(l),highlight=hasPoint&&Math.hypot(x-px,y-py)<7;
+   const size=(pop>=150000?14:pop>=50000?13:12)+(w<550?-1:0)+Math.min(3,Math.floor(Math.log2(zoom)));
+   placeName(x,y,name,pop,size,highlight||pop>=1000000?700:500,highlight);
+  }
+ }
+ if(mode===4){
+  const current=+$('station').value;
+  (O?.st||[]).forEach((s,i)=>{
+   const [x,y]=project(s.slice(2)),t=obs?.t?.[i],r=w<550?3.5:4.5;
+   dot(x,y,r+1,'#fff','#fff',1);dot(x,y,r,color(t)||'#909ca4','#354f61',1);
+   markers.push([x,y,i]);used.push({left:x-r-2,top:y-r-2,right:x+r+2,bottom:y+r+2});
+  });
+  const temperature=([x,y,i])=>placeName(x,y,fmt(obs?.t?.[i],'°C'),0,13,600,i===current,true);
+  if(markers[current])temperature(markers[current]);
+  if(zoom>=3)for(const m of markers)if(m[2]!==current)temperature(m);
+ }
  if(mode===5)(Array.isArray(C?.cells)?C.cells:[]).forEach((c,i)=>{
-  const p=[c.lon,c.lat],[x,y]=project(p);markers.push([x,y,i]);path(c.contur||[],color(c.zmax)||'#fff',2,'#ee765333');
-  if(i===selected){ctx.setLineDash([4,4]);path([p,...(c.fc||[]).map(v=>[v[2],v[1]])],'#ffe778',2);ctx.setLineDash([])}
-  label(x,y,'◆ '+c.id,'#ffde84')
+  const p=[c.lon,c.lat],[x,y]=project(p);markers.push([x,y,i]);path(c.contur||[],color(c.zmax)||'#96370a',2,'#ee765333');
+  if(i===selected){ctx.setLineDash([4,4]);path([p,...(c.fc||[]).map(v=>[v[2],v[1]])],'#6a3911',2);ctx.setLineDash([])}
+  label(x,y,'◆ '+c.id,'#763d07')
  });
- if(mode!==5||C?.cells?.[selected]){const [x,y]=project(point);ctx.strokeStyle='#63ffdb';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,10,0,7);ctx.stroke();ctx.fillStyle='#fff';ctx.fillRect(x-2,y-2,4,4);}
+ if(hasPoint){
+  ctx.beginPath();ctx.arc(px,py,10,0,2*Math.PI);
+  ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle='#006562';ctx.lineWidth=2.5;ctx.stroke();
+  if(mode!==4)dot(px,py,3,'#006562','#fff');
+ }
  if(mode===4)val=obs?.t?.[+$('station').value];
  if(mode===5)val=C?.cells?.[selected]?.zmax;
  const noCell=mode===5&&!C?.cells?.[selected];
@@ -361,7 +495,7 @@ function select(m){
  legend(m);
  if(m===4&&O?.st?.length){const s=O.st[+$('station').value];point=s.slice(2,4);txt('place',s[1])}
  if(m===5){const c=C?.cells?.[selected];point=c?[c.lon,c.lat]:national;txt('place',c?'Celula '+c.id:'Celule convective')}
- if(zoom>1)center=point;
+ if(zoom>1&&m>=4)center=point;
  show();
 }
 async function show(){
@@ -405,13 +539,69 @@ async function show(){
 }
 function pickStation(i){station(i);const s=O.st[i];choose(s.slice(2,4),s[1])}
 function pickCell(i){const c=C?.cells?.[i];if(!c)return;cell(i);choose([c.lon,c.lat],'Celula '+c.id)}
-$('map').onclick=e=>{
- if(mode>=4){const a=markers.map(([x,y,i])=>[Math.hypot(e.offsetX-x,e.offsetY-y),i]).sort((a,b)=>a[0]-b[0])[0];if(a&&a[0]<22)(mode===4?pickStation:pickCell)(a[1]);return}
- const p=reverse(e.offsetX,e.offsetY);choose(p,p[1].toFixed(3)+'° N · '+p[0].toFixed(3)+'° E')
-};
+function pickMapPoint(x,y){
+ if(mode>=4){const a=markers.map(([mx,my,i])=>[Math.hypot(x-mx,y-my),i]).sort((a,b)=>a[0]-b[0])[0];if(a&&a[0]<22)(mode===4?pickStation:pickCell)(a[1]);return}
+ const p=reverse(x,y);point=p;txt('place',p[1].toFixed(3)+'° N · '+p[0].toFixed(3)+'° E');draw();
+}
 $('country').onclick=()=>{zoom=1;center=national;draw()};
 $('home').onclick=()=>{zoom=4;if(mode===5)select(0);if(mode===4&&gal>=0)pickStation(gal);else if(mode===4){select(0);choose(home,'Galați')}else choose(home,'Galați')};
-function scale(f){zoom=Math.max(1,Math.min(12,zoom*f));center=zoom===1?national:point;draw()}
+function scale(f){
+ const old=zoom;zoom=Math.max(1,Math.min(12,zoom*f));
+ if(zoom===1)center=national;else if(old===1)center=point;
+ draw();
+}
+// Zoom ancorat în punctul indicat și deplasare. Proiecția rămâne cea a grilei ANM.
+function zoomAt(f,from,to=from){
+ const prev=zoom,next=Math.max(1,Math.min(12,prev*f));
+ if(next===1){zoom=1;center=national;draw();return}
+ const a=reverse(...from),b=reverse(...to),ratio=next/prev;
+ center=[a[0]-(b[0]-center[0])/ratio,a[1]-(b[1]-center[1])/ratio];zoom=next;draw();
+}
+const mapCanvas=$('map'),pointers=new Map();
+let gesture=false;
+const canvasPoint=e=>{const r=mapCanvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
+const midpoint=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+mapCanvas.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='mouse'&&e.button!==0)return;
+ const p=canvasPoint(e);if(!pointers.size)gesture=false;else gesture=true;
+ pointers.set(e.pointerId,{start:p,last:p});
+ mapCanvas.setPointerCapture(e.pointerId);e.preventDefault();
+});
+mapCanvas.addEventListener('pointermove',e=>{
+ const item=pointers.get(e.pointerId);if(!item)return;
+ const p=canvasPoint(e),old=item.last,other=[...pointers].find(([id])=>id!==e.pointerId)?.[1];
+ if(other){
+  gesture=true;const q=other.last,dist=distance(old,q),ratio=dist>2?distance(p,q)/dist:1;
+  item.last=p;zoomAt(ratio,midpoint(old,q),midpoint(p,q));return;
+ }
+ if(!gesture&&distance(p,item.start)<5)return;
+ gesture=true;item.last=p;
+ if(zoom>1){mapCanvas.classList.add('dragging');zoomAt(1,old,p)}
+});
+function endPointer(e,cancel=false){
+ const item=pointers.get(e.pointerId);if(!item)return;
+ const tap=!cancel&&!gesture&&pointers.size===1&&distance(canvasPoint(e),item.start)<5;
+ pointers.delete(e.pointerId);if(!pointers.size)mapCanvas.classList.remove('dragging');
+ if(tap)pickMapPoint(...canvasPoint(e));
+}
+mapCanvas.addEventListener('pointerup',e=>endPointer(e));
+mapCanvas.addEventListener('pointercancel',e=>endPointer(e,true));
+mapCanvas.addEventListener('lostpointercapture',e=>endPointer(e,true));
+mapCanvas.addEventListener('wheel',e=>{
+ e.preventDefault();const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?300:1);
+ zoomAt(Math.exp(Math.max(-.7,Math.min(.7,-delta*.002))),canvasPoint(e));
+},{passive:false});
+mapCanvas.addEventListener('keydown',e=>{
+ const box=mapCanvas.getBoundingClientRect(),at=[box.width/2,box.height/2];
+ if(e.key==='+'||e.key==='=')scale(1.6);
+ else if(e.key==='-')scale(1/1.6);
+ else if(e.key==='Home')$('country').click();
+ else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)&&zoom>1){
+  const to=[at[0]+(e.key==='ArrowLeft'?60:e.key==='ArrowRight'?-60:0),at[1]+(e.key==='ArrowUp'?60:e.key==='ArrowDown'?-60:0)];zoomAt(1,at,to);
+ }else return;
+ e.preventDefault();
+});
 $('plus').onclick=()=>scale(1.6);$('minus').onclick=()=>scale(1/1.6);
 $('station').onchange=e=>{if(mode===5)select(4);pickStation(+e.target.value)};
 $('cell').onchange=e=>{pickCell(+e.target.value);select(5)};
@@ -570,7 +760,7 @@ function controls(){
  $('layout').disabled=!on;$('opacity').disabled=!on;
  $('split').hidden=!on||$('layout').value!=='split';draw();
 }
-function pause(){playing=false;playId++;txt('play','▶');$('play').setAttribute('aria-label','Redă')}
+function pause(){playing=false;playId++;txt('play','▶︎');$('play').setAttribute('aria-label','Redă')}
 async function move(n){
  if(!steps.length)return;
  const t=$('time');t.value=(Number(t.value)+steps.length+n)%steps.length;
