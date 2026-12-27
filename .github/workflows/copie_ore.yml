@@ -1,0 +1,67 @@
+name: Copia orelor (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/copie_ore.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  copie:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - run: |
+          mkdir -p _c/drumuri_date; cp -p arhiva_orara.json _c/; cp -rp drumuri_date/evaluare _c/drumuri_date/
+          cd _c; find . -type f ! -name SHA256SUMS.txt -printf '%P\0' | sort -z | xargs -0 sha256sum > /tmp/S; mv /tmp/S SHA256SUMS.txt; echo "CO| fișiere $(wc -l < SHA256SUMS.txt)"
+      - uses: actions/upload-artifact@v4
+        with: {name: copie_evaluare, path: _c, retention-days: 90, if-no-files-found: error, include-hidden-files: true}
+  verificare:
+    needs: copie
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: {GH_TOKEN: "${{ github.token }}", R: "${{ github.repository }}"}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: copie_evaluare, path: noua}
+      - run: |
+          (cd noua && sha256sum --quiet -c SHA256SUMS.txt && echo "CO| copia descărcată este întreagă")
+          gh api --paginate "repos/$R/actions/artifacts?name=copie_evaluare&per_page=100" -q '.artifacts[]|select(.expired|not)|[.created_at,.id,.workflow_run.id]|@tsv' | sort | awk -v r=$GITHUB_RUN_ID '$3!=r' | tail -1 > v; cat v
+          gh api repos/$R/actions/artifacts/$(cut -f2 v)/zip > v.zip; unzip -q v.zip -d veche
+          python3 - <<'P'
+          import json
+          from datetime import datetime as D, timedelta as T
+          N, V = [{(w, t): r for w, x in json.load(open(d + "/arhiva_orara.json")).items() for t, r in x.items()} for d in ("noua", "veche")]
+          n, v = sorted({t for _, t in N}), sorted({t for _, t in V}); c = [k for k in V if k in N]
+          print("CO| noua: %d ore-stație, %d cu ploaie, %s … %s" % (len(N), sum(len(r) > 4 and r[4] is not None for r in N.values()), n[0], n[-1]))
+          print("CO| copia anterioară: %s … %s; comune %d, diferite %d; numai în anterioară %d" % (v[0], v[-1], len(c), sum(N[k] != V[k] for k in c), len(V) - len(c)))
+          d = [k for k in V if k not in N and k[1] >= n[0]]; print("CO| lipsuri în intervalul comun: %d" % len(d), d[:3])
+          assert n[0] <= v[-1], "GOL între copii"; print("CO| fără gol între copii: suprapunere de la %s" % n[0])
+          f = "%Y-%m-%dT%H"; x = {D.strptime(t[:13], f) for t in n}; a = min(x); L = []
+          while a < max(x):
+              if a not in x: L.append(a.strftime(f))
+              a += T(hours=1)
+          print("CO| ore fără nicio stație:", L)
+          P
+# 27.12.2026
