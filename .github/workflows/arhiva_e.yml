@@ -7,31 +7,12 @@ permissions:
   contents: read
   actions: read
 jobs:
-  windows:
+  teste:
     runs-on: windows-latest
-    timeout-minutes: 45
-    env: {GH_TOKEN: "${{ github.token }}"}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - shell: cmd
-        run: |
-          set P=powershell -NoProfile -ExecutionPolicy Bypass -File arhiva-e\arhiva_e.ps1
-          echo IS### 1 numai inventar & %P% -Dosar "D:\a b\A" -NumaiInventar -Liber 1e9 & call echo IS cod %%ERRORLEVEL%%
-          echo IS### 2 aduce & %P% -Dosar "D:\a b\A" -NumaiNume copie_evaluare -Liber 1e9 & call echo IS cod %%ERRORLEVEL%%
-          echo IS### 3 a doua oara & %P% -Dosar "D:\a b\A" -NumaiNume copie_evaluare -Liber 1e9 & call echo IS cod %%ERRORLEVEL%%
-          echo personal> "D:\a b\A\al_meu.txt"
       - shell: powershell
-        run: |
-          $f = Get-ChildItem 'D:\a b\A\copie_evaluare\*.zip' | Select-Object -First 1; $b = [IO.File]::ReadAllBytes($f.FullName); $b[1000] = $b[1000] -bxor 1; [IO.File]::WriteAllBytes($f.FullName, $b); "IS stricat $($f.Name)"
-      - shell: cmd
-        run: |
-          set P=powershell -NoProfile -ExecutionPolicy Bypass -File arhiva-e\arhiva_e.ps1
-          echo IS### 4 fisier stricat & %P% -Dosar "D:\a b\A" -NumaiNume copie_evaluare -Liber 1e9 & call echo IS cod %%ERRORLEVEL%%
-          echo IS### 5 limita 20 MB & %P% -Dosar "D:\a b\B" -NumaiNume copie_evaluare -Liber 1e9 -Limita 2e7 -Avertizare 1e7 -Curatare 15e6 & call echo IS cod %%ERRORLEVEL%%
-          echo IS### 6 spatiu liber minim & %P% -Dosar "D:\a b\C" -NumaiNume copie_evaluare -Liber 9e15 & call echo IS cod %%ERRORLEVEL%%
-          echo IS### 7 partitie lipsa & %P% -Dosar "Q:\x" & call echo IS cod %%ERRORLEVEL%%
-          echo IS### 8 o copie completa & %P% -Dosar "D:\a b\D" -NumaiNume copie_completa -Liber 1e9 -Limita 4e9 & call echo IS cod %%ERRORLEVEL%%
-          type "D:\a b\D\INVENTAR.csv" & type "D:\a b\A\al_meu.txt" & dir /s "D:\a b" | findstr /c:"File(s)"
-          exit 0
-# 2
+        run: .\arhiva-e\test_arhiva_e.ps1 -Lucru D:\t
+# 1
