@@ -15,4 +15,4 @@ jobs:
         with: {persist-credentials: false}
       - shell: powershell
         run: .\arhiva-e\test_arhiva_e.ps1 -Lucru D:\t
-# 2
+# 3
