@@ -26,7 +26,7 @@ O anulare nu pierde observații: rularea următoare le ia. Se pierde prospețime
 - Toată creșterea este într-o singură etapă: corecția intensității cu pluviometrele. Ea lipsea cât timp nu existau pluviometre și a revenit la **activarea WIS2** (26.12, 14:12 UTC). Bilanțul pașilor, pe 231 și 262 de rulări: +13,5 s pe acest traseu (`etapa_wis2.txt`).
 - Descărcarea, îmbinarea și publicarea nu s-au schimbat.
 - Aria cu precipitații contează puțin: 192 s sub 3 % din zonă, 209–214 s peste.
-- Cele mai lungi rulări vin din publicarea care se reia când se publică altceva între timp: p95 al etapei este 114–128 s, mediana 34–38 s.
+- Cele mai lungi rulări au etapa de scriere și publicare lungă: mediana 34–38 s, p95 114–128 s. Era la fel și înainte de PR #36; cauza ei nu a fost analizată.
 
 ## 3–4. Imaginile radar, după ora volumului ANM
 
