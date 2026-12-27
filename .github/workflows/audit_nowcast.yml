@@ -1,0 +1,30 @@
+name: Auditul interfeței NOWCAST PRO 2.0 (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/audit_nowcast.yml]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {ref: c3a10dc025544fcdd7914e8f47278f6105b05b8c, path: _ui, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {ref: gh-pages, path: _acum, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {ref: 2c39d0aac9712f8e8384e0498256ed187e31b924, path: _celule, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: npm install --no-save --ignore-scripts --prefix /tmp/pw playwright@1.62.1 >/dev/null
+      - name: Testele ChatGPT, neschimbate
+        run: cd _ui && NODE_PATH=/tmp/pw/node_modules CHROME=$(which google-chrome) node tests/nowcast-pro-ui.cjs 2>&1 | sed 's/^/GPT| /'
+      - name: Testele proprii
+        run: mkdir poze; NODE_PATH=/tmp/pw/node_modules CHROME=$(which google-chrome) node audit_nowcast.cjs _ui/nowcast-pro.html _acum _celule poze
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: audit_poze, path: poze}
