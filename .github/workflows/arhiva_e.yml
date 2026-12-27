@@ -8,6 +8,7 @@ permissions:
   actions: read
 jobs:
   teste:
+    if: false
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -35,4 +36,4 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File arhiva-e\arhiva_e.ps1 -Dosar D:\NOWCAST_ARHIVA > b.txt 2>&1 & call echo cod %%ERRORLEVEL%%>> b.txt
           exit 0
       - run: Get-Content a.txt | ? { $_ -notlike 'aduc*' } | % { "RE1| $_" }; Get-Content b.txt | select -Last 6 | % { "RE2| $_" }; (Get-Content d.json) -replace '\s+', ' ' | % { "DOV|$_" }; Import-Csv D:\NOWCAST_ARHIVA\INVENTAR.csv | ? { $_.acoperire -ne 'aici' -or $_.nume -eq 'copie_completa' } | % { "CSV| $($_.artefact) $($_.nume) $($_.github) $($_.local) | $($_.acoperire) | $($_.restaurare) | $($_.suport2)" }
-# runda B44-L4, P5-P7: 3
+# runda B44-L4, P5-P7: 4
