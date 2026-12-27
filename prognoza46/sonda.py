@@ -6,39 +6,24 @@ def ia(u,n=None,h={}):
     except Exception as e: return type(e).__name__,str(e).encode()[:200],{}
 S=lambda *a:print("SD|",*a,flush=True)
 
+
 import gzip,io,csv,collections,datetime as dt
-# 1. Meteostat: câte valori orare de ploaie au stațiile din România și din ce sursă
-s,b,_=ia("https://bulk.meteostat.net/v2/stations/lite.json.gz"); 
-try: L=[x for x in json.loads(gzip.decompress(b)) if x["country"]=="RO"]; S("MS stații RO",len(L),L[0])
-except Exception as e: L=[]; S("MS listă",s,repr(e))
-ids=[x["id"] for x in L][:400]; ok=0
-for k in ids[::12]+["15310"]:
-    s,b,_=ia("https://data.meteostat.net/hourly/2026/%s.csv.gz"%k)
-    if s!=200: S("MS",k,s); continue
-    R=list(csv.DictReader(io.StringIO(gzip.decompress(b).decode()))); c=collections.defaultdict(collections.Counter); h=collections.Counter()
-    for r in R:
-        v=r.get("prcp"); c[int(r["month"])][(r.get("prcp_source"), v not in("",None), )]+=1
-        if v not in("",None): h[int(r["hour"])]+=1
-    S("MS",k,len(R),list(R[0])[:30] if ok==0 else "",{m:dict(x) for m,x in c.items() if m in(1,6,7,9,12)},"ore",dict(sorted(h.items())) ); ok+=1
-# 2. arhiva OPERA
+def om(p,d="/",n=1000,bk="openmeteo"):
+    s,b,_=ia("https://%s.s3.amazonaws.com/?list-type=2&delimiter=%s&prefix=%s&max-keys=%d"%(bk,d,Q.quote(p),n)); t=b.decode("utf8","replace") if isinstance(b,bytes) else str(b); return s,re.findall(r"<Prefix>([^<]+)</Prefix>",t),re.findall(r"<Key>([^<]+)</Key>.*?<Size>(\d+)</Size>",t)
+s,d,k=om(""); S("OM /",s,d[:20])
+for p in ("data_run/","data_spatial/"): s,d,k=om(p); S("OM",p,s,len(d),d)
+for m in ("ecmwf_ifs025","dwd_icon_eu","chmi_aladin_central_europe_2km","meteofrance_arpege_europe","ncep_gfs013","ncep_gfs025","ukmo_global_deterministic_10km","ecmwf_ifs"):
+    for r in ("data_run/","data_spatial/"):
+        s,d,k=om(r+m+"/"); S("OM2",r,m,s,d[1:12],len(k),k[:3])
+        s,d,k=om(r+m+"/2026/"); S("OM3",r,m,d[1:]); 
+        if len(d)>1:
+            q=d[-1]; s,d2,k=om(q); q2=d2[-1] if len(d2)>1 else q; s,d3,k3=om(q2); q3=d3[1] if len(d3)>1 else q2; s,d4,k4=om(q3); S("OM4",q,len(d2),q2,d3[1:6],q3,len(k4),[(a.split("/")[-1],b) for a,b in k4][:70])
 def lista(p,d="/",n=1000): s,b,_=ia("https://s3.waw3-1.cloudferro.com/openradar-archive/?list-type=2&delimiter=%s&prefix=%s&max-keys=%d"%(d,Q.quote(p),n)); return s,re.findall(r"<Prefix>([^<]+)</Prefix>",b.decode("utf8","replace")),re.findall(r"<Key>([^<]+)</Key>.*?<Size>(\d+)</Size>",b.decode("utf8","replace"))
-for p in ("2026/07/15/OPERA/","2026/07/15/RO/","2026/12/15/OPERA/","2026/12/26/OPERA/","2026/12/26/","2025/07/15/OPERA/"):
-    s,d,k=lista(p); S("OP",p,s,d[:20],len(k),k[:3])
-    for q in d[1:6]: s,d2,k2=lista(q); S("OP  ",q,s,d2[1:12],len(k2),k2[:4],k2[-2:])
-# 3. de când există rulări individuale
-def are(m,z):
-    s,b,_=ia("https://single-runs-api.open-meteo.com/v1/forecast?latitude=45.43&longitude=28.0&hourly=precipitation&models=%s&run=%sT00:00&forecast_days=1"%(m,z))
-    return s if s!=200 else 200
-for m in ("ecmwf_ifs025","icon_eu","meteofrance_arpege_europe","gfs_global","ukmo_global_deterministic_10km","chmi_aladin_central_europe_2km","gem_global","meteofrance_arome_france","ecmwf_aifs025_single"):
-    S("DE",m,{z:are(m,z) for z in ("2026-03-15","2026-04-01","2026-04-15","2026-05-01","2026-05-15","2026-06-01","2026-07-01","2026-10-01","2026-10-15","2026-11-01","2026-11-15","2026-12-01","2026-12-10")})
-# 4. variabile și mai multe puncte într-o cerere
-P=[(43.6+i*.35,20.5+j*.6) for i in range(12) for j in range(14)][:160]; la=",".join("%.2f"%a for a,_ in P); lo=",".join("%.2f"%b for _,b in P)
-V="precipitation,rain,showers,snowfall,cape,convective_inhibition,lifted_index,total_column_integrated_water_vapour,cloud_cover_low,cloud_cover_mid,cloud_cover_high,relative_humidity_2m,surface_pressure,vertical_velocity_700hPa,relative_humidity_700hPa,relative_humidity_850hPa,wind_speed_700hPa,wind_direction_700hPa,wind_speed_10m,wind_direction_10m,weather_code"
-for m in ("ecmwf_ifs025","icon_eu","meteofrance_arpege_europe","gfs_global","ukmo_global_deterministic_10km","chmi_aladin_central_europe_2km","ecmwf_ifs"):
-    import time; t=time.time(); s,b,h=ia("https://single-runs-api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&hourly=%s&models=%s&run=2026-12-20T00:00&forecast_days=1"%(la,lo,V,m)); 
-    try: j=json.loads(b); j=j if isinstance(j,list) else [j]; S("VAR",m,s,len(j),len(b),round(time.time()-t,1),{k:sum(q is not None for q in v) for k,v in j[0].get("hourly",{}).items()} or j[0].get("reason"),{k:v for k,v in h.items() if "limit" in k.lower()})
-    except Exception as e: S("VAR",m,s,b[:200])
-# 5. satelit numeric: WCS EUMETView, ce acoperiri și ce date vechi
-s,b,_=ia("https://view.eumetsat.int/geoserver/ows?service=WCS&version=2.0.1&request=GetCapabilities"); t=b.decode("utf8","replace") if isinstance(b,bytes) else ""; ids=re.findall(r"<wcs:CoverageId>([^<]+)",t); S("WCS",s,len(ids),[x for x in ids if re.search(r"msg_fes|mtg_fd|h40|h60|cth|ir1",x)][:80])
-for c in ("msg_fes__cth","msg_fes__ir108","mtg_fd__ir105_hrfi","msg_fes__h60b","mtg_fd__cth","msg_fes__rdt"):
-    s,b,_=ia("https://view.eumetsat.int/geoserver/ows?service=WCS&version=2.0.1&request=DescribeCoverage&coverageId="+c); t=b.decode("utf8","replace") if isinstance(b,bytes) else ""; S("WCS",c,s,len(t),re.findall(r"<gml:(?:beginPosition|endPosition|timePosition)>([^<]+)",t)[:2],re.findall(r"<gml:(?:beginPosition|endPosition|timePosition)>([^<]+)",t)[-1:],re.findall(r'uom code="([^"]+)"|<swe:interval>([^<]+)|swe:field name="([^"]+)"',t)[:8])
+a=dt.date(2026,4,14); o={}
+while a<=dt.date(2026,12,27):
+    s,d,k=lista(a.strftime("%Y/%m/%d/OPERA/COMP/")); o[str(a)]=len(k); a+=dt.timedelta(days=1)
+S("OPERA zile cu < 480:",{z:n for z,n in o.items() if n!=480},"complete",sum(n==480 for n in o.values()))
+s,d,k=lista("2026/07/15/RO/robuc/PVOL/"); S("RO",len(k),k[:4])
+s,b,_=ia("https://www.ncei.noaa.gov/oa/global-historical-climatology-network/index.html?prefix=hourly/access/"); S("GHCNH",s)
+s,b,_=ia("https://www.ncei.noaa.gov/oa/global-historical-climatology-network/?list-type=2&delimiter=/&prefix=hourly/access/"); S("GHCNH",s,b[:900])
+s,b,_=ia("https://www.ncei.noaa.gov/oa/global-historical-climatology-network/?list-type=2&prefix=hourly/access/by-year/2026/&max-keys=5"); S("GHCNH",s,b[:900])
