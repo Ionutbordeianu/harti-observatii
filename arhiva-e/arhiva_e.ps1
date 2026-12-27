@@ -127,7 +127,7 @@ function Descarca($x, [string]$part) {
 
 # ===== lucrul propriu-zis
 if (Test-Path -LiteralPath $Dosar) { $inceput = Ocupat } else { $inceput = [double]0 }
-Write-Host "Arhiva: $(Gb $inceput) ocupati; liber pe partitie: $(Gb $Unitate.AvailableFreeSpace); mai pot scrie: $(Gb ([Math]::Max(0, (Loc) - $Metadate)))"
+Write-Host "Arhiva: $(Gb $inceput) ocupati; liber pe partitie: $(Gb $Unitate.AvailableFreeSpace); mai pot scrie: $(Gb ([Math]::Max([double]0, (Loc) - $Metadate)))"
 Citeste-Registru; $L = @(Lista-GitHub); $vazute = @{}
 foreach ($a in $L) {
     if ($a.name -eq 'github-pages') { continue }      # pachetul de publicare: expira in 24 h si se reface din ramura gh-pages

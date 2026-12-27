@@ -31,8 +31,9 @@ function Mani($f) { ,@('SHA256SUMS.txt', (B ((($f | ForEach-Object { "$(Suma $_[
 function Amprenta($d) { if (Test-Path $d) { (Get-ChildItem $d -Recurse -Force | Sort-Object FullName | ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" }) -join "`n" } else { 'absent' } }
 $unu = @(, @('a.txt', (B 'unu'))); $doi = @(@('a.txt', (B 'unu')), @('d/b.txt', (B 'doi')))
 
+$ErrorActionPreference = 'Continue'
 Nou 'baza'; Pune 101 'copie_evaluare' ($doi + (Mani $doi)); Pune 102 'poze' $unu '2027-01-08T00:00:00Z'; Pune 103 'github-pages' $unu
-Ruleaza -NumaiInventar; Ok 'NumaiInventar nu creeaza nimic' ((Amprenta $Arh) -eq 'absent' -and $cod -eq 1)
+Ruleaza -NumaiInventar; Ok 'NumaiInventar nu creeaza nimic' ((Amprenta $Arh) -eq 'absent' -and $cod -eq 1 -and ($iesire -join ' ') -match 'Numai inventar: nu s-a scris')
 Ruleaza; $x = Rand 101; Ok 'aduce tot, verifica, iese cu 0' ($cod -eq 0 -and $x.local -eq 'sha bun' -and $x.manifest_intern -eq 'componente bune: 2' -and $x.restaurare -eq 'neprobata' -and @(Registru).Count -eq 2)
 Ok 'expira mai devreme, vine primul; pozele nu sunt excluse' (((Get-Content "$Fals\apeluri.txt" | Select-String '/zip')[0] -match '/102/') -and (Rand 102).local -eq 'sha bun')
 Ok 'fara manifest intern: marcat exact, nu "bun"' ((Rand 102).manifest_intern -eq 'fara manifest intern')
