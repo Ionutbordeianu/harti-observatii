@@ -36,6 +36,7 @@ import re
 import shutil
 import struct
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -64,8 +65,17 @@ EDR = "https://api.meteogate.eu/eu-eumetnet-surface-observations/collections/obs
 # când cade poarta api.meteogate.eu, NU când se oprește serviciul: pe 24.12.2026 ambele se opreau la 02 UTC, și în Olanda
 EDR2 = "https://observations.meteogate.eu/collections/observations"
 EDR_LAG_H = 2                     # o variabilă e „în urmă” la o stație dacă ultima ei oră e mai veche de atât (ca în buletin.py)
-EDR_BUDGET_S = 300                # limita totală a citirii: după ea nu se mai cere nicio stație (server blocat); prima adresă are cel
+EDR_BUDGET_S = 300                # limita citirii stațiilor, numărată DUPĂ găsirea listei: apoi nu se mai cere nicio stație (server blocat); prima adresă are cel
                                   # mult jumătate, ca a doua să aibă timp și când prima răspunde foarte greu
+EDR_LISTA_S = 20                  # termen TOTAL pentru lista stațiilor, la fiecare adresă: conectarea, citirea întregului răspuns, pauza și reîncercarea.
+                                  # 27.12.2026: serviciul oprit ținea conexiunea deschisă, 228 s la fiecare citire, de două ori pe oră. Când merge, lista
+                                  # și toate cele 158 de stații vin împreună în 12–18 s (22–23.12.2026)
+EDR_REPEDE_S = 5                  # o eroare venită mai repede de atât poate fi trecătoare: lista se mai cere o dată, în timpul rămas
+EDR_PAUZA_S = 3                   # pauza dinaintea reîncercării
+EDR_LUNG_S = 60                   # încercarea lungă: aceeași listă, la adresele care au depășit EDR_LISTA_S, amândouă deodată. Un serviciu care răspunde
+                                  # mereu în 20–60 s se citește astfel, ca înainte; după o reușită termenul rămâne lung la fiecare rulare
+EDR_LUNG_H = (1, 2, 3)            # orele până la încercarea lungă următoare, după 1, 2, 3 sau mai multe eșecuri la rând: cu mult sub cele 24 h păstrate de serviciu
+EDR_RISC_H = 18                   # o stație necitită, cu arhiva mai veche de atât, se anunță în jurnal: orele ei se apropie de ieșirea din cele 24 h
 EDR_DIRECT = 16                   # până la atâtea stații cu lipsuri se cer direct la a doua adresă (obișnuit sunt 3–5 din 160:
                                   # Obârșia Lotrului închisă, Blaj și Zimnicea fără ploaie, verificat pe 21–24.12.2026)
 EDR_PROBE = 8                     # peste EDR_DIRECT: întâi atâtea stații, răspândite pe hartă; restul doar dacă a doua are ceva nou
@@ -224,9 +234,34 @@ def daily_csv(years):
     return out
 
 
-def edr_ids(base=EDR):
-    """{stație: (lon, lat)} pentru stațiile din România"""
-    j = json.loads(http(base + "/locations?bbox=20.2,43.6,29.9,48.4", tries=2, timeout=60))
+def edr_ids(base=EDR, termen=None):
+    """{stație: (lon, lat)} pentru stațiile din România, sau o eroare după cel mult `termen` secunde în total (implicit EDR_LISTA_S).
+       http() are limită numai pe fiecare citire din rețea: un server care trimite câte puțin o poate ocoli. De aceea lista se cere într-un fir
+       separat, iar aici se așteaptă până la termen; un fir întârziat se abandonează (este „daemon”, deci nu ține programul deschis) și
+       răspunsul lui nu se mai folosește"""
+    termen = termen or EDR_LISTA_S
+    url = base + "/locations?bbox=20.2,43.6,29.9,48.4"; t0 = time.monotonic(); rez = []
+
+    def cere():
+        try:
+            try:
+                b = http(url, tries=1, timeout=termen)
+            except Exception as e:
+                trecut = time.monotonic() - t0; rest = termen - trecut - EDR_PAUZA_S
+                if getattr(e, "code", None) in (400, 404) or trecut > EDR_REPEDE_S or rest <= 0:
+                    raise                              # refuz clar sau server care nu răspunde: se trece la adresa următoare
+                time.sleep(EDR_PAUZA_S)
+                b = http(url, tries=1, timeout=rest)
+            rez.append((b, None))
+        except Exception as e:
+            rez.append((None, e))
+    fir = threading.Thread(target=cere, name="lista EUMETNET", daemon=True); fir.start(); fir.join(termen)
+    if not rez:
+        raise TimeoutError("lista nu a venit întreagă în %g s" % termen)
+    b, e = rez[0]
+    if e is not None:
+        raise e
+    j = json.loads(b)
     out = {}
     for f in j["features"]:
         if str(f.get("id", "")).startswith("0-20000-0-15"):
@@ -235,6 +270,109 @@ def edr_ids(base=EDR):
             except (KeyError, TypeError, ValueError):
                 out[f["id"]] = None                    # fără poziție: stația se citește, dar nu ajută la alegerea probei
     return out
+
+
+STARE_EDR = {"lente": {}, "directe": [], "esecuri": 0, "urmatoarea": ""}
+
+
+def edr_stare(noua=None):
+    """starea încercărilor lungi, păstrată între rulări: {"lente": {adresa: ora ultimei liste venite greu}, "directe": [adresele care dau stații, dar nu lista],
+       "esecuri": câte la rând, "urmatoarea": ora}. Un fișier lipsă, stricat sau cu valori fără sens se ia de la zero: încercarea lungă se face acum"""
+    p = os.path.join(HERE, "drumuri_date", "eumetnet_stare.json")
+    ora = lambda x: isinstance(x, str) and bool(datetime.strptime(x, "%Y-%m-%dT%H:%M:%SZ"))
+    if noua is None:
+        gol = json.loads(json.dumps(STARE_EDR))
+        if not os.path.exists(p):
+            return gol
+        try:
+            with open(p, encoding="utf-8") as fh:
+                j = json.load(fh)
+            n = j["esecuri"]; bun = (isinstance(j, dict) and set(j) == set(STARE_EDR) and isinstance(j["lente"], dict) and isinstance(j["directe"], list) and set(j["lente"]) | set(j["directe"]) <= {EDR, EDR2}
+                                     and isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= 999 and all(ora(t) for t in j["lente"].values()) and (j["urmatoarea"] == "" or ora(j["urmatoarea"])))
+            if bun:
+                return j
+            raise ValueError("valori nevalide")
+        except Exception as e:
+            log.warning("EUMETNET: starea încercărilor nu este valabilă (%s: %s); se ia de la zero", type(e).__name__, e)
+            return gol
+    try:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(noua, fh)
+        os.replace(p + ".tmp", p)
+    except OSError as e:
+        log.warning("EUMETNET: starea încercărilor nu poate fi scrisă (%s)", e)
+
+
+def edr_vii(base, cun, now):
+    """True dacă măcar una din EDR_PROBE stații cunoscute, altele la fiecare oră, răspunde la adresa dată"""
+    k = int(now.timestamp() // 3600) * EDR_PROBE % len(cun); P = (cun[k:] + cun[:k])[:EDR_PROBE]
+    return bool(edr_read(P, base, time.time() + EDR_LUNG_S)[0])
+
+
+def edr_liste(now, cunoscute=()):
+    """({stație: poziție}, adresa de la care se citesc stațiile). Fără nicio listă, dar cu stații care răspund, întoarce stațiile cunoscute, fără poziție. Întâi termenul scurt, la prima adresă, apoi la a doua. Adresele care l-au depășit
+       primesc rar o încercare lungă, chiar dacă a doua a răspuns: poate avea mai puține stații"""
+    S = edr_stare(); S0 = json.dumps(S, sort_keys=True); ora = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ"); poz, base, grele = {}, None, []
+
+    def lista(b, termen):
+        """(lista sau None, eroarea, secundele)"""
+        t0 = time.monotonic()
+        try:
+            return (edr_ids(b) if termen is None else edr_ids(b, termen)), None, time.monotonic() - t0
+        except Exception as e:
+            return None, e, time.monotonic() - t0
+    esec = lambda b, e: log.warning("lista stațiilor nu poate fi citită de la %s (%s)", b.split("/")[2], e)
+    for b in (EDR, EDR2):
+        lenta = b in S["lente"]; x, e, dt = lista(b, EDR_LUNG_S if lenta else None)
+        if x:
+            poz, base = x, b
+            if lenta:                                      # din nou rapidă: termenul scurt; altfel rămâne cel lung
+                if dt < .75 * EDR_LISTA_S:
+                    del S["lente"][b]
+                else:
+                    S["lente"][b] = ora(now)
+            break
+        esec(b, e if e is not None else "nicio stație")
+        if lenta:                                          # nici termenul lung nu mai ajunge: tocmai a fost încercarea lungă
+            del S["lente"][b]; S["esecuri"] = min(S["esecuri"] + 1, 999); S["urmatoarea"] = ora(now + timedelta(hours=EDR_LUNG_H[min(S["esecuri"], len(EDR_LUNG_H)) - 1]))
+        elif e is not None and dt > EDR_REPEDE_S and getattr(e, "code", None) not in (400, 404):
+            grele.append(b)
+    if S["urmatoarea"] > ora(now + timedelta(hours=EDR_LUNG_H[-1])):          # oră greșită în fișier: nu poate amâna la nesfârșit
+        S["urmatoarea"] = ""
+    cun = sorted(cunoscute); directa_ = [b for b in S["directe"] if b in grele]
+    if poz:
+        S["directe"] = [b for b in S["directe"] if b in grele]
+    if not poz and directa_ and cun:                       # se știe că stațiile merg, chiar dacă lista nu
+        if edr_vii(directa_[0], cun, now):
+            poz, base = dict.fromkeys(cun), directa_[0]
+        else:
+            S["directe"].remove(directa_[0])
+    if grele and ora(now) >= S["urmatoarea"]:
+        with ThreadPoolExecutor(max_workers=2 * len(grele)) as ex:
+            V = [ex.submit(edr_vii, b, cun, now) for b in grele] if cun and not poz else []
+            R = list(ex.map(lambda b: lista(b, EDR_LUNG_S), grele)); vii = [b for b, f in zip(grele, V) if f.result()]
+        bune = [(b, x) for b, (x, e, dt) in zip(grele, R) if x]
+        for b, (x, e, dt) in zip(grele, R):
+            if x:
+                S["lente"][b] = ora(now); log.info("EUMETNET: lista de la %s a venit în %.0f s, la încercarea lungă", b.split("/")[2], dt)
+            else:
+                esec(b, "încercarea lungă: %s" % e)
+        if bune:
+            for b, x in bune:
+                poz = {**x, **{w: q for w, q in poz.items() if q is not None or w not in x}}
+            S["directe"] = [b for b in S["directe"] if b not in dict(bune)]
+            base = EDR if EDR in (base, bune[0][0]) else EDR2; S["esecuri"] = 0; S["urmatoarea"] = ""
+        else:
+            if vii:                                        # lista nu vine nici în termenul lung, dar stațiile răspund: se citesc cele cunoscute
+                poz, base = dict.fromkeys(cun), vii[0]; S["directe"] = [vii[0]]; log.warning("EUMETNET: nicio listă, dar stațiile răspund la %s; se citesc cele %d cunoscute", base.split("/")[2], len(cun))
+            S["esecuri"] = min(S["esecuri"] + 1, 999); S["urmatoarea"] = ora(now + timedelta(hours=EDR_LUNG_H[min(S["esecuri"], len(EDR_LUNG_H)) - 1]))
+            log.warning("EUMETNET: următoarea încercare lungă după %s UTC", S["urmatoarea"][:16])
+    elif poz and not grele:
+        S["esecuri"] = 0; S["urmatoarea"] = ""
+    if json.dumps(S, sort_keys=True) != S0:
+        edr_stare(S)
+    return poz, base
 
 
 def edr_station(wsi, base=EDR):
@@ -494,21 +632,22 @@ def edr_all(cunoscute=(), now=None, arhiva=None, prov=None):
        vadă dacă o ploaie venită numai pe 3 ore ajunge pentru ora ei sau trebuie cerută la a doua adresă.
        Întoarce ({stație: rânduri}, câte stații se așteaptă)"""
     now = now or datetime.now(timezone.utc)
-    limita = time.time() + EDR_BUDGET_S
     lim = (now - timedelta(hours=EDR_LAG_H)).strftime("%Y-%m-%dT%H")
-    poz, base = {}, None
-    for base in (EDR, EDR2):
-        try:
-            poz = edr_ids(base)
-        except Exception as e:
-            log.warning("lista stațiilor nu poate fi citită de la %s (%s)", base.split("/")[2], e)
-        if poz:
-            break
+    poz, base = edr_liste(now, cunoscute)
+    limita = time.time() + EDR_BUDGET_S                 # după liste: o listă lentă nu mai ia din timpul stațiilor
     if not poz:
         log.warning("EUMETNET: ambele adrese sunt oprite; arhiva rămâne neschimbată")
         return {}, 0
     ids = sorted(set(poz) | set(cunoscute))
-    got = edr_read(ids, EDR, limita - EDR_BUDGET_S / 2)[0] if base == EDR else {}
+    # Serviciul ține 24 h, iar o stație citită o dată le aduce pe toate. De aceea, când timpul nu ajunge, se cer întâi stațiile cu arhiva cea mai veche:
+    # cele rămase necitite acum sunt primele la rularea următoare
+    veche = {w: max((t for t, x in ((arhiva or {}).get(w) or {}).items() if len(x) > 4 and x[4] is not None and not (len(x) > 9 and x[9])), default="") for w in ids}
+
+    def citeste(L, b, pana):
+        """citește în ordinea vechimii, întoarce în ordinea cerută (arhiva rămâne identică la aceleași date)"""
+        g = edr_read(sorted(L, key=lambda w: (veche.get(w, ""), w)), b, pana)[0]
+        return {w: g[w] for w in L if w in g}
+    got = citeste(ids, EDR, limita - EDR_BUDGET_S / 2) if base == EDR else {}
     ultima = lambda rows, w: edr_ultima(rows, (arhiva or {}).get(w), (prov or {}).get(w))
     a1 = edr_acoperire(got, ids, lim, ultima)
     urma = lambda w: [v for v, t in ultima(got.get(w), w).items() if t < lim]
@@ -529,16 +668,19 @@ def edr_all(cunoscute=(), now=None, arhiva=None, prov=None):
         if not L:
             continue
         pr = L if len(L) <= EDR_DIRECT else edr_proba(L, poz, int(now.timestamp() // 3600))
-        g2 = edr_read(pr, EDR2, limita)[0]; n2 += len(g2); nou = adauga(g2)
+        g2 = citeste(pr, EDR2, limita); n2 += len(g2); nou = adauga(g2)
         if len(pr) < len(L):
             if nou:
-                g2 = edr_read([w for w in L if w not in pr], EDR2, limita)[0]; n2 += len(g2); nou += adauga(g2)
+                g2 = citeste([w for w in L if w not in pr], EDR2, limita); n2 += len(g2); nou += adauga(g2)
             else:
                 log.warning("EUMETNET: %d stații %s, iar proba de %d stații nu a găsit nimic mai nou la a doua adresă", len(L), nume, len(pr))
         log.info("EUMETNET, a doua adresă: %d stații %s, %d cu date mai noi", len(L), nume, nou)
     a2 = edr_acoperire(got, ids, lim, ultima)
     log.info("EUMETNET: stații la zi (de la %s UTC): %s; %d citiri de la a doua adresă", lim,
              ", ".join("%s %d%%%s" % (v, a2[v], " (înainte de completare %d%%)" % a1[v] if a1[v] != a2[v] else "") for v in EDR_VAR), n2)
+    risc = (now - timedelta(hours=EDR_RISC_H)).strftime("%Y-%m-%dT%H"); R = [w for w in ids if w not in got and "" < veche[w] < risc]
+    if R:
+        log.warning("EUMETNET: %d stații necitite au ploaia mai veche de %d h; serviciul păstrează 24 h: %s", len(R), EDR_RISC_H, ", ".join(x[-5:] for x in R[:12]))
     return got, len(ids)
 
 
