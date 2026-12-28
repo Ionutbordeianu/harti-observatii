@@ -338,6 +338,11 @@ def completare(M, B, S):
 def doisprezece(M, B, S):
     """1. starea reală: ramura = main. 2. o oră recentă scade la 11 pluviometre: ramura șterge numai analiza ei; radarul lipsă sau ora incompletă nu șterg nimic"""
     import glob; W = {**os.environ, "WIS2_MOD": "produse"}; T0 = int(time.time()) // 60 * 60; doar = ("data", "arhiva_orara.json", "drumuri_date", "rezultate_precipitatii"); ora = lambda d: sorted(os.path.basename(f) for f in glob.glob(d + "/rezultate_precipitatii/*ora_*.npz"))
+    import urllib.request; U0 = "https://opendata.geo.meteoromania.ro/data/stations/stations.geojson"
+    try: urllib.request.urlopen(U0, timeout=40).read(); print("FIX| lista stațiilor ANM: de la server")
+    except Exception as e:                    # 28.12.2026, de la 17:17 UTC: serverul ANM închide conexiunea; aceeași listă, din ultima stare publicată, pentru toți arborii
+        J = json.loads(open(S + "/data/stations.js", encoding="utf-8").read().split("=", 1)[1].strip().rstrip(";"))["st"]; b = json.dumps({"features": [{"id": x[0], "properties": {"name": x[1], "lon": x[2], "lat": x[3], "elevation_m": x[4]}} for x in J]}).encode()
+        os.makedirs(R, exist_ok=True); pickle.dump(("ok", 200, [], b), open(os.path.join(R, hashlib.sha256(repr((U0, None, None)).encode()).hexdigest()), "wb")); print("FIX| lista stațiilor ANM: serverul nu răspunde (%s); %d stații din ultima stare, la fel pentru toți arborii; exemplu %s" % (e, len(J), J[0]))
     D = {"main": arbore("T_main", M, S), "ramura": arbore("T_ramura", B, S)}
     for n, p in (("main", "1"), ("ramura", "0")): v("starea reală, WIS2 pornit, %s: s-a încheiat" % n, not ruleaza(D[n], "produse", T0, "obs_harti.py", p))
     X = {n: amprente(d, doar) for n, d in D.items()}; q = deosebiri(X["main"], X["ramura"]); v("starea reală: 0 deosebiri față de main în %d fișiere" % len(X["main"]), not q, pe_fel(q))
