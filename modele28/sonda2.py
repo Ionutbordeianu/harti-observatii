@@ -90,7 +90,29 @@ def bo():
         t = b(x if x.startswith("http") else "https://meteohub.agenziaitaliameteo.it" + ("" if x.startswith("/") else "/app/") + x).decode("utf8", "replace"); S("  ", x, len(t), sorted(set(re.findall(r"/api/[a-z_\-/]+", t)))[:60], sorted(set(re.findall(r"[^\"']{0,60}CC[ -]BY[^\"']{0,80}", t)))[:12], sorted(set(re.findall(r"chunk-[A-Z0-9]+\.js", t)))[:5])
 def sh():
     S(b("https://opendata.shmu.sk/meteorology/weather/nwp/metadata/OpenData_AladinSHMU_metadata.json").decode("utf8", "replace")[:3900])
-for f in (ec2, bo, sh):
-    S("=====", f.__name__)
-    try: f()
-    except Exception as x: S("eșec", f.__name__, repr(x)[:300])
+def fin():
+    import eccodes as e, time
+    B = "https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com"; u = f"{B}/{z}/00z/ifs/0p1/oper/{z}000000-6h-oper-fc-"
+    for q in ("pl", "sfc"):
+        for _ in range(6):
+            t = b(u + q + ".index").decode("utf8", "replace")
+            if t: break
+            time.sleep(15)
+        R = [json.loads(l) for l in t.splitlines() if l.startswith("{")]; N = collections.defaultdict(set); [N[x["param"]].add(int(x.get("levelist") or 0)) for x in R]; S("0p1", q, len(R), "MB %.1f" % (sum(x["_length"] for x in R) / 1e6), {k: sorted(v) for k, v in N.items()} if q == "pl" else "")
+        for p in ("tp", "2t"):
+            for x in [y for y in R if y["param"] == p]:
+                for _ in range(6):
+                    m = b(u + q + ".grib2", h={"Range": f"bytes={x['_offset']}-{x['_offset'] + x['_length'] - 1}"})
+                    if m[:4] == b"GRIB": i = e.codes_new_from_message(m); n = e.codes_grib_find_nearest(i, *GL)[0]; S("   ", p, "grilă", e.codes_get(i, "Ni"), "×", e.codes_get(i, "Nj"), "pas", e.codes_get(i, "iDirectionIncrementInDegrees"), "octeți", len(m), "Galați", round(n.value, 5), round(n.lat, 3), round(n.lon, 3), "%.1f km" % n.distance); break
+                    time.sleep(15)
+    t = b("https://meteohub.agenziaitaliameteo.it/app/main.afbb817b1da3acfa.js").decode("utf8", "replace") or b("https://meteohub.agenziaitaliameteo.it/main.afbb817b1da3acfa.js").decode("utf8", "replace"); v = set()
+    for m in re.finditer(r"BOLAM|Bolam|ISAC|CC BY-ND|ODbL|license_group|LicenseGroup", t): v.add(re.sub(r"\s+", " ", t[max(0, m.start() - 160):m.end() + 240]))
+    S("main.js", len(t), len(v)); [S("  ", x) for x in sorted(v)[:16]]
+    for l in ("en", "it"): S("ISAC", l, [re.sub(r"<[^>]+>|\s+", " ", x)[:500] for x in re.findall(r"(?is)(?:GFS|licens|Creative|disclaimer).{0,500}", b("https://www.isac.cnr.it/dinamica/projects/forecasts/index.html").decode("latin1"))][:6]); break
+    j = json.loads(b("https://opendata.shmu.sk/meteorology/weather/nwp/metadata/OpenData_AladinSHMU_metadata.json").decode("utf8", "replace")); S("SHMU", json.dumps(j, ensure_ascii=False)[:2600])
+    k = re.findall(r'href="([^"?/]+)"', b("https://opendata.shmu.sk/meteorology/weather/nwp/aladin/sk/4.5km/%s/0000/" % z).decode("utf8", "replace")); S("SHMU fișiere", len(k), k[:3])
+    for x in [x for x in k if "gr" in x][:1]:
+        f = b("https://opendata.shmu.sk/meteorology/weather/nwp/aladin/sk/4.5km/%s/0000/%s" % (z, x)); i = e.codes_new_from_message(f); L = e.codes_grib_get_data(i); inside(np.array([y.lat for y in L]).reshape(-1, 1), np.array([y.lon for y in L]).reshape(-1, 1), "SHMU ALADIN")
+S("=====", "fin")
+try: fin()
+except Exception as x: S("eșec", repr(x)[:300])
