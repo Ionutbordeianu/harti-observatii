@@ -1,7 +1,13 @@
 """Analiza orară radar + pluviometre păstrată pe disc: se refolosește numai pentru exact aceleași valori."""
+import hashlib
+import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest import mock
 
 import numpy as np
@@ -75,7 +81,7 @@ class AnalizaInvechita(unittest.TestCase):
 
     def test_40_la_11(self):
         self.assertEqual(self.radar()[0], .5); self.assertTrue(self.sterge(self.r(11))); self.assertEqual(self.radar(), (1.0, None))
-        self.assertEqual(sorted(os.listdir(self.d)), ["ora_2026122411.npz", "wis2_ora_2026122412.npz"], "numai fișierul de bază al acestei ore"); self.assertFalse(self.sterge(self.r(11)))
+        self.assertEqual(sorted(os.listdir(self.d)), ["carantina", "ora_2026122411.npz", "wis2_ora_2026122412.npz"], "numai fișierul de bază al acestei ore"); self.assertFalse(self.sterge(self.r(11)))
 
     def test_12_pluviometre_unul_fara_radar(self):
         """auditul PR #38: 12 pluviometre, dar 11 perechi; hourly_qpe nu mai face analiza, deci cea veche nu poate rămâne"""
@@ -108,6 +114,93 @@ class AnalizaInvechita(unittest.TestCase):
     def test_valori_nevalide(self):
         """NaN și rândurile scurte nu se numără ca pluviometre; zero măsurat se numără"""
         x = self.r(11); x[20][4] = 0.0; self.assertFalse(self.sterge(x)); x[20][4] = float("nan"); x[21] = [1.0, 2.0, 5.0]; self.assertTrue(self.sterge(x))
+
+    # ---- carantina (condițiile auditului PR #38) ----
+    def car(self):
+        d = os.path.join(self.d, "carantina"); return sorted(os.listdir(d)) if os.path.isdir(d) else []
+
+    def test_carantina_fisa_si_continut(self):
+        b = open(self.p, "rb").read(); h = hashlib.sha256(b).hexdigest(); self.assertTrue(self.sterge(self.r(11))); n = "ora_2026122412_%s.npz" % h[:12]; self.assertEqual(self.car(), [n, n + ".json"])
+        d = os.path.join(self.d, "carantina"); self.assertEqual(open(os.path.join(d, n), "rb").read(), b); j = json.load(open(os.path.join(d, n + ".json"), encoding="utf-8"))
+        self.assertEqual((j["ora"], j["sha256"], j["perechi"], j["statii_radar"], j["statii_temperatura"], j["pluviometre"]), ("2026122412", h, 11, 40, 40, 11)); self.assertIn("12 perechi", j["motiv"]); datetime.strptime(j["mutat"], "%Y-%m-%dT%H:%M:%SZ")
+
+    def test_restaurare(self):
+        """copia readusă este identică, iar corecția radarului revine exact; numai la cerere"""
+        b = open(self.p, "rb").read(); r0 = self.radar(); self.sterge(self.r(11)); self.assertEqual(self.radar(), (1.0, None)); self.assertEqual(o.restaureaza_analiza("2026122412"), self.p)
+        self.assertEqual(open(self.p, "rb").read(), b); self.assertEqual(self.radar(), r0); self.assertEqual(len(self.car()), 2)
+        with self.assertRaises(FileExistsError):
+            o.restaureaza_analiza("2026122412")
+        with self.assertRaises(FileNotFoundError):
+            o.restaureaza_analiza("2026122411")
+
+    def test_restaurare_refuza_fisier_stricat(self):
+        self.sterge(self.r(11)); q = os.path.join(self.d, "carantina", self.car()[0]); open(q, "ab").write(b"x")
+        with self.assertRaises(ValueError):
+            o.restaureaza_analiza("2026122412")
+        self.assertFalse(os.path.exists(self.p))
+
+    def test_restaurare_din_linia_de_comanda(self):
+        self.sterge(self.r(11)); c = "import obs_harti as o, sys, runpy; o.RES_DIR=%r; print(o.restaureaza_analiza(*sys.argv[2:]))" % self.d
+        x = subprocess.run([sys.executable, "-c", c, "--restaureaza", "2026122412"], capture_output=True, text=True, cwd=os.path.dirname(os.path.abspath(o.__file__))); self.assertEqual((x.returncode, x.stdout.strip()), (0, self.p), x.stderr)
+
+    def test_revine_perechea_12(self):
+        """la revenirea celei de-a 12-a perechi analiza se recalculează; cea veche rămâne în carantină, nu se reaplică"""
+        self.sterge(self.r(11)); G = np.where(np.arange(40) < 12, .8, np.nan); x = self.analiza(G); self.assertIsNotNone(x); rows = self.r(12); self.assertFalse(self.sterge(rows)); self.assertEqual(self.radar()[0], .8); self.assertEqual(len(self.car()), 2)
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(o, "RES_DIR", d):
+            np.testing.assert_array_equal(x[0], self.analiza(G)[0])
+
+    def test_lipsa_temporara(self):
+        """pluviometrele lipsesc o rulare și revin cu aceleași valori: rezultatul final este cel dinaintea lipsei"""
+        with np.load(self.p) as z:
+            a = {k: z[k] for k in z.files}
+        self.assertTrue(self.sterge(self.r(5))); self.analiza(np.full(40, .5))
+        with np.load(self.p) as z:
+            for k in a:
+                np.testing.assert_array_equal(a[k], z[k], k)
+
+    def test_intrerupere_si_reluare(self):
+        """oprire între fișă și mutare: analiza rămâne activă, iar rularea următoare termină; fără exemplare duble"""
+        b = open(self.p, "rb").read(); real = os.replace
+
+        def cade(x, y):
+            if y.endswith(".npz"):
+                raise KeyboardInterrupt
+            real(x, y)
+        with mock.patch.object(os, "replace", cade), self.assertRaises(KeyboardInterrupt):
+            self.sterge(self.r(11))
+        self.assertEqual(open(self.p, "rb").read(), b); self.assertTrue(self.sterge(self.r(11))); self.assertEqual(len(self.car()), 2); self.assertFalse(self.sterge(self.r(11))); self.assertEqual(len(self.car()), 2)
+
+    def test_erori_de_disc(self):
+        """disc plin, drepturi lipsă sau fișier dispărut: avertisment, fără excepție; analiza activă rămâne întreagă"""
+        b = open(self.p, "rb").read()
+        for f, e in (("replace", OSError(28, "disc plin")), ("replace", PermissionError(13, "interzis")), ("makedirs", OSError(30, "numai citire"))):
+            with self.subTest(e=str(e)), mock.patch.object(os, f, side_effect=e), self.assertLogs("obs", "WARNING") as w:
+                self.assertFalse(self.sterge(self.r(11)))
+            self.assertIn("rămâne activă", w.output[0]); self.assertEqual(open(self.p, "rb").read(), b)
+        real = o.perechi_valide
+
+        def dispare(*a):
+            os.remove(self.p); return real(*a)
+        with mock.patch.object(o, "perechi_valide", dispare):
+            self.assertFalse(self.sterge(self.r(11)))
+
+    def test_stare_necunoscuta_se_raporteaza(self):
+        with self.assertLogs("obs", "INFO") as w:
+            self.assertFalse(self.sterge(self.r(40), self.gol(*range(11, 40))))
+        self.assertIn("stare necunoscută", w.output[0]); self.assertTrue(self.sterge(self.r(11))); self.assertEqual(self.radar(), (1.0, None))
+
+    def test_retentie(self):
+        """7 zile de la mutare; curățarea obișnuită a celor 4 zile nu atinge carantina"""
+        self.sterge(self.r(11)); t = datetime.now(timezone.utc)
+        with mock.patch.object(o, "QPE_DIR", self.d + "/x"), mock.patch.object(o, "RCACHE", self.d + "/y"):
+            os.utime(os.path.join(self.d, "carantina", self.car()[0]), (0, 0)); o.cleanup_results([t.date()]); self.assertEqual(len(self.car()), 2)
+        o.curata_carantina(t + timedelta(days=6, hours=23)); self.assertEqual(len(self.car()), 2); o.curata_carantina(t + timedelta(days=7, hours=1)); self.assertEqual(self.car(), [])
+
+    def test_trece_intre_procese(self):
+        """carantina se predă împreună cu produsele și nu este citită de radar"""
+        import schimb
+        with tempfile.TemporaryDirectory() as d:
+            q = Path(d); r = q / "rezultate_precipitatii"; r.parent.mkdir(exist_ok=True); self.sterge(self.r(11)); import shutil; shutil.copytree(self.d, r); (q / "radar_cache").mkdir(); schimb.stage(q); self.assertTrue(schimb.apply_products(q)); self.assertEqual(sorted(os.listdir(r / "carantina")), self.car())
 
 
 if __name__ == "__main__":
