@@ -1,0 +1,50 @@
+name: Carantina PR 38 între rulări distincte (doar citește producția)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [carantina38.py, .github/workflows/carantina38.yml]
+permissions: {contents: read, actions: read}
+env: {SHA38: 55cd03c5b8d6739dfe69f179e010fdb8369afc50}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps: &pasi
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _cod, ref: "${{ env.SHA38 }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - if: github.job == 'a'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - if: github.job != 'a'
+        uses: actions/download-artifact@v4
+        with: {name: "car38_${{ github.job == 'b' && 'a' || 'b' }}", path: lucru}
+      - run: |
+          mkdir -p lucru/stare; if [ "$GITHUB_JOB" = a ]; then mv rezultate_precipitatii lucru/stare/; mkdir lucru/stare/radar_cache; fi
+          cd _cod && PYTHONPATH=. python -u ../_proba/carantina38.py $GITHUB_JOB ../lucru/stare
+      - uses: actions/upload-artifact@v4
+        with: {name: "car38_${{ github.job }}", path: lucru, retention-days: 7}
+  b: {needs: a, runs-on: ubuntu-latest, steps: *pasi}
+  c: {needs: b, runs-on: ubuntu-latest, steps: *pasi}
