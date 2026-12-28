@@ -59,6 +59,11 @@ class Server:
 
 
 class Termen(unittest.TestCase):
+    """termenul scurt; încercarea lungă nu este încă scadentă"""
+    def setUp(self):
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); p = mock.patch.object(o, "HERE", d.name); p.start(); self.addCleanup(p.stop)
+        o.edr_stare({"lente": {}, "esecuri": 1, "urmatoarea": (o.datetime.now(o.timezone.utc) + o.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")})
+
     def cere(self, a, b=lambda n: 404):
         A, B = Server(a), Server(b); self.addCleanup(A.inchide); self.addCleanup(B.inchide)
         with mock.patch.multiple(o, EDR=A.url, EDR2=B.url, EDR_LISTA_S=LIM, EDR_REPEDE_S=.25, EDR_PAUZA_S=.15), mock.patch.object(urllib.request, "urlopen", deschide), mock.patch.object(o, "edr_read", return_value=({}, 0)) as c, self.assertLogs("obs", "INFO") as w:
@@ -87,7 +92,7 @@ class Termen(unittest.TestCase):
         self.assertEqual(self.cere(lambda n: 503 if n == 1 else .6 * LIM), 1); self.assertEqual(self.n, (2, 0))      # eroare, pauză, răspuns la 15 s din 20
 
     def test_raspuns_dupa_limita(self):
-        """lista bună venită prea târziu nu se folosește, nici pentru adresa următoare"""
+        """la termenul scurt, lista bună venită prea târziu nu se folosește; o recuperează încercarea lungă (clasa Lunga)"""
         self.assertEqual(self.cere(lambda n: 1.2 * LIM, lambda n: "tace"), 0); self.assertEqual(self.citite, 0); self.assertLess(self.t, 2 * LIM + MARJA)
 
     def test_eroare_trecatoare_se_repeta(self):
@@ -107,6 +112,81 @@ class Termen(unittest.TestCase):
 
     def test_valorile_din_productie(self):
         self.assertEqual((o.EDR_LISTA_S, o.EDR_REPEDE_S, o.EDR_PAUZA_S), (20, 5, 3))
+
+
+class Lunga(unittest.TestCase):
+    """auditul PR #42: un serviciu bun, dar mai lent de 20 s, nu se pierde. Limite de 40 de ori mai mici: 20 s → 0,5; 60 s → 1,5; un răspuns la 22–50 s → 0,55–1,25"""
+    def setUp(self):
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); self.t0 = o.datetime(2026, 12, 28, 6, tzinfo=o.timezone.utc)
+        p = mock.patch.object(o, "HERE", d.name); p.start(); self.addCleanup(p.stop)
+
+    def servere(self, a, b):
+        self.A, self.B = Server(a), Server(b); self.addCleanup(self.A.inchide); self.addCleanup(self.B.inchide)
+
+    def cere(self, ore):
+        self.A.n = self.B.n = 0
+        with mock.patch.multiple(o, EDR=self.A.url, EDR2=self.B.url, EDR_LISTA_S=.5, EDR_LUNG_S=1.5, EDR_REPEDE_S=.12, EDR_PAUZA_S=.07), mock.patch.object(urllib.request, "urlopen", deschide), self.assertLogs("obs", "INFO") as w:
+            o.log.info("start"); t = time.monotonic(); r = o.edr_liste(self.t0 + o.timedelta(hours=ore)); self.t = time.monotonic() - t
+        self.j = "\n".join(w.output); return len(r[0]), r[1]
+
+    def test_lent_de_fiecare_data(self):
+        """ambele adrese răspund bine, dar mereu în 22–50 s: prima rulare le citește prin încercarea lungă, următoarele direct, ca pe main"""
+        for s in (.55, .9, 1.25):
+            with self.subTest(s):
+                if os.path.isdir(os.path.join(o.HERE, "drumuri_date")):
+                    o.edr_stare({"lente": {}, "esecuri": 0, "urmatoarea": ""})
+                self.servere(lambda n: s, lambda n: s); self.assertEqual(self.cere(0), (1, self.A.url)); self.assertIn("încercarea lungă", self.j); self.assertLess(self.t, 2 * .5 + 1.5 + MARJA)
+                for h in (.5, 1, 1.5, 2):
+                    self.assertEqual(self.cere(h), (1, self.A.url)); self.assertEqual((self.A.n, self.B.n), (1, 0)); self.assertLess(self.t, 1.5 + MARJA)
+
+    def test_oprite(self):
+        """pană ca pe 27.12: încercarea lungă costă numai la 1, 2, 3, 3… ore; în rest, două termene scurte"""
+        self.servere(lambda n: "tace", lambda n: "tace"); lungi = []
+        for k in range(0, 21):
+            h = k / 2; self.assertEqual(self.cere(h), (0, None)); lung = self.t > 2 * .5 + .7; self.assertLess(self.t, 2 * .5 + (1.5 if lung else 0) + MARJA)
+            if lung:
+                lungi.append(h)
+        self.assertEqual(lungi, [0, 1, 3, 6, 9])
+
+    def test_revine_lent_dupa_pana(self):
+        """pană, apoi serviciu lent: se recuperează la cel mult 3 h, cu mult sub cele 24 h ale serviciului"""
+        self.p = "tace"; self.servere(lambda n: self.p, lambda n: "tace")
+        for h in (0, 1, 3, 6):
+            self.assertEqual(self.cere(h)[0], 0)
+        self.p = .9; r = [h for h in (6.5, 7, 7.5, 8, 8.5, 9) if self.cere(h)[0]]; self.assertEqual(r, [9])
+
+    def test_a_doua_rapida_dar_incompleta(self):
+        """a doua adresă răspunde repede cu mai puține stații, prima este bună, dar lentă: rămâne adresa principală și se unesc stațiile"""
+        self.servere(lambda n: .9, lambda n: "bine")
+        with mock.patch.object(o, "edr_ids", wraps=o.edr_ids) as f:
+            def alta(b, *t):
+                x = f._mock_wraps(b, *t); return {"0-20000-0-15001": None} if b == o.EDR2 else x
+            f.side_effect = alta; n, b = self.cere(0)
+        self.assertEqual((n, b), (2, self.A.url)); self.assertEqual(self.cere(.5)[1], self.A.url); self.assertEqual(self.B.n, 0)
+
+    def test_redevine_rapida(self):
+        self.p = .9; self.servere(lambda n: self.p, lambda n: "tace"); self.cere(0); self.assertIn(self.A.url, o.edr_stare()["lente"]); self.p = "bine"; self.cere(1); self.assertEqual(o.edr_stare(), {"lente": {}, "esecuri": 0, "urmatoarea": ""})
+
+    def test_lenta_apoi_oprita(self):
+        """după o reușită lentă, o pană nu costă termenul lung la fiecare rulare"""
+        self.p = .9; self.servere(lambda n: self.p, lambda n: "tace"); self.cere(0); self.p = "tace"; self.cere(.5); self.assertEqual(o.edr_stare()["lente"], {}); self.cere(1); self.assertLess(self.t, 1 + MARJA)
+
+    def test_refuz_clar(self):
+        """404 sau conexiune închisă imediat: nu este un serviciu lent"""
+        for p in (404, "închide"):
+            self.servere(lambda n: p, lambda n: p); self.cere(0); self.assertLess(self.t, .5); self.assertNotIn("încercarea lungă", self.j)
+
+    def test_starea_stricata(self):
+        """fișier lipsă, stricat sau cu o oră din viitor: încercarea lungă se face, nu se amână la nesfârșit"""
+        self.servere(lambda n: .9, lambda n: "tace"); f = os.path.join(o.HERE, "drumuri_date", "eumetnet_stare.json"); os.makedirs(os.path.dirname(f))
+        for x in ("", "{", "[]", '{"lente":3}', '{"lente":{},"esecuri":1,"urmatoarea":"2099-01-01T00:00:00Z"}', '{"lente":{},"esecuri":1,"urmatoarea":"zzz"}'):
+            with self.subTest(x):
+                open(f, "w").write(x); self.assertEqual(self.cere(0)[0], 1)
+
+    def test_starea_nu_se_poate_scrie(self):
+        open(os.path.join(o.HERE, "drumuri_date"), "w").close(); self.servere(lambda n: .9, lambda n: "tace"); self.assertEqual(self.cere(0)[0], 1); self.assertIn("nu poate fi scrisă", self.j)
+
+    def test_valorile_din_productie(self): self.assertEqual((o.EDR_LUNG_S, o.EDR_LUNG_H), (60, (1, 2, 3)))
 
 
 def edr_ids_main(base=o.EDR):
@@ -152,6 +232,23 @@ class Arhiva(unittest.TestCase):
             x = [self.ruleaza(Retea(S, toate(self.h(0))), f) for _ in range(2)]; out.append(x)                          # a doua rulare pornește din arhiva scrisă de prima
         self.assertEqual(*out); a = json.loads(out[1][1]); self.assertIn(o.PROV, a); self.assertAlmostEqual(a[IDS[6]][t3][4], .6)
         q = {t: r[9]["st"][IDS[6]] for t, r in a[o.PROV].items() if IDS[6] in r[9]["st"]}; self.assertEqual(q[t3], ["d", 1.0]); self.assertIn(["m"], q.values())
+
+    def test_lent_arhiva_identica_cu_main(self):
+        """o zi întreagă cu lista mereu în 22–50 s: arhiva (valori și proveniență) este identică octet cu octet cu cea de pe main; cu termenul scurt singur ar fi goală"""
+        real = o.edr_ids; out = []; acum = o.datetime.now(o.timezone.utc)
+
+        def lent(b, termen=None):
+            if (termen or o.EDR_LISTA_S) < 35:
+                time.sleep(o.EDR_REPEDE_S * 1.2); raise TimeoutError("lista nu a venit întreagă")
+            return edr_ids_main(b)
+        R = [Retea({**toate(self.h(k), n=12, v=(5.0 + k, 2.0, .1 * (k % 4))), IDS[3]: None, IDS[4]: b"{}"}, toate(self.h(k + 1), n=6)) for k in range(20, 0, -4)]
+        for f in (edr_ids_main, lent):
+            for x in (self.f, os.path.join(self.d, "drumuri_date", "eumetnet_stare.json")):
+                if os.path.exists(x):
+                    os.remove(x)
+            with mock.patch.object(o, "EDR_REPEDE_S", .02):
+                out.append([self.ruleaza(r, f) for r in R])
+        self.assertEqual(*out); a = json.loads(out[1][-1]); self.assertGreater(sum(len(v) for k, v in a.items() if k != o.PROV), 500); self.assertIn(o.PROV, a); self.assertIs(real, o.edr_ids)
 
 
 if __name__ == "__main__":
