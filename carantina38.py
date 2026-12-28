@@ -6,7 +6,7 @@ P = lambda ce, ok, d="": (print("CA|", "✅" if ok else "❌", ce, d, flush=True
 sh = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest(); pas, S = sys.argv[1], Path(sys.argv[2]).resolve(); R = S / "rezultate_precipitatii"; C = R / "carantina"
 car = lambda: {x.name: sh(x) for x in C.iterdir()} if C.is_dir() else {}
 if pas == "a":
-    ore = sorted(x.name[4:14] for x in R.glob("ora_*.npz")); h = ore[-3]; o.RES_DIR = str(R); a0 = {x.name: sh(x) for x in R.glob("*.npz")}; s0 = a0["ora_%s.npz" % h]; vechi = S.with_name("stare_veche"); shutil.copytree(R, vechi / "rezultate_precipitatii")
+    ore = sorted(x.name[4:14] for x in R.glob("ora_*.npz")); h = ore[-1]; o.RES_DIR = str(R); a0 = {x.name: sh(x) for x in R.glob("*.npz")}; s0 = a0["ora_%s.npz" % h]; vechi = S.with_name("stare_veche"); shutil.copytree(R, vechi / "rezultate_precipitatii")
     q = o.carantina(str(R / ("ora_%s.npz" % h)), h, {"motiv": "probă", "perechi": 11}); P("analiza reală %s este în carantină, restul de %d fișiere sunt neatinse" % (h, len(a0) - 1), sh(q) == s0 and {x.name: sh(x) for x in R.glob("*.npz")} == {k: v for k, v in a0.items() if k != "ora_%s.npz" % h})
     json.dump({"ora": h, "sha": s0, "car": car()}, open(S.with_name("fisa.json"), "w")); schimb.stage(S); schimb.stage(vechi); shutil.move(S / "_produse", S.with_name("set1")); shutil.move(vechi / "_produse", S.with_name("set2")); (S.with_name("set2") / "complet").write_text("%.0f" % (time.time() + 60)); print("CA| rularea", os.environ.get("GITHUB_JOB"), os.environ.get("RUNNER_TRACKING_ID", ""), "carantina:", car() or json.load(open(S.with_name("fisa.json")))["car"])
 else:
