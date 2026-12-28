@@ -1350,7 +1350,8 @@ def perechi_valide(R, slon, slat, G):
     return Rs, np.isfinite(np.asarray(G, dtype=np.float64)) & np.isfinite(Rs)
 
 
-CARANTINA_ZILE = 7                # cât se păstrează analizele scoase din uz; cele active se păstrează 4 zile
+CARANTINA_ZILE = 7                # cel puțin atât se păstrează o analiză scoasă din uz; nimic nu se șterge automat (vezi curata_carantina)
+CARANTINA_MB = 50                 # peste atât, jurnalul cere o verificare; exemplarele rămân
 
 
 def analiza_invechita(rows, key, own, anm, slon, slat):
@@ -1377,65 +1378,121 @@ def analiza_invechita(rows, key, own, anm, slon, slat):
     return True
 
 
-def carantina(p, ora, detalii):
-    """mută atomic analiza p în rezultate_precipitatii/carantina/ora_AAAALLZZHH_<sha12>.npz, cu o fișă .json alături (ora, SHA-256, motivul, perechile).
-       Fișa se scrie prima: o întrerupere între cele două lasă analiza activă, iar rularea următoare reia. Radarul citește numai ora_*.npz din dosarul principal"""
-    with open(p, "rb") as fh:
-        sha = hashlib.sha256(fh.read()).hexdigest()
-    d = os.path.join(RES_DIR, "carantina"); os.makedirs(d, exist_ok=True); q = os.path.join(d, "ora_%s_%s.npz" % (ora, sha[:12]))
+def fisa_carantina(q):
+    """fișa analizei q din carantină, verificată: numele, ora, data mutării și SHA-256 al fișierului. ValueError dacă ceva nu se potrivește"""
+    m = re.fullmatch(r"ora_(\d{10})_([0-9a-f]{12})\.npz", os.path.basename(q))
+    if not m:
+        raise ValueError("nume necunoscut")
+    datetime.strptime(m.group(1), "%Y%m%d%H")
+    with open(q + ".json", encoding="utf-8") as fh:
+        j = json.load(fh)
+    if not isinstance(j, dict) or j.get("ora") != m.group(1) or not re.fullmatch("[0-9a-f]{64}", str(j.get("sha256"))) or not j["sha256"].startswith(m.group(2)):
+        raise ValueError("fișa nu corespunde numelui")
+    t = datetime.strptime(str(j.get("mutat")), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    with open(q, "rb") as fh:
+        if hashlib.sha256(fh.read()).hexdigest() != j["sha256"]:
+            raise ValueError("conținutul nu are SHA-256 din fișă")
+    return j, t
+
+
+def scrie_fisa(q, j):
     with open(q + ".json.tmp", "w", encoding="utf-8") as fh:
-        json.dump({"ora": ora, "sha256": sha, "mutat": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), **detalii}, fh, ensure_ascii=False)
-    os.replace(q + ".json.tmp", q + ".json"); os.replace(p, q)
+        json.dump(j, fh, ensure_ascii=False)
+    os.replace(q + ".json.tmp", q + ".json")
+
+
+def carantina(p, ora, detalii):
+    """mută analiza p în rezultate_precipitatii/carantina/ora_AAAALLZZHH_<sha12>.npz, cu o fișă .json alături (ora, SHA-256, motivul, perechile). Radarul
+       citește numai ora_*.npz din dosarul principal. Ordinea: exemplarul din carantină (legătură sau copie), fișa, recitirea, abia apoi scoaterea celui activ;
+       o întrerupere lasă analiza activă. Se scoate numai exemplarul verificat: dacă între timp a apărut o analiză nouă, ea se pune la loc"""
+    with open(p, "rb") as fh:
+        b = fh.read()
+    sha = hashlib.sha256(b).hexdigest(); d = os.path.join(RES_DIR, "carantina"); os.makedirs(d, exist_ok=True); q = os.path.join(d, "ora_%s_%s.npz" % (ora, sha[:12]))
+    j = {"ora": ora, "sha256": sha, "mutat": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), **detalii}
+    try:
+        fisa_carantina(q)                                  # același conținut este deja aici (după o restaurare): se scrie numai fișa nouă
+    except (ValueError, OSError):
+        with open(q + ".tmp", "wb") as fh:
+            fh.write(b); fh.flush(); os.fsync(fh.fileno())
+        os.replace(q + ".tmp", q)
+    scrie_fisa(q, j); fisa_carantina(q)
+    t = os.path.join(d, "iese_%s_%d.npz" % (ora, os.getpid())); os.replace(p, t)
+    with open(t, "rb") as fh:
+        acelasi = hashlib.sha256(fh.read()).hexdigest() == sha
+    if not acelasi:
+        try:
+            os.link(t, p)
+        except FileExistsError:
+            pass                                           # există deja una și mai nouă; aceasta rămâne în carantină, cu numele „iese_”
+        else:
+            os.remove(t)
+        raise RuntimeError("analiza a fost înlocuită în timpul mutării")
+    os.remove(t)                                           # al doilea nume al aceluiași conținut, verificat mai sus în q
     return q
 
 
 def restaureaza_analiza(ora, sha=None):
-    """readuce din carantină analiza orei (AAAALLZZHH), numai la cerere: `python obs_harti.py --restaureaza AAAALLZZHH [sha]`. Verifică SHA-256, nu înlocuiește
-       o analiză activă și păstrează exemplarul din carantină. Întoarce calea. Fluxul normal nu o cheamă: când perechile revin, hourly_qpe recalculează"""
-    d = os.path.join(RES_DIR, "carantina"); p = os.path.join(RES_DIR, "ora_%s.npz" % ora)
-    F = []
+    """readuce din carantină analiza orei (AAAALLZZHH), numai la cerere: `python obs_harti.py --restaureaza AAAALLZZHH [sha]`. Exemplarul rămâne în carantină.
+       Nu înlocuiește niciodată o analiză activă: publicarea se face prin os.link, care eșuează dacă fișierul există, chiar apărut în ultima clipă.
+       Întoarce calea. Fluxul normal nu o cheamă: când perechile revin, hourly_qpe recalculează"""
+    d = os.path.join(RES_DIR, "carantina"); p = os.path.join(RES_DIR, "ora_%s.npz" % ora); F, rele = [], []
     for nm in sorted(os.listdir(d)) if os.path.isdir(d) else []:
-        if re.fullmatch(r"ora_%s_[0-9a-f]{12}\.npz\.json" % re.escape(ora), nm) and os.path.exists(os.path.join(d, nm[:-5])):
-            with open(os.path.join(d, nm), encoding="utf-8") as fh:
-                j = json.load(fh)
+        if re.fullmatch(r"ora_%s_[0-9a-f]{12}\.npz" % re.escape(ora), nm):
+            try:
+                j, _ = fisa_carantina(os.path.join(d, nm))
+            except (ValueError, OSError) as e:
+                rele.append("%s: %s" % (nm, e)); continue
             if sha is None or j["sha256"].startswith(sha):
-                F.append((j["mutat"], os.path.join(d, nm[:-5]), j["sha256"]))
+                F.append((j["mutat"], os.path.join(d, nm), j["sha256"]))
     if not F:
-        raise FileNotFoundError("nicio analiză în carantină pentru ora %s" % ora)
+        raise ValueError("; ".join(rele)) if rele else FileNotFoundError("nicio analiză în carantină pentru ora %s" % ora)
     if os.path.exists(p):
         raise FileExistsError("ora %s are deja o analiză activă" % ora)
-    _, q, h = max(F)
-    with open(q, "rb") as fh:
-        b = fh.read()
-    if hashlib.sha256(b).hexdigest() != h:
-        raise ValueError("%s nu mai are SHA-256 din fișă" % os.path.basename(q))
-    with open(p + ".tmp", "wb") as fh:
-        fh.write(b)
-    os.replace(p + ".tmp", p); log.warning("ora %s: analiza a fost readusă din carantină (%s)", ora, os.path.basename(q))
+    _, q, h = max(F); t = "%s.%d.tmp" % (p, os.getpid())
+    try:
+        with open(q, "rb") as fh, open(t, "wb") as g:
+            g.write(fh.read()); g.flush(); os.fsync(g.fileno())
+        with open(t, "rb") as fh:
+            if hashlib.sha256(fh.read()).hexdigest() != h:
+                raise ValueError("%s s-a schimbat în timpul citirii" % os.path.basename(q))
+        try:
+            os.link(t, p)
+        except FileExistsError:
+            raise FileExistsError("ora %s a primit între timp o analiză nouă; ea rămâne" % ora) from None
+    finally:
+        if os.path.exists(t):
+            os.remove(t)
+    log.warning("ora %s: analiza a fost readusă din carantină (%s)", ora, os.path.basename(q))
     return p
 
 
-def curata_carantina(acum=None):
-    """șterge exemplarele mutate de peste CARANTINA_ZILE zile; ce nu are fișă valabilă se judecă după data fișierului"""
-    d = os.path.join(RES_DIR, "carantina"); acum = acum or datetime.now(timezone.utc)
-    if not os.path.isdir(d):
-        return
-    for nm in os.listdir(d):
+def curata_carantina(acum=None, sterge=False):
+    """raportează carantina; întoarce exemplarele care ar putea fi șterse: fișă valabilă, SHA-256 corect și mutate de peste CARANTINA_ZILE zile. Fluxul nu șterge
+       nimic: ștergerea cere sterge=True, adică o decizie explicită. Ce nu are fișă valabilă nu este niciodată eligibil, oricât de vechi ar fi fișierul"""
+    d = os.path.join(RES_DIR, "carantina"); acum = acum or datetime.now(timezone.utc); vechi, rele, total = [], [], 0
+    for nm in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         q = os.path.join(d, nm)
         try:
-            try:
-                with open(q if nm.endswith(".json") else q + ".json", encoding="utf-8") as fh:
-                    t = datetime.strptime(json.load(fh)["mutat"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-            except Exception:
-                t = datetime.fromtimestamp(os.path.getmtime(q), timezone.utc)
-            if nm.endswith(".json") and os.path.exists(q[:-5]):
-                continue                                   # fișa pleacă după analiza ei
+            total += os.path.getsize(q)
+            if nm.endswith(".json"):
+                if not os.path.exists(q[:-5]):
+                    rele.append(nm + ": fișă fără analiză")
+                continue
+            _, t = fisa_carantina(q)
             if acum - t > timedelta(days=CARANTINA_ZILE):
-                os.remove(q)
-                if os.path.exists(q + ".json"):
-                    os.remove(q + ".json")
+                vechi.append(q)
+        except (ValueError, OSError) as e:
+            rele.append("%s: %s" % (nm, e))
+    if rele:
+        log.warning("carantina: %d fișiere de verificat, păstrate: %s", len(rele), "; ".join(rele[:5]))
+    if vechi or total > CARANTINA_MB * 1e6:
+        log.warning("carantina: %.1f MB, %d analize mai vechi de %d zile%s", total / 1e6, len(vechi), CARANTINA_ZILE, "" if sterge else "; se păstrează")
+    for q in vechi if sterge else ():
+        try:
+            os.remove(q); os.remove(q + ".json")
         except OSError as e:
-            log.warning("carantina: %s nu a putut fi curățat (%s)", nm, e)
+            log.warning("carantina: %s nu a putut fi șters (%s)", os.path.basename(q), e)
+    return vechi
 
 
 def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None, baza=False):
