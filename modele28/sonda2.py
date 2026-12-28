@@ -50,7 +50,47 @@ def altele():
         while i: P.add(e.codes_get(i, "shortName") + "@" + e.codes_get(i, "typeOfLevel")); i = e.codes_grib_new_from_file(f)
         S("   ARSO parametri", sorted(P))
     except Exception as x: S("ARSO", repr(x)[:300])
-for f in (ec, hu, it, altele):
+def ec2():
+    import eccodes as e, time
+    for g in ("0p1", "0p25"):
+        for host in ("https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com", "https://storage.googleapis.com/ecmwf-open-data", "https://data.ecmwf.int/forecasts"):
+            u = f"{host}/{z}/00z/ifs/{g}/oper/"; time.sleep(20); t = b(f"https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/?list-type=2&prefix={z}/00z/ifs/{g}/oper/&max-keys=400").decode("utf8", "replace"); K = re.findall(r"<Key>[^<]*/([^</]+)</Key>", t); S(g, "exemple", K[:6], len(K)); R = []
+            c = [x for x in K if x.endswith(".index") and re.search(r"-6h-|-6h\b|-6-|_6h", x)] or [x for x in K if x.endswith(".index")][2:3] or [f"{z}000000-6h-oper-fc.index"]
+            for x in c[:4]: q = [json.loads(l) for l in b(u + x).decode("utf8", "replace").splitlines() if l.startswith("{")]; R += q; S("  index", x, len(q), "MB %.1f" % (sum(y["_length"] for y in q) / 1e6))
+            if not R: continue
+            S(host.split("/")[2], g, len(R), "sol:", sorted({x["param"] for x in R if x["levtype"] == "sfc"})); N = collections.defaultdict(set); [N[x["param"]].add(int(x["levelist"])) for x in R if x["levtype"] == "pl"]; S("   presiune", g, {k: sorted(v) for k, v in N.items()}); S("   restul", g, sorted({(x["levtype"], x["param"]) for x in R if x["levtype"] not in ("sfc", "pl")}))
+            for p in ("tp", "2t"):
+                for x in [y for y in R if y["param"] == p][:1]:
+                    m = b(u + c[0].replace(".index", ".grib2"), h={"Range": f"bytes={x['_offset']}-{x['_offset'] + x['_length'] - 1}"})
+                    if m[:4] == b"GRIB": i = e.codes_new_from_message(m); n = e.codes_grib_find_nearest(i, *GL)[0]; S("   ", p, "grilă", e.codes_get(i, "Ni"), "×", e.codes_get(i, "Nj"), "pas", e.codes_get(i, "iDirectionIncrementInDegrees"), "octeți", len(m), "Galați", round(n.value, 5), round(n.lat, 3), round(n.lon, 3), "%.1f km" % n.distance)
+            t = b(f"https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/?list-type=2&prefix={z}/12z/ifs/{g}/oper/&max-keys=1000").decode("utf8", "replace"); S("   12z", len(re.findall("<Key>", t)), sorted(set(re.findall(r"-(\d+)h?-", " ".join(re.findall(r"<Key>[^<]*/([^</]+)</Key>", t)))), key=int)[-12:], min(re.findall(r"<LastModified>([^<]+)", t), default=""), max(re.findall(r"<LastModified>([^<]+)", t), default="")); break
+def bo():
+    import eccodes as e
+    J = json.loads(b("https://meteohub.agenziaitaliameteo.it/api/datasets/BOLAM/opendata")); S("BOLAM rulări", len(J), J[0]["date"], J[-1]["date"]); n = J[0]["filename"]
+    for u in (f"https://meteohub.agenziaitaliameteo.it/api/opendata/{n}", f"https://meteohub.agenziaitaliameteo.it/api/datasets/BOLAM/opendata/{n}"):
+        try: r = U.urlopen(U.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=120)
+        except Exception as x: S(u, repr(x)[:120]); continue
+        S(u, r.status, r.headers.get("Content-Length")); f = open("/tmp/b.grb", "wb"); tot = 0
+        while tot < 400e6:
+            c = r.read(1 << 20)
+            if not c: break
+            f.write(c); tot += len(c)
+        f.close(); S("   citiți MB %.1f" % (tot / 1e6)); f = open("/tmp/b.grb", "rb"); P = collections.defaultdict(set); k = 0
+        while True:
+            try: i = e.codes_grib_new_from_file(f)
+            except Exception as x: S("   sfârșit", repr(x)[:80]); break
+            if not i: break
+            P[(e.codes_get(i, "shortName"), e.codes_get(i, "typeOfLevel"), e.codes_get(i, "level"), e.codes_get(i, "stepType"))].add(e.codes_get(i, "stepRange")); k += 1
+            if k == 1: S("   grilă", {q: e.codes_get(i, q) for q in ("gridType", "Ni", "Nj", "iDirectionIncrementInDegrees", "jDirectionIncrementInDegrees", "centre", "dataDate", "dataTime", "generatingProcessIdentifier")}); L = e.codes_grib_get_data(i); inside(np.array([x.lat for x in L]).reshape(-1, 1), np.array([x.lon for x in L]).reshape(-1, 1), "BOLAM")
+            e.codes_release(i)
+        S("   mesaje", k); [S("   ", *q, len(v), sorted(v, key=lambda x: int(re.split("-", str(x))[-1]))[:3], sorted(v, key=lambda x: int(re.split("-", str(x))[-1]))[-2:]) for q, v in sorted(P.items())]; break
+    h = b("https://meteohub.agenziaitaliameteo.it/app/license").decode("utf8", "replace"); js = re.findall(r'src="([^"]+\.js)"', h); S("js", js)
+    for u in ("https://meteohub.agenziaitaliameteo.it/api/license-groups", "https://meteohub.agenziaitaliameteo.it/api/licensegroups", "https://meteohub.agenziaitaliameteo.it/api/admin/licenses", "https://meteohub.agenziaitaliameteo.it/api/licences"): S(u, b(u, 1500)[:900])
+    for x in js:
+        t = b(x if x.startswith("http") else "https://meteohub.agenziaitaliameteo.it" + ("" if x.startswith("/") else "/app/") + x).decode("utf8", "replace"); S("  ", x, len(t), sorted(set(re.findall(r"/api/[a-z_\-/]+", t)))[:60], sorted(set(re.findall(r"[^\"']{0,60}CC[ -]BY[^\"']{0,80}", t)))[:12], sorted(set(re.findall(r"chunk-[A-Z0-9]+\.js", t)))[:5])
+def sh():
+    S(b("https://opendata.shmu.sk/meteorology/weather/nwp/metadata/OpenData_AladinSHMU_metadata.json").decode("utf8", "replace")[:3900])
+for f in (ec2, bo, sh):
     S("=====", f.__name__)
     try: f()
     except Exception as x: S("eșec", f.__name__, repr(x)[:300])

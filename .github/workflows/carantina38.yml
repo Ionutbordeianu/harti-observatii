@@ -43,7 +43,7 @@ jobs:
         with: {name: "car38_${{ github.job == 'b' && 'a' || 'b' }}", path: lucru}
       - run: |
           mkdir -p lucru/stare; if [ "$GITHUB_JOB" = a ]; then mv rezultate_precipitatii lucru/stare/; mkdir lucru/stare/radar_cache; fi
-          cd _cod && PYTHONPATH=. python -u ../_proba/carantina38.py $GITHUB_JOB ../lucru/stare
+          cd _cod && cp ../_proba/carantina38.py . && python -u carantina38.py $GITHUB_JOB ../lucru/stare
       - uses: actions/upload-artifact@v4
         with: {name: "car38_${{ github.job }}", path: lucru, retention-days: 7}
   b: {needs: a, runs-on: ubuntu-latest, steps: *pasi}
