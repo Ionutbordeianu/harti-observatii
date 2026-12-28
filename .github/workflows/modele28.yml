@@ -11,4 +11,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - run: python3 -u modele28/sonda.py
+      - run: python3 -u modele28/sonda2.py
