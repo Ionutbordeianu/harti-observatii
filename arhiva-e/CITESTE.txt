@@ -1,8 +1,9 @@
 ARHIVA NOWCAST PE LAPTOP - ce faci, in ordine
 
-Ai nevoie de: laptopul alimentat, internet, partitia E: cu cel putin 35 GB liberi (15 GB pentru arhiva, 20 GB raman liberi).
+Ai nevoie de: laptopul alimentat, internet, partitia D: cu cel putin 35 GB liberi (15 GB pentru arhiva, 20 GB raman liberi).
 Pentru al doilea exemplar: un disc extern USB, cu cel putin 20 GB liberi. O alta partitie a aceluiasi disc NU este acceptata.
 
+0. Dupa dezarhivare, intai: dublu clic pe vezi_disc.cmd. Arata spatiul de pe D: si dosarele existente; nu scrie nimic. Trimite textul.
 1. Dezarhiveaza tot dosarul, de exemplu pe Desktop. Nu muta fisierele separat: programul verifica asteptate.json.
 2. Deschide PowerShell si instaleaza, o singura data:
       winget install GitHub.cli
@@ -11,11 +12,11 @@ Pentru al doilea exemplar: un disc extern USB, cu cel putin 20 GB liberi. O alta
    Inchide PowerShell, deschide-l din nou si conecteaza-te:
       gh auth login
    (GitHub.com, HTTPS, "Login with a web browser"). Jetonul ramane in programul gh, pe laptopul tau.
-3. Dublu clic pe porneste.cmd. Aduce circa 12 GB in E:\NOWCAST_ARHIVA. Daca se intrerupe, porneste-l din nou: continua de unde a ramas.
+3. Dublu clic pe porneste.cmd. Aduce circa 12 GB in D:\NOWCAST_ARHIVA. Daca se intrerupe, porneste-l din nou: continua de unde a ramas.
 4. In PowerShell, din dosarul programului, cu discul extern conectat (aici F:):
       .\porneste.cmd -Restaurare -Suport2 F:\NOWCAST_2
    Probeaza restaurarea celor cinci copii complete si face al doilea exemplar.
-5. Trimite-i lui Claude, din E:\NOWCAST_ARHIVA:  INVENTAR.csv  si  DOVADA_STERGERE.json, in aceeasi zi (dovada este valabila 24 de ore).
+5. Trimite-i lui Claude, din D:\NOWCAST_ARHIVA:  INVENTAR.csv  si  DOVADA_STERGERE.json, in aceeasi zi (dovada este valabila 24 de ore).
 
 Fara disc extern poti face pasii 1-3 si:   .\porneste.cmd -Restaurare
 Numai privire, fara nicio scriere:         .\porneste.cmd -NumaiInventar

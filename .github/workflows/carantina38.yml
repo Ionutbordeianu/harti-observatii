@@ -48,3 +48,4 @@ jobs:
         with: {name: "car38_${{ github.job }}", path: lucru, retention-days: 7}
   b: {needs: a, runs-on: ubuntu-latest, steps: *pasi}
   c: {needs: b, runs-on: ubuntu-latest, steps: *pasi}
+# r2

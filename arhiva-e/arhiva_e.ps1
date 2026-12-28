@@ -1,4 +1,4 @@
-# Copiaza pe E: copiile din GitHub Actions si le verifica. Nu are nicio comanda de stergere, nici pentru calculator, nici pentru GitHub.
+# Copiaza pe D: (sau pe partitia data cu -Dosar) copiile din GitHub Actions si le verifica. Nu are nicio comanda de stergere, nici pentru calculator, nici pentru GitHub.
 #   porneste.cmd                          aduce ce lipseste
 #   porneste.cmd -NumaiInventar           numai citeste si arata; nu scrie nimic
 #   porneste.cmd -Restaurare              dupa aducere, probeaza restaurarea copiilor complete (cere Python 3.14 si git)
@@ -8,7 +8,7 @@
 # Cod de iesire: 0 bine; 1 ceva nu e in regula sau lipseste; 2 partitie sau parametri; 3 lipseste gh; 4 GitHub; 5 legatura in arhiva; 6 registru sau lista stricata; 7 alta pornire
 # in curs; 8 nu este loc nici pentru registru.
 [CmdletBinding()]
-param([string]$Dosar = 'E:\NOWCAST_ARHIVA', [string]$Depozit = 'Ionutbordeianu/harti-observatii', [switch]$NumaiInventar, [string]$NumaiNume = '', [string]$Suport2 = '', [switch]$Restaurare,
+param([string]$Dosar = 'D:\NOWCAST_ARHIVA', [string]$Depozit = 'Ionutbordeianu/harti-observatii', [switch]$NumaiInventar, [string]$NumaiNume = '', [string]$Suport2 = '', [switch]$Restaurare,
       [double]$Avertizare = 80e9, [double]$Curatare = 90e9, [double]$Limita = 100e9, [double]$Liber = 20e9)
 Set-StrictMode -Version 2; $ErrorActionPreference = 'Stop'
 $MB = 1048576; $Metadate = 32 * $MB                 # rezerva pentru registru si tabel: transferurile nu au voie s-o foloseasca
@@ -26,7 +26,7 @@ if (-not ($Avertizare -gt 0 -and $Avertizare -lt $Curatare -and $Curatare -lt $L
 if ($NumaiInventar -and ($Restaurare -or $Suport2)) { Iesi 2 '-NumaiInventar nu se combina cu -Restaurare sau -Suport2.' }
 if ($Depozit -notmatch '\A[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}\z') { Iesi 2 'Nume de depozit nepermis.' }
 function Radacina([string]$d) {
-    if ($d -notmatch '\A[A-Za-z]:\\[^\\]') { Iesi 2 "Dosarul trebuie sa fie pe o partitie locala, de forma E:\NUME: $d" }
+    if ($d -notmatch '\A[A-Za-z]:\\[^\\]') { Iesi 2 "Dosarul trebuie sa fie pe o partitie locala, de forma D:\NUME: $d" }
     $f = [IO.Path]::GetFullPath($d).TrimEnd('\'); if ($f.Length -lt 4) { Iesi 2 'Nu se lucreaza direct in radacina partitiei.' }
     $u = New-Object IO.DriveInfo $f.Substring(0, 3); if (-not $u.IsReady) { Iesi 2 "Partitia $($f.Substring(0, 3)) nu este disponibila. Nu s-a facut nimic." }
     if ($u.DriveType -ne 'Fixed' -and $u.DriveType -ne 'Removable') { Iesi 2 'Partitia nu este pe un disc local.' }

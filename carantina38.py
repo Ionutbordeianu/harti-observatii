@@ -14,7 +14,7 @@ else:
     if pas == "b":
         S.mkdir(exist_ok=True)
         for k in ("set1", "set2"):
-            shutil.move(S.with_name(k), S / "_produse"); P("%s: preluat" % k, schimb.apply_products(S)); P("%s: carantina este întreagă" % k, car() == F["car"], list(F["car"]))
+            shutil.rmtree(S / "_produse", ignore_errors=True); shutil.move(S.with_name(k), S / "_produse"); P("%s: preluat" % k, schimb.apply_products(S)); P("%s: carantina este întreagă" % k, car() == F["car"], list(F["car"]))
         P("analiza este din nou activă în setul vechi (starea veche o avea), deci restaurarea trebuie refuzată", (R / ("ora_%s.npz" % F["ora"])).exists()); o.RES_DIR = str(R); b = sh(R / ("ora_%s.npz" % F["ora"]))
         try: o.restaureaza_analiza(F["ora"]); P("refuz", False)
         except FileExistsError as e: P("restaurarea nu suprascrie", sh(R / ("ora_%s.npz" % F["ora"])) == b, e)
