@@ -1,0 +1,14 @@
+name: Sondarea surselor de modele (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [modele28/*.py, .github/workflows/modele28.yml]
+permissions: {contents: read}
+jobs:
+  sonda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python3 -u modele28/sonda.py
