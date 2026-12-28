@@ -62,7 +62,7 @@ class Termen(unittest.TestCase):
     """termenul scurt; încercarea lungă nu este încă scadentă"""
     def setUp(self):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); p = mock.patch.object(o, "HERE", d.name); p.start(); self.addCleanup(p.stop)
-        o.edr_stare({"lente": {}, "esecuri": 1, "urmatoarea": (o.datetime.now(o.timezone.utc) + o.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")})
+        o.edr_stare({"lente": {}, "directe": [], "esecuri": 1, "urmatoarea": (o.datetime.now(o.timezone.utc) + o.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")})
 
     def cere(self, a, b=lambda n: 404):
         A, B = Server(a), Server(b); self.addCleanup(A.inchide); self.addCleanup(B.inchide)
@@ -120,6 +120,11 @@ class Lunga(unittest.TestCase):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); self.t0 = o.datetime(2026, 12, 28, 6, tzinfo=o.timezone.utc)
         p = mock.patch.object(o, "HERE", d.name); p.start(); self.addCleanup(p.stop)
 
+    def stare(self):
+        """fișierul brut: adresele serverelor de test sunt „cunoscute” numai în timpul rulării"""
+        with open(os.path.join(o.HERE, "drumuri_date", "eumetnet_stare.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+
     def servere(self, a, b):
         self.A, self.B = Server(a), Server(b); self.addCleanup(self.A.inchide); self.addCleanup(self.B.inchide)
 
@@ -134,7 +139,7 @@ class Lunga(unittest.TestCase):
         for s in (.55, .9, 1.25):
             with self.subTest(s):
                 if os.path.isdir(os.path.join(o.HERE, "drumuri_date")):
-                    o.edr_stare({"lente": {}, "esecuri": 0, "urmatoarea": ""})
+                    o.edr_stare({"lente": {}, "directe": [], "esecuri": 0, "urmatoarea": ""})
                 self.servere(lambda n: s, lambda n: s); self.assertEqual(self.cere(0), (1, self.A.url)); self.assertIn("încercarea lungă", self.j); self.assertLess(self.t, 2 * .5 + 1.5 + MARJA)
                 for h in (.5, 1, 1.5, 2):
                     self.assertEqual(self.cere(h), (1, self.A.url)); self.assertEqual((self.A.n, self.B.n), (1, 0)); self.assertLess(self.t, 1.5 + MARJA)
@@ -165,11 +170,11 @@ class Lunga(unittest.TestCase):
         self.assertEqual((n, b), (2, self.A.url)); self.assertEqual(self.cere(.5)[1], self.A.url); self.assertEqual(self.B.n, 0)
 
     def test_redevine_rapida(self):
-        self.p = .9; self.servere(lambda n: self.p, lambda n: "tace"); self.cere(0); self.assertIn(self.A.url, o.edr_stare()["lente"]); self.p = "bine"; self.cere(1); self.assertEqual(o.edr_stare(), {"lente": {}, "esecuri": 0, "urmatoarea": ""})
+        self.p = .9; self.servere(lambda n: self.p, lambda n: "tace"); self.cere(0); self.assertIn(self.A.url, self.stare()["lente"]); self.p = "bine"; self.cere(1); self.assertEqual(self.stare(), {"lente": {}, "directe": [], "esecuri": 0, "urmatoarea": ""})
 
     def test_lenta_apoi_oprita(self):
         """după o reușită lentă, o pană nu costă termenul lung la fiecare rulare"""
-        self.p = .9; self.servere(lambda n: self.p, lambda n: "tace"); self.cere(0); self.p = "tace"; self.cere(.5); self.assertEqual(o.edr_stare()["lente"], {}); self.cere(1); self.assertLess(self.t, 1 + MARJA)
+        self.p = .9; self.servere(lambda n: self.p, lambda n: "tace"); self.cere(0); self.p = "tace"; self.cere(.5); self.assertEqual(self.stare()["lente"], {}); self.cere(1); self.assertLess(self.t, 1 + MARJA)
 
     def test_refuz_clar(self):
         """404 sau conexiune închisă imediat: nu este un serviciu lent"""
@@ -178,15 +183,28 @@ class Lunga(unittest.TestCase):
 
     def test_starea_stricata(self):
         """fișier lipsă, stricat sau cu o oră din viitor: încercarea lungă se face, nu se amână la nesfârșit"""
-        self.servere(lambda n: .9, lambda n: "tace"); f = os.path.join(o.HERE, "drumuri_date", "eumetnet_stare.json"); os.makedirs(os.path.dirname(f))
-        for x in ("", "{", "[]", '{"lente":3}', '{"lente":{},"esecuri":1,"urmatoarea":"2099-01-01T00:00:00Z"}', '{"lente":{},"esecuri":1,"urmatoarea":"zzz"}'):
+        self.servere(lambda n: .9, lambda n: "tace"); u = lambda **k: json.dumps({**o.STARE_EDR, **k}); f = os.path.join(o.HERE, "drumuri_date", "eumetnet_stare.json"); os.makedirs(os.path.dirname(f))
+        for x in ("", "{", "[]", "null", "3", '{"lente":3}', '{"lente":{},"esecuri":1,"urmatoarea":""}', u(esecuri=-99), u(esecuri=-1), u(esecuri=True), u(esecuri=1.5), u(esecuri="2"), u(esecuri=None), u(esecuri=10**9),
+                  u(urmatoarea="zzz"), u(urmatoarea=5), u(urmatoarea="2099-01-01T00:00:00Z"), u(urmatoarea="2026-12-28 06:00"), u(lente={"http://alta": "2026-12-28T00:00:00Z"}), u(lente=[]), u(directe=["x"]), u(directe={}), u(altceva=1)):
             with self.subTest(x):
-                open(f, "w").write(x); self.assertEqual(self.cere(0)[0], 1)
+                open(f, "w").write(x); self.assertEqual(self.cere(0)[0], 1); self.assertEqual(json.load(open(f))["esecuri"], 0)
+
+    def test_starea_stricata_si_pana(self):
+        """reauditul B42-2: esecuri = −99 și ambele liste oprite dădea IndexError; acum numărătoarea pornește de la 1"""
+        self.servere(lambda n: "tace", lambda n: "tace"); os.makedirs(os.path.join(o.HERE, "drumuri_date"))
+        for e, asteptat in ((-99, 1), (-1, 1), (True, 1), (0, 1), (5, 6), (999, 999), (1000, 1)):
+            with self.subTest(e):
+                open(os.path.join(o.HERE, "drumuri_date", "eumetnet_stare.json"), "w").write(json.dumps({**o.STARE_EDR, "esecuri": e})); self.assertEqual(self.cere(0), (0, None)); self.assertEqual(o.edr_stare()["esecuri"], asteptat)
+
+    def test_stare_veche_sau_pierduta(self):
+        """cache revenit la o stare veche ori pierdut, sau repornire între cele două citiri ale orei: în plus cel mult o încercare lungă, niciodată amânare peste 3 h"""
+        self.servere(lambda n: "tace", lambda n: "tace"); self.cere(0); v = o.edr_stare(); self.cere(1); self.cere(3); o.edr_stare(v); self.cere(3.5); self.assertGreater(self.t, 1 + .7); self.assertLessEqual(o.edr_stare()["urmatoarea"], "2026-12-28T12:30:00Z")
+        os.remove(os.path.join(o.HERE, "drumuri_date", "eumetnet_stare.json")); self.cere(4); self.assertGreater(self.t, 1 + .7); self.cere(4.1); self.assertLess(self.t, 1 + MARJA)
 
     def test_starea_nu_se_poate_scrie(self):
         open(os.path.join(o.HERE, "drumuri_date"), "w").close(); self.servere(lambda n: .9, lambda n: "tace"); self.assertEqual(self.cere(0)[0], 1); self.assertIn("nu poate fi scrisă", self.j)
 
-    def test_valorile_din_productie(self): self.assertEqual((o.EDR_LUNG_S, o.EDR_LUNG_H), (60, (1, 2, 3)))
+    def test_valorile_din_productie(self): self.assertEqual((o.EDR_LUNG_S, o.EDR_LUNG_H, o.EDR_BUDGET_S, o.EDR_RISC_H), (60, (1, 2, 3), 300, 18))
 
 
 def edr_ids_main(base=o.EDR):
@@ -199,6 +217,106 @@ def edr_ids_main(base=o.EDR):
             except (KeyError, TypeError, ValueError):
                 out[f["id"]] = None
     return out
+
+
+class ReteaLenta:
+    """rețea la scara 1:100, ca în reauditul B42-1: durata listei și a unei stații, la fiecare adresă; None = nu răspunde deloc"""
+    def __init__(self, date, lista, statie):
+        self.date, self.L, self.S = date, lista, statie; self.lk = threading.Lock(); self.cerute = []
+
+    def __call__(self, url, tries=5, timeout=90):
+        b = next(x for x in (o.EDR, o.EDR2) if url.startswith(x + "/")); li = "/locations?" in url; d = (self.L if li else self.S)[b]
+        if d is None or (li and d > timeout):
+            time.sleep(min(timeout, 1)); raise TimeoutError("nu răspunde")
+        time.sleep(d)
+        if li:
+            return json.dumps({"features": [{"id": w, "geometry": {"type": "Point", "coordinates": [21 + i % 8, 44 + i % 4]}} for i, w in enumerate(sorted(self.date))]}).encode()
+        w = url.rsplit("/", 1)[1]
+        with self.lk:
+            self.cerute.append(w)
+        return json.dumps(cov(self.date[w])).encode()
+
+
+class Buget(unittest.TestCase):
+    """reauditul B42-1: timpul stațiilor nu mai depinde de cât a durat lista"""
+    N = o.datetime(2026, 12, 28, 6, 30, tzinfo=o.timezone.utc)
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
+        for p in (mock.patch.object(o, "HERE", d.name), mock.patch.multiple(o, EDR_BUDGET_S=3, EDR_LISTA_S=.2, EDR_LUNG_S=.6, EDR_REPEDE_S=.05, EDR_PAUZA_S=.03)):
+            p.start(); self.addCleanup(p.stop)
+
+    def date(self, n, ultima="2026-12-28T06"):
+        return {"0-20000-0-15%03d" % i: ore(ultima, n=24, v=(5.0 + i % 7, 2.0, .1 * (i % 5))) for i in range(n)}
+
+    def cere(self, r, cun=(), arhiva=None, acum=None):
+        with mock.patch.object(o, "http", r), self.assertLogs("obs", "INFO") as w:
+            o.log.info("start"); t = time.monotonic(); g, n = o.edr_all(cun, acum or self.N, arhiva); self.t = time.monotonic() - t
+        self.j = "\n".join(w.output); return g, n
+
+    def test_scenariul_din_reaudit(self):
+        """lista la 55 s, a doua adresă oprită, 40 de stații a câte 20 s: 24/40 pe 92e1b0f, 40/40 pe main; acum 40/40, cu aceleași valori"""
+        D = self.date(40); r = ReteaLenta(D, {o.EDR: .55, o.EDR2: None}, {o.EDR: .2, o.EDR2: None}); g, n = self.cere(r); self.assertEqual((len(g), n), (40, 40))
+        rapid = self.cere(ReteaLenta(D, {o.EDR: 0, o.EDR2: 0}, {o.EDR: 0, o.EDR2: 0}))[0]; self.assertEqual(g, rapid); self.assertEqual(list(g), list(rapid))
+
+    def test_acoperire_cel_putin_ca_main(self):
+        """liste și stații lente deodată, la mai multe durate: niciodată mai puține stații decât pe main (edr_ids_main, termenul numărat de la început)"""
+        D = self.date(48)
+
+        def ca_main(L, S):
+            t0 = time.time()
+            with mock.patch.object(o, "http", ReteaLenta(D, L, S)):
+                for b in (o.EDR, o.EDR2):
+                    for _ in range(2):                        # tries=2, câte 60 s
+                        try:
+                            json.loads(o.http(b + "/locations?", timeout=.6)); break
+                        except TimeoutError:
+                            continue
+                    else:
+                        continue
+                    return len(o.edr_read(sorted(D), b, t0 + 1.5 if b == o.EDR else t0 + 3)[0])
+            return 0
+        for L, S in (((.1, .1), (.1, .1)), ((.25, None), (.25, None)), ((.55, None), (.25, None)), ((.55, .55), (.3, None)), ((None, .3), (None, .2))):
+            with self.subTest(L=L, S=S):
+                L, S = dict(zip((o.EDR, o.EDR2), L)), dict(zip((o.EDR, o.EDR2), S)); o.edr_stare(dict(o.STARE_EDR)); self.assertGreaterEqual(len(self.cere(ReteaLenta(D, L, S))[0]), ca_main(L, S))
+
+    def test_lista_peste_60_s_statiile_merg(self):
+        """lista vine în peste 60 s sau niciodată, dar stațiile răspund: se citesc cele cunoscute din arhivă; main întorcea 0"""
+        D = self.date(40); r = ReteaLenta(D, {o.EDR: .9, o.EDR2: None}, {o.EDR: .05, o.EDR2: None}); g, n = self.cere(r, set(D)); self.assertEqual((len(g), n), (40, 40)); self.assertIn("cele 40 cunoscute", self.j); self.assertEqual(o.edr_stare()["directe"], [o.EDR])
+        g, n = self.cere(r, set(D), acum=self.N + o.timedelta(minutes=30)); self.assertEqual(len(g), 40); self.assertNotIn("încercarea lungă", self.j)      # rularea următoare nu mai așteaptă termenul lung
+        o.edr_stare(dict(o.STARE_EDR)); self.assertEqual(self.cere(r)[1], 0)                                                               # fără arhivă nu există ce cere
+
+    def test_a_doua_adresa_incompleta(self):
+        """a doua răspunde repede, dar are numai 10 stații; prima este lentă și le are pe toate"""
+        D = self.date(40); mic = {w: D[w] for w in sorted(D)[:10]}; A, B = ReteaLenta(D, {o.EDR: .5, o.EDR2: 0}, {o.EDR: .1, o.EDR2: 0}), ReteaLenta(mic, {o.EDR: .5, o.EDR2: 0}, {o.EDR: .1, o.EDR2: 0})
+        g, n = self.cere(lambda u, **k: (A if u.startswith(o.EDR + "/") else B)(u, **k)); self.assertEqual((len(g), n), (40, 40))
+
+    def test_ramasele_sunt_primele(self):
+        """158 de stații a câte 25 s nu încap într-o rulare; cele rămase se cer primele, deci toate orele se recuperează în 3 rulări, înainte să iasă din cele 24 h"""
+        D = self.date(158); r = ReteaLenta(D, {o.EDR: .5, o.EDR2: None}, {o.EDR: .25, o.EDR2: None}); veche = {w: {"2026-12-27T13": [2.0, None, 5.0, None, 0.0]} for w in D}; A = {w: dict(x) for w, x in veche.items()}; k = 0; citite = []
+        while k < 6 and any("2026-12-28T06" not in x for x in A.values()):
+            g, _ = self.cere(r, set(D), A, self.N + o.timedelta(minutes=30 * k)); citite.append(len(g)); k += 1
+            for w, x in g.items():
+                A[w].update(x)
+        self.assertLessEqual(k, 4, citite); plin = self.cere(ReteaLenta(D, {o.EDR: 0, o.EDR2: 0}, {o.EDR: 0, o.EDR2: 0}))[0]
+        for w in D:                                           # reconcilierea: fiecare stație, oră și variabilă
+            for t, x in plin[w].items():
+                self.assertEqual(A[w][t], x)
+
+    def test_avertisment_inainte_de_expirare(self):
+        D = self.date(8); A = {w: {"2026-12-27T10": [2.0, None, 5.0, None, 0.0]} for w in D}
+
+        def r(u, **k):
+            if u.endswith(sorted(D)[0]):
+                raise OSError("eroare")
+            return ReteaLenta(D, {o.EDR: 0, o.EDR2: 0}, {o.EDR: 0, o.EDR2: 0})(u, **k)
+        g, _ = self.cere(r, (), A); self.assertEqual(len(g), 7); self.assertIn("1 stații necitite au ploaia mai veche de 18 h", self.j)
+
+    def test_pana_totala_ramane_scurta(self):
+        """nimic nu răspunde: sondarea stațiilor cunoscute merge odată cu lista lungă, nu după ea"""
+        D = self.date(40); r = ReteaLenta(D, {o.EDR: None, o.EDR2: None}, {o.EDR: None, o.EDR2: None})
+        with mock.patch.object(o, "edr_station", side_effect=lambda w, b: (time.sleep(.6), (w, None, "x"))[1]):
+            self.assertEqual(self.cere(r, set(D)), ({}, 0)); self.assertLess(self.t, .4 + .6 + .3); self.assertEqual(self.cere(r, set(D), acum=self.N + o.timedelta(minutes=30))[1], 0); self.assertLess(self.t, .4 + .15)
 
 
 class Arhiva(unittest.TestCase):
