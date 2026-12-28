@@ -7,11 +7,13 @@ permissions:
   contents: read
   actions: read
 env:
-  SHA_AUDIT: 861ce1acaffd23aa5ae89f9d2fb2c31dc7994fc3
+  SHA_AUDIT: 089a4386a245cc0baa876ce953047b897599ae2a
+  SHA_42: 92e1b0f7da88f80c49e6254fb183df2b0c75aa2b
   SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a
 jobs:
   doisprezece:
     runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {baza: [main, 'main plus PR 42']}}
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +29,10 @@ jobs:
       - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs pytest
       - name: Codul rulat este commitul auditat
         run: test "$(git -C _ramura rev-parse HEAD)" = "$SHA_AUDIT" && test "$(git -C _main rev-parse HEAD)" = "$SHA_MAIN" && test "$(git ls-remote https://github.com/$GITHUB_REPOSITORY refs/heads/analiza-12-pluviometre | cut -f1)" = "$SHA_AUDIT" && git -C _ramura diff --quiet && echo "FIX| cod verificat $SHA_AUDIT, arborele $(git -C _ramura rev-parse 'HEAD^{tree}')"
+      - name: Peste PR 42, numai în probă
+        if: matrix.baza != 'main'
+        run: |
+          for x in "_main $SHA_42" "_ramura $SHA_42"; do set -- $x; git -C $1 fetch -q --unshallow origin; git -C $1 fetch -q origin $2 $SHA_MAIN; git -C $1 -c user.name=p -c user.email=p@p merge -q --no-edit $2; echo "FIX| $1 = $(git -C $1 log -1 --format='%h %s'), arborele $(git -C $1 rev-parse 'HEAD^{tree}')"; done
       - name: Starea rulărilor anterioare
         uses: actions/cache/restore@v4
         with:
@@ -61,4 +67,4 @@ jobs:
           cp _main/schimb.py . && python -c "from pathlib import Path; import schimb,os; os.replace('_produse','_stare/_produse') if os.path.exists('_produse') else 0; print('produse:', schimb.apply_products('_stare'))"
           python -c "import json;A=json.load(open('_stare/drumuri_date/wis2/arhiva.json'));print('FIX| arhiva WIS2 din producție:',len(A),'ore',min(A),max(A),'stații în 24.12:',{t[8:]:len(x) for t,x in A.items() if t<'2026-12-25T03'})"
       - run: python -u _proba/fix.py doisprezece _main _ramura _stare
-# rulat c1
+# rulat c2
