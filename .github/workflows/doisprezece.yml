@@ -68,3 +68,4 @@ jobs:
           python -c "import json;A=json.load(open('_stare/drumuri_date/wis2/arhiva.json'));print('FIX| arhiva WIS2 din producție:',len(A),'ore',min(A),max(A),'stații în 24.12:',{t[8:]:len(x) for t,x in A.items() if t<'2026-12-25T03'})"
       - run: python -u _proba/fix.py doisprezece _main _ramura _stare
 # rulat c5
+# ore ieșite din fereastra EUMETNET
