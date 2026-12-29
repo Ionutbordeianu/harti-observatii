@@ -17,7 +17,7 @@ def grib(h):
     o = {}
     with open(p, "rb") as f:
         while (i := ec.codes_grib_new_from_file(f)) is not None:
-            q = lambda k: ec.codes_get(i, k); K = (q("indicatorOfParameter"), q("indicatorOfTypeOfLevel:l"), q("level"))
+            q = lambda k: ec.codes_get(i, k); K = (q("indicatorOfParameter"), ec.codes_get(i, "indicatorOfTypeOfLevel", int), q("level"))
             assert "%d%02d" % (q("dataDate"), q("dataTime") // 100) == r, "altă rulare în fișier"
             if h == hh[0] and K[0] in (11, 61): print("AS|   mesaj", K, "P1", q("P1"), "P2", q("P2"), "grila", q("Ni"), q("Nj"), q("latitudeOfFirstGridPointInDegrees"), q("longitudeOfFirstGridPointInDegrees"), "j+", q("jScansPositively"))
             if K[0] == 61 or h in S: 
