@@ -15,3 +15,7 @@ Separat de producție: numai citește, nimic nu intră în portal, ponderi, eval
 ## Modificare din 29.12.2026, înainte de a vedea vreun scor
 
 Între 24 și 28 decembrie arhiva orară nu are ploaie măsurată (pana EUMETNET). Referința devine **ploaia zilnică oficială ANM**, numai valorile validate (qc = 0). Data D înseamnă 06 UTC D – 06 UTC D+1 (verificat anterior, vezi `obs_harti.py`; acum nu a putut fi reverificat, fiindcă nu există cazuri cu toate orele necesare). Ferestrele prognozei: ziua 1 = orele 7–30, ziua 2 = orele 31–54, dacă totalul zilnic se încheie la 06 UTC. Ziua 3 nu încape în cele 72 h ale BOLAM. Restul protocolului rămâne neschimbat; ALADIN are orizontul lui și intră numai unde are toate orele.
+
+## Încheiere
+
+Experimentul a fost oprit la cererea proprietarului, 29.12.2026, înainte de calculul scorurilor față de pluviometre. S-au extras numai prognozele la stații. Nu există deci un rezultat de verificare, nici bun, nici slab.
