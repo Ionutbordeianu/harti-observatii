@@ -13,7 +13,7 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: '3.13'}
-      - run: pip install -q numpy h5py && mkdir ies && python -u nowcast27/volume_marimi.py
+      - run: pip install -q numpy h5py && mkdir ies && python -u nowcast27/radar_retentie.py && python -u nowcast27/volume_marimi.py
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: nowcast27_volume_anm, path: ies, retention-days: 90, if-no-files-found: ignore}
