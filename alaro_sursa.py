@@ -46,3 +46,4 @@ for n, lim in (("t2m", .3), ("rh2m", 3), ("tcc", 3), ("u10", .5), ("v10", .5)):
     if n in D: v("%s: diferența medie pe hartă sub %s" % (n, lim), max(abs(z[0]) for z in D[n]) < lim, "%.3f" % max((z[0] for z in D[n]), key=abs))
 z = np.array(Q).sum(0); print("AS| cauza, mm în 78 h: ANM %.3f; ANM rotunjit la 0,02 mm pe oră %.3f; publicat %.3f | ore cu ≥ 0,1 mm: ANM %.3f, publicat %.3f | 0,01–0,1: %.3f, %.3f | sub 0,01: %.3f, %.3f" % (z[0], z[1], z[2], z[3], z[4], z[7], z[8], z[5], z[6]))
 print("AS| REZULTAT:", "PICĂ " + "; ".join(rau) if rau else "TOTUL TRECE")
+sys.exit(1 if rau else 0)                 # criteriu neîndeplinit = rulare eșuată

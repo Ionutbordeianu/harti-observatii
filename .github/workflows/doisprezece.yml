@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  SHA_AUDIT: 55cd03c5b8d6739dfe69f179e010fdb8369afc50
+  SHA_AUDIT: 8c06ec0a49ac9dda564292d1a06e42d2545768d7
   SHA_42: 7c218f8907875adf3686962590076e03e06389a7
   SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a
 jobs:
@@ -69,3 +69,4 @@ jobs:
       - run: python -u _proba/fix.py doisprezece _main _ramura _stare
 # rulat c5
 # ore ieșite din fereastra EUMETNET
+# B38-3a

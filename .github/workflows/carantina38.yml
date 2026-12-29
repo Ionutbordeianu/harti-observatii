@@ -4,7 +4,7 @@ on:
     branches: [proba-pas1]
     paths: [carantina38.py, .github/workflows/carantina38.yml]
 permissions: {contents: read, actions: read}
-env: {SHA38: 55cd03c5b8d6739dfe69f179e010fdb8369afc50}
+env: {SHA38: 8c06ec0a49ac9dda564292d1a06e42d2545768d7}
 jobs:
   a:
     runs-on: ubuntu-latest
@@ -49,3 +49,4 @@ jobs:
   b: {needs: a, runs-on: ubuntu-latest, steps: *pasi}
   c: {needs: b, runs-on: ubuntu-latest, steps: *pasi}
 # r2
+# B38-3a

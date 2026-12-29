@@ -1,0 +1,54 @@
+name: Ploaia ALARO etapă cu etapă (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/alaro_etape.yml]
+permissions: {contents: read}
+jobs:
+  etape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy: {fail-fast: false, matrix: {rulare: ['2026122300', '2026122400', '2026122500', '2026122600', '2026122700', '2026122800', '2026122900']}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: 5ef0c28a4637f9d95cf686800fd7eff943aa6aee, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs eccodes eccodeslib
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set complet de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: |
+          mkdir _stare; for x in data arhiva_orara.json rezultate_precipitatii radar_cache qpe; do if [ -e "$x" ]; then cp -r "$x" _stare/; fi; done
+          git show 178aeffc251271810e88645fa405a91f1d8b8d0a:schimb.py > schimb.py 2>/dev/null || true
+          if [ -e _produse ]; then mv _produse _stare/_produse; python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"; fi
+          git clone -q https://github.com/Ionutbordeianu/harti-meteo.git _meteo && git -C _meteo checkout -q 0b734141829761b52a9123d909b97fa927f7f440
+          git clone -q --depth 1 -b gh-pages https://github.com/Ionutbordeianu/harti-meteo.git /tmp/nou; ls /tmp/nou/data
+          cp _proba/alaro_etape.py . && python -u alaro_etape.py /tmp/nou ${{ matrix.rulare }}
