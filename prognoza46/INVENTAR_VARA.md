@@ -1,6 +1,6 @@
 # Inventarul datelor autentice, 01.07–30.09.2026
 
-Verificat direct pe 29.12.2026: rularea 52477543550 (`inventar_vara.py`; partea „rulari” a fost oprită după 76 de minute, din cauza cererilor lente, și este refăcută), radarul în 52480777253. Numai citire; niciun scor. Prognozele sunt rulări individuale, nu serii asamblate și nu reanalize.
+Verificat direct pe 29.12.2026: rularea 52477543550 (`inventar_vara.py`), rulările modelelor în 52490651224, radarul în 52480777253. Numai citire; niciun scor. Prognozele sunt rulări individuale, nu serii asamblate și nu reanalize.
 
 ## Acoperire
 
@@ -14,7 +14,9 @@ Verificat direct pe 29.12.2026: rularea 52477543550 (`inventar_vara.py`; partea 
 |Totaluri zilnice oficiale ANM, qc = 0|portalul ANM|92 de zile, 156–160 de stații|circa 100 %|
 |Pluviometre orare GHCNh|NOAA|9 stații cu ≥ 90 % din ore; 56 cu ≥ 50 %; 106 cu ceva|parțială|
 |Pluviometre orare în 100 km de Galați|NOAA|9 stații, 333–1 833 din 2 208 ore|15–83 %|
-|Rulări individuale ECMWF 9 km, ICON-EU, ALADIN, la Galați|Open-Meteo `single-runs-api`|probă: 15.07, 15.08, 15.09, rularea 00, toate trei modelele|**numărătoarea completă, 368 de rulări pe model, este în curs** (rularea 52490651224)|
+|Rulări ECMWF 9 km, 00/06/12/18, la Galați|Open-Meteo `single-runs-api`|368 din 368, câte 48 de ore de ploaie|100 %|
+|Rulări ICON-EU, la Galați|același|368 din 368|100 %|
+|Rulări ALADIN CHMI, la Galați|același|366 din 368; lipsesc 29.07, 18 UTC, și 22.09, 06 UTC|99,5 %|
 
 Arhiva OPERA și volumele se opresc pe **11.11.2026**. Arhiva ICON-EU de la source.coop ajunge acum la 03.12.2026.
 
@@ -52,7 +54,9 @@ ICON-EU are numai 65–66 de rulări păstrate din circa 94, deci și distribuț
 
 ## Rezoluția ECMWF
 
-Metadatele și lista de fișiere arată că `ecmwf_ifs` și `ecmwf_ifs025` sunt seturi diferite: precipitațiile unei rulări au 337,8 MB, față de 38,0 MB. Verificarea directă a distanței dintre puncte este în aceeași rulare aflată în curs.
+Verificată direct, pe 12 puncte cerute la 0,05° distanță, pe 0,55° de longitudine: `ecmwf_ifs` întoarce 7 longitudini distincte (28,028; 28,072; 28,169; 28,213; 28,310; 28,354; 28,495), iar `ecmwf_ifs025` numai 3 (28,00; 28,25; 28,50). Deci `ecmwf_ifs` este grila nativă, neregulată, nu cea de 0,25°. Punctul folosit la Galați este 45,448 N, 28,072 E.
+
+Predictorii ceruți au valori în toate rulările găsite, cu o excepție: CIN de la ECMWF nu are nicio valoare în 61 din 368 de rulări. Motivul nu este verificat; lipsa rămâne lipsă.
 
 ## Consum estimat
 
@@ -70,7 +74,7 @@ Limita Open-Meteo este 10 000 de unități pe zi. Pentru Galați înseamnă circ
 ## Planul
 
 1. **Făcut:** protocolul 2 (`PROTOCOL_2.md`), publicat înaintea oricărui scor; radarul de vară.
-2. Lot pilot Galați, 100 km, toate cele 92 de zile, fără selecție: ECMWF, ALADIN prin API; ICON-EU din GRIB.
+2. **În curs:** lotul pilot Galați, 100 km, toate cele 92 de zile, fără selecție, în ordine calendaristică: ECMWF, ALADIN prin API; ICON-EU din GRIB.
 3. Poarta 1: fidelitatea motorului pe prognozele păstrate din 23.12 încoace.
 4. Volumele Medgidia și Bârnova, numai la orele de emitere: vârful ecoului și VIL.
 5. Calibrare pe iulie–august; test final o singură dată.

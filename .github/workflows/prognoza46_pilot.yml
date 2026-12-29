@@ -1,0 +1,29 @@
+name: Prognoza 4–6 h, lotul pilot Galați (experimental)
+on:
+  push:
+    branches: [prognoza-4-6h]
+    paths: [.github/workflows/prognoza46_pilot.yml]
+permissions: {contents: read}
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env: {P46_UNITATI: '3500'}
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        t: [puncte ecmwf_ifs 2026-07-01 21, puncte chmi_aladin_central_europe_2km 2026-07-01 21, icon_grib 2026-07-01 31 0 4, icon_grib 2026-07-01 31 1 4, icon_grib 2026-07-01 31 2 4, icon_grib 2026-07-01 31 3 4]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy eccodes eccodeslib
+      - id: r
+        run: |
+          set -- ${{ matrix.t }}; echo "n=$(echo "${{ matrix.t }}" | tr ' ' '_')" >> $GITHUB_OUTPUT
+          cd prognoza46; python -u aduna_$1.py ${@:2} ../date; du -sh ../date
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'p46_pilot_${{ steps.r.outputs.n || strategy.job-index }}', path: date, retention-days: 90, compression-level: 1, if-no-files-found: ignore}
