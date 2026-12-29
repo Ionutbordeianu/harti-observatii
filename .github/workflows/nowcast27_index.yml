@@ -13,4 +13,4 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: '3.13'}
-      - run: pip install -q eccodes eccodeslib numpy && python -u nowcast27/index_modele.py
+      - run: pip install -q eccodes eccodeslib numpy h5py && python -u nowcast27/index_wrf.py
