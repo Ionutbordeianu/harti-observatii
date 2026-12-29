@@ -49,6 +49,8 @@ from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
 
+from schimb import fisa_carantina  # definiția comună a unui exemplar valabil din carantină
+
 log = logging.getLogger("obs")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1376,23 +1378,6 @@ def analiza_invechita(rows, key, own, anm, slon, slat):
         return False
     log.warning("ora %s: au rămas %d perechi pluviometru–radar; analiza orară veche este în carantină (%s), radarul rămâne necorectat", key, n, os.path.basename(q))
     return True
-
-
-def fisa_carantina(q):
-    """fișa analizei q din carantină, verificată: numele, ora, data mutării și SHA-256 al fișierului. ValueError dacă ceva nu se potrivește"""
-    m = re.fullmatch(r"ora_(\d{10})_([0-9a-f]{12})\.npz", os.path.basename(q))
-    if not m:
-        raise ValueError("nume necunoscut")
-    datetime.strptime(m.group(1), "%Y%m%d%H")
-    with open(q + ".json", encoding="utf-8") as fh:
-        j = json.load(fh)
-    if not isinstance(j, dict) or j.get("ora") != m.group(1) or not re.fullmatch("[0-9a-f]{64}", str(j.get("sha256"))) or not j["sha256"].startswith(m.group(2)):
-        raise ValueError("fișa nu corespunde numelui")
-    t = datetime.strptime(str(j.get("mutat")), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    with open(q, "rb") as fh:
-        if hashlib.sha256(fh.read()).hexdigest() != j["sha256"]:
-            raise ValueError("conținutul nu are SHA-256 din fișă")
-    return j, t
 
 
 def scrie_fisa(q, j):

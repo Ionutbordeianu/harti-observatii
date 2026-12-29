@@ -311,6 +311,42 @@ class AnalizaInvechita(unittest.TestCase):
             shutil.copytree(d + "/x", b / "rezultate_precipitatii" / "carantina", dirs_exist_ok=True); bun = (a / "rezultate_precipitatii" / "carantina" / n1).read_bytes(); (a / "rezultate_precipitatii" / "carantina" / n1).write_bytes(b"stricat")
             self.assertTrue(self.preda(a, b, t)); F = self.fisiere(b); self.assertEqual(F[n1], bun); self.assertLessEqual({n1, n2, n1 + ".json", n2 + ".json"}, set(F)); self.assertIn(b"stricat", F.values())
 
+    def test_fisa_gresita_cu_analiza_intacta(self):
+        """B38-3a: aceeași analiză, octet cu octet; în setul nou fișa are altă oră, altă dată, alt SHA-256, nu este un obiect sau lipsește. Fișa bună din starea
+           veche rămâne, restaurarea merge, iar perechea nevalabilă se păstrează alături"""
+        self.sterge(self.r(11)); n = self.car()[0]; f = n + ".json"
+        with tempfile.TemporaryDirectory() as d:
+            sursa = self.radacina(d + "/s", True); C = self.fisiere(sursa); j = json.loads(C[f])
+            rele = [json.dumps(dict(j, **k)).encode() for k in ({"ora": "2026122411"}, {"mutat": "ieri"}, {"mutat": None}, {"sha256": j["sha256"][:12]}, {"sha256": "0" * 64}, {"sha256": 5}, {"ora": 2026122412})] + [b"[]", b"5", b"{", b"\xff", None]
+            for k, r in enumerate(rele):
+                for unde in ("nou", "vechi"):
+                    with self.subTest(fisa=r, unde=unde):
+                        a, b = Path("%s/a%d%s" % (d, k, unde)), Path("%s/b%d%s" % (d, k, unde)); [shutil.copytree(sursa, x) for x in (a, b)]; q = (a if unde == "nou" else b) / "rezultate_precipitatii" / "carantina" / f
+                        q.write_bytes(r) if r is not None else q.unlink()
+                        with self.assertRaises((ValueError, OSError)):
+                            o.fisa_carantina(str(q)[:-5])
+                        t = time.time(); self.assertTrue(self.preda(a, b, t)); F = self.fisiere(b); self.assertEqual((F[n], F[f]), (C[n], C[f])); inc = [x for x in F if ".incert_" in x]
+                        self.assertEqual(sorted(F[x] for x in inc), sorted([C[n]] + ([r] if r is not None else []))); c = Path("%s/c%d%s" % (d, k, unde)); shutil.copytree(sursa, c)
+                        self.assertTrue(self.preda(b, c, t + 60)); self.assertEqual(self.fisiere(c), F)                                       # nu se adună la fiecare rulare
+                        with mock.patch.object(o, "RES_DIR", str(c / "rezultate_precipitatii")), self.assertLogs("obs", "WARNING"):
+                            z = c / "rezultate_precipitatii" / "ora_2026122412.npz"; z.unlink(missing_ok=True); self.assertEqual(open(o.restaureaza_analiza("2026122412"), "rb").read(), C[n]); self.assertEqual(o.curata_carantina(), []); self.assertEqual(self.fisiere(c), F)
+
+    def test_doua_fise_bune(self):
+        """aceeași analiză mutată de două ori: ambele fișe sunt valabile, rămâne cea din setul nou, fără exemplare alăturate"""
+        self.sterge(self.r(11)); n = self.car()[0]; f = n + ".json"
+        with tempfile.TemporaryDirectory() as d:
+            a, b = self.radacina(d + "/a", True), self.radacina(d + "/b", True); q = a / "rezultate_precipitatii" / "carantina" / f; q.write_text(json.dumps(dict(json.loads(q.read_text()), mutat="2026-12-25T00:00:00Z"))); r = q.read_bytes()
+            self.assertTrue(self.preda(a, b, time.time())); F = self.fisiere(b); self.assertEqual((set(F), F[f]), ({n, f}, r))
+
+    def test_ambele_nevalabile(self):
+        """nicio parte nu are fișă valabilă: rămân ambele perechi, restaurarea refuză"""
+        self.sterge(self.r(11)); n = self.car()[0]; f = n + ".json"
+        with tempfile.TemporaryDirectory() as d:
+            a, b = self.radacina(d + "/a", True), self.radacina(d + "/b", True); [(x / "rezultate_precipitatii" / "carantina" / f).write_bytes(k) for x, k in ((a, b"{a"), (b, b"{b"))]
+            self.assertTrue(self.preda(a, b, time.time())); F = self.fisiere(b); self.assertEqual(F[f], b"{a"); self.assertIn(b"{b", F.values()); self.assertEqual(len(F), 4)
+            with mock.patch.object(o, "RES_DIR", str(b / "rezultate_precipitatii")), self.assertRaises(ValueError):
+                o.restaureaza_analiza("2026122412")
+
     def test_stare_pierduta_apoi_set_bun(self):
         """starea rulării s-a pierdut (cache golit), dar setul de produse are carantina: se recapătă; invers, starea o păstrează (testul de mai sus)"""
         self.sterge(self.r(11))
