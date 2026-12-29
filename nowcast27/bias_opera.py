@@ -6,10 +6,10 @@ S = lambda *a: print("BO|", *a, flush=True); ia = lambda u: U.urlopen(U.Request(
 CUT = (1230, 1770, 1230, 1860); T = pyproj.Transformer.from_crs("EPSG:4326", "+proj=laea +lat_0=55.0 +lon_0=10.0 +x_0=1950000.0 +y_0=-2100000.0 +units=m +ellps=WGS84", always_xy=True)
 def cel(la, lo): x, y = T.transform(lo, la); return int(round(-y / 2000 - .5)) - CUT[0], int(round(x / 2000 - .5)) - CUT[2]
 F = {glob.os.path.basename(p)[7:15]: p for p in glob.glob(sys.argv[1] + "/**/radar2_*.npz", recursive=True)}; ST = {str(f.get("id") or f["properties"].get("id")): (f["properties"].get("name"), f["properties"]["lat"], f["properties"]["lon"], f["properties"].get("elevation_m")) for f in json.loads(ia(B + "stations.geojson"))["features"]}
-R = list(csv.DictReader(io.StringIO(ia(B + "by_year/2026.csv").decode("utf8", "replace")))); S("coloane:", list(R[0])); idc = next(k for k in R[0] if k in ("id", "station_id", "station", "wigos_id", "code")); G = {}
+R = list(csv.DictReader(io.StringIO(ia(B + "by_year/2026.csv").decode("utf8", "replace")))); S("coloane:", list(R[0])); idc = next(k for k in R[0] if k in ("wsi", "id", "station_id", "station", "wigos_id", "code")); G = {}
 for r in R:
     if "2026-07-01" <= r["date"][:10] <= "2026-09-30" and r["qc"].strip() == "0" and r["r"] not in ("", "-999", "-999.0"): G[r[idc], r["date"][:10]] = float(r["r"])
-ids = sorted({k[0] for k in G}); S("valori zilnice", len(G), "stații", len(ids), "găsite în lista stațiilor", sum(i in ST for i in ids), "exemplu", ids[:3], list(ST)[:3]); ids = [i for i in ids if i in ST]; J, I = np.array([cel(ST[i][1], ST[i][2]) for i in ids]).T
+ids = sorted({k[0] for k in G}); S("cu urme (r_trace)", sum(bool(r["r_trace"].strip()) and r["r_trace"].strip() not in ("0","False","false") for r in R), "| valori zilnice", len(G), "stații", len(ids), "găsite în lista stațiilor", sum(i in ST for i in ids), "exemplu", ids[:3], list(ST)[:3]); ids = [i for i in ids if i in ST]; J, I = np.array([cel(ST[i][1], ST[i][2]) for i in ids]).T
 H = {}
 for z, p in F.items():
     with np.load(p) as d: q = d["qi_acrr"]; H[z] = (np.stack([d["acrr"][:, J + a, I + b] for a in (-1, 0, 1) for b in (-1, 0, 1)]).astype(np.float32), np.where(q[:, J, I] == 255, np.nan, q[:, J, I] / 100.))
