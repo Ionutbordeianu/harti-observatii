@@ -116,6 +116,7 @@ class Monitorul(Baza):
         with mock.patch.object(monitor, "ASTEPTAT", {"005": X}):
             for t, R in (("a", {"z1": c(5)}), ("b", {"z1": c(5), "z2": c(3)}), ("c", {"z1": c(5), "z2": c(3), "z3": c(3)})): monitor.noteaza(S, "005", R, t)
             self.assertEqual([S["rulari"][z]["005"]["lista"] for z in ("z1", "z2", "z3")], [[None, "a"], None, None]); self.assertEqual(S["rulari"]["z3"]["005"]["prima"], ["b", "c"]); monitor.noteaza(S, "005", {"z3": c(5)}, "d"); self.assertEqual(S["rulari"]["z3"]["005"]["lista"], ["c", "d"])
+    def test_lista_asteptata(self): self.assertEqual({n: len(x) for n, x in monitor.ASTEPTAT.items()}, cerut.LISTA)
     def test_lista_trunchiata(self):
         b = self.xml({Z: {"P1", "TP_PT1H"}}); self.assertEqual(monitor.lista(b), {Z: {"P1", "TP_PT1H"}})
         for x in (b[:-30], b"<wcs:Capabilities></wcs:Capabilities>", b""):
