@@ -1,17 +1,17 @@
-name: Prognoza 4–6 h, sondarea datelor (experimental)
+name: Prognoza 4–6 h, sonda antetelor (doar citește)
 on:
   push:
     branches: [prognoza-4-6h]
-    paths: [prognoza46/sonda.py, .github/workflows/prognoza46_sonda.yml]
-permissions: {contents: read, actions: read}
+    paths: [.github/workflows/prognoza46_sonda.yml]
+permissions: {contents: read}
 jobs:
-  sonda:
+  antete:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/setup-python@v5
-        with: {python-version: '3.14'}
-      - run: pip install -q pandas pyarrow numpy pyproj h5py && gh run download 52156468245 -R ${{ github.repository }} -p 'p46_radar_*' -D date && python -u -W ignore prognoza46/sonda.py
-        env: {GH_TOKEN: '${{ github.token }}'}
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy h5py eccodes eccodeslib
+      - run: cd prognoza46 && python -u sonda_antete.py
