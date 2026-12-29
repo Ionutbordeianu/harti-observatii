@@ -8,7 +8,7 @@ jobs:
   inventar:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    strategy: {fail-fast: false, matrix: {p: [rulari, opera, volume, icon, pluvio, intarzieri, artefacte]}}
+    strategy: {fail-fast: false, matrix: {p: [viteza]}}
     env: {GH_TOKEN: "${{ github.token }}"}
     steps:
       - uses: actions/checkout@v4

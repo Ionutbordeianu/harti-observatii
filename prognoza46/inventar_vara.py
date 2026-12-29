@@ -2,7 +2,7 @@
    parte: rulari | opera | volume | icon | pluvio | intarzieri | artefacte. Nu calculează niciun scor de prognoză."""
 import collections, concurrent.futures as cf, datetime as dt, io, json, os, re, sys, time, urllib.error, urllib.parse as P, urllib.request as U
 import xml.etree.ElementTree as X
-UTC = dt.timezone.utc; PARTE, IES = sys.argv[1:3]; os.makedirs(IES, exist_ok=True); Z0, Z1 = dt.date(2026, 7, 1), dt.date(2026, 9, 30); S = lambda *a: print("IV|", *a, flush=True)
+UTC = dt.timezone.utc; PARTE, IES = sys.argv[1:3]; ALES = sys.argv[3:]; os.makedirs(IES, exist_ok=True); Z0, Z1 = dt.date(2026, 7, 1), dt.date(2026, 9, 30); S = lambda *a: print("IV|", *a, flush=True)
 def zile(a=Z0, b=Z1): return [a + dt.timedelta(days=k) for k in range((b - a).days + 1)]
 def ia(u, t=90, n=4, h={}):
     er = None
@@ -29,7 +29,7 @@ OP = "https://s3.waw3-1.cloudferro.com/openradar-archive/"
 def rulari():
     NIV = (925, 850, 700, 500); V = ["precipitation", "showers", "snowfall", "temperature_2m", "relative_humidity_2m", "pressure_msl", "cloud_cover", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high", "cape", "convective_inhibition", "total_column_integrated_water_vapour", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m"] + ["%s_%dhPa" % (v, l) for v in ("temperature", "relative_humidity", "wind_speed", "wind_direction") for l in NIV] + ["vertical_velocity_%dhPa" % l for l in NIV[1:]]
     O = {}; un = 0.; cost = max(1, len(V) / 10)
-    for m in ("ecmwf_ifs", "icon_eu", "chmi_aladin_central_europe_2km"):
+    for m in ALES or ("ecmwf_ifs", "icon_eu", "chmi_aladin_central_europe_2km"):
         st = collections.Counter(); goale = collections.Counter(); lipsa = []; coord = collections.Counter()
         for z in zile():
             for h in (0, 6, 12, 18):
@@ -38,6 +38,7 @@ def rulari():
                 j = json.loads(b); q = j["hourly"]; t0 = int(dt.datetime(z.year, z.month, z.day, h, tzinfo=UTC).timestamp()); p = [x for t, x in zip(q["time"], q["precipitation"]) if 1 <= (t - t0) // 3600 <= 48]; n = sum(x is not None for x in p); coord[(j["latitude"], j["longitude"], j.get("elevation"))] += 1
                 st["complet 48 h" if n == 48 else "parțial" if n else "fără ploaie"] += 1; n == 48 or lipsa.append((r, n)); [goale.update([v]) for v in V if n and not any(x is not None for x in q[v])]; O["%s %s" % (m, r)] = {"time0": q["time"][0], **{v: q[v] for v in V}}
         S("RULĂRI", m, dict(st), "din", 4 * len(zile()), "| punctul modelului", dict(coord)); S("   lipsuri:", lipsa[:40], "total", len(lipsa)); S("   predictori absenți (rulări fără nicio valoare):", dict(goale)); pe = collections.Counter(r[0][:7] for r in lipsa); S("   lipsuri pe luni", dict(pe))
+        json.dump(O, open(IES + "/galati_rulari.json", "w"))       # se păstrează după fiecare model
     json.dump(O, open(IES + "/galati_rulari.json", "w")); S("unități API consumate, estimat: %.0f" % un, "| fișier MB %.1f" % (os.path.getsize(IES + "/galati_rulari.json") / 1e6))
     for m in ("ecmwf_ifs", "ecmwf_ifs025"):
         s, b = ia("https://single-runs-api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&run=2026-07-15T00:00&hourly=precipitation&models=%s&forecast_hours=2&cell_selection=nearest&elevation=nan" % (",".join("45.43" for _ in range(12)), ",".join("%.2f" % (28 + .05 * k) for k in range(12)), m)); j = json.loads(b) if s == 200 else []; S("rezoluția", m, "longitudini distincte pe 0,55°:", sorted({x["longitude"] for x in j}))
@@ -125,4 +126,16 @@ def artefacte():
         for k, v in sorted(C.items()): S("  ", k, len(v), min(v)[0], "…", max(v)[0], "%.2f GB" % (sum(x[1] for x in v) / 1e9))
         s, b = ia(R + d + "/commits?sha=gh-pages&per_page=1", h=H); S("   gh-pages, cod", s)
     for u in ("https://opendata.geo.meteoromania.ro/nwp/alaro4/", "https://ionutbordeianu.github.io/harti-meteo/data/runs.js"): s, b = ia(u); t = b.decode("utf8", "replace"); S("ALARO", u, s, sorted(set(re.findall(r"2026\d{6}", t)))[:12])
-{f.__name__: f for f in (rulari, opera, volume, icon, pluvio, intarzieri, artefacte)}[PARTE]()
+def viteza():
+    B = "https://single-runs-api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&run=%sT00:00&hourly=%s&models=%s&forecast_hours=49&cell_selection=nearest&elevation=nan&timezone=GMT&timeformat=unixtime"
+    for z in ("2026-07-15", "2026-08-15", "2026-09-15"):
+        for m in ("ecmwf_ifs", "icon_eu", "chmi_aladin_central_europe_2km"):
+            for np_, v in ((1, "precipitation"), (1, "precipitation,showers,cape,convective_inhibition,cloud_cover_low,relative_humidity_2m,wind_speed_10m,wind_direction_10m"), (1, "relative_humidity_700hPa,vertical_velocity_700hPa,wind_speed_850hPa"), (20, "precipitation")):
+                t = time.time()
+                try:
+                    with U.urlopen(B % (",".join("%.2f" % (45.43 + .05 * k) for k in range(np_)), ",".join("28.05" for _ in range(np_)), z, v, m), timeout=120) as r: b = r.read(); c = r.status
+                except urllib.error.HTTPError as e: c, b = e.code, e.read()
+                except Exception as e: c, b = 0, repr(e).encode()
+                j = json.loads(b) if c == 200 else None; j = j[0] if isinstance(j, list) else j
+                S("VITEZA", z, m, "puncte", np_, "var", v.count(",") + 1, "cod", c, "%.1f s" % (time.time() - t), b[:160] if c != 200 else {k: sum(x is not None for x in w) for k, w in j["hourly"].items() if k != "time"})
+{f.__name__: f for f in (viteza, rulari, opera, volume, icon, pluvio, intarzieri, artefacte)}[PARTE]()
