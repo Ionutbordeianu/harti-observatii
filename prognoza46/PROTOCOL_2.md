@@ -55,6 +55,15 @@ POD cu cel puțin 10 puncte peste referință; alarme false ≤ referința, ca n
 
 Intervale de 95 %: reeșantionare pereche pe blocuri de 2 zile, 2 000 de repetări. România și Galați (100 km) separat.
 
-## Abateri
+## Abateri și precizări
 
-Niciuna.
+**29.12.2026, după auditul 8183625274, înaintea oricărui scor nou.** Regulile sunt acum și în cod: `p2/reguli.py`, cu teste.
+
+1. **Perioada care decide este 02.09–25.09.2026.** 26–30.09 a intrat în protocolul 1 (`comun.py`: prima zi 26.09), deci nu mai este nevăzută; se raportează separat, ca și 12.10–11.11. Niciuna dintre ele nu poate decide. Dacă nici 02–25.09 nu ajunge pentru interval de încredere peste zero, verdictul este negativ, nu se lungește perioada.
+2. **Calitatea radar.** Antetul ODIM citit direct: `gain` 1, `offset` 0, sarcina `pl.imgw.quality.qi_total`, deci valoarea brută era deja 0…1. La DBZH calitatea lipsește în cea mai mare parte (cod −9999000), deci DBZH nu se folosește pentru „fără ecou confirmat”. Prag preînregistrat: **QI ≥ 0,5**; sensibilitate raportată la 0,3 și 0,7. Pixelul cu valoare 0 și QI mai mic este nevăzut, nu uscat.
+3. **Ecou:** cel puțin 2 pixeli vecini văzuți cu ≥ 0,1 mm/h în 50 km. **Absență confirmată:** niciunul și cel puțin 95 % din disc văzut. Restul, inclusiv marginea câmpului: necunoscut.
+4. **Radarul la emitere** este cel de la t−15 min, nu de la t. Ponderile dinamice și calibrarea mobilă folosesc o oră observată numai după încă 15 minute.
+5. **Date de încălzire:** 25–30.06. Adevărul se adună până la 01.10, 03 UTC. Rulările: toate cele patru cicluri, până la +42 h.
+6. ICON-EU: CIN −999,9 și vârf convectiv −500 sunt marcaje „nedefinit”, nu valori. `tot_prec` este cumul de la începutul rulării (`stepRange` 0–h).
+7. `ecmwf_ifs025` este refuzat de cod. ECMWF 9 km înseamnă `ecmwf_ifs`, grila nativă; punctele colectate la 20 km sunt un pilot, nu rezoluția produsului.
+8. **Poarta 1** se raportează separat pe: cazuri umede, praguri, termen, Galați; cu P95 și maximul erorii și cu partea de cazuri și puncte acoperite. 99 % pe toate punctele nu ajunge, fiind dominat de zone uscate: aceeași clasă se cere în cel puțin 99 % din **punctele umede în cel puțin una dintre părți**.
