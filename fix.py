@@ -362,7 +362,9 @@ def doisprezece(M, B, S):
     for n, p in (("main", "1"), ("ramura", "0")): v("starea reală, WIS2 pornit, %s: s-a încheiat" % n, not ruleaza(D[n], "produse", T0, "obs_harti.py", p))
     X = {n: amprente(d, doar) for n, d in D.items()}; q = deosebiri(X["main"], X["ramura"]); v("starea reală: 0 deosebiri față de main în %d fișiere" % len(X["main"]), not q, pe_fel(q))
     P = arbore("T_pregatire", M, S); x = subprocess.run([sys.executable, "-c", "import json,wis2; A=wis2.vedere(json.load(open('arhiva_orara.json'))); json.dump({s:{t:r[:9] for t,r in x.items()} for s,x in A.items()},open('arhiva_orara.json','w'))"], cwd=P, env=W, capture_output=True, text=True); v("pregătire: arhiva de bază cu pluviometre recente", x.returncode == 0, x.stderr[-200:]); [os.remove(f) for f in glob.glob(P + "/rezultate_precipitatii/wis2_ora_*")]
-    v("pregătire: main face analizele de bază", not ruleaza(P, "oprit", T0, "obs_harti.py", "1")); U = [f[4:14] for f in ora(P) if f[4:14] >= time.strftime("%Y%m%d%H", time.gmtime(T0 - 30 * 3600))]; print("FIX|      analize de bază din ultimele 30 h:", len(U)); a, r, i, u = U[3], U[1], U[4], U[2]; iso = lambda k: "%s-%s-%sT%s" % (k[:4], k[4:6], k[6:8], k[8:])
+    v("pregătire: main face analizele de bază", not ruleaza(P, "oprit", T0, "obs_harti.py", "1")); U = [f[4:14] for f in ora(P) if f[4:14] >= time.strftime("%Y%m%d%H", time.gmtime(T0 - 30 * 3600))]; print("FIX|      analize de bază din ultimele 30 h:", len(U)); V = [k for k in U if k <= time.strftime("%Y%m%d%H", time.gmtime(T0 - 25 * 3600))]; print("FIX|      dintre ele, mai vechi de 25 h (EUMETNET nu le mai completează):", len(V))
+    if len(V) < 5: print("FIX| REZULTAT doisprezece: NU SE POATE PROBA ACUM: prea puține ore vechi de peste 25 h; nu spune nimic despre cod"); sys.exit(3)
+    a, r, i, u = V[-2], V[-4], V[-1], V[-3]; iso = lambda k: "%s-%s-%sT%s" % (k[:4], k[4:6], k[6:8], k[8:])
     A = json.load(open(P + "/arhiva_orara.json")); n = lambda k, c: sum(1 for x in A.values() for y in [x.get(iso(k))] if y and len(y) > c and y[c] is not None); inainte = {k: (n(k, 4), n(k, 2)) for k in (a, r, i)}
     for k in (a, r, i):
         c = t = 0
