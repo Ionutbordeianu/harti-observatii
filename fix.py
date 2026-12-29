@@ -376,6 +376,9 @@ def schimburi(D, B, P, mod, a, u, sh):
     def stare(nume, din): d = os.path.abspath(nume); shutil.rmtree(d, ignore_errors=True); os.makedirs(d + "/radar_cache"); shutil.copytree(din + RP, d + RP); shutil.copy(din + "/arhiva_orara.json", d); return d
     ST = "import schimb,sys; schimb.stage(sys.argv[1])"; AP = "import schimb,sys; print('PRELUAT' if schimb.apply_products(sys.argv[1]) else 'NEPRELUAT')"
     RAD = "import sys,numpy as np,radar_galati as g\ng.RES=sys.argv[1]\nfor h in sys.argv[2:]: print(g.adjust_hour_1km(np.ones(g.GLAT.shape,np.float32),h)[1])"
+    # ce folosește radarul la o oră: „baza” (analiza orară de bază), „wis2” (analiza WIS2 separată, făcută din perechile ei) sau „nimic”
+    CE_F = "import sys,os,numpy as np,radar_galati as g\ng.RES=sys.argv[1]\nfor h in sys.argv[2:]:\n p=os.path.basename(g.wis2.cale_ora(g.RES,h)); m=g.adjust_hour_1km(np.ones(g.GLAT.shape,np.float32),h)[1]; print('nimic' if m is None else 'wis2' if p.startswith('wis2_') else 'baza')"
+    fol = lambda d, *o: (lambda x: x.stdout.split() if x.returncode == 0 else [x.stderr[-300:]])(py(CE_F, d + RP, *o)); are_b = lambda d, h: os.path.exists(d + RP + "/ora_%s.npz" % h); are_w = lambda d, h: mod != "oprit" and os.path.exists(d + RP + "/wis2_ora_%s.npz" % h); astept = lambda d, h, act: "wis2" if are_w(d, h) else "baza" if act else "nimic"
     C = car(D["ramura"]); pr = "WIS2 %s, schimb: " % mod; ore = (a, u); mut = lambda x, y: (shutil.rmtree(y + "/_produse", ignore_errors=True), shutil.move(x + "/_produse", y + "/_produse"))
     # 1. set abandonat cu singurul exemplar
     for nume, marc in (("expirat", "%.0f" % (time.time() - 7 * 3600)), ("fără marcaj", None), ("marcaj corupt", "x")):
@@ -393,10 +396,11 @@ r,p,ora,m,rev=Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[3],sys.argv[4],sys.ar
 f=[x for x in (r/'carantina').glob('ora_'+ora+'_*.json')][0]; j=json.loads(f.read_text()); j['mutat']=m; j['id']=m; f.write_text(json.dumps(j))
 if rev!='-': shutil.copy(p/('ora_'+ora+'.npz'),r); (r/'revalidari.json').write_text(json.dumps({ora:{'sha256':j['sha256'],'la':rev,'generatie':schimb.ore_invalidate(r)[ora][1]}}))"""
     for nume, vs, vb, activ in (("invalidarea nouă este în stare", ("2026-12-29T10:00:00Z", "2026-12-29T11:00:00Z"), ("2026-12-29T12:00:00Z", "-"), False), ("invalidarea nouă este în set", ("2026-12-29T12:00:00Z", "-"), ("2026-12-29T10:00:00Z", "2026-12-29T11:00:00Z"), False), ("revalidare după ultima invalidare", ("2026-12-29T12:00:00Z", "2026-12-29T13:00:00Z"), ("2026-12-29T10:00:00Z", "-"), True)):
-        s, b = stare("S1", D["ramura"]), stare("S2", D["ramura"]); e = [py(CE, d + RP, P + RP, a, *v_) for d, v_ in ((s, vs), (b, vb))]; py(ST, s); mut(s, b); y = py(AP, b); z = py(RAD, b + RP, a); ok = z.returncode == 0 and (z.stdout.strip() != "None") == activ
-        v(pr + "%s: radarul %s analiza orei %s" % (nume, "folosește" if activ else "nu folosește", a), ok and not any(q.returncode for q in e) and "NEPRELUAT" not in y.stdout and set(x[:-5] for x in C if x.endswith(".json")) <= set(car(b)), (y.stdout + y.stderr + z.stdout + z.stderr + "".join(q.stderr for q in e))[-300:])
-    # 4. readusă la cerere: rămâne activă și după un schimb
-    x = py("import obs_harti as o,sys; o.RES_DIR=sys.argv[1]; o.restaureaza_analiza(sys.argv[2])", b + RP, a); py(ST, b); s = stare("S1", D["ramura"]); mut(b, s); y = py(AP, s); z = py(RAD, s + RP, *ore); v(pr + "analiza readusă la cerere rămâne activă după schimb, cealaltă nu", x.returncode == 0 and z.stdout.split()[0] != "None" and z.stdout.split()[1] == "None" and sh(s + RP + "/ora_%s.npz" % a) == sh(P + RP + "/ora_%s.npz" % a), (x.stderr + y.stdout + z.stdout)[-300:])
+        s, b = stare("S1", D["ramura"]), stare("S2", D["ramura"]); e = [py(CE, d + RP, P + RP, a, *v_) for d, v_ in ((s, vs), (b, vb))]; py(ST, s); mut(s, b); y = py(AP, b); z = fol(b, a); ok = are_b(b, a) == activ and z == [astept(b, a, activ)]
+        v(pr + "%s: analiza de bază a orei %s %s; radarul folosește: %s" % (nume, a, "este activă" if activ else "nu este activă", z), ok and not any(q.returncode for q in e) and "NEPRELUAT" not in y.stdout and set(x[:-5] for x in C if x.endswith(".json")) <= set(car(b)), (y.stdout + y.stderr + "".join(q.stderr for q in e))[-300:])
+    # 4. readusă la cerere: rămâne activă și după un schimb; se pornește din starea ramurii, unde ambele ore sunt numai în carantină
+    b = stare("S2", D["ramura"]); v(pr + "înainte de readucere nicio analiză de bază a celor două ore nu este activă", not are_b(b, a) and not are_b(b, u))
+    x = py("import obs_harti as o,sys; o.RES_DIR=sys.argv[1]; o.restaureaza_analiza(sys.argv[2])", b + RP, a); py(ST, b); s = stare("S1", D["ramura"]); mut(b, s); y = py(AP, s); z = fol(s, *ore); v(pr + "analiza readusă la cerere rămâne activă după schimb, cealaltă nu; radarul folosește: %s" % z, x.returncode == 0 and are_b(s, a) and not are_b(s, u) and z == [astept(s, a, True), astept(s, u, False)] and sh(s + RP + "/ora_%s.npz" % a) == sh(P + RP + "/ora_%s.npz" % a), (x.stderr + y.stdout)[-300:])
 
 
 def doisprezece(M, B, S):
