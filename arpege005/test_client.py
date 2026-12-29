@@ -31,5 +31,11 @@ class T(unittest.TestCase):
         n = []
         def d(r, timeout): n.append(1); raise urllib.error.HTTPError(r.full_url, 429 if len(n) < 2 else 401, "x", {}, io.BytesIO(b"no"))
         C = self.f(deschide=d); self.assertEqual(C.cere(c.S005, "X")[0], 401); self.assertEqual(len(n), 2); self.assertEqual(self.somn, [61])
+    def test_monitor(self):
+        import monitor as m
+        I = lambda z, n: ["P%d___2026-12-%sZ" % (k, z) for k in range(n)]; st = {}
+        self.assertEqual(m.pas(st, I("29T00.00.00", 5), "a"), []); self.assertFalse(st["2026-12-29T00.00.00Z"]["masurat"])                     # exista deja: fără latență
+        self.assertEqual(m.pas(st, I("29T00.00.00", 5) + I("29T06.00.00", 3), "b"), []); r = st["2026-12-29T06.00.00Z"]; self.assertEqual((r["vazut"], r["complet"]), ("b", None))
+        self.assertEqual(m.pas(st, I("29T00.00.00", 5) + I("29T06.00.00", 5), "c"), ["2026-12-29T06.00.00Z"]); self.assertEqual((r["vazut"], r["complet"]), ("b", "c")); self.assertEqual(m.pas(st, I("29T06.00.00", 5), "d"), [])
     def test_redirect(self): self.assertIsNone(c.FaraRedirect().redirect_request(None, None, 302, "", {}, "https://alt.example/"))
 unittest.main() if __name__ == "__main__" else None

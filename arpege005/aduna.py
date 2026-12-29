@@ -10,7 +10,7 @@ for s, n in ((S005, "005"), (S01, "01")):
     c, b, _ = C.cere(s, "GetCapabilities", [("language", "eng")])
     if c != 200: P("GetCapabilities", n, "cod", c, b[:200]); sys.exit(2)
     ID[n] = set(re.findall(r"<(?:\w+:)?CoverageId>([^<]+)<", b.decode())); e = sorted(i for i in ID[n] if i.startswith("TOTAL_PRECIPITATION")); P("GetCapabilities", n, len(ID[n]), "identificatori; ploaie", len(e), repr(e[:1]), repr(e[-1:]), "PT1H:", sum(i.endswith("_PT1H") for i in e))
-R = sorted({m[1] for i in ID["005"] if (m := re.search(r"___(\d{4}-[^_]+Z)", i))}); R = R if CARE == "toate" else R[-4:]
+R = sorted({m[1] for i in ID["005"] if (m := re.search(r"___(\d{4}-[^_]+Z)", i))}); R = R if CARE == "toate" else [CARE[4:]] if CARE.startswith("una:") else R[-4:]
 def ia(n, z, v, h, inc=3):
     nume, per, nv = V[v]; i = (nume or CAPE[n]) + "___" + z + per; f = "%s/%s_%s_%s_%02d.grib2" % (D, z[:13].replace("-", ""), n, v, h)
     if i not in ID[n] and not os.environ.get("CERE_ORICUM"): return "absent"
