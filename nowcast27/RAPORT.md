@@ -208,3 +208,5 @@ Rularea 52618397075, `ablatie_radar.py`. A = dBZ, V, ZDR, KDP, RhoHV; B = dBZ ș
 4. Primul test: referința, S-PROG, LINDA, STEPS și ANVIL, la +15…+180.
 5. Fulgerele pe toată vara; vârful norilor pe episoade.
 6. ALARO-4 ANM: păstrarea zilnică a decupajului de 400 km, cu ora reală a scrierii; aportul în referință, prin scoatere.
+
+**De adăugat la întrebările pentru ANM, 11 ianuarie:** există o arhivă istorică de volume radar cu dublă polarizare (ZDR, KDP, RhoHV) pentru vara 2026 și în ce condiții de acces? Este altă întrebare decât arhiva de prognoze numerice, pe care ANM a spus că nu o publică.
