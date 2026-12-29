@@ -21,13 +21,18 @@ jobs:
         shell: cmd
         run: |
           xcopy /E /I /Q colector-anm "D:\proba colector" >nul
+          setlocal
           set "PATH=C:\Windows\System32" & set "LocalAppData=D:\nimic" & set "ProgramFiles=D:\nimic" & call "D:\proba colector\PORNESTE_COLECTOR.cmd"
           echo CA^| fara Python, cod %errorlevel%
+          endlocal
           call "D:\proba colector\PORNESTE_COLECTOR.cmd" --buget-gb 31
           echo CA^| buget peste limita, cod %errorlevel%
           call "D:\proba colector\PORNESTE_COLECTOR.cmd" --liber-gb 9999
           echo CA^| fara loc, cod %errorlevel%
           exit /b 0
+      - name: Cat castiga compresia fara pierderi
+        shell: cmd
+        run: python colector-anm\masoara_compresia.py
       - name: Date ANM reale, buget mic
         shell: cmd
         env: {COLECTOR_PROBA: '1'}
@@ -50,9 +55,11 @@ jobs:
           schtasks /Query /TN "Colector ANM Open Data" /FO LIST /V | findstr /C:"Task To Run" /C:"Run As" /C:"Repeat: Every" /C:"Power"
           schtasks /Run /TN "Colector ANM Open Data"
           ping -n 150 127.0.0.1 >nul
+          tasklist /FI "IMAGENAME eq pythonw.exe"
           schtasks /Query /TN "Colector ANM Open Data" /FO LIST /V | findstr /C:"Last Result" /C:"Status"
           type "D:\Meteo_Arhiva\sarcina\rapoarte\jurnal_*.txt"
           call "D:\proba colector\OPRESTE.cmd"
           schtasks /Query /TN "Colector ANM Open Data"
           echo CA^| sarcina scoasa, cod %errorlevel%
           exit /b 0
+# lansator separat

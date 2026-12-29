@@ -11,7 +11,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - run: git clone -q --depth 1 -b gh-pages https://github.com/Ionutbordeianu/harti-meteo gh && python3 -u nowcast27/pereche_alaro.py gh pereche
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy eccodes eccodeslib
+      - run: git clone -q --depth 1 -b gh-pages https://github.com/Ionutbordeianu/harti-meteo gh && python -u nowcast27/pereche_alaro.py gh pereche
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: nowcast27_alaro_pereche, path: pereche, retention-days: 90}
+        with: {name: nowcast27_alaro_pereche, path: pereche, retention-days: 90, compression-level: 0}
+# octetii nativi
