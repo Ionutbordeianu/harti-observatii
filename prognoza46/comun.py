@@ -1,8 +1,8 @@
 """Funcții comune: descărcare cu reîncercare, fereastra OPERA, calendarul experimentului. Fără scriere în producție."""
-import datetime as dt, time, urllib.request, urllib.error
+import datetime as dt, os, time, urllib.request, urllib.error
 import numpy as np
 UTC = dt.timezone.utc
-ZI0, ZI1 = dt.date(2026, 9, 26), dt.date(2026, 11, 11)      # prima / ultima zi de emitere (arhiva OPERA se oprește pe 11.11)
+ZI0, ZI1 = (dt.date.fromisoformat(os.environ.get(k, z)) for k, z in (("P46_ZI0", "2026-09-26"), ("P46_ZI1", "2026-11-11")))      # prima / ultima zi de emitere (arhiva OPERA se oprește pe 11.11)
 PAS_EMITERE = 3                                             # ore între emiteri: 00, 03, … 21 UTC
 OP = "https://s3.waw3-1.cloudferro.com/openradar-archive/"
 PROJ = "+proj=laea +lat_0=55.0 +lon_0=10.0 +x_0=1950000.0 +y_0=-2100000.0 +units=m +ellps=WGS84"

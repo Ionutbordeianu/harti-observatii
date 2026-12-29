@@ -1,0 +1,29 @@
+name: Prognoza 4–6 h, radarul din iulie–septembrie (experimental)
+on:
+  push:
+    branches: [prognoza-4-6h]
+    paths: [.github/workflows/prognoza46_vara.yml]
+permissions: {contents: read}
+jobs:
+  date:
+    runs-on: ubuntu-latest
+    env: {P46_ZI0: '2026-07-01', P46_ZI1: '2026-09-30'}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        t: [radar 0 6, radar 1 6, radar 2 6, radar 3 6, radar 4 6, radar 5 6]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy h5py pyproj tifffile imagecodecs omfiles fsspec s3fs
+      - id: r
+        run: |
+          set -- ${{ matrix.t }}; echo "n=$(echo "${{ matrix.t }}" | tr ' ' '_')" >> $GITHUB_OUTPUT
+          cd prognoza46; python -u aduna_$1.py ${@:2} ../date; du -sh ../date
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'p46_vara_${{ steps.r.outputs.n || strategy.job-index }}', path: date, retention-days: 90, compression-level: 0}
