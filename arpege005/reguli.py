@@ -1,7 +1,8 @@
 """Regulile din PROTOCOL.md: alegerea rulării la ora emiterii, cazurile comune, episoadele, verdictul. Funcții pure; niciun fișier, nicio rețea."""
-import collections, datetime as dt
+import datetime as dt, os, sys
 import numpy as np
-H = dt.timedelta(hours=1); TERMENE = (4, 5, 6); DOMENII = ("romania", "galati"); ZILE_MIN = 30; PRAG = .5
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import dovada
+H = dt.timedelta(hours=1); TERMENE = (4, 5, 6); DOMENII = ("romania", "galati"); PRAG = .5
 
 
 def alege(t, L, aparut):
@@ -14,45 +15,23 @@ def comune(y, **parti):
     X = {"adevar": y, **parti}; bun = {k: np.isfinite(v) & (np.nan_to_num(v, nan=-1) >= 0) for k, v in X.items()}; k = np.logical_and.reduce(list(bun.values())); return k, {"cazuri": int(k.size), "comune": int(k.sum()), **{"nevalid_" + n: int((~b).sum()) for n, b in bun.items()}}
 
 
-def episoade(zile, ploaie):
-    """numărul blocului pentru fiecare zi: zile consecutive cu ploaie observată = un episod; zile uscate consecutive = alt bloc; un gol în calendar rupe blocul"""
-    o, b = [], -1
-    for i, z in enumerate(zile):
-        if i == 0 or (z - zile[i - 1]).days != 1 or ploaie[i] != ploaie[i - 1]: b += 1
-        o.append(b)
-    return np.array(o)
-
-
 def tabel(y, f, zi, nz, prag=PRAG): o, p = y >= prag, f >= prag; return np.stack([np.bincount(zi[k], minlength=nz) for k in (o & p, o & ~p, ~o & p, ~o & ~p)], 1).astype(float)
 
 
-def scor(x):
-    h, m, f, c = np.moveaxis(np.asarray(x, float), -1, 0); r = (h + m) * (h + f) / np.maximum(h + m + f + c, 1)
-    with np.errstate(all="ignore"): return {"POD": h / (h + m), "FAR": f / (h + f), "CSI": h / (h + m + f), "ETS": (h - r) / (h + m + f - r)}
+def fa_set(zile, zi, y, A, B, C, prag=PRAG):
+    """Set-ul pentru dovada.py. A: produsul de azi al portalului; B: 0,1° oficial (numai pentru cazurile comune); C: 0,05° oficial; NaN sau negativ = lipsă.
+       Serviciul complet: unde C lipsește se dă A, pe toate cazurile cu adevăr și A valide, deci o cădere a sursei noi nu poate scoate din calcul cazurile ei grele"""
+    zi = np.asarray(zi); y, A, B, C = (np.where(np.nan_to_num(np.asarray(x, float), nan=-1) >= 0, x, np.nan).astype(float) for x in (y, A, B, C)); n = len(zile); k = comune(y, A=A, B=B, C=C)[0]; v = np.isfinite(y); s = v & np.isfinite(A); r = np.isnan(C); f = np.where(r, A, C); T = lambda x, m: tabel(y[m], x[m], zi[m], n, prag)
+    return dovada.Set(list(zile), T(A, k), T(C, k), np.bincount(zi[v], minlength=n), T(f, s), T(A, s), np.bincount(zi[s & r], minlength=n))
 
 
-def interval(A, B, bloc, rep=2000, sam=5):
-    """B − A, reeșantionare pereche pe blocuri întregi"""
-    n = int(bloc.max()) + 1; S = lambda T: np.stack([T[bloc == b].sum(0) for b in range(n)]); a, b = S(A), S(B); i = np.random.default_rng(sam).integers(0, n, (rep, n)); x, y = scor(a[i].sum(1)), scor(b[i].sum(1)); return {k: np.nanpercentile(y[k] - x[k], [2.5, 97.5]).tolist() for k in x}
+# fixate pe 29.12.2026, înaintea oricărui scor (B46-6)
+STRATURI = {"0,5 mm": (.5, dovada.Cerinte(zile=30), {"POD": 0, "FA": 0, "CSI": ">0", "ETS": ">0"}),
+            "2,5 mm": (2.5, dovada.Cerinte(zile=30, episoade_umede=8, evenimente=100, umed=.001), {"POD": 0, "FA": 0})}
+CERUTE = [(d, s, L) for d in DOMENII for s in STRATURI for L in TERMENE]
+CELELALTE = tuple("%s +%d h" % (c, L) for c in ("t2m", "vant 10 m", "rafala", "umezeala") for L in TERMENE)
 
 
-def verdict(T, zile, bloc, intens=None):
-    """T[(domeniu, termen)] = (tabelul A, tabelul C) pe zile, la 0,5 mm; intens: la fel, la 2,5 mm"""
-    n = [] if len(zile) >= ZILE_MIN else ["numai %d zile din %d" % (len(zile), ZILE_MIN)]
-    for d in DOMENII:
-        for L in TERMENE:
-            q = "%s +%d h: " % (d, L)
-            if (d, L) not in T: n.append(q + "nemăsurat"); continue
-            A, C = T[d, L]
-            if not (np.array_equal(A[:, 0] + A[:, 1], C[:, 0] + C[:, 1]) and np.array_equal(A.sum(1), C.sum(1))): n.append(q + "alte cazuri la cele două părți"); continue
-            a, c = scor(A.sum(0)), scor(C.sum(0)); i = interval(A, C, bloc)
-            if not (A[:, 0] + A[:, 1]).sum(): n.append(q + "fără ploaie observată"); continue
-            if C[:, 2].sum() > A[:, 2].sum(): n.append(q + "alarme false în plus")
-            if c["POD"] < a["POD"]: n.append(q + "POD scade")
-            for k in ("CSI", "ETS"):
-                if not i[k][0] > 0: n.append(q + k + " fără câștig demonstrat")
-            if intens is None or (d, L) not in intens: n.append(q + "≥ 2,5 mm nemăsurat")
-            else:
-                x, y = (scor(z.sum(0)) for z in intens[d, L])
-                if not (y["POD"] >= x["POD"] and intens[d, L][1][:, 2].sum() <= intens[d, L][0][:, 2].sum()): n.append(q + "regresie la ≥ 2,5 mm")
-    return not n, n
+def verdict(seturi, calendar, celelalte):
+    """seturi {(domeniu, strat, termen): Set}; calendar: zilele perioadei fixate; celelalte {mărime și termen: cu cât crește eroarea medie absolută față de A}, numeric, cel mult 0"""
+    c = celelalte or {}; return dovada.verdict(seturi, CERUTE, calendar, {k: STRATURI[k[1]][1] for k in CERUTE}, {k: STRATURI[k[1]][2] for k in CERUTE}, {k: c.get(k) for k in CELELALTE}, 0)
