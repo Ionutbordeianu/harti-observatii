@@ -47,4 +47,4 @@ jobs:
       - run: |
           mkdir _stare; for x in data arhiva_orara.json rezultate_precipitatii radar_cache qpe; do if [ -e "$x" ]; then cp -r "$x" _stare/; fi; done
           if [ -e _produse ]; then mv _produse _stare/_produse; python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"; fi
-          python _proba/zilnic.py
+          python _proba/diag_ore.py
