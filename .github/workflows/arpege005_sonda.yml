@@ -1,0 +1,23 @@
+name: ARPEGE 0,05°, sondarea serviciului (probă)
+on:
+  push:
+    branches: [arpege-005-test]
+    paths: [.github/workflows/arpege005_sonda.yml]
+permissions: {contents: read}
+concurrency: {group: arpege005-api, cancel-in-progress: false}
+jobs:
+  sonda:
+    if: github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python3 arpege005/test_client.py
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}"}
+        run: python3 -u arpege005/sonda.py date
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_sonda, path: date, retention-days: 30, if-no-files-found: ignore}
