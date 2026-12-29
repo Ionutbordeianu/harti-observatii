@@ -20,3 +20,4 @@ jobs:
           git clone -q https://github.com/Ionutbordeianu/harti-meteo.git /tmp/hm && git -C /tmp/hm checkout -q 0b734141829761b52a9123d909b97fa927f7f440
           gh run download 52535409739 -R $GITHUB_REPOSITORY -n nowcast27_alaro_pereche -D /tmp/per; ls /tmp/per
           PYTHONPATH=. python -u -W ignore nowcast27/fidelitate_alaro.py /tmp/hm /tmp/per ${{ matrix.rulare }}
+# 2
