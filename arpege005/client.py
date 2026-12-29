@@ -4,7 +4,7 @@ import base64, collections, json, os, threading, time, urllib.error, urllib.pars
 GAZDA = "public-api.meteofrance.fr"
 BAZA = "https://" + GAZDA + "/public/arpege/1.0/wcs/%s/%s"
 S005, S01 = "MF-NWP-GLOBAL-ARPEGE-005-EURAT-WCS", "MF-NWP-GLOBAL-ARPEGE-01-EUROPE-WCS"
-PE_MINUT = 60                                        # limita Météo-France: 100 de cereri pe minut
+PE_MINUT = 80                                        # limita Météo-France: 100 de cereri pe minut
 
 
 class FaraRedirect(urllib.request.HTTPRedirectHandler):
