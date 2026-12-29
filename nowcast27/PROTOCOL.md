@@ -90,4 +90,4 @@ Fixat înaintea tabelelor noi pe termene și domenii. Rezultatele vechi din `ala
 2. **Serviciul complet:** pe tot domeniul cu adevăr valid, cu referința operațională pusă unde varianta lipsește, cel mult 5 % din pixeli. Nici acolo nu cresc alarmele false și nu scade POD.
 3. **Obiecte:** 8 vecini, cel puțin 4 pixeli la ambele părți, potrivire unu la unu, margini la cel mult 5 km, centre la cel mult 20 km, raportul ariilor cel puțin 0,25. Se dau și divizările și unirile.
 4. **Dovada minimă pe strat și termen:** 60 de zile, 10 episoade cu ploaie, 5 uscate, 200 de evenimente. Sub ele: neconcludent.
-5. **Disponibilitatea ALARO-4:** `Last-Modified` este ora scrierii, nu prima disponibilitate. În simulări se folosește prima recepție demonstrată a colectorului; pentru rulările vechi, republicate, ora conservatoare +13,0 h.
+5. **Disponibilitatea ALARO-4:** `Last-Modified` este ora scrierii, nu prima disponibilitate. În simulări se folosește prima recepție demonstrată a colectorului; pentru rulările vechi, republicate, ora conservatoare +13,25 h (maximul observat, +12,8 h, plus 15 minute, rotunjit în sus).
