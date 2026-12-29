@@ -345,7 +345,7 @@ class AnalizaInvechita(unittest.TestCase):
         q = r / "rezultate_precipitatii"; n = "ora_2026122412_%s.npz" % sha[:12]; (q / "carantina").mkdir(exist_ok=True); activ = True
         for k, (ce, ora) in enumerate(evenimente):
             if ce == "inv":
-                (q / "carantina" / n).write_bytes(self.activ); (q / "carantina" / (n + ".json")).write_text(json.dumps({"ora": "2026122412", "sha256": sha, "mutat": "2026-12-24T%sZ" % ora, "id": "%s%d" % (r.name, k)})); activ = False
+                (q / "carantina" / n).write_bytes(self.activ); (q / "carantina" / (n + ".json")).write_text(json.dumps({"ora": "2026122412", "sha256": sha, "mutat": "2026-12-24T%sZ" % ora, "id": "%s%d" % (r.name.replace("z", "a"), k)})); activ = False
             else:
                 inv = schimb.ore_invalidate(q)["2026122412"]; (q / "revalidari.json").write_text(json.dumps({"2026122412": {"sha256": sha, "la": "2026-12-24T%sZ" % ora, "generatie": inv[1]}})); activ = True
         if activ:
@@ -370,7 +370,7 @@ class AnalizaInvechita(unittest.TestCase):
                 a, b = self.ramura_inv(self.radacina(d + "/a", False), sha, nou), self.ramura_inv(self.radacina(d + "/b", False), sha, stare); t = time.time(); f = b / "rezultate_precipitatii" / "ora_2026122412.npz"; self.assertTrue(self.preda(a, b, t)); inv = schimb.ore_invalidate(b / "rezultate_precipitatii")["2026122412"]
                 self.assertEqual(inv[0].strftime("%H:%M:%S"), ultima); rv = json.loads((b / "rezultate_precipitatii" / "revalidari.json").read_text()).get("2026122412") if (b / "rezultate_precipitatii" / "revalidari.json").exists() else None; dreapta = bool(rv) and rv["generatie"] == inv[1] and schimb._moment(rv["la"]) > inv[0]
                 self.assertEqual(f.exists(), dreapta, "activă numai cu dovada ultimei invalidări"); self.assertEqual(f.exists(), activa, nume); self.assertIn(self.activ, self.fisiere(b).values() if not f.exists() else [self.activ])
-                # setul întârziat vine încă o dată, iar starea trece mai departe: nimic nu se schimbă
+                # același set întârziat (z = a, cu aceleași fișe) vine încă o dată, iar starea trece mai departe: nimic nu se schimbă
                 z = self.ramura_inv(self.radacina(d + "/z", False), sha, nou); self.preda(z, b, t + 60); self.assertLessEqual(inv[0], schimb.ore_invalidate(b / "rezultate_precipitatii")["2026122412"][0]); self.assertEqual(f.exists(), dreapta)
 
     def test_confirmarea_verifica_ordinea(self):
