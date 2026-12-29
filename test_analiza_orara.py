@@ -332,11 +332,55 @@ class AnalizaInvechita(unittest.TestCase):
                             z = c / "rezultate_precipitatii" / "ora_2026122412.npz"; z.unlink(missing_ok=True); self.assertEqual(open(o.restaureaza_analiza("2026122412"), "rb").read(), C[n]); self.assertEqual(o.curata_carantina(), []); self.assertEqual(self.fisiere(c), F)
 
     def test_doua_fise_bune(self):
-        """aceeași analiză mutată de două ori: ambele fișe sunt valabile, rămâne cea din setul nou, fără exemplare alăturate"""
+        """aceeași analiză mutată de două ori: rămâne invalidarea mai recentă, oricare parte ar avea-o; fișa cealaltă se păstrează alături și nu se adună"""
         self.sterge(self.r(11)); n = self.car()[0]; f = n + ".json"
+        for unde in ("nou", "vechi"):
+            for alta, castiga in (("2020-01-01T00:00:00Z", "cealaltă"), ("2030-01-01T00:00:00Z", "schimbată")):
+                with self.subTest(unde=unde, alta=alta), tempfile.TemporaryDirectory() as d:
+                    a, b = self.radacina(d + "/a", True), self.radacina(d + "/b", True); q = (a if unde == "nou" else b) / "rezultate_precipitatii" / "carantina" / f; v = q.read_bytes(); q.write_text(json.dumps(dict(json.loads(v), mutat=alta))); r = q.read_bytes(); t = time.time()
+                    self.assertTrue(self.preda(a, b, t)); F = self.fisiere(b); self.assertEqual(F[f], r if castiga == "schimbată" else v); self.assertEqual(len(F), 3); self.assertEqual({F[x] for x in F if ".anterior_" in x}, {v if castiga == "schimbată" else r}); c = self.radacina(d + "/c", True); self.assertTrue(self.preda(b, c, t + 60)); self.assertEqual(self.fisiere(c), F)
+
+    def ramura_inv(self, r, sha, evenimente):
+        """starea unei ramuri: șir de ("inv", oră) și ("rev", oră) pentru aceeași analiză; revalidarea se leagă de invalidarea cunoscută de ramură atunci"""
+        q = r / "rezultate_precipitatii"; n = "ora_2026122412_%s.npz" % sha[:12]; (q / "carantina").mkdir(exist_ok=True); activ = True
+        for k, (ce, ora) in enumerate(evenimente):
+            if ce == "inv":
+                (q / "carantina" / n).write_bytes(self.activ); (q / "carantina" / (n + ".json")).write_text(json.dumps({"ora": "2026122412", "sha256": sha, "mutat": "2026-12-24T%sZ" % ora, "id": "%s%d" % (r.name, k)})); activ = False
+            else:
+                inv = schimb.ore_invalidate(q)["2026122412"]; (q / "revalidari.json").write_text(json.dumps({"2026122412": {"sha256": sha, "la": "2026-12-24T%sZ" % ora, "generatie": inv[1]}})); activ = True
+        if activ:
+            (q / "ora_2026122412.npz").write_bytes(self.activ)
+        return r
+
+    def test_ultima_invalidare_nu_regreseaza(self):
+        """B38-5: aceeași analiză, istorii diferite în stare și în setul nou. Este activă la sfârșit numai dacă ultima invalidare din amândouă are o revalidare a ei, strict ulterioară"""
+        self.activ = open(self.p, "rb").read(); sha = hashlib.sha256(self.activ).hexdigest()
+        I, V = (lambda x: ("inv", x)), (lambda x: ("rev", x)); C = {
+            "contraexemplul auditului": ([I("12:00:00")], [I("10:00:00"), V("11:00:00")], False, "12:00:00"),
+            "ordinea inversă: setul are invalidarea nouă": ([I("10:00:00"), V("11:00:00")], [I("12:00:00")], False, "12:00:00"),
+            "revalidare după ultima invalidare, în set": ([I("10:00:00")], [I("12:00:00"), V("13:00:00")], True, "12:00:00"),
+            "revalidare mai târzie, dar a invalidării vechi": ([I("12:00:00")], [I("10:00:00"), V("13:00:00")], False, "12:00:00"),
+            "două invalidări, revalidare între ele": ([I("10:00:00"), V("11:00:00"), I("12:00:00")], [I("10:00:00"), V("11:00:00")], False, "12:00:00"),
+            "două invalidări, apoi revalidare; setul este vechi": ([I("10:00:00"), I("12:00:00"), V("13:00:00")], [I("10:00:00"), V("11:00:00")], True, "12:00:00"),
+            "aceeași secundă, invalidări diferite": ([I("12:00:00")], [I("12:00:00"), V("12:00:01")], False, "12:00:00"),
+            "revalidare în aceeași secundă cu invalidarea": ([], [I("12:00:00"), V("12:00:00")], False, "12:00:00"),
+            "set care nu știe de invalidare": ([I("12:00:00")], [], False, "12:00:00")}
+        for nume, (stare, nou, activa, ultima) in C.items():
+            with self.subTest(nume), tempfile.TemporaryDirectory() as d:
+                a, b = self.ramura_inv(self.radacina(d + "/a", False), sha, nou), self.ramura_inv(self.radacina(d + "/b", False), sha, stare); t = time.time(); f = b / "rezultate_precipitatii" / "ora_2026122412.npz"; self.assertTrue(self.preda(a, b, t)); inv = schimb.ore_invalidate(b / "rezultate_precipitatii")["2026122412"]
+                self.assertEqual(inv[0].strftime("%H:%M:%S"), ultima); rv = json.loads((b / "rezultate_precipitatii" / "revalidari.json").read_text()).get("2026122412") if (b / "rezultate_precipitatii" / "revalidari.json").exists() else None; dreapta = bool(rv) and rv["generatie"] == inv[1] and schimb._moment(rv["la"]) > inv[0]
+                self.assertEqual(f.exists(), dreapta, "activă numai cu dovada ultimei invalidări"); self.assertEqual(f.exists(), activa, nume); self.assertIn(self.activ, self.fisiere(b).values() if not f.exists() else [self.activ])
+                # setul întârziat vine încă o dată, iar starea trece mai departe: nimic nu se schimbă
+                z = self.ramura_inv(self.radacina(d + "/z", False), sha, nou); self.preda(z, b, t + 60); self.assertLessEqual(inv[0], schimb.ore_invalidate(b / "rezultate_precipitatii")["2026122412"][0]); self.assertEqual(f.exists(), dreapta)
+
+    def test_confirmarea_verifica_ordinea(self):
+        """confirmarea refuză o copie care are toate exemplarele, dar o invalidare mai veche"""
+        self.activ = open(self.p, "rb").read(); sha = hashlib.sha256(self.activ).hexdigest()
         with tempfile.TemporaryDirectory() as d:
-            a, b = self.radacina(d + "/a", True), self.radacina(d + "/b", True); q = a / "rezultate_precipitatii" / "carantina" / f; q.write_text(json.dumps(dict(json.loads(q.read_text()), mutat="2026-12-25T00:00:00Z"))); r = q.read_bytes()
-            self.assertTrue(self.preda(a, b, time.time())); F = self.fisiere(b); self.assertEqual((set(F), F[f]), ({n, f}, r))
+            a, b = (self.ramura_inv(self.radacina(d + "/" + n, False), sha, [("inv", h)]) / "rezultate_precipitatii" for n, h in (("a", "12:00:00"), ("b", "10:00:00"))); n = "ora_2026122412_%s.npz" % sha[:12]; shutil.copy(a / "carantina" / (n + ".json"), b / "carantina" / "copie.json")
+            with self.assertRaisesRegex(OSError, "mai veche"):
+                schimb.confirma_carantina(a, b)
+            schimb.pastreaza_carantina(a, b); schimb.confirma_carantina(a, b)
 
     def test_ambele_nevalabile(self):
         """nicio parte nu are fișă valabilă: rămân ambele perechi, restaurarea refuză"""

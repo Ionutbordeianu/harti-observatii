@@ -1393,7 +1393,7 @@ def carantina(p, ora, detalii):
     with open(p, "rb") as fh:
         b = fh.read()
     sha = hashlib.sha256(b).hexdigest(); d = os.path.join(RES_DIR, "carantina"); os.makedirs(d, exist_ok=True); q = os.path.join(d, "ora_%s_%s.npz" % (ora, sha[:12]))
-    j = {"ora": ora, "sha256": sha, "mutat": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), **detalii}
+    j = {"ora": ora, "sha256": sha, "mutat": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "id": os.urandom(8).hex(), **detalii}      # id: două invalidări în aceeași secundă rămân distincte
     try:
         fisa_carantina(q)                                  # același conținut este deja aici (după o restaurare): se scrie numai fișa nouă
     except (ValueError, OSError):
