@@ -7,7 +7,8 @@ Ramură separată, `arpege-005-test`. Portalul, `main`, ponderile și evaluarea 
 - **Tehnic, serviciul funcționează:** grilă reală de 0,05°, România și Galați acoperite, termene orare până la +48 h.
 - **Ploaia la 0,1° este aceeași prognoză, luată din două în două puncte.** În cele 216 câmpuri comparate, punctele comune diferă cu cel mult 0,0095 mm. Varianta de 0,05° adaugă numai punctele dintre ele.
 - **Nu se vede un câștig la +4, +5, +6 h.** Eșantionul este însă foarte mic; nu este o validare.
-- **Monitorizarea de 72 h nu a început:** secretul conține un token OAuth2 de circa o oră, nu o cheie permanentă.
+- **Produsul din portal este chiar ARPEGE 0,1° oficial**, luat prin Open-Meteo (secțiunea 6).
+- **Monitorizarea de 72 h a pornit** pe 29.12.2026, 11:22 UTC (rularea 52509974784). Rezultatele se adaugă la final.
 
 ## 1. Autentificarea
 
@@ -18,7 +19,7 @@ Ramură separată, `arpege-005-test`. Portalul, `main`, ponderile și evaluarea 
 |secretul, în antetul `apikey`|401, cod 900901|
 |secretul, în `Authorization: Bearer`|**200**|
 
-Secretul are formă de JWT, fără lista API-urilor abonate, și expiră în mai puțin de o zi (rularea 52499617903). Portalul oferă și chei „API Key”, cu valabilitate aleasă; ele merg în antetul `apikey`. Clientul le recunoaște pe amândouă. Documentația oficială a portalului nu a putut fi citită automat; mecanismul a fost verificat direct pe serviciu.
+La 29.12.2026, 11:09 UTC, proprietarul a înlocuit tokenul cu o cheie „API Key” (rularea 52507782330): în antetul `apikey` răspunsul este 200, ca `Bearer` este 401. Cheia **expiră după 10 zile**, pe 8 ianuarie: ajunge pentru 72 h, nu și pentru validarea de 30 de zile.
 
 **Protecția cheii:** o vede un singur pas, care folosește numai biblioteca standard Python; pleacă numai către `public-api.meteofrance.fr`, într-un antet, niciodată în adresă; redirecționările sunt refuzate; răspunsurile se verifică înainte de scriere. Decodarea și comparația sunt în joburi fără cheie. Jurnalele celor cinci rulări au fost căutate: niciun fragment de cheie. Setările mediului `arpege-test` (ramurile permise) nu au putut fi citite de aici; proprietarul trebuie să verifice că este permisă numai `arpege-005-test`.
 
@@ -48,7 +49,7 @@ Domeniul 0,05° este dedus din pas și numărul de puncte; colțurile din Descri
 |Presiune la nivelul mării|da|da||
 |Nebulozitate totală și pe etaje|da|da||
 |CAPE|`CAPE_MAX`|`CAPE`|**nu sunt aceeași mărime**; nu se compară direct|
-|CIN|da|da||
+|CIN|în listă|în listă|în câmpul citit are peste tot −1100, adică marcaj, nu valoare: **nefolosibil**|
 |Tipul precipitațiilor|la 60 min|la 60 min||
 |Niveluri de presiune|numai temperatura pseudoadiabatică|da|pentru vânt și umezeală în altitudine rămâne necesar 0,1°|
 
@@ -66,7 +67,9 @@ Deci 0,05° nu poate înlocui singur 0,1° dacă sunt necesare câmpuri în alti
 
 La ploaie, punctele noi conțin puțină informație peste o simplă interpolare. La temperatură și vânt, unele puncte comune diferă local; cauza nu este stabilită.
 
-## 5. Scoruri, numai orientative
+## 5. Scoruri vechi, numai exploratorii
+
+Pe termenul de la începutul rulării, nu pe ora emiterii. Nu se folosesc la decizie; regulile noi sunt în `PROTOCOL.md`.
 
 Aceleași 18 rulări (25–29.12), aceleași ore. Termenul este de la începutul rulării. Pluviometrele EUMETNET lipsesc 24–28.12, deci sunt numai 3–4 rulări pe termen; radarul orar ANM are 8–9. La ≥ 0,5 mm:
 
@@ -83,15 +86,35 @@ Toate intervalele de 95 % pentru diferența de POD includ zero sau îl ating. La
 
 **Ce înseamnă +4…+6 h în practică:** rularea de la 06 UTC era încă incompletă la 10:20 UTC (208 din 219 acoperiri). Pentru o prognoză emisă acum, +4…+6 h cer deci termene ARPEGE mai mari, de circa +8…+17 h. Validarea se va face pe ora emiterii, nu pe începutul rulării.
 
-## 6. Limite și probleme
+## 6. Ce folosește portalul de fapt (rularea 52513480160)
 
-- Între 8 și 13 % dintre cereri nu au primit răspuns la prima încercare; aproape toate au reușit la reluare. Au rămas două câmpuri CAPE la 0,05° și unul la 0,1°.
-- O colectare (52500405743) a marcat greșit toate câmpurile de 0,05° drept absente. Cauza nu este stabilită; câmpurile au fost luate în rularea următoare, iar aceasta le arată în listă.
-- Portalul ia ARPEGE 0,1° prin Open-Meteo, cu corecție de altitudine. Identitatea cu fișierele oficiale de 0,1° nu a fost încă verificată.
+Open-Meteo `meteofrance_arpege_europe`, aceleași două rulări (29.12, 00 și 06 UTC), 16 stații, față de fișierele oficiale. În celula pe care Open-Meteo declară că a folosit-o:
 
-## 7. Monitorizarea de 72 h: pregătită, neîncepută
+|Mărime|Diferența maximă față de 0,1° oficial|
+|---|---|
+|Ploaie|0,05 mm|
+|Umiditate|0,5 %|
+|Rafală|0,06 m/s|
+|Presiune|0,05 hPa|
+|Nori|0,5 %|
+|Temperatură, fără altitudine|0,07 °C|
 
-`arpege005/monitor.py` citește listele la 10 minute, măsoară prima apariție și completarea fiecărei rulări, descarcă selecția și notează consumul. Limita proprie este de 80 de cereri pe minut, sub cele 100 permise. Pornește numai după ce secretul conține o cheie „API Key”; altfel se oprește imediat.
+Toate sunt de ordinul rotunjirii. Două deosebiri vin din felul cerut de portal, cu altitudinea stației:
+
+- **Altă celulă.** Open-Meteo alege la munte o celulă vecină, mai apropiată ca altitudine. Ploaia diferă atunci de celula cea mai apropiată cu până la 0,22 mm.
+- **Temperatura este corectată cu altitudinea**, până la 7,7 °C la munte. Înlocuirea trebuie să păstreze această corecție.
+
+**La o eventuală înlocuire:** 0,05° are ploaie orară numai până la +48 h, iar portalul folosește ARPEGE până la +72 h, deci 0,1° rămâne necesar după +48 h. ARPEGE trebuie înlocuit, nu adăugat: ambele rezoluții sunt aceeași prognoză și ar primi pondere dublă. Întoarcerea la Open-Meteo trebuie să fie automată când lipsește cheia, un câmp sau o rulare. În portal, ARPEGE nu intră în motorul radar 0–8 h; apare în meteograme și în evaluare.
+
+## 7. Colectarea și monitorul, după auditul 8183130417
+
+- **Setul cerut este scris explicit** (`cerut.py`): 102 câmpuri pe rulare. Fiecare fișier este verificat: parametru, rulare, interval, statistică, nivel, geometrie, lipsuri, limite. Ce nu trece rămâne lipsă și se cere din nou.
+- **Manifest pe câmp, scriere atomică, SHA-256.** Un set este complet numai când toate cele 102 sunt valide.
+- **Completitudinea listei** se compară cu numele exacte ale celor 219 și 268 de acoperiri (`acoperiri.json`), nu cu rularea precedentă. Toate cele 18 rulări din listă aveau exact aceleași nume. O listă trunchiată este respinsă.
+- **Un singur plafon, 80 de cereri pe minut,** comun proceselor; fluxurile cu cheie au același grup și nu rulează deodată.
+- **31 de teste**, cele mai multe pe un server HTTP real, local: redirecționare, cheie repetată de server, 401, 429, 5xx, întrerupere, fișier corupt, termen lipsă, cazul 5-3-3 din audit.
+- **Proba reală (52508905797):** rularea 00 UTC, 102 din 102. Rularea 06 UTC, 101 din 102, din cauza unei conexiuni refuzate: manifestul spune incomplet, iar jobul iese cu cod 3, cum trebuie. Toate cele 203 câmpuri au valori identice în ecCodes. Cel mult 61 de cereri în 60 s. 25 din 228 de cereri au avut conexiune refuzată.
+- Colectarea veche 52500405743, care declarase greșit 0,05° drept absent, rămâne cu cauza nestabilită. Acum un răspuns trunchiat sau o conexiune refuzată nu mai pot fi luate drept absență.
 
 ## 8. Arhivarea pe D:
 
@@ -108,4 +131,4 @@ Estimări din mărimile reale ale fișierelor. Se recomandă prima variantă. Ar
 - Pluviometre orare fără goluri și radar; praguri 0,1, 0,5, 1 și 2,5 mm; România și Galați (100 km).
 - Înlocuirea se propune numai dacă numărul de alarme false nu crește și CSI crește la fiecare termen, cu interval peste zero. Dată fiind identitatea din punctele comune, un câștig mare la ploaie este puțin probabil.
 
-Reproducere: `python3 arpege005/test_client.py`; fluxurile `arpege005_sonda`, `arpege005_aduna`, `arpege005_compara`.
+Reproducere: `test_client.py`, `test_tehnic.py`, `test_reguli.py`; fluxurile `arpege005_proba`, `arpege005_monitor`, `arpege005_produs`, `arpege005_compara`.

@@ -1,13 +1,15 @@
 """Pas fără cheie. ARPEGE 0,05° față de 0,1°: aceleași rulări, aceleași termene, aceleași observații. python compara.py <dosar GRIB>  (starea producției, numai citită, în _stare)
    1. sunt valori noi? (puncte comune; puncte noi față de interpolarea grilei de 0,1°)  2. scoruri la +4, +5, +6 h: pluviometre și radarul orar ANM"""
 import collections, datetime as dt, glob, io, json, os, sys
-import numpy as np, eccodes as ec
-P = lambda *a: print("AC|", *a, flush=True); F = {}
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from cerut import valideaza; from grib import GribGresit
+P = lambda *a: print("AC|", *a, flush=True); F, rele = {}, []
 for p in glob.glob(sys.argv[1] + "/**/*.grib2", recursive=True):
-    r, n, v, h = os.path.basename(p)[:-6].split("_"); i = ec.codes_new_from_message(open(p, "rb").read()); q = lambda k: ec.codes_get(i, k); a = ec.codes_get_values(i).reshape(q("Nj"), q("Ni"))
-    assert "%d%02d" % (q("dataDate"), q("dataTime") // 100) == r.replace("T", "") and int(str(q("stepRange")).split("-")[-1]) == int(h) and abs(q("latitudeOfFirstGridPointInDegrees") - 49) < 1e-6 and abs(q("longitudeOfFirstGridPointInDegrees") - 19) < 1e-6, p
-    if v == "tp": assert str(q("stepRange")) == "%d-%d" % (int(h) - 1, int(h)), p
-    F[v, r.replace("T", ""), int(h), n] = np.clip(a, 0, None) if v == "tp" else a; ec.codes_release(i)
+    r, n, v, h = os.path.basename(p)[:-6].split("_"); z = "%s-%s-%sT%s.00.00Z" % (r[:4], r[4:6], r[6:8], r[9:])
+    try: q = valideaza(open(p, "rb").read(), n, z, v, int(h), valori=True)
+    except GribGresit as x_: rele.append((os.path.basename(p), str(x_))); continue      # nevalid = lipsă; nimic nu se taie la zero
+    F[v, r.replace("T", ""), int(h), n] = np.array(q["valori"]).reshape(q["nj"], q["ni"])
+P("EXPLORATORIU: scorurile de aici sunt pe termenul de la începutul rulării, nu pe ora emiterii, și nu se folosesc la decizie (PROTOCOL.md). Fișiere nevalide:", len(rele), rele[:3])
 R = sorted({k[1] for k in F if k[0] == "tp"}); P("rulări", len(R), R[0], R[-1], "| câmpuri de ploaie 0,05:", sum(k[0] == "tp" and k[3] == "005" for k in F), "0,1:", sum(k[0] == "tp" and k[3] == "01" for k in F))
 la5, lo5 = 49 - .05 * np.arange(121), 19 + .05 * np.arange(241); LO5, LA5 = np.meshgrid(lo5, la5); gal = np.hypot((LO5 - 28.05) * 78.1, (LA5 - 45.43) * 110.6) <= 100
 def bil(b):
