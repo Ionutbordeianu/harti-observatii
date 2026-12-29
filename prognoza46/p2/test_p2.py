@@ -35,6 +35,16 @@ class Cumulul(unittest.TestCase):
         C = np.arange(7.0)[:, None] * np.ones((7, 3)); C[3, 1] = np.nan; C[5:, 2] = 1.0; C[2, 0] = 0.995; P, c = p.orar(C, range(7)); s.assertTrue(np.isnan(P[2, 1]) and np.isnan(P[3, 1])); s.assertTrue(np.isnan(P[4, 2])); s.assertEqual(P[1, 0], 0); s.assertEqual((c["rotunjire"], c["reluare"], c["lipsa"]), (1, 1, 2)); P, c = p.orar(C[[0, 1, 2, 4]], [0, 1, 2, 4]); s.assertTrue(np.isnan(P[2:]).all())
 
 
+class Manifestul(unittest.TestCase):
+    def test_puncte(s):
+        import copy, aduna_puncte2 as q
+        r = T(7, 1, 6); V = q.M["ecmwf_ifs"][1]; t0 = int(r.timestamp()); x = {"hourly_units": {v: q.UN[v] for v in V}, "hourly": {"time": [t0 + 3600 * h for h in range(43)], **{v: [1.0] * 43 for v in V}}}; J = [copy.deepcopy(x) for _ in q.PCT]; J[0]["hourly"]["precipitation"][0] = None; j, m = q.valideaza(copy.deepcopy(J), r, V); s.assertEqual(m["precipitation"]["valide"], 81 * 42); s.assertEqual(m["cape"]["asteptate"], 81 * 43)
+        K = copy.deepcopy(J); K[5]["hourly"]["precipitation"][7] = None; K[6]["hourly"]["precipitation"][8] = -1; j, m = q.valideaza(K, r, V); s.assertEqual((m["precipitation"]["lipsa"], m["precipitation"]["termene_lipsa"], m["precipitation"]["numar_nevalide"]), (1, [7], 1)); s.assertIsNone(j[6]["hourly"]["precipitation"][8], "valoarea nevalidă devine lipsă, nu zero")
+        for strica in (lambda z: z.pop(), lambda z: z[3]["hourly"]["time"].pop(), lambda z: z[2]["hourly_units"].update(precipitation="inch"), lambda z: z[80]["hourly"]["time"].__setitem__(4, 0)):
+            K = copy.deepcopy(J); strica(K)
+            with s.assertRaises(ValueError): q.valideaza(K, r, V)
+
+
 class Ecoul(unittest.TestCase):
     N = 121
     def f(s, v=0.0, q=1.0): return np.full((s.N, s.N), v), np.full((s.N, s.N), q)
