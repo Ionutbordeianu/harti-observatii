@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  SHA_AUDIT: a9e6f5f9bbb6f47941dc3136e270a6c97a452ecb
+  SHA_AUDIT: 143d445dbb4a3af4a10d3b9dfa33ff42f0e38ed6
   SHA_42: 7c218f8907875adf3686962590076e03e06389a7
   SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a
 jobs:
