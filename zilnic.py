@@ -17,15 +17,14 @@ def zilnic(S, pr=lambda *a: print("ZI|", *a)):
         except ValueError: continue
         if np.isfinite(v) and v >= 0: R[a[h.index("wsi")], a[h.index("date")][:10]] = v
     pr("zile:", {d: sum(k[1] == d for k in R) for d in sorted({k[1] for k in R})})
-    F = {}
-    for dec in (-18, -12, 0, 6, 18, 24, 30):
-        e = []
-        for (s, d), v in R.items():
-            z = datetime.strptime(d, "%Y-%m-%d") + timedelta(hours=dec); x = [(S.get(s) or {}).get((z - timedelta(hours=k)).strftime("%Y-%m-%dT%H")) for k in range(24)]
-            if all(r and 5 <= len(r) <= 9 and r[4] is not None for r in x): e.append((sum(r[4] for r in x), v))
-        e = np.array(e)
-        if len(e) > 50 and (e[:, 1] > 1).sum() > 10: F[dec] = abs(e[:, 0] - e[:, 1]).mean(); pr("fereastra de 24 h care se termină la ora %+d față de 00 UTC a datei: cazuri %d, medie orară %.2f, zilnică %.2f, MAE %.3f mm, identice la 0,1 mm: %.0f%%" % (dec, len(e), e[:, 0].mean(), e[:, 1].mean(), F[dec], 100 * (abs(e[:, 0] - e[:, 1]) < .11).mean()))
-    b = min(F, key=F.get); pr("fereastra aleasă:", b, "MAE %.3f" % F[b])
+    # Data D = 06 UTC D – 06 UTC D+1 (verificat și în obs_harti.py). Aici se compară, pe aceleași stații și zile, cu ziua 00–24 UTC și cu 06–06 UTC care se termină în D
+    e = []
+    for (s, d), v in R.items():
+        z = datetime.strptime(d, "%Y-%m-%d"); x = [(S.get(s) or {}).get((z + timedelta(hours=k)).strftime("%Y-%m-%dT%H")) for k in range(-17, 31)]; x = np.array([r[4] if r and 5 <= len(r) <= 9 and r[4] is not None else np.nan for r in x], float)
+        if np.isfinite(x).all(): e.append((v, x[24:].sum(), x[18:42].sum(), x[:24].sum()))
+    e = np.array(e); u = e[(e > .05).any(1)] if len(e) else e
+    if len(u): pr("cazuri cu ploaie în cel puțin o fereastră: %d; MAE față de totalul zilnic: 06–06 după dată %.2f, 00–24 %.2f, 06–06 înainte de dată %.2f mm; zilnic %.2f, orar %.2f / %.2f / %.2f" % (len(u), *[abs(u[:, 0] - u[:, k]).mean() for k in (1, 2, 3)], *u.mean(0)))
+    b = 30
     return {(s, (datetime.strptime(d, "%Y-%m-%d") + timedelta(hours=b)).replace(tzinfo=timezone.utc)): v for (s, d), v in R.items()}
 if __name__ == "__main__":
     zilnic(json.load(open("_stare/arhiva_orara.json")))

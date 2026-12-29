@@ -98,3 +98,4 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {pattern: 'bolam_*', path: _bolam}
       - run: python -u _proba/bolam/compara.py _bolam
+# zilnic

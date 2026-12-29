@@ -51,3 +51,4 @@ jobs:
           git clone -q https://github.com/Ionutbordeianu/harti-meteo.git _meteo && git -C _meteo checkout -q 0b734141829761b52a9123d909b97fa927f7f440
           git clone -q --depth 1 -b gh-pages https://github.com/Ionutbordeianu/harti-meteo.git /tmp/nou; ls /tmp/nou/data
           cp _proba/alaro_etape.py . && python -u alaro_etape.py /tmp/nou ${{ matrix.rulare }}
+# zilnic
