@@ -27,13 +27,14 @@ def lista(baza, pref, delim=""):
         if not tok: return K, F
 OP = "https://s3.waw3-1.cloudferro.com/openradar-archive/"
 def rulari():
-    NIV = (925, 850, 700, 500); V = ["precipitation", "showers", "snowfall", "temperature_2m", "relative_humidity_2m", "pressure_msl", "cloud_cover", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high", "cape", "convective_inhibition", "total_column_integrated_water_vapour", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m"] + ["%s_%dhPa" % (v, l) for v in ("temperature", "relative_humidity", "wind_speed", "wind_direction") for l in NIV] + ["vertical_velocity_%dhPa" % l for l in NIV[1:]]
-    O = {}; un = 0.; cost = max(1, len(V) / 10)
+    COM = ["precipitation", "showers", "cape", "cloud_cover_low", "cloud_cover_mid", "relative_humidity_2m", "wind_speed_10m", "wind_direction_10m"]
+    VM = {"ecmwf_ifs": COM + ["convective_inhibition", "total_column_integrated_water_vapour"], "icon_eu": COM + ["convective_inhibition", "relative_humidity_700hPa"], "chmi_aladin_central_europe_2km": COM + ["relative_humidity_700hPa", "vertical_velocity_700hPa"]}
+    O = {}; un = 0.; cost = 1.
     for m in ALES or ("ecmwf_ifs", "icon_eu", "chmi_aladin_central_europe_2km"):
-        st = collections.Counter(); goale = collections.Counter(); lipsa = []; coord = collections.Counter()
+        V = VM[m]; st = collections.Counter(); goale = collections.Counter(); lipsa = []; coord = collections.Counter()
         for z in zile():
             for h in (0, 6, 12, 18):
-                r = "%sT%02d:00" % (z, h); s, b = ia("https://single-runs-api.open-meteo.com/v1/forecast?latitude=45.43&longitude=28.05&run=%s&hourly=%s&models=%s&forecast_hours=49&cell_selection=nearest&elevation=nan&timezone=GMT&timeformat=unixtime" % (P.quote(r), ",".join(V), m)); un += cost; time.sleep(.55)
+                r = "%sT%02d:00" % (z, h); s, b = ia("https://single-runs-api.open-meteo.com/v1/forecast?latitude=45.43&longitude=28.05&run=%s&hourly=%s&models=%s&forecast_hours=49&cell_selection=nearest&elevation=nan&timezone=GMT&timeformat=unixtime" % (P.quote(r), ",".join(V), m), 25, 6); un += cost; time.sleep(.3)
                 if s != 200: st[s] += 1; lipsa.append((r, s, b[:90].decode("utf8", "replace"))); continue
                 j = json.loads(b); q = j["hourly"]; t0 = int(dt.datetime(z.year, z.month, z.day, h, tzinfo=UTC).timestamp()); p = [x for t, x in zip(q["time"], q["precipitation"]) if 1 <= (t - t0) // 3600 <= 48]; n = sum(x is not None for x in p); coord[(j["latitude"], j["longitude"], j.get("elevation"))] += 1
                 st["complet 48 h" if n == 48 else "parțial" if n else "fără ploaie"] += 1; n == 48 or lipsa.append((r, n)); [goale.update([v]) for v in V if n and not any(x is not None for x in q[v])]; O["%s %s" % (m, r)] = {"time0": q["time"][0], **{v: q[v] for v in V}}
@@ -41,7 +42,7 @@ def rulari():
         json.dump(O, open(IES + "/galati_rulari.json", "w"))       # se păstrează după fiecare model
     json.dump(O, open(IES + "/galati_rulari.json", "w")); S("unități API consumate, estimat: %.0f" % un, "| fișier MB %.1f" % (os.path.getsize(IES + "/galati_rulari.json") / 1e6))
     for m in ("ecmwf_ifs", "ecmwf_ifs025"):
-        s, b = ia("https://single-runs-api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&run=2026-07-15T00:00&hourly=precipitation&models=%s&forecast_hours=2&cell_selection=nearest&elevation=nan" % (",".join("45.43" for _ in range(12)), ",".join("%.2f" % (28 + .05 * k) for k in range(12)), m)); j = json.loads(b) if s == 200 else []; S("rezoluția", m, "longitudini distincte pe 0,55°:", sorted({x["longitude"] for x in j}))
+        s, b = ia("https://single-runs-api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&run=2026-07-15T00:00&hourly=precipitation&models=%s&forecast_hours=2&cell_selection=nearest&elevation=%s" % (",".join("45.43" for _ in range(12)), ",".join("%.2f" % (28 + .05 * k) for k in range(12)), m, ",".join(["nan"] * 12)), 25, 6); j = json.loads(b) if s == 200 else []; S("rezoluția", m, "longitudini distincte pe 0,55°:", sorted({x["longitude"] for x in j}))
 def opera():
     def zi(z):
         K, F = lista(OP, z.strftime("%Y/%m/%d/OPERA/COMP/"))
