@@ -18,3 +18,4 @@ jobs:
       - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs eccodes eccodeslib
       - run: git clone -q --depth 1 -b gh-pages https://github.com/Ionutbordeianu/harti-meteo.git /tmp/nou && cp _proba/alaro_sursa.py . && python -u alaro_sursa.py /tmp/nou
 # 2
+# 3

@@ -28,10 +28,10 @@ def grib(h):
 def bil(q):
     a, y0, x0, dy, dx, _ = q; y = (lat - y0) / dy; x = (lon - x0) / dx; j = np.floor(y).astype(int); i = np.floor(x).astype(int); fy = (y - j)[:, None]; fx = (x - i)[None]; J, I = np.ix_(j, i)
     return a[J, I] * (1 - fy) * (1 - fx) + a[J, I + 1] * (1 - fy) * fx + a[J + 1, I] * fy * (1 - fx) + a[J + 1, I + 1] * fy * fx
-S = set(hh[::13]); ant = 0; tot = np.zeros((g["h"], g["w"])); totp = tot.copy(); D = {}; er = []
+S = set(hh[::13]); ant = 0; tot = np.zeros((g["h"], g["w"])); totp = tot.copy(); D = {}; er = []; Q = []
 gi, gj = int(round((28.05 - g["lon0"]) / g["dlon"])), int(round((45.43 - g["lat0"]) / g["dlat"]))
 for h in hh:
-    B = grib(h); P = np.clip(bil(next(B[k] for k in B if k[0] == 61)), 0, None); X = ob(d + "/h%02d.js" % h)["f"]; s = np.maximum(P, ant); o = s - ant; ant = s; p = pub(X["prectot"]); tot += o; totp += p; er.append((o.mean(), p.mean(), np.corrcoef(o.ravel(), p.ravel())[0, 1] if o.max() > .3 else np.nan, abs(p - o).max()))
+    B = grib(h); P = np.clip(bil(next(B[k] for k in B if k[0] == 61)), 0, None); X = ob(d + "/h%02d.js" % h)["f"]; s = np.maximum(P, ant); o = s - ant; ant = s; p = pub(X["prectot"]); tot += o; totp += p; Q.append((o.mean(), (np.round(o / .02) * .02).mean(), p.mean(), o[o >= .1].sum() / o.size, p[o >= .1].sum() / o.size, o[o < .01].sum() / o.size, p[o < .01].sum() / o.size, o[(o >= .01) & (o < .1)].sum() / o.size, p[(o >= .01) & (o < .1)].sum() / o.size)); er.append((o.mean(), p.mean(), np.corrcoef(o.ravel(), p.ravel())[0, 1] if o.max() > .3 else np.nan, abs(p - o).max()))
     if h in S:
         for n, K in (("tcc", 71), ("t2m", 11), ("rh2m", 52), ("u10", 33), ("v10", 34)):
             q = [B[k] for k in B if k[0] == K and k[1] == {"tcc": k[1], "t2m": 105, "rh2m": 105, "u10": 105, "v10": 105}[n] and k[2] in (0, 2, 10)]
@@ -44,4 +44,5 @@ print("AS| ploaia pe %d h, media hărții: ANM %.3f mm, publicat %.3f mm; maxim 
 v("ploaia totală, media hărții, ±3%", abs(totp.mean() - tot.mean()) <= .03 * tot.mean() + .01, "%.3f / %.3f" % (tot.mean(), totp.mean())); v("ploaia: harta totalului are aceeași formă (corelație ≥ 0,97)", (c := np.corrcoef(tot.ravel(), totp.ravel())[0, 1]) >= .97, "%.4f" % c)
 for n, lim in (("t2m", .3), ("rh2m", 3), ("tcc", 3), ("u10", .5), ("v10", .5)):
     if n in D: v("%s: diferența medie pe hartă sub %s" % (n, lim), max(abs(z[0]) for z in D[n]) < lim, "%.3f" % max((z[0] for z in D[n]), key=abs))
+z = np.array(Q).sum(0); print("AS| cauza, mm în 78 h: ANM %.3f; ANM rotunjit la 0,02 mm pe oră %.3f; publicat %.3f | ore cu ≥ 0,1 mm: ANM %.3f, publicat %.3f | 0,01–0,1: %.3f, %.3f | sub 0,01: %.3f, %.3f" % (z[0], z[1], z[2], z[3], z[4], z[7], z[8], z[5], z[6]))
 print("AS| REZULTAT:", "PICĂ " + "; ".join(rau) if rau else "TOTUL TRECE")
