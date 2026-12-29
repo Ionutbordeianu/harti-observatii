@@ -156,7 +156,7 @@ Ploaia medie în 78 h, B față de A:
 - **Celule intense:** la 2,5 mm/h, în România, ajustarea adaugă 31–87 de celule × ore și scoate 2–4, din 25–88 (rulările 27–29.12). La 5 și 10 mm/h nu există destule cazuri iarna: **neconcludent**.
 - **Cumulul ANM scade uneori de la o oră la alta:** 245–393 de celule × ore cu peste 0,1 mm pe rulare, până la 4,6 mm; în total 0,15–0,16 % din apă. Decodorul paginii tratează cazul prin maximul de până atunci. Este o întrebare pentru ANM.
 - **Temperatura la 2 m:** în câmpie diferența medie absolută este 0,05 °C; peste 800 m, circa 0,26 °C, cu maxime de 2,6 °C, din corecția de altitudine.
-- **Limite:** patru rulări de iarnă, apropiate. Cercul de 400 km este numai 46 % pe hartă. Meteogramele și intrarea nowcastingului nu sunt încă verificate. Care variantă este mai bună se hotărăște numai pe observații.
+- **Limite:** patru rulări de iarnă, apropiate. Cercul de 400 km este numai 46 % pe hartă. Meteogramele sunt identice cu harta la toate cele 4 rulări (52541911851). Intrarea nowcastingului nu este încă verificată separat. Care variantă este mai bună se hotărăște numai pe observații.
 
 ## 8. Ce urmează
 
