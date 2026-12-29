@@ -1,0 +1,618 @@
+name: NOWCAST 2027, ablația modelelor și a polarimetriei la 0–8 h (doar citește)
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_ablatie_nwp.yml]
+permissions: {contents: read, actions: read}
+env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '1'}
+jobs:
+  e00:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp _main/schimb.py . && python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          N=$(cd T && python ablatie_nwp.py emiteri 4); I=$PWD/ies; mkdir -p $I; echo "AN| emiteri $N"
+          for v in A B; do cp -r T T_$v; (cd T_$v && python -u -W ignore ablatie_nwp.py ruleaza $v $I $N) & done; (cd T && python -u ablatie_nwp.py operational $I $N) & wait; test $(ls $I/n_*.npz | wc -l) -gt 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ablatie_nwp_00, path: ies, retention-days: 90, compression-level: 0, if-no-files-found: ignore}
+  e01:
+    needs: e00
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp _main/schimb.py . && python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          N=$(cd T && python ablatie_nwp.py emiteri 4); I=$PWD/ies; mkdir -p $I; echo "AN| emiteri $N"
+          for v in A B; do cp -r T T_$v; (cd T_$v && python -u -W ignore ablatie_nwp.py ruleaza $v $I $N) & done; (cd T && python -u ablatie_nwp.py operational $I $N) & wait; test $(ls $I/n_*.npz | wc -l) -gt 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ablatie_nwp_01, path: ies, retention-days: 90, compression-level: 0, if-no-files-found: ignore}
+  e02:
+    needs: e01
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp _main/schimb.py . && python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          N=$(cd T && python ablatie_nwp.py emiteri 4); I=$PWD/ies; mkdir -p $I; echo "AN| emiteri $N"
+          for v in A B; do cp -r T T_$v; (cd T_$v && python -u -W ignore ablatie_nwp.py ruleaza $v $I $N) & done; (cd T && python -u ablatie_nwp.py operational $I $N) & wait; test $(ls $I/n_*.npz | wc -l) -gt 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ablatie_nwp_02, path: ies, retention-days: 90, compression-level: 0, if-no-files-found: ignore}
+  e03:
+    needs: e02
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp _main/schimb.py . && python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          N=$(cd T && python ablatie_nwp.py emiteri 4); I=$PWD/ies; mkdir -p $I; echo "AN| emiteri $N"
+          for v in A B; do cp -r T T_$v; (cd T_$v && python -u -W ignore ablatie_nwp.py ruleaza $v $I $N) & done; (cd T && python -u ablatie_nwp.py operational $I $N) & wait; test $(ls $I/n_*.npz | wc -l) -gt 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ablatie_nwp_03, path: ies, retention-days: 90, compression-level: 0, if-no-files-found: ignore}
+  e04:
+    needs: e03
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp _main/schimb.py . && python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          N=$(cd T && python ablatie_nwp.py emiteri 4); I=$PWD/ies; mkdir -p $I; echo "AN| emiteri $N"
+          for v in A B; do cp -r T T_$v; (cd T_$v && python -u -W ignore ablatie_nwp.py ruleaza $v $I $N) & done; (cd T && python -u ablatie_nwp.py operational $I $N) & wait; test $(ls $I/n_*.npz | wc -l) -gt 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ablatie_nwp_04, path: ies, retention-days: 90, compression-level: 0, if-no-files-found: ignore}
+  e05:
+    needs: e04
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp _main/schimb.py . && python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          N=$(cd T && python ablatie_nwp.py emiteri 4); I=$PWD/ies; mkdir -p $I; echo "AN| emiteri $N"
+          for v in A B; do cp -r T T_$v; (cd T_$v && python -u -W ignore ablatie_nwp.py ruleaza $v $I $N) & done; (cd T && python -u ablatie_nwp.py operational $I $N) & wait; test $(ls $I/n_*.npz | wc -l) -gt 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ablatie_nwp_05, path: ies, retention-days: 90, compression-level: 0, if-no-files-found: ignore}
+  e06:
+    needs: e05
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp _main/schimb.py . && python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          N=$(cd T && python ablatie_nwp.py emiteri 4); I=$PWD/ies; mkdir -p $I; echo "AN| emiteri $N"
+          for v in A B; do cp -r T T_$v; (cd T_$v && python -u -W ignore ablatie_nwp.py ruleaza $v $I $N) & done; (cd T && python -u ablatie_nwp.py operational $I $N) & wait; test $(ls $I/n_*.npz | wc -l) -gt 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ablatie_nwp_06, path: ies, retention-days: 90, compression-level: 0, if-no-files-found: ignore}
+  e07:
+    needs: e06
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp _main/schimb.py . && python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          N=$(cd T && python ablatie_nwp.py emiteri 4); I=$PWD/ies; mkdir -p $I; echo "AN| emiteri $N"
+          for v in A B; do cp -r T T_$v; (cd T_$v && python -u -W ignore ablatie_nwp.py ruleaza $v $I $N) & done; (cd T && python -u ablatie_nwp.py operational $I $N) & wait; test $(ls $I/n_*.npz | wc -l) -gt 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ablatie_nwp_07, path: ies, retention-days: 90, compression-level: 0, if-no-files-found: ignore}
+  e08:
+    needs: e07
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp _main/schimb.py . && python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          N=$(cd T && python ablatie_nwp.py emiteri 4); I=$PWD/ies; mkdir -p $I; echo "AN| emiteri $N"
+          for v in A B; do cp -r T T_$v; (cd T_$v && python -u -W ignore ablatie_nwp.py ruleaza $v $I $N) & done; (cd T && python -u ablatie_nwp.py operational $I $N) & wait; test $(ls $I/n_*.npz | wc -l) -gt 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ablatie_nwp_08, path: ies, retention-days: 90, compression-level: 0, if-no-files-found: ignore}
+  e09:
+    needs: e08
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp _main/schimb.py . && python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          N=$(cd T && python ablatie_nwp.py emiteri 4); I=$PWD/ies; mkdir -p $I; echo "AN| emiteri $N"
+          for v in A B; do cp -r T T_$v; (cd T_$v && python -u -W ignore ablatie_nwp.py ruleaza $v $I $N) & done; (cd T && python -u ablatie_nwp.py operational $I $N) & wait; test $(ls $I/n_*.npz | wc -l) -gt 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ablatie_nwp_09, path: ies, retention-days: 90, compression-level: 0, if-no-files-found: ignore}
+  e10:
+    needs: e09
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp _main/schimb.py . && python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          N=$(cd T && python ablatie_nwp.py emiteri 4); I=$PWD/ies; mkdir -p $I; echo "AN| emiteri $N"
+          for v in A B; do cp -r T T_$v; (cd T_$v && python -u -W ignore ablatie_nwp.py ruleaza $v $I $N) & done; (cd T && python -u ablatie_nwp.py operational $I $N) & wait; test $(ls $I/n_*.npz | wc -l) -gt 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ablatie_nwp_10, path: ies, retention-days: 90, compression-level: 0, if-no-files-found: ignore}
+  e11:
+    needs: e10
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp _main/schimb.py . && python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          N=$(cd T && python ablatie_nwp.py emiteri 4); I=$PWD/ies; mkdir -p $I; echo "AN| emiteri $N"
+          for v in A B; do cp -r T T_$v; (cd T_$v && python -u -W ignore ablatie_nwp.py ruleaza $v $I $N) & done; (cd T && python -u ablatie_nwp.py operational $I $N) & wait; test $(ls $I/n_*.npz | wc -l) -gt 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ablatie_nwp_11, path: ies, retention-days: 90, compression-level: 0, if-no-files-found: ignore}
