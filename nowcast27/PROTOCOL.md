@@ -76,3 +76,10 @@ Fixat înaintea tabelelor noi pe termene și domenii. Rezultatele vechi din `ala
 - **Toleranțe, B față de A:** cantitatea medie ±3 %, când A are cel puțin 0,1 mm în medie; temperatura la 2 m, umezeala, norii și vântul, înainte de rafinare: cel mult pasul de rotunjire. Depășirea înseamnă „de investigat”, nu corecție automată.
 - **Celule intense:** la 5 și 10 mm/h, câte celule apar și câte dispar între A și B.
 - **Alegerea** dintre A, B și C se face numai pe observații independente, cu criteriile din secțiunea 7. Până atunci nu se schimbă nimic.
+
+## Mandat, revizia 4 (29.12.2026): datele ANM de la 4 ianuarie 2027
+
+- Colectorul local este în `colector-anm/`. Este separat de producție și de colecția GitHub.
+- ANM nu va publica prognozele istorice. Pentru modelele ANM, orice validare este prospectivă și începe cu prima rulare salvată.
+- Rularea se ia din conținutul fișierului, nu din nume. Ora disponibilității este ora scrierii pe server; prima observare se păstrează separat.
+- Inventarul primei săptămâni: 4–10 ianuarie, raport pe 11 ianuarie.

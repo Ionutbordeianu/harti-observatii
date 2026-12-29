@@ -72,7 +72,7 @@ Căutare publică în Data Store, fără cheie (rularea 52519704951):
 |ICON-EU, ECMWF 9 km, ALADIN CHMI|368, 368 și 366 de rulări din 368||
 |ARPEGE 0,05°|serviciul păstrează circa 4 zile|fără vară|
 |ALARO, AROME, ICON IMGW|**fără arhivă de vară**|numai prospectiv, din decembrie 2026|
-|ALARO-4 ANM|**fără arhivă de vară**; orar numai din 23.12.2026|vezi mai jos|
+|ALARO-4 ANM|**fără arhivă de vară**; orar 17.11–09.12 (+6…+21 h) și din 23.12.2026 (+0…+78 h)|vezi mai jos|
 |Iarnă, primăvară, toamnă|OPERA și volume ANM cel puțin până la 11.11.2026|inventarul pe episoade nu este făcut|
 
 ### ALARO-4 ANM, verificat pe serverul oficial (rularea 52525677890)
@@ -80,8 +80,8 @@ Căutare publică în Data Store, fără cheie (rularea 52519704951):
 |Ce|Găsit la 29.12.2026, 12:59 UTC|
 |---|---|
 |Rulări|42, numai 00 UTC, 17.11–29.12; lipsește 07.12|
-|17.11–09.12|28 de termene pe rulare, neorar|
-|10.12–22.12|14 termene pe rulare, neorar|
+|17.11–09.12|28 de termene pe rulare: **orar de la +6 la +21 h**, apoi la 3 și 6 ore|
+|10.12–22.12|14 termene pe rulare, la 6 ore|
 |**23.12–29.12**|**79 de termene, orar, +0…+78 h**|
 |Grila|0,05° × 0,035°, circa 4 km; 38–51 N, 16,5–41,5 E: acoperă și Moldova, Bulgaria și vestul Ucrainei|
 |Conținut|26 de câmpuri: vânt, temperatură, umezeală, geopotențial la 500, 700, 850, 1000 hPa; ploaie cumulată; nori; vânt la 10 m; temperatură și umezeală la 2 m|
@@ -91,12 +91,36 @@ Căutare publică în Data Store, fără cheie (rularea 52519704951):
 **Ce înseamnă:**
 - După-amiaza, când apar furtunile, ALARO-4 are cel puțin 12 ore vechime. Dimineața este disponibilă numai rularea din ziua precedentă. Orizontul de +78 h acoperă oricum +8 h.
 - Pentru +15…+180 min nu poate înlocui radarul și satelitul. Poate ajuta la zona și ora probabilă a dezvoltării. **Aceasta este ipoteza de testat, nu un rezultat.**
-- Pe vara 2026 nu se poate testa: fișierele lipsesc de pe server. Testul pe convecție începe în primăvara 2027, dacă ANM nu dă arhiva.
-- Pentru sezonul rece sunt acum șapte rulări orare; pentru o validare sunt mult prea puține.
+- Pe vara 2026 nu se poate testa: fișierele lipsesc de pe server. Testul pe convecție începe în primăvara 2027, ANM a comunicat pe 29.12.2026 că nu va publica arhiva istorică.
+- Pentru sezonul rece sunt acum 7 rulări orare complete și 22 orare între +6 și +21 h (17.11–09.12, fără 07.12). Se pot folosi la probe, nu ajung pentru o validare.
+
+**Corectură, 29.12.2026:** versiunea precedentă spunea că rulările din 17.11–09.12 nu sunt orare. Greșit: lista termenelor (rularea 52529374103) arată pas orar între +6 și +21 h.
 
 **Întrebarea „care model IMGW vede primul furtuna” nu are răspuns posibil din vara 2026.** Se poate răspunde numai din datele strânse până în mai–august 2027.
 
-## 6. Ce urmează
+## 6. Modelele noi ANM: dosarele există deja (29.12.2026)
+
+ANM a anunțat publicarea de la 04.01.2027. Pe serverul oficial, sub `nwp/`, sunt deja dosare cu fișiere scrise pe 28.12. Rulările: 52529374103, 52529589014. **Sunt probabil fișiere de probă; continuitatea nu este dovedită.**
+
+|Model|Rulări văzute|Termene|Format|Cercul de 100 / 400 km de la Galați|
+|---|---|---|---|---|
+|ICON 2,8 km (pas 0,025°)|27.12, 12 UTC citită; dosare 00, 12|orar, 0–78 h și 0–174 h|GRIB2, 28 câmpuri|100 % / 85 %|
+|COSMO 2,8 km|27.12, 18 UTC citită; dosare 06, 18|orar, 0–48 și 0–54 h|GRIB1, 32 câmpuri|100 % / 65 %|
+|COSMO 7 km|27.12, 12 UTC citită; dosare 00–18|orar, până la 184 h|GRIB1, 32 câmpuri|100 % / 100 %|
+|WRF 3 km|28.12, 00 UTC|orar, 0–78 h|NetCDF|100 % / 47 %|
+|WRF 7 km|28.12, 00 UTC|orar, 0–78 h|NetCDF|100 % / 100 %|
+|WRF 1 km|28.12, 00 UTC|orar, 0–48 h|NetCDF|**28 % / 0 %**|
+
+Procentele sunt partea din circumferința cercului acoperită de grilă.
+
+- **WRF 1 km nu acoperă bine Galațiul:** domeniul lui se oprește la 46,0° N și 28,17° E, imediat lângă oraș.
+- **COSMO are viteza verticală** la 500, 700, 850 și 1000 hPa. În fișierele citite, niciun model nou nu are CAPE sau CIN.
+- WRF are nori pe 34 de niveluri și, la sol, ploaie, temperatură, umezeală, vânt și presiune; nu are temperatură și vânt în altitudine.
+- **Numele fișierelor nu conțin data rulării**, în afară de ALARO-4. O rulare nouă o înlocuiește pe cea veche, deci ce nu este salvat la timp se pierde.
+- Licența este scrisă în catalog (CC BY 4.0) numai la ALARO-4. Pentru modelele noi trebuie verificată.
+- Niciunul nu intră în producție. Sunt candidați de cercetare. `COSMO-LEPS`, exclus prin mandat, este alt produs, un ansamblu; dacă excluderea trebuie să cuprindă și COSMO 2,8 și 7 km, hotărăște proprietarul.
+
+## 7. Ce urmează
 
 1. Referința operațională pe vara 2026: motorul neschimbat, alimentat cu volumele ANM, pe episoade alese după pluviometre, nu după scor.
 2. ANM față de OPERA și de pluviometre, pe aceleași episoade.
