@@ -28,4 +28,18 @@ for s, n in ((S005, "005"), (S01, "01")):
         a = [i for i in ids if i.startswith(z) and "___" + r[-2 if len(r) > 1 else -1] in i]; a.sort(key=lambda i: (not i.endswith("PT1H"), len(i)))
         if not a: P("DescribeCoverage", n, z, "ABSENT"); continue
         desc(s, n, a[0])
+# GetCoverage: aceeași rulare, aceeași fereastră, ambele rezoluții
+def ultima(n):
+    r = collections.Counter(m[1] for i in R.get(n, []) if (m := re.search(r"___(\d{4}-[^_]+Z)", i))); v = sorted(r); mx = max(r.values()) if r else 0; ok = [x for x in v if r[x] >= .95 * mx]; P("coverage pe ultimele rulări", n, {x: r[x] for x in v[-4:]}); return set(ok)
+com = sorted(ultima("005") & ultima("01")) if len(R) == 2 else []; P("rulări complete comune:", com[-3:])
+if com:
+    z = com[-1]; import datetime as dt; t0 = dt.datetime.strptime(z, "%Y-%m-%dT%H.%M.%SZ")
+    INST = (("TEMPERATURE__SPECIFIC_HEIGHT_LEVEL_ABOVE_GROUND", 2), ("RELATIVE_HUMIDITY__SPECIFIC_HEIGHT_LEVEL_ABOVE_GROUND", 2), ("U_COMPONENT_OF_WIND__SPECIFIC_HEIGHT_LEVEL_ABOVE_GROUND", 10), ("V_COMPONENT_OF_WIND__SPECIFIC_HEIGHT_LEVEL_ABOVE_GROUND", 10), ("PRESSURE__MEAN_SEA_LEVEL", None), ("TOTAL_CLOUD_COVER__GROUND_OR_WATER_SURFACE", None), ("CONVECTIVE_AVAILABLE_POTENTIAL_ENERGY__GROUND_OR_WATER_SURFACE", None), ("PRECIPITATION_TYPE_15_MIN__GROUND_OR_WATER_SURFACE", None))
+    for s, n in ((S005, "005"), (S01, "01")):
+        L = [(k, h, "", hh) for k, h in INST for hh in (0, 1, 6, 12)] + [(k, None if "GUST" not in k else 10, "_PT1H", hh) for k in ("TOTAL_PRECIPITATION__GROUND_OR_WATER_SURFACE", "WIND_SPEED_GUST__SPECIFIC_HEIGHT_LEVEL_ABOVE_GROUND") for hh in range(1, 13)]
+        for k, nv, per, hh in L:
+            i = k + "___" + z + per
+            if i not in R[n]: hh in (1,) and P("  absent", n, i); continue
+            q = [("coverageid", i), ("subset", "time(%s)" % (t0 + dt.timedelta(hours=hh)).strftime("%Y-%m-%dT%H:%M:%SZ")), ("subset", "lat(43,49)"), ("subset", "long(19,31)"), ("format", "application/wmo-grib")] + ([("subset", "height(%d)" % nv)] if nv else [])
+            c, b, t = C.cere(s, "GetCoverage", q, incercari=2); ok = c == 200 and b[:4] == b"GRIB"; ok and scrie("%s_%s_%s_%02d.grib2" % (n, k.split("__")[0], z[:13].replace("-", ""), hh), b); (not ok or hh in (1, 6)) and P("  GetCoverage", n, k.split("__")[0], "+%d" % hh, "cod", c, len(b), "octeți %.1f s" % t, "" if ok else C.curat(b)[:220])
 json.dump({k: v for k, v in R.items()}, open(D + "/id.json", "w")); P("consum: cereri", C.cereri, "coduri", dict(C.coduri), "MB %.1f" % (C.octeti / 1e6)); sys.exit(0 if len(R) == 2 else 1)

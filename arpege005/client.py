@@ -1,6 +1,6 @@
 """Client WCS Météo-France pentru proba ARPEGE 0,05°. Numai biblioteca standard: pasul care vede cheia nu încarcă niciun pachet străin.
-   Cheia se citește din mediu și pleacă numai în antetul `apikey`, numai către public-api.meteofrance.fr; niciodată în adresă, jurnal sau fișier."""
-import collections, os, threading, time, urllib.error, urllib.parse, urllib.request
+   Cheia se citește din mediu și pleacă numai într-un antet (`apikey` sau, la un token OAuth2, `Authorization`), numai către public-api.meteofrance.fr; niciodată în adresă, jurnal sau fișier."""
+import base64, collections, json, os, threading, time, urllib.error, urllib.parse, urllib.request
 GAZDA = "public-api.meteofrance.fr"
 BAZA = "https://" + GAZDA + "/public/arpege/1.0/wcs/%s/%s"
 S005, S01 = "MF-NWP-GLOBAL-ARPEGE-005-EURAT-WCS", "MF-NWP-GLOBAL-ARPEGE-01-EUROPE-WCS"
@@ -21,6 +21,14 @@ class Client:
     def __repr__(self):
         return "Client(cheie %s)" % ("prezentă" if self._k else "absentă")
 
+    @property
+    def fel(self):
+        """„API Key” a portalului este un JWT cu lista API-urilor abonate (subscribedAPIs) și merge în antetul apikey; tokenul OAuth2, valabil circa o oră, nu
+           o are și merge ca Bearer (verificat pe serviciu la 29.12.2026: apikey 401, Bearer 200)"""
+        try: q = json.loads(base64.urlsafe_b64decode(self._k.split(".")[1] + "=="))
+        except Exception: return "cheie"
+        return "cheie" if "subscribedAPIs" in q else "oauth2"
+
     def _rand(self):
         with self.lacat:
             while True:
@@ -40,7 +48,7 @@ class Client:
         u = BAZA % (serviciu, operatie) + "?" + urllib.parse.urlencode([("service", "WCS"), ("version", "2.0.1")] + list(q or []), safe="(),:")
         r = urllib.request.Request(u, headers={"User-Agent": "harti-observatii arpege005 (proba)", "Accept": "*/*"})
         if urllib.parse.urlsplit(u).hostname != GAZDA or (self._k and self._k in u): raise RuntimeError("adresă nepermisă")
-        if cu_cheie: r.add_unredirected_header("apikey", self._k)
+        if cu_cheie: r.add_unredirected_header(*(("Authorization", "Bearer " + self._k) if self.fel == "oauth2" else ("apikey", self._k)))
         rez = (0, "")
         for n in range(incercari):
             self._rand(); t = time.monotonic()

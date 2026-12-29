@@ -15,6 +15,11 @@ class T(unittest.TestCase):
     def test_cheia_numai_in_antet(self):
         C = self.f(); C.cere(c.S005, "GetCoverage", [("coverageid", "X"), ("subset", "lat(44,46)")]); r = self.r[0]
         self.assertNotIn(K, r.full_url); self.assertEqual(r.unredirected_hdrs["Apikey"], K); self.assertNotIn(K, repr(C) + str(r.headers)); self.assertTrue(r.full_url.startswith("https://public-api.meteofrance.fr/")); self.assertEqual(C.curat(b"a " + K.encode()), "a ***")
+    def test_token_oauth2(self):
+        import base64, json
+        J = lambda q: "a." + base64.urlsafe_b64encode(json.dumps(q).encode()).decode().rstrip("=") + ".b"
+        for q, h in (({"exp": 1}, "Authorization"), ({"subscribedAPIs": [1]}, "Apikey")):
+            r = []; C = c.Client(J(q), deschide=lambda x, timeout: r.append(x) or Raspuns(b"ok")); C.cere(c.S005, "X"); self.assertEqual(list(r[0].unredirected_hdrs), [h]); self.assertNotIn(J(q), r[0].full_url)
     def test_fara_cheie(self):
         C = self.f(); C.cere(c.S005, "GetCapabilities", cu_cheie=False); self.assertNotIn("Apikey", self.r[0].unredirected_hdrs)
         with self.assertRaises(RuntimeError): c.Client("").cere(c.S005, "GetCapabilities")

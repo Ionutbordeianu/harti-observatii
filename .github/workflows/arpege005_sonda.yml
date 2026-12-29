@@ -17,8 +17,21 @@ jobs:
       - run: python3 arpege005/test_client.py
       - name: Cererile către Météo-France (singurul pas care vede cheia)
         env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}"}
-        run: python3 -u arpege005/forma.py && python3 -u arpege005/sonda.py date
+        run: python3 -u arpege005/sonda.py date
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: arpege005_sonda, path: date, retention-days: 30, if-no-files-found: ignore}
 # forma
+  decodeaza:
+    needs: sonda
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy eccodes eccodeslib
+      - uses: actions/download-artifact@v4
+        with: {name: arpege005_sonda, path: date}
+      - run: python -u arpege005/decodeaza.py date
