@@ -15,8 +15,8 @@ jobs:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - name: Cererile către Météo-France (singurul pas care vede cheia)
-        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}"}
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", REZ: "005", CERE_ORICUM: "1"}
         run: python3 -u arpege005/aduna.py date toate
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: arpege005_rulari, path: date, retention-days: 90, if-no-files-found: ignore}
+        with: {name: arpege005_rulari_005, path: date, retention-days: 90, if-no-files-found: ignore}

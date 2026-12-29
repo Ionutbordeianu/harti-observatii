@@ -9,11 +9,11 @@ ORE = [int(x) for x in os.environ.get("ORE", "1,2,3,4,5,6,7,8,9,10,11,12").split
 for s, n in ((S005, "005"), (S01, "01")):
     c, b, _ = C.cere(s, "GetCapabilities", [("language", "eng")])
     if c != 200: P("GetCapabilities", n, "cod", c, b[:200]); sys.exit(2)
-    ID[n] = set(re.findall(r"<(?:\w+:)?CoverageId>([^<]+)<", b.decode()))
+    ID[n] = set(re.findall(r"<(?:\w+:)?CoverageId>([^<]+)<", b.decode())); e = sorted(i for i in ID[n] if i.startswith("TOTAL_PRECIPITATION")); P("GetCapabilities", n, len(ID[n]), "identificatori; ploaie", len(e), repr(e[:1]), repr(e[-1:]), "PT1H:", sum(i.endswith("_PT1H") for i in e))
 R = sorted({m[1] for i in ID["005"] if (m := re.search(r"___(\d{4}-[^_]+Z)", i))}); R = R if CARE == "toate" else R[-4:]
 def ia(n, z, v, h, inc=3):
     nume, per, nv = V[v]; i = (nume or CAPE[n]) + "___" + z + per; f = "%s/%s_%s_%s_%02d.grib2" % (D, z[:13].replace("-", ""), n, v, h)
-    if i not in ID[n]: return "absent"
+    if i not in ID[n] and not os.environ.get("CERE_ORICUM"): return "absent"
     t = (dt.datetime.strptime(z, "%Y-%m-%dT%H.%M.%SZ") + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ"); q = [("coverageid", i), ("subset", "time(%s)" % t), ("subset", "lat(43,49)"), ("subset", "long(19,31)"), ("format", "application/wmo-grib")] + ([("subset", "height(%d)" % nv)] if nv else [])
     c, b, _ = C.cere({"005": S005, "01": S01}[n], "GetCoverage", q, incercari=inc, termen=45)
     if c != 200 or b[:4] != b"GRIB" or b[-4:] != b"7777": return "cod %s" % c
@@ -23,7 +23,7 @@ for grup in ("ploaie", "restul"):
     for z in reversed(R):
         L = [("tp", h) for h in ORE] if grup == "ploaie" else [(v, h) for v in V if v != "tp" for h in (4, 5, 6)] if z in R[-4:] else []
         for v, h in L:
-            for n in ("005", "01"):
+            for n in os.environ.get("REZ", "005,01").split(","):
                 if time.time() - T0 > float(os.environ.get("BUGET_S", 1500)): J["rulari"].setdefault(z, {})["%s %s +%d" % (n, v, h)] = "fără timp"; continue
                 J["rulari"].setdefault(z, {})["%s %s +%d" % (n, v, h)] = ia(n, z, v, h)
         L and P(grup, z, dict(collections.Counter(J["rulari"][z].values())), [k for k, x in J["rulari"][z].items() if x != "ok"][:8])
