@@ -1,0 +1,16 @@
+name: ARPEGE 0,05°, testele regulilor (fără cheie, fără rețea)
+on:
+  push:
+    branches: [arpege-005-test]
+    paths: [.github/workflows/arpege005_teste.yml, arpege005/reguli.py, arpege005/dovada.py, 'arpege005/test_*.py']
+permissions: {contents: read}
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy && cd arpege005 && for t in client tehnic reguli dovada; do python -W ignore test_$t.py; done

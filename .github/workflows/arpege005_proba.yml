@@ -1,0 +1,38 @@
+name: ARPEGE 0,05°, proba colectării (separat de producție)
+on:
+  push:
+    branches: [arpege-005-test]
+    paths: [.github/workflows/arpege005_proba.yml]
+permissions: {contents: read, actions: read}
+concurrency: {group: arpege005-api, cancel-in-progress: false}
+jobs:
+  colecteaza:
+    if: github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python3 -W ignore arpege005/test_client.py && python3 -W ignore arpege005/test_tehnic.py
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}"}
+        run: python3 -u arpege005/liste.py && python3 -u arpege005/colectare.py date $RULARI
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_proba, path: date, retention-days: 90, if-no-files-found: ignore}
+    env: {RULARI: '2026-12-29T00.00.00Z 2026-12-29T06.00.00Z'}
+  decodeaza:
+    needs: colecteaza
+    if: always() && needs.colecteaza.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy eccodes eccodeslib
+      - uses: actions/download-artifact@v4
+        with: {name: arpege005_proba, path: date}
+      - run: python -u arpege005/decodeaza.py date

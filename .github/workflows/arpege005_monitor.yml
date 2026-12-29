@@ -1,0 +1,274 @@
+name: ARPEGE 0,05°, monitorizarea de 72 h (probă)
+on:
+  push:
+    branches: [arpege-005-test]
+    paths: [arpege005/PORNESTE_MONITOR]
+permissions: {contents: read, actions: read}
+concurrency: {group: arpege005-api, cancel-in-progress: false}
+jobs:
+  m00:
+    if: github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", ARPEGE_PAUZA: "1"}
+        run: python3 -u arpege005/monitor.py date 5.6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_monitor_00, path: date, retention-days: 90, if-no-files-found: ignore}
+  m01:
+    needs: m00
+    if: always() && !cancelled() && github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Starea lăsată de ultimul job care a salvat-o (fără cheie)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: for k in $(seq 0 -1 0); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n arpege005_monitor_$(printf %02d $k) -D date && break || rm -rf date; done; ls date | wc -l
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", ARPEGE_PAUZA: "1"}
+        run: python3 -u arpege005/monitor.py date 5.6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_monitor_01, path: date, retention-days: 90, if-no-files-found: ignore}
+  m02:
+    needs: m01
+    if: always() && !cancelled() && github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Starea lăsată de ultimul job care a salvat-o (fără cheie)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: for k in $(seq 1 -1 0); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n arpege005_monitor_$(printf %02d $k) -D date && break || rm -rf date; done; ls date | wc -l
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", ARPEGE_PAUZA: "1"}
+        run: python3 -u arpege005/monitor.py date 5.6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_monitor_02, path: date, retention-days: 90, if-no-files-found: ignore}
+  m03:
+    needs: m02
+    if: always() && !cancelled() && github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Starea lăsată de ultimul job care a salvat-o (fără cheie)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: for k in $(seq 2 -1 0); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n arpege005_monitor_$(printf %02d $k) -D date && break || rm -rf date; done; ls date | wc -l
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", ARPEGE_PAUZA: "1"}
+        run: python3 -u arpege005/monitor.py date 5.6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_monitor_03, path: date, retention-days: 90, if-no-files-found: ignore}
+  m04:
+    needs: m03
+    if: always() && !cancelled() && github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Starea lăsată de ultimul job care a salvat-o (fără cheie)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: for k in $(seq 3 -1 0); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n arpege005_monitor_$(printf %02d $k) -D date && break || rm -rf date; done; ls date | wc -l
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", ARPEGE_PAUZA: "1"}
+        run: python3 -u arpege005/monitor.py date 5.6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_monitor_04, path: date, retention-days: 90, if-no-files-found: ignore}
+  m05:
+    needs: m04
+    if: always() && !cancelled() && github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Starea lăsată de ultimul job care a salvat-o (fără cheie)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: for k in $(seq 4 -1 0); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n arpege005_monitor_$(printf %02d $k) -D date && break || rm -rf date; done; ls date | wc -l
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", ARPEGE_PAUZA: "1"}
+        run: python3 -u arpege005/monitor.py date 5.6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_monitor_05, path: date, retention-days: 90, if-no-files-found: ignore}
+  m06:
+    needs: m05
+    if: always() && !cancelled() && github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Starea lăsată de ultimul job care a salvat-o (fără cheie)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: for k in $(seq 5 -1 0); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n arpege005_monitor_$(printf %02d $k) -D date && break || rm -rf date; done; ls date | wc -l
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", ARPEGE_PAUZA: "1"}
+        run: python3 -u arpege005/monitor.py date 5.6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_monitor_06, path: date, retention-days: 90, if-no-files-found: ignore}
+  m07:
+    needs: m06
+    if: always() && !cancelled() && github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Starea lăsată de ultimul job care a salvat-o (fără cheie)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: for k in $(seq 6 -1 0); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n arpege005_monitor_$(printf %02d $k) -D date && break || rm -rf date; done; ls date | wc -l
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", ARPEGE_PAUZA: "1"}
+        run: python3 -u arpege005/monitor.py date 5.6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_monitor_07, path: date, retention-days: 90, if-no-files-found: ignore}
+  m08:
+    needs: m07
+    if: always() && !cancelled() && github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Starea lăsată de ultimul job care a salvat-o (fără cheie)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: for k in $(seq 7 -1 0); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n arpege005_monitor_$(printf %02d $k) -D date && break || rm -rf date; done; ls date | wc -l
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", ARPEGE_PAUZA: "1"}
+        run: python3 -u arpege005/monitor.py date 5.6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_monitor_08, path: date, retention-days: 90, if-no-files-found: ignore}
+  m09:
+    needs: m08
+    if: always() && !cancelled() && github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Starea lăsată de ultimul job care a salvat-o (fără cheie)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: for k in $(seq 8 -1 0); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n arpege005_monitor_$(printf %02d $k) -D date && break || rm -rf date; done; ls date | wc -l
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", ARPEGE_PAUZA: "1"}
+        run: python3 -u arpege005/monitor.py date 5.6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_monitor_09, path: date, retention-days: 90, if-no-files-found: ignore}
+  m10:
+    needs: m09
+    if: always() && !cancelled() && github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Starea lăsată de ultimul job care a salvat-o (fără cheie)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: for k in $(seq 9 -1 0); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n arpege005_monitor_$(printf %02d $k) -D date && break || rm -rf date; done; ls date | wc -l
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", ARPEGE_PAUZA: "1"}
+        run: python3 -u arpege005/monitor.py date 5.6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_monitor_10, path: date, retention-days: 90, if-no-files-found: ignore}
+  m11:
+    needs: m10
+    if: always() && !cancelled() && github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Starea lăsată de ultimul job care a salvat-o (fără cheie)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: for k in $(seq 10 -1 0); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n arpege005_monitor_$(printf %02d $k) -D date && break || rm -rf date; done; ls date | wc -l
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", ARPEGE_PAUZA: "1"}
+        run: python3 -u arpege005/monitor.py date 5.6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_monitor_11, path: date, retention-days: 90, if-no-files-found: ignore}
+  m12:
+    needs: m11
+    if: always() && !cancelled() && github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Starea lăsată de ultimul job care a salvat-o (fără cheie)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: for k in $(seq 11 -1 0); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n arpege005_monitor_$(printf %02d $k) -D date && break || rm -rf date; done; ls date | wc -l
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", ARPEGE_PAUZA: "1"}
+        run: python3 -u arpege005/monitor.py date 5.6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_monitor_12, path: date, retention-days: 90, if-no-files-found: ignore}
+  m13:
+    needs: m12
+    if: always() && !cancelled() && github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Starea lăsată de ultimul job care a salvat-o (fără cheie)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: for k in $(seq 12 -1 0); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n arpege005_monitor_$(printf %02d $k) -D date && break || rm -rf date; done; ls date | wc -l
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", ARPEGE_PAUZA: "1"}
+        run: python3 -u arpege005/monitor.py date 5.6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_monitor_13, path: date, retention-days: 90, if-no-files-found: ignore}
+  m14:
+    needs: m13
+    if: always() && !cancelled() && github.ref == 'refs/heads/arpege-005-test'
+    runs-on: ubuntu-latest
+    environment: arpege-test
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Starea lăsată de ultimul job care a salvat-o (fără cheie)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: for k in $(seq 13 -1 0); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n arpege005_monitor_$(printf %02d $k) -D date && break || rm -rf date; done; ls date | wc -l
+      - name: Cererile către Météo-France (singurul pas care vede cheia)
+        env: {METEOFRANCE_API_KEY: "${{ secrets.METEOFRANCE_API_KEY }}", ARPEGE_PAUZA: "1"}
+        run: python3 -u arpege005/monitor.py date 5.6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: arpege005_monitor_14, path: date, retention-days: 90, if-no-files-found: ignore}
