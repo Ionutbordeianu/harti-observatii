@@ -54,4 +54,15 @@ for n in ("România", "Galați 100 km", "400 km", "munte > 800 m"):
     S("celule × ore,", n, "|", " | ".join(t))
 for n in ("România", "munte > 800 m", "400 km"): S("maximul orar / în 78 h,", n, "| A %.1f / %.1f | B %.1f / %.1f | C %.1f / %.1f" % tuple(y for x in (A, B, C) for y in (x[:, Z[n]].max(), x.sum(0)[Z[n]].max())))
 for k in ("t2m", "rh2m", "u10", "v10", "mslp", "tcc"): S("B − A,", k, "| medie / medie absolută / maxim:", "; ".join("%s %+.2f / %.2f / %.1f" % (n, np.mean([q[0] for q in X[k, n]]), np.mean([q[1] for q in X[k, n]]), max(q[2] for q in X[k, n])) for n in Z if (k, n) in X) or "nu este în fișierele hărții")
+# meteogramele: aceleași valori ca harta, la fiecare al 3-lea punct, în limita rotunjirii ei
+import base64, glob, gzip
+MG = {k: np.full((78,) + tuple(-(-n // al.MG_STEP) for n in LO.shape), np.nan) for k in ("t2m", "rh2m", "u10", "v10", "mslp", "prectot")}; nt = 0
+for f in glob.glob(AP + "/mg/m_*.js"):
+    o = oj(f); tx, ty = (int(x) for x in os.path.basename(f)[2:-3].split("_")); w, h = o["tw"], o["th"]; nt += 1
+    for k in MG:
+        x = o["v"][k]; b = np.frombuffer(gzip.decompress(base64.b64decode(x["d"])), np.uint8); m = b.size // 2 // (w * h); b = b.reshape(2, m, -1)      # toate orele, întâi octeții mici, apoi cei mari
+        for n in range(78): MG[k][n, ty * al.MG_TILE:ty * al.MG_TILE + h, tx * al.MG_TILE:tx * al.MG_TILE + w] = (rg._unpack_med(base64.b64encode(gzip.compress(b[:, n + m - 78].tobytes(), 1)), h, w) + x["k0"]) * x["st"]
+v("meteogramele acoperă toată harta", nt and all(np.isfinite(x).all() for x in MG.values()), "%d zone" % nt)
+for k in MG:
+    d = max(float(np.abs(MG[k][h - 1] - (B[h - 1] if k == "prectot" else pub(h)[k])[::al.MG_STEP, ::al.MG_STEP]).max()) for h in (range(1, 79) if k == "prectot" else (1, 6, 24, 78))); v("meteograma = harta, %s" % k, d <= PAS[k] * 1.01 + 1e-5, "max %.3g" % d)
 S("REZULTAT", "PICĂ " + "; ".join(rau) if rau else "verificările de identitate trec"); sys.exit(bool(rau))
