@@ -65,3 +65,14 @@ Adăugat la cererea proprietarului, înaintea oricărui scor. ALARO-4 ANM devine
 5. **Vara, 0–3 h:** poziția și ora ploii prognozate; divergența vântului la 10 m, 1000 și 850 hPa; temperatura și umezeala la 850, 700 și 500 hPa; indicele K. CAPE, CIN și viteza verticală nu sunt în fișiere și nu se reconstruiesc din patru niveluri.
 6. **Restul anului, până la +8 h:** debutul, durata și cantitatea ploii frontale; temperatura la 850 și 1000 hPa și la 2 m pentru fază. Patru niveluri pot rata un strat cald subțire, deci riscul de ploaie înghețată nu se stabilește numai din ALARO-4.
 7. **Nicio pondere fixată dinainte.** Dacă aportul nu este demonstrat pe un regim, acolo rămâne ca în referință.
+
+## Mandat, revizia 3 (29.12.2026): fidelitatea ALARO-4 ANM
+
+Fixat înaintea tabelelor noi pe termene și domenii. Rezultatele vechi din `alaro_ploaie/RAPORT.md` (rulările 23–28.12) sunt cunoscute, deci pragurile de mai jos nu sunt „oarbe” față de ele. `harti-meteo` se supune aceleiași interdicții: numai citire și copii. Generatorul: `main` la `0b734141829761b52a9123d909b97fa927f7f440`.
+
+- **Etape:** GRIB cu ecCodes → oră și unități → regrilare → rafinare pe relief → rotunjire → hartă, meteogramă, intrarea nowcastingului. Fiecare diferență se dă pe etapa ei.
+- **Variante:** A, GRIB nativ, numai remapat; B, produsul publicat; C, alternativă experimentală. A arată fidelitatea, nu adevărul meteorologic. Adevărul: pluviometre și radar ANM.
+- **Domenii:** România, Galați 100 km, 400 km, munte (peste 800 m), câmpie (sub 300 m). **Ploaia:** +1, +3, +6, +8 h și 78 h.
+- **Toleranțe, B față de A:** cantitatea medie ±3 %, când A are cel puțin 0,1 mm în medie; temperatura la 2 m, umezeala, norii și vântul, înainte de rafinare: cel mult pasul de rotunjire. Depășirea înseamnă „de investigat”, nu corecție automată.
+- **Celule intense:** la 5 și 10 mm/h, câte celule apar și câte dispar între A și B.
+- **Alegerea** dintre A, B și C se face numai pe observații independente, cu criteriile din secțiunea 7. Până atunci nu se schimbă nimic.
