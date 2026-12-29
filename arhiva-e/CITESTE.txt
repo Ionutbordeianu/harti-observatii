@@ -3,6 +3,9 @@ ARHIVA NOWCAST PE LAPTOP - ce faci, in ordine
 Ai nevoie de: laptopul alimentat, internet, partitia D: cu cel putin 50 GB liberi (22 GB erau necesari la 28.12 si cresc zilnic; 20 GB raman liberi).
 Pentru al doilea exemplar: un disc extern USB, cu cel putin 50 GB liberi. O alta partitie a aceluiasi disc NU este acceptata.
 
+PE SCURT: dublu clic pe PORNESTE_TOT.cmd. Verifica totul, cere conectarea la GitHub daca lipseste, face arhiva si probeaza restaurarea.
+Pasii de mai jos sunt aceiasi, facuti separat.
+
 0. Dupa dezarhivare, intai: dublu clic pe vezi_disc.cmd. Arata spatiul de pe D: si dosarele existente; nu scrie nimic. Trimite textul.
 1. Dezarhiveaza tot dosarul, de exemplu pe Desktop. Nu muta fisierele separat: programul verifica asteptate.json.
 2. Deschide Command Prompt (tasta Windows, scrie cmd, Enter) si instaleaza, o singura data:
