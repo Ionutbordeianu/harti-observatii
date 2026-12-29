@@ -5,61 +5,48 @@ on:
     paths: [.github/workflows/colector_anm.yml]
 permissions: {contents: read}
 jobs:
-  proba:
+  radar:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     env: {COLECTOR_FARA_PAUZA: '1', PYTHONIOENCODING: utf-8}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: '3.14'}
-      - name: Testele pe server local
+      - run: pip install -q numpy h5py
+      - name: Testele, pe server local
         shell: cmd
-        run: python -W ignore colector-anm\test_colector.py
-      - name: Lansatorul, fara rezerva de 50 GB si fara Python
+        run: python -W ignore colector-anm\test_radar.py && python -W ignore colector-anm\test_colector.py
+      - name: Date reale, ultimele 3 zile
         shell: cmd
         run: |
           xcopy /E /I /Q colector-anm "D:\proba colector" >nul
-          setlocal
-          set "PATH=C:\Windows\System32" & set "LocalAppData=D:\nimic" & set "ProgramFiles=D:\nimic" & call "D:\proba colector\PORNESTE_COLECTOR.cmd"
-          echo CA^| fara Python, cod %errorlevel%
-          endlocal
-          call "D:\proba colector\PORNESTE_COLECTOR.cmd" --buget-gb 31
-          echo CA^| buget peste limita, cod %errorlevel%
-          call "D:\proba colector\PORNESTE_COLECTOR.cmd" --liber-gb 9999
+          call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 9999
           echo CA^| fara loc, cod %errorlevel%
-          exit /b 0
-      - name: Cat castiga compresia fara pierderi
-        shell: cmd
-        run: python colector-anm\masoara_compresia.py
-      - name: Date ANM reale, buget mic
-        shell: cmd
-        env: {COLECTOR_PROBA: '1'}
-        run: |
-          call "D:\proba colector\PORNESTE_COLECTOR.cmd" --liber-gb 1 --buget-gb 5 --minute 14
+          set COLECTOR_PROBA=1
+          call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --minute 40
           echo CA^| prima pornire, cod %errorlevel%
-          call "D:\proba colector\PORNESTE_COLECTOR.cmd" --liber-gb 1 --buget-gb 5 --minute 6
+          call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --minute 5
           echo CA^| a doua pornire, cod %errorlevel%
-          call "D:\proba colector\PORNESTE_COLECTOR.cmd" --verifica --liber-gb 1
+          call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --verifica
           echo CA^| verificarea, cod %errorlevel%
-          call "D:\proba colector\VEZI_RAPORT.cmd" --liber-gb 1
+          call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --raport
+          python -c "import json;L=[json.loads(x) for x in open(r'D:\Meteo_Arhiva\Radar_Polarimetric_2027\manifest.jsonl',encoding='utf-8')];[print('TR|',m['radar'],m['ora'],m['clasa'],m['km2_20dBZ'],m['km2_40dBZ'],m['pastrata'],m['fisiere'],m['lipsa']) for m in L if m['fel']=='ora']"
           exit /b 0
-      - name: Sarcina programata
+      - name: Sarcinile programate
         shell: cmd
         env: {COLECTOR_PROBA: '1'}
         run: |
+          setx COLECTOR_PROBA 1 >nul
           call "D:\proba colector\PROGRAMEAZA.cmd" --liber-gb 1 --buget-gb 5 --minute 1 --dosar "D:\Meteo_Arhiva\sarcina"
           echo CA^| programare, cod %errorlevel%
-          setx COLECTOR_PROBA 1 >nul
-          schtasks /Query /TN "Colector ANM Open Data" /FO LIST /V | findstr /C:"Task To Run" /C:"Run As" /C:"Repeat: Every" /C:"Power"
-          schtasks /Run /TN "Colector ANM Open Data"
-          ping -n 150 127.0.0.1 >nul
-          tasklist /FI "IMAGENAME eq pythonw.exe"
-          schtasks /Query /TN "Colector ANM Open Data" /FO LIST /V | findstr /C:"Last Result" /C:"Status"
+          for %%N in ("Colector ANM Open Data" "Colector radar si prognoze") do schtasks /Query /TN %%N /FO LIST /V | findstr /C:"Task To Run" /C:"Repeat: Every" /C:"Power"
+          for %%N in ("Colector ANM Open Data" "Colector radar si prognoze") do schtasks /Run /TN %%N
+          ping -n 170 127.0.0.1 >nul
+          type "D:\Meteo_Arhiva\sarcina_radar\Prognoze_Operationale_2027\rapoarte\jurnal_*.txt"
           type "D:\Meteo_Arhiva\sarcina\rapoarte\jurnal_*.txt"
           call "D:\proba colector\OPRESTE.cmd"
-          schtasks /Query /TN "Colector ANM Open Data"
+          schtasks /Query /TN "Colector radar si prognoze"
           echo CA^| sarcina scoasa, cod %errorlevel%
           exit /b 0
-# lansator separat

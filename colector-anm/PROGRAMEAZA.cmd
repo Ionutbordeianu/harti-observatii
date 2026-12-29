@@ -1,10 +1,10 @@
 @echo off
 setlocal
 title Programeaza colectorul ANM
-echo Se creeaza o sarcina Windows numai pentru contul tau, fara drepturi de administrator:
-echo   nume: Colector ANM Open Data
-echo   la fiecare 30 de minute, cat timp esti conectat in Windows; reia dupa repornire
-echo   scrie numai in D:\Meteo_Arhiva\ANM_OpenData_2027; se opreste la 30 GB sau cand raman 50 GB liberi
+echo Se creeaza doua sarcini Windows numai pentru contul tau, fara drepturi de administrator:
+echo   Colector ANM Open Data: prognozele ANM, la 30 de minute, cel mult 30 GB
+echo   Colector radar si prognoze: prognoza publicata 0-8 h, cel mult 25 GB, si radarul ANM, cel mult 15 GB pana la 1 mai, apoi 45 GB; la 15 minute
+echo   scriu numai in D:\Meteo_Arhiva; se opresc cand raman 50 GB liberi; lucreaza cat esti conectat in Windows, cu laptopul la priza
 echo Se opreste oricand cu OPRESTE.cmd.
 echo.
 if defined COLECTOR_FARA_PAUZA goto da

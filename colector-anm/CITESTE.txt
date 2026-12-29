@@ -1,18 +1,26 @@
-COLECTORUL ANM OPEN DATA PE D:
+COLECTOARELE NOWCAST PRO 2027 PE D:
 
-Ce face: aduce prognozele numerice publicate de ANM si le pastreaza pe D:, pentru cercetarea NOWCAST PRO 2027.
-Ce NU face: nu publica, nu schimba portalul, nu sterge nimic, nu cere parole, nu foloseste partitia E:.
+Ce pastreaza:
+  1. Prognozele numerice ANM Open Data (D:\Meteo_Arhiva\ANM_OpenData_2027).
+  2. Prognoza operationala 0-8 h, exact cum a fost publicata pe portal, la fiecare :00 si :30 (D:\Meteo_Arhiva\Prognoze_Operationale_2027).
+  3. Volume radar ANM native, cu dubla polarizare: Barnova, Medgidia, iar la furtuni si Bucuresti, Bobohalma (D:\Meteo_Arhiva\Radar_Polarimetric_2027).
+Ce NU fac: nu publica, nu schimba portalul, nu sterg nimic, nu cer parole, nu folosesc partitia E:.
 
 PASI
-1. Dezarhiveaza tot dosarul pe D:, de exemplu D:\colector-anm. Nu porni din arhiva zip.
-2. Dublu clic pe PORNESTE_COLECTOR.cmd. Prima data dureaza mai mult. Daca spune ca lipseste Python, urmeaza textul de pe ecran.
+1. Dezarhiveaza tot dosarul pe D:, de exemplu D:\colector-anm. Daca ai deja varianta veche, copiaza peste ea.
+2. Dublu clic pe PORNESTE_RADAR.cmd, apoi pe PORNESTE_COLECTOR.cmd. Prima data dureaza mai mult. Daca spune ca lipseste Python, urmeaza textul de pe ecran.
    La sfarsit trebuie sa scrie "Cod: 0" sau "Cod: 1".
-3. Dublu clic pe PROGRAMEAZA.cmd si scrie DA. De atunci lucreaza singur la 30 de minute, cat timp laptopul este pornit, la priza si esti conectat in Windows.
-4. Trimite-i lui Claude raportul din D:\Meteo_Arhiva\ANM_OpenData_2027\rapoarte (fisierul RAPORT_... cel mai nou).
+3. Dublu clic pe PROGRAMEAZA.cmd si scrie DA. De atunci lucreaza singure, cat timp laptopul este pornit, la priza si esti conectat in Windows.
+4. Trimite-i lui Claude cele mai noi fisiere RAPORT din cele doua dosare "rapoarte":
+   D:\Meteo_Arhiva\ANM_OpenData_2027\rapoarte si D:\Meteo_Arhiva\Prognoze_Operationale_2027\rapoarte
 
 DE CE CONTEAZA CA LAPTOPUL SA FIE PORNIT
-La modelele noi ale ANM fisierele au acelasi nume la fiecare rulare: rularea noua o inlocuieste pe cea veche. Ce nu este adus la timp se pierde.
+  Prognoza publicata se rescrie la 30 de minute: ce nu este adus la timp se pierde.
+  La modelele noi ANM, rularea noua o inlocuieste pe cea veche.
+  Volumele radar raman pe serverul ANM circa 3 zile: se recupereaza dupa o oprire mai scurta.
 
-LIMITE: cel mult 30 GB pentru acest colector si cel putin 50 GB liberi pe D:. La limita se opreste si scrie in raport; nu face loc stergand.
+LIMITE: prognozele ANM 30 GB; prognoza publicata 25 GB; radarul 15 GB pana la 1 mai, apoi 45 GB; mereu cel putin 50 GB liberi pe D:.
+La limita se opresc si scriu in raport; nu fac loc stergand.
+Radarul se triaza pe ore: furtunile se pastreaza toate; ploaia obisnuita, iarna, o ora din trei; timpul uscat, o ora pe zi. Orele nepastrate raman masurate in manifest.
 Oprire: OPRESTE.cmd. Raport oricand: VEZI_RAPORT.cmd.
 Datele ANM: licenta CC BY 4.0, conform catalogului ANM pentru ALARO-4; pentru modelele noi licenta se verifica la publicarea oficiala.
