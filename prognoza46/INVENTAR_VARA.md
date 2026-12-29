@@ -1,6 +1,6 @@
 # Inventarul datelor autentice, 01.07–30.09.2026
 
-Verificat direct pe 29.12.2026: rularea 52477543550 (`inventar_vara.py`), radarul în 52480777253. Numai citire; niciun scor. Prognozele sunt rulări individuale, nu serii asamblate și nu reanalize.
+Verificat direct pe 29.12.2026: rularea 52477543550 (`inventar_vara.py`; partea „rulari” a fost oprită după 76 de minute, din cauza cererilor lente, și este refăcută), radarul în 52480777253. Numai citire; niciun scor. Prognozele sunt rulări individuale, nu serii asamblate și nu reanalize.
 
 ## Acoperire
 
@@ -14,7 +14,7 @@ Verificat direct pe 29.12.2026: rularea 52477543550 (`inventar_vara.py`), radaru
 |Totaluri zilnice oficiale ANM, qc = 0|portalul ANM|92 de zile, 156–160 de stații|circa 100 %|
 |Pluviometre orare GHCNh|NOAA|9 stații cu ≥ 90 % din ore; 56 cu ≥ 50 %; 106 cu ceva|parțială|
 |Pluviometre orare în 100 km de Galați|NOAA|9 stații, 333–1 833 din 2 208 ore|15–83 %|
-@@RULARI@@
+|Rulări individuale ECMWF 9 km, ICON-EU, ALADIN, la Galați|Open-Meteo `single-runs-api`|probă: 15.07, 15.08, 15.09, rularea 00, toate trei modelele|**numărătoarea completă, 368 de rulări pe model, este în curs** (rularea 52490651224)|
 
 Arhiva OPERA și volumele se opresc pe **11.11.2026**. Arhiva ICON-EU de la source.coop ajunge acum la 03.12.2026.
 
@@ -25,6 +25,7 @@ Radarul pentru toată România, 30.06–30.09: ACRR orar și RATE la emitere, �
 ## Predictori
 
 - **ICON-EU, GRIB:** toți cei necesari la suprafață există în toate cele 368 de rulări: precipitații (totală, convectivă), CAPE, CIN, baza și vârful norilor convectivi, nori pe etaje, apa precipitabilă, umezeala și vântul. Umezeala și ascendența în altitudine sunt pe nivelurile modelului și cer conversie.
+- **În API, la probele făcute:** ALADIN nu dă CIN; ICON-EU nu dă ascendența; ECMWF 9 km nu dă niveluri de presiune. CIN lipsește la ECMWF în unele ore; motivul nu este verificat, deci lipsa rămâne lipsă.
 - **ECMWF 9 km:** fără niveluri de presiune. Fișierul are 45 de variabile de suprafață, inclusiv CAPE, CIN și apa precipitabilă. Umezeala și ascendența în altitudine există numai la 0,25°. Dacă se folosesc, se etichetează separat, ca predictor, nu ca ploaia ECMWF.
 - **ALADIN:** niveluri de presiune, CAPE, nori.
 
@@ -51,7 +52,7 @@ ICON-EU are numai 65–66 de rulări păstrate din circa 94, deci și distribuț
 
 ## Rezoluția ECMWF
 
-@@REZ@@
+Metadatele și lista de fișiere arată că `ecmwf_ifs` și `ecmwf_ifs025` sunt seturi diferite: precipitațiile unei rulări au 337,8 MB, față de 38,0 MB. Verificarea directă a distanței dintre puncte este în aceeași rulare aflată în curs.
 
 ## Consum estimat
 
