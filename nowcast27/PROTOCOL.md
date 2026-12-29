@@ -1,0 +1,55 @@
+# NOWCAST PRO 2027: protocolul 1, prognoza 0–8 ore
+
+Scris pe 29.12.2026, înaintea oricărui scor comparativ. Referința: `main` la `178aeffc251271810e88645fa405a91f1d8b8d0a`. Mandatul aprobat: revizia 2. Separat de PR #38, #42, #45 și #46.
+
+## 1. Ce se compară
+
+- **Termene:** +15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 420, 480 min. Fiecare se judecă separat; +7 și +8 h nu se adună cu +4…+6 h.
+- **Mărimi:** rata instantanee la termen și, separat, cumulul pe oră. Nu se amestecă.
+- **Domenii:** Galați 60 și 100 km; 400 km numai ca analiză regională.
+- **Praguri:** 0,1; 0,5; 2; 5 mm/h. La convecție decid 2 și 5 mm/h.
+- **Referința:** produsul operațional la fiecare termen, refăcut cu codul neschimbat. În cod sunt cel puțin două metode: extrapolarea imaginii de acum (`nowcast_lag`, la 5 minute, până la +180) și îmbinarea cu modelele (`seamless`, până la +360, iar la :00 și :30 până la +480). Fidelitatea fiecăreia se demonstrează înainte de scor. Se compară și cu persistența și, la peste 3 h, cu fiecare model necorectat.
+
+## 2. Evaluatorul
+
+`evaluator.py`. Toate cazurile intră, și cele uscate, fără mișcare sau cu o singură celulă. Aceeași mască la toate variantele. Lipsa se numără separat ca „fără prognoză” sau „fără adevăr”; nu devine zero și nici „corect uscat”. H, M, FA și TN se dau ca numere absolute, pe pixel și pe obiect. Intervalele se calculează pe episoade întregi.
+
+## 3. Adevărul
+
+1. **Radar ANM**, unde este valid.
+2. **Pluviometre**, separat. Stațiile folosite la o corecție nu se folosesc la verificarea ei.
+3. **OPERA**, numai diagnostic și numai în afara acoperirii ANM. **Nu decide.** Pe vara 2026 dă de circa două ori mai multă ploaie decât totalurile oficiale ANM (`RAPORT.md`, secțiunea 3).
+
+Scorurile față de cele trei se dau separat. Dacă referința independentă nu ajunge: **neconcludent**.
+
+## 4. Timpul
+
+O sursă se folosește numai dacă era publicată la emitere. La MTG, ora reală a publicării este păstrată în Data Store și pentru vara 2026. La modele se folosesc întârzierile conservatoare din protocolul 2 al PR #45. La radar, 15 minute, până când se măsoară ora reală.
+
+## 5. Straturi
+
+Complet uscat; celule sub 200 km²; convecție organizată; dezvoltare; disipare; stratiform; frontal; fără ecou inițial; advecție din exterior; date lipsă. Iarna: ninsoare, lapoviță, ploaie înghețată, tranziții.
+
+**Geneză** înseamnă ploaie la termen, fără ecou la emitere în raza din care aerul putea ajunge acolo, cu toată zona văzută de radar. Altfel cazul este advecție sau necunoscut.
+
+## 6. Împărțirea
+
+- Calibrare: iulie și august 2026. Pauză: 1 septembrie.
+- Test nevăzut: 2–25 septembrie 2026. Se folosește o singură dată. **Este comun cu PR #45:** orice scor calculat pe el, în oricare dintre proiecte, îl consumă; de aceea nu se deschide fără acordul proprietarului.
+- Experimentul preliminar ChatGPT a folosit deja toată vara, pe OPERA, la Galați. Pentru alegerile inspirate din el, septembrie nu mai este complet nevăzut. **Dovada care decide este deci prospectivă: mai–august 2027.**
+- Iarna: numai prospectiv.
+
+## 7. Acceptarea
+
+- Convecția de vară, +120 și +180: POD cu cel puțin 10 puncte peste referință, la 2 și la 5 mm/h, cu limita inferioară a intervalului peste zero.
+- Alarme false, ca număr absolut, cel mult cât la referință: în total, la 5 mm/h și separat în cazurile uscate.
+- CSI mai mare; fără ecou inițial, POD mai mare, tot fără alarme în plus.
+- +15…+60: CSI și FSS nu scad cu mai mult de 0,01, iar limita inferioară a diferenței rămâne peste −0,02.
+- +7 și +8 h: CSI și FSS (21 km) mai mari decât la referință și decât la cel mai bun model necorectat, cu interval peste zero; alarme false cel mult egale. Cantitatea: MAE cel mult egal, |bias| cel mult egal.
+- Stratiform și iarnă: aceeași regulă de nescădere ca la +15…+60, pe fiecare regim cu cel puțin 10 episoade. Sub 10: neconcludent.
+
+Un criteriu neîndeplinit: **respins**. Un criteriu nemăsurabil: **neconcludent**. Nicio activare.
+
+## 8. Resurse
+
+Rulează numai în GitHub Actions, separat de producție. Se notează durata, memoria și discul. O sursă căzută nu oprește celelalte.
