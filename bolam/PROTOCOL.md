@@ -1,0 +1,13 @@
+# Experiment BOLAM: protocol, scris înaintea rezultatelor (29.12.2026)
+
+Separat de producție: numai citește, nimic nu intră în portal, ponderi, evaluarea oficială sau hărți.
+
+- **Întrebarea:** la ploaie, este BOLAM (CNR-ISAC, 0,075°, inițializat din GFS) cel puțin la fel de bun ca modelele folosite deja, la stațiile din România?
+- **Rulări:** toate cele de la 00 UTC pe care sursa le mai are și pentru care există măsurători.
+- **Modele:** BOLAM (GRIB, cel mai apropiat punct); ALADIN 2,3 km, ICON-EU, ECMWF 9 km (Open-Meteo, aceeași rulare 00 UTC, fără corecție de altitudine); ALARO-4 (GRIB ANM, neajustat după relief).
+- **Măsurători:** pluviometrele din arhiva portalului. O zi intră numai cu cel puțin 20 din 24 de ore măsurate; modelul se adună pe exact aceleași ore. Lipsa nu este zero.
+- **Comparație pereche:** numai cazurile (stație, rulare, zi) pe care le au toate modelele.
+- **Scoruri:** abatere, MAE, RMSE, corelație; ETS, POD, FAR la 1, 5 și 10 mm pe 24 h; separat ziua 1, 2 și 3; separat zona Galați (100 km).
+- **Incertitudine:** rulările se suprapun și sunt puține, deci intervalul de 90 % vine din reeșantionarea zilelor întregi, nu a stațiilor.
+- **Criteriu pentru continuarea experimentului (nu pentru activare):** în ziua 1, MAE nu mai mare decât mediana celorlalte patru modele și ETS la 1 mm nu mai mic decât mediana lor.
+- **Limite știute:** 8 rulări dintr-o singură perioadă de iarnă; publicat în jur de 05:10 UTC, o dată pe zi. Un rezultat bun nu este o validare; una serioasă cere câteva luni.

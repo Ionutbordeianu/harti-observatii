@@ -1,0 +1,100 @@
+name: Experiment BOLAM, separat de producție (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/bolam.yml]
+permissions: {contents: read}
+jobs:
+  extrage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: {fail-fast: false, max-parallel: 3, matrix: {k: [0, 1, 2, 3, 4, 5, 6, 7, 8]}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: 5ef0c28a4637f9d95cf686800fd7eff943aa6aee, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs eccodes eccodeslib
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set complet de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: |
+          mkdir _stare; for x in data arhiva_orara.json rezultate_precipitatii radar_cache qpe; do if [ -e "$x" ]; then cp -r "$x" _stare/; fi; done
+          if [ -e _produse ]; then mv _produse _stare/_produse; python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"; fi
+      - run: python -u _proba/bolam/extrage.py ${{ matrix.k }}
+      - uses: actions/upload-artifact@v4
+        with: {name: 'bolam_${{ matrix.k }}', path: /tmp/bolam_*.json, if-no-files-found: ignore, retention-days: 30}
+  compara:
+    needs: extrage
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: 5ef0c28a4637f9d95cf686800fd7eff943aa6aee, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs eccodes eccodeslib
+      - name: Starea rulărilor anterioare
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Ultimul set complet de produse secundare
+        uses: actions/cache/restore@v4
+        with:
+          path: _produse
+          key: produse-v2-${{ github.run_id }}-${{ github.run_attempt }}-read
+          restore-keys: produse-v2-
+      - run: |
+          mkdir _stare; for x in data arhiva_orara.json rezultate_precipitatii radar_cache qpe; do if [ -e "$x" ]; then cp -r "$x" _stare/; fi; done
+          if [ -e _produse ]; then mv _produse _stare/_produse; python -c "import schimb; print('produse:', schimb.apply_products('_stare'))"; fi
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'bolam_*', path: _bolam}
+      - run: python -u _proba/bolam/compara.py _bolam

@@ -8,7 +8,7 @@ jobs:
   etape:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy: {fail-fast: false, matrix: {rulare: ['2026122300', '2026122400', '2026122500', '2026122600', '2026122700', '2026122800', '2026122900']}}
+    strategy: {fail-fast: false, matrix: {rulare: ['2026122300', '2026122400', '2026122500', '2026122600', '2026122700', '2026122800']}}
     steps:
       - uses: actions/checkout@v4
         with: {ref: 5ef0c28a4637f9d95cf686800fd7eff943aa6aee, persist-credentials: false}
