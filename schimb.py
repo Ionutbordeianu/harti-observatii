@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import hashlib
 import json
+import os
 import re
 import shutil
 import time
@@ -43,14 +44,97 @@ def _carantina_ok(q):
         return False
 
 
+REZULTATE, SALVATA = "rezultate_precipitatii", "carantina_salvata"      # SALVATA: carantina unui set abandonat, când starea nu are (încă) dosarul analizelor
+REVALIDARI = "revalidari.json"       # {ora: {sha256, la, …}}: analizele orare scrise sau verificate cu cel puțin 12 perechi după ce ora a fost în carantină
+
+
+def _citeste_json(p):
+    try:
+        j = json.loads(Path(p).read_text(encoding="utf-8")); return j if isinstance(j, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _scrie(p, b):
+    t = p.with_name(p.name + ".tmp")
+    with open(t, "wb") as fh:
+        fh.write(b); fh.flush(); os.fsync(fh.fileno())
+    t.replace(p)
+
+
+def _uneste_revalidari(vechi, nou):
+    a, b = _citeste_json(vechi / REVALIDARI), _citeste_json(nou / REVALIDARI); r = dict(b); la = lambda x: str(x.get("la")) if isinstance(x, dict) else ""
+    for k, v in a.items():
+        if la(v) > la(r.get(k)):
+            r[k] = v
+    if r != b:
+        _scrie(nou / REVALIDARI, json.dumps(r, ensure_ascii=False).encode())
+
+
+def ore_invalidate(rp):
+    """{ora: ultima mutare în carantină}, numai din exemplarele valabile"""
+    r = {}
+    for q in sorted((Path(rp) / "carantina").glob("ora_*.npz")):
+        try:
+            j, _ = fisa_carantina(q)
+        except (OSError, ValueError):
+            continue
+        r[j["ora"]] = max(j["mutat"], r.get(j["ora"], ""))
+    return r
+
+
+def _aprobata(rp, ora, mutat, sha):
+    v = _citeste_json(rp / REVALIDARI).get(ora); return isinstance(v, dict) and v.get("sha256") == sha and str(v.get("la")) >= mutat
+
+
+def revalideaza(cale, **detalii):
+    """de chemat după ce analiza ora_AAAALLZZHH.npz a fost recalculată ori regăsită identică din cel puțin 12 perechi (sau readusă la cerere). Scrie numai dacă ora
+       a fost în carantină; fără această dovadă, retrage_invalidate() o scoate din nou"""
+    cale = Path(cale); ora = cale.name[4:14]; m = ore_invalidate(cale.parent).get(ora)
+    if m is None:
+        return False
+    sha = hashlib.sha256(cale.read_bytes()).hexdigest()
+    if not _aprobata(cale.parent, ora, m, sha):
+        r = _citeste_json(cale.parent / REVALIDARI); r[ora] = {"sha256": sha, "la": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), **detalii}
+        _scrie(cale.parent / REVALIDARI, json.dumps(dict(sorted(r.items())[-240:]), ensure_ascii=False).encode())
+    return True
+
+
+def retrage_invalidate(rp):
+    """o analiză activă a unei ore invalidate, venită dintr-un set sau dintr-o stare mai veche, nu ajunge la radar: rămâne activă numai cu revalidare ulterioară
+       mutării în carantină și cu același SHA-256. Cea scoasă nu se pierde: se mută în carantină. Ora se recalculează singură când are din nou perechile"""
+    rp = Path(rp); scoase = []
+    for ora, mutat in ore_invalidate(rp).items():
+        p = rp / ("ora_%s.npz" % ora)
+        if not p.is_file():
+            continue
+        sha = hashlib.sha256(p.read_bytes()).hexdigest()
+        if _aprobata(rp, ora, mutat, sha):
+            continue
+        q = rp / "carantina" / ("ora_%s_%s.npz" % (ora, sha[:12]))
+        if _carantina_ok(q):
+            p.unlink()
+        else:
+            if q.exists():
+                q.replace(q.with_name("%s.incert_%s" % (q.name, hashlib.sha256(q.read_bytes()).hexdigest()[:12])))
+            p.replace(q)                                       # întâi iese din uz; dacă fișa nu poate fi scrisă, exemplarul rămâne aici fără fișă
+            _scrie(q.with_name(q.name + ".json"), json.dumps({"ora": ora, "sha256": sha, "mutat": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "motiv": "reapărută dintr-un set mai vechi, fără revalidare"}, ensure_ascii=False).encode())
+        scoase.append(ora)
+    if scoase:
+        print("Analize orare invalidate, reapărute dintr-un set mai vechi, scoase din uz: " + ", ".join(scoase), flush=True)
+    return scoase
+
+
 def pastreaza_carantina(vechi, nou):
     """înainte ca dosarul `vechi` să fie înlocuit cu `nou`: exemplarele din vechi/carantina care lipsesc din `nou` se copiază în el. Dacă același nume are alt
        conținut sau altă fișă în cele două părți, rămâne activ exemplarul valabil (dintre două la fel de bune, cel din `nou`), iar perechea nevalabilă, analiză și
        fișă, se păstrează alături, cu numele „.incert_<sha12>”. Se adună, nu se scade; la eroare se oprește înlocuirea."""
+    if (vechi / REVALIDARI).is_file():
+        nou.mkdir(parents=True, exist_ok=True); _uneste_revalidari(vechi, nou)
     a, b = vechi / "carantina", nou / "carantina"
     if not a.is_dir():
         return
-    b.mkdir(exist_ok=True)
+    b.mkdir(parents=True, exist_ok=True)
     fisa = lambda x: x.with_name(x.name + ".json")
     citeste = lambda x: x.read_bytes() if x.is_file() else None
 
@@ -78,43 +162,110 @@ def pastreaza_carantina(vechi, nou):
                 alaturi(x)
 
 
+def confirma_carantina(vechi, nou):
+    """fiecare exemplar din vechi/carantina se regăsește, citit de pe disc, în nou/carantina: cel valabil, valabil sub același nume; celelalte, cu același conținut.
+       OSError dacă nu; abia după această confirmare sursa poate fi eliminată"""
+    a, b = Path(vechi) / "carantina", Path(nou) / "carantina"
+    if not a.is_dir():
+        return
+    sha = lambda x: hashlib.sha256(x.read_bytes()).hexdigest(); are = {sha(x) for x in b.iterdir() if x.is_file()} if b.is_dir() else set()
+    for x in a.iterdir():
+        if not x.is_file() or x.name.endswith((".tmp", ".copie")):
+            continue
+        n = x.name[:-5] if x.name.endswith(".json") else x.name
+        if not (_carantina_ok(a / n) and _carantina_ok(b / n)) and sha(x) not in are:
+            raise OSError("carantina: %s nu se regăsește după copiere" % x.name)
+
+
+def salveaza_carantina(pachet, tinta):
+    """aduce în dosarul analizelor `tinta` carantina unui pachet care urmează să fie eliminat; numai carantina, nu și produsele lui"""
+    for d in (pachet / REZULTATE, pachet / SALVATA):
+        if (d / "carantina").is_dir() or (d / REVALIDARI).is_file():
+            pastreaza_carantina(d, tinta); confirma_carantina(d, tinta)
+
+
+def _inlocuieste(path, dest):
+    """dosarul nou ia locul celui vechi prin redenumiri; o întrerupere între ele se repară la pornirea următoare (termina_inlocuirile)"""
+    v, g = dest.with_name(dest.name + ".inlocuit"), dest.with_name(dest.name + ".gata")
+    dest.rename(v); path.rename(dest); v.rename(g); shutil.rmtree(g)
+
+
+def termina_inlocuirile(root):
+    for x in PRODUCTS:
+        if "*" in x:
+            continue
+        dest = root / x; v, g = dest.with_name(dest.name + ".inlocuit"), dest.with_name(dest.name + ".gata")
+        if g.exists():
+            shutil.rmtree(g)
+        if v.exists():
+            if not dest.exists():
+                v.rename(dest); continue
+            if x == REZULTATE:
+                pastreaza_carantina(v, dest); confirma_carantina(v, dest)
+            v.rename(g); shutil.rmtree(g)
+
+
 def move_selected(source, target):
     for pattern in PRODUCTS:
         for path in source.glob(pattern):
             dest = target / path.relative_to(source)
             dest.parent.mkdir(parents=True, exist_ok=True)
             if dest.is_dir():
-                pastreaza_carantina(dest, path)
-                shutil.rmtree(dest)
-            path.replace(dest)
+                pastreaza_carantina(dest, path); confirma_carantina(dest, path)
+                _inlocuieste(path, dest)
+            else:
+                path.replace(dest)
 
 
 def stage(root):
     root = Path(root)
     package = root / "_produse"
+    termina_inlocuirile(root)
     if package.exists():
+        # Setul dinainte poate avea singurul exemplar al unei analize din carantină. La eroare se oprește aici: și setul vechi, și starea rămân întregi.
+        # Fără dosarul analizelor în stare, carantina merge separat: un dosar numai cu ea ar înlocui la preluare analizele adevărate.
+        salveaza_carantina(package, root / (REZULTATE if (root / REZULTATE).is_dir() else SALVATA))
         shutil.rmtree(package)
     package.mkdir()
     move_selected(root, package)
+    if (root / SALVATA).exists():
+        (root / SALVATA).replace(package / SALVATA)
     (package / "complet").write_text("%.0f" % time.time())
 
 
 def apply_products(root):
     root = Path(root)
     package = root / "_produse"
-    if not (package / "complet").is_file():
-        return False
     # Setul trebuie să aibă dată, să fie recent și să nu fie mai vechi decât ultimul preluat.
+    marcat = (package / "complet").is_file()
     try:
         stamp = float((package / "complet").read_text())
-    except ValueError:
+    except (OSError, ValueError):
         stamp = 0.0
     mark = root / APLICAT
     try:
         last = float(mark.read_text())
     except (OSError, ValueError):
         last = 0.0
-    if stamp < last or not -300 < time.time() - stamp < MAX_ORE * 3600:
+    bun = marcat and stamp >= last and -300 < time.time() - stamp < MAX_ORE * 3600
+    # Înainte de orice ștergere sau înlocuire, carantina este adusă și confirmată acolo unde rămâne: în stare, la un set respins sau fără marcaj; în set, la unul
+    # bun. La eroare (disc plin, citire) nu se preia și nu se șterge nimic: starea rămâne cea dinainte, iar radarul merge mai departe cu ea.
+    rez, nou = root / REZULTATE, package / REZULTATE
+    try:
+        termina_inlocuirile(root)
+        if bun and nou.is_dir():
+            if (package / SALVATA).is_dir():
+                pastreaza_carantina(package / SALVATA, nou); confirma_carantina(package / SALVATA, nou)
+            pastreaza_carantina(rez, nou); confirma_carantina(rez, nou); retrage_invalidate(nou)
+        elif package.is_dir():
+            salveaza_carantina(package, rez)
+        retrage_invalidate(rez)
+    except OSError as e:
+        print("Setul de produse nu a fost preluat și rămâne pe disc: carantina nu a putut fi confirmată (%s)" % e, flush=True)
+        return False
+    if not marcat:
+        return False
+    if not bun:
         print("Set de produse respins: prea vechi sau fără dată", flush=True)
         shutil.rmtree(package)
         return False
@@ -137,6 +288,8 @@ def apply_products(root):
             for path in root.glob(pattern):
                 path.unlink()
     move_selected(package, root)
+    if (package / SALVATA).exists():
+        shutil.rmtree(package / SALVATA)                       # confirmată mai sus în stare
     (package / "complet").unlink()
     mark.parent.mkdir(parents=True, exist_ok=True)
     mark.write_text("%.0f" % stamp)

@@ -49,7 +49,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
 
-from schimb import fisa_carantina  # definiția comună a unui exemplar valabil din carantină
+from schimb import fisa_carantina, revalideaza  # definiția comună a unui exemplar valabil din carantină și dovada revalidării
 
 log = logging.getLogger("obs")
 
@@ -1416,6 +1416,15 @@ def carantina(p, ora, detalii):
     return q
 
 
+def dovada_perechilor(p, n):
+    """analiza de bază p tocmai a fost calculată sau regăsită din n ≥ 12 perechi: dacă ora a trecut prin carantină, se notează, ca schimbul dintre rulări
+       (schimb.retrage_invalidate) să o deosebească de una veche reapărută. Fără notă, analiza este scoasă și se recalculează la rularea următoare"""
+    try:
+        revalideaza(p, perechi=n)
+    except OSError as e:
+        log.warning("%s: revalidarea nu a putut fi notată (%s)", os.path.basename(p), e)
+
+
 def restaureaza_analiza(ora, sha=None):
     """readuce din carantină analiza orei (AAAALLZZHH), numai la cerere: `python obs_harti.py --restaureaza AAAALLZZHH [sha]`. Exemplarul rămâne în carantină.
        Nu înlocuiește niciodată o analiză activă: publicarea se face prin os.link, care eșuează dacă fișierul există, chiar apărut în ultima clipă.
@@ -1447,6 +1456,7 @@ def restaureaza_analiza(ora, sha=None):
     finally:
         if os.path.exists(t):
             os.remove(t)
+    revalideaza(p, motiv="readusă la cerere")
     log.warning("ora %s: analiza a fost readusă din carantină (%s)", ora, os.path.basename(q))
     return p
 
@@ -1505,6 +1515,8 @@ def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None, baza=False):
         with np.load(p) as d:
             if str(d["sig"]) == sig:
                 P0 = d["P"].astype(np.float32)
+                if p == p0:
+                    dovada_perechilor(p0, n)
                 bad = speckle_mask(P0, gauge_protect(slon, slat, G))   # analize păstrate dinainte de filtrul de ecouri izolate
                 return (ring_fill(P0, bad) if bad.any() else P0), str(d["method"])
     except Exception:
@@ -1566,6 +1578,8 @@ def hourly_qpe(R, slon, slat, G, key, verbose=False, T=None, baza=False):
                             Ek=Ek.astype(np.float32), mae=np.array([mae[m] for m in HQ_METHODS]), wz=wz,
                             lon0=LON0, lat0=LAT0, dlon=DLON, dlat=DLAT)
         os.replace(p + ".tmp.npz", p)
+        if p == p0:
+            dovada_perechilor(p0, n)
     except Exception as e:
         log.info("ora %s: rezultatul nu a putut fi salvat (%s)", key, e)
     return P, best

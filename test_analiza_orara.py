@@ -364,9 +364,102 @@ class AnalizaInvechita(unittest.TestCase):
         self.sterge(self.r(11))
         with tempfile.TemporaryDirectory() as d:
             v, b = self.radacina(d + "/v", False), self.radacina(d + "/b", True); C = self.fisiere(b)
-            with mock.patch.object(schimb.shutil, "copy2", side_effect=OSError(28, "disc plin")), self.assertRaises(OSError):
-                self.preda(v, b, time.time())
-            self.assertEqual(self.fisiere(b), C)
+            t = time.time()
+            with mock.patch.object(schimb.shutil, "copy2", side_effect=OSError(28, "disc plin")):
+                self.assertFalse(self.preda(v, b, t))
+            self.assertEqual(self.fisiere(b), C); self.assertTrue((b / "_produse" / "complet").is_file(), "setul rămâne pe disc")
+            with mock.patch.object(schimb.time, "time", lambda: t):
+                self.assertTrue(schimb.apply_products(b)); self.assertEqual(self.fisiere(b), C)
+
+    def singura(self, d, fara_rez=False):
+        """pachet cu singurul exemplar al unei analize din carantină și unul incert; starea `b` nu le are"""
+        self.sterge(self.r(11)); a, b = self.radacina(d + "/a", True), Path(d + "/b"); self.radacina(b, False); (a / "drumuri").mkdir(); (a / "drumuri" / "index.js").write_text("vechi"); (b / "drumuri").mkdir(); (b / "drumuri" / "index.js").write_text("actual")
+        q = a / "rezultate_precipitatii" / "carantina"; (q / "ora_2026122410_0123456789ab.npz").write_bytes(b"fara fisa"); C = self.fisiere(a); self.assertEqual(len(C), 3); schimb.stage(a); shutil.move(a / "_produse", b / "_produse")
+        if fara_rez:
+            shutil.rmtree(b / "rezultate_precipitatii")
+        return b, C
+
+    def restaurabila(self, b):
+        with mock.patch.object(o, "RES_DIR", str(b / "rezultate_precipitatii")):
+            x = o.restaureaza_analiza("2026122412"); self.assertEqual(hashlib.sha256(open(x, "rb").read()).hexdigest()[:12], [n for n in self.fisiere(b) if n.startswith("ora_2026122412")][0][15:27])
+
+    def test_pachet_respins_cu_singurul_exemplar(self):
+        """B38-4 (1): set expirat, cu marcaj gol, corupt, lipsă, mai vechi decât ultimul preluat sau din viitor: carantina trece în stare, produsele nu"""
+        t = time.time(); cazuri = {"expirat": "%.0f" % (t - 7 * 3600), "gol": "", "corupt": "abc", "nan": "nan", "fără marcaj": None, "mai vechi decât ultimul": "%.0f" % (t - 600), "din viitor": "%.0f" % (t + 9e4)}
+        for fara_rez in (False, True):
+            for nume, m in cazuri.items():
+                with self.subTest(nume, fara_rez=fara_rez), tempfile.TemporaryDirectory() as d:
+                    self.analiza(np.full(40, 2.0)); b, C = self.singura(d, fara_rez); f = b / "_produse" / "complet"; f.write_text(m) if m is not None else f.unlink()
+                    if nume.startswith("mai vechi"):
+                        (b / "radar_cache" / "_produse_aplicat.txt").write_text("%.0f" % t)
+                    self.assertFalse(schimb.apply_products(b)); self.assertEqual(self.fisiere(b), C); self.assertEqual((b / "drumuri" / "index.js").read_text(), "actual"); self.assertFalse(list((b / "rezultate_precipitatii").glob("ora_*")), "nimic activ")
+                    self.assertEqual((b / "_produse").exists(), m is None); self.assertFalse(schimb.apply_products(b)); self.assertEqual(self.fisiere(b), C); self.restaurabila(b)
+
+    def test_reimpachetare_cu_singurul_exemplar(self):
+        """B38-4 (2): stage peste un set nepreluat. Cu dosarul analizelor în stare, carantina intră în el; fără dosar, merge separat și la preluare nu înlocuiește
+           analizele celui care preia"""
+        for fara_rez in (False, True):
+            with self.subTest(fara_rez=fara_rez), tempfile.TemporaryDirectory() as d:
+                self.analiza(np.full(40, 2.0)); b, C = self.singura(d, fara_rez); schimb.stage(b); x = b / "_produse" / ("carantina_salvata" if fara_rez else "rezultate_precipitatii") / "carantina"; self.assertEqual({y.name: y.read_bytes() for y in x.iterdir()}, C)
+                self.assertEqual((b / "_produse" / "rezultate_precipitatii").exists(), not fara_rez); schimb.stage(b); c = self.radacina(d + "/c", False); (c / "rezultate_precipitatii" / "zi_2026-12-24.npz").write_bytes(b"zi c"); shutil.move(b / "_produse", c / "_produse")
+                self.assertTrue(schimb.apply_products(c)); self.assertEqual(self.fisiere(c), C); self.assertEqual((c / "rezultate_precipitatii" / "zi_2026-12-24.npz").read_bytes(), b"zi c", "a doua împachetare nu mai are analizele; cele ale stării rămân"); self.assertFalse((c / "_produse" / "carantina_salvata").exists()); self.restaurabila(c)
+
+    def test_erori_si_intreruperi_la_schimb(self):
+        """fiecare operație de disc, pe rând, dă eroare (disc plin) sau întrerupe procesul, la respingere, reîmpachetare și preluare peste o stare cu carantina ei.
+           După fiecare, toate exemplarele există pe disc; după reluare sunt toate la locul lor, iar celelalte analize rămân"""
+        for fel in ("respins", "reîmpachetat", "preluat"):
+            for exc in (OSError(28, "disc plin"), KeyboardInterrupt()):
+                k = 0
+                while True:
+                    k += 1
+                    with self.subTest(fel=fel, eroare=type(exc).__name__, k=k), tempfile.TemporaryDirectory() as d:
+                        self.analiza(np.full(40, 2.0)); b, C = self.singura(d); m = b / "rezultate_precipitatii" / "carantina"; m.mkdir(); (m / "ora_2026122409_ba9876543210.npz").write_bytes(b"al starii"); C = {**C, "ora_2026122409_ba9876543210.npz": b"al starii"}
+                        if fel == "respins":
+                            (b / "_produse" / "complet").write_text("1")
+                        fa = lambda: schimb.stage(b) if fel == "reîmpachetat" else schimb.apply_products(b); nr = [0]
+
+                        def rupt(g):
+                            def h(*a, **kw):
+                                nr[0] += 1
+                                if nr[0] == k:
+                                    if g is R["rmtree"]:                       # ștergerea întreruptă la jumătate
+                                        x = sorted(y for y in Path(a[0]).rglob("*") if y.is_file()); [y.unlink() for y in x[: len(x) // 2 + 1]]
+                                    raise exc
+                                return g(*a, **kw)
+                            return h
+                        R = {"rmtree": shutil.rmtree, "copy2": shutil.copy2}; PR = {"replace": Path.replace, "rename": Path.rename}
+                        try:
+                            with mock.patch.object(schimb.shutil, "rmtree", rupt(R["rmtree"])), mock.patch.object(schimb.shutil, "copy2", rupt(R["copy2"])), mock.patch.object(Path, "replace", rupt(PR["replace"])), mock.patch.object(Path, "rename", rupt(PR["rename"])):
+                                fa()
+                        except (OSError, KeyboardInterrupt):
+                            pass
+                        pe_disc = {x.read_bytes() for x in b.rglob("*") if x.is_file()}; self.assertLessEqual(set(C.values()), pe_disc, "exemplar pierdut")
+                        if nr[0] < k:
+                            break
+                        fa(); r = b / "_produse" if fel == "reîmpachetat" else b; F = self.fisiere(r); s = r / "carantina_salvata" / "carantina"; F.update({x.name: x.read_bytes() for x in s.iterdir()} if s.is_dir() else {})
+                        self.assertLessEqual(set(C.items()), set(F.items())); self.assertTrue(s.is_dir() or (r / "rezultate_precipitatii" / "zi_2026-12-24.npz").exists()); self.assertFalse([x for x in b.rglob("*") if x.name.endswith((".inlocuit", ".gata"))])
+                    if nr[0] < k:
+                        break
+                self.assertGreater(k, 4)
+
+    def test_analiza_invalidata_reaparuta(self):
+        """B38-3: un set construit dintr-o stare de dinaintea invalidării aduce din nou analiza activă. Radarul nu o folosește; o analiză nouă, din perechi
+           revenite, da, și rămâne la schimburile următoare, chiar dacă are același conținut ca cea invalidată"""
+        def radar(r):
+            import radar_galati as g
+            with mock.patch.object(g, "RES", str(r / "rezultate_precipitatii")):
+                return g.adjust_hour_1km(np.full(g.GLAT.shape, 1.0, np.float32), "2026122412")[1]
+        t = time.time(); f = "ora_2026122412.npz"; activ = open(self.p, "rb").read()
+        with tempfile.TemporaryDirectory() as d:
+            x = lambda n, car=False: self.radacina("%s/%s" % (d, n), car); vechi = x("v"); (vechi / "rezultate_precipitatii" / f).write_bytes(activ); self.assertIsNotNone(radar(vechi)); alta = x("w"); np.savez(d + "/alta.npz", **{**dict(np.load(self.p)), "sig": np.array("alta versiune, tot dinainte")}); shutil.copy(d + "/alta.npz", alta / "rezultate_precipitatii" / f)
+            self.sterge(self.r(11)); b = x("b", True); C = self.fisiere(b); self.assertTrue(self.preda(vechi, b, t)); self.assertIsNone(radar(b)); self.assertFalse((b / "rezultate_precipitatii" / f).exists()); self.assertEqual(self.fisiere(b), C)
+            self.assertTrue(self.preda(alta, b, t + 10)); self.assertIsNone(radar(b)); self.assertIn(open(d + "/alta.npz", "rb").read(), self.fisiere(b).values(), "și cealaltă versiune se păstrează")
+            # activă în starea radarului, invalidată într-un set respins
+            s = x("s"); (s / "rezultate_precipitatii" / f).write_bytes(activ); shutil.copytree(b, d + "/b2"); schimb.stage(Path(d + "/b2")); shutil.move(d + "/b2/_produse", s / "_produse"); (s / "_produse" / "complet").write_text("1"); self.assertFalse(schimb.apply_products(s)); self.assertIsNone(radar(s)); self.assertEqual(self.fisiere(s), self.fisiere(b))
+            # perechile revin: hourly_qpe recalculează; aceeași analiză, octet cu octet, este acum valabilă și trece prin două schimburi
+            shutil.rmtree(self.d); shutil.copytree(b / "rezultate_precipitatii", self.d); self.analiza(np.full(40, .5)); self.assertTrue(os.path.exists(self.p)); c = x("c"); shutil.rmtree(c / "rezultate_precipitatii"); shutil.copytree(self.d, c / "rezultate_precipitatii"); e = x("e"); self.assertTrue(self.preda(c, e, t + 20)); self.assertIsNotNone(radar(e)); g = x("g"); self.assertTrue(self.preda(e, g, t + 30)); self.assertIsNotNone(radar(g))
+            # o stare mai veche, cu analiza invalidată, nu o poate folosi nici acum, iar carantina rămâne întreagă
+            z = x("z"); shutil.copy(d + "/alta.npz", z / "rezultate_precipitatii" / f); self.assertTrue(self.preda(z, g, t + 40)); self.assertIsNone(radar(g)); self.assertLessEqual(set(C.items()), set(self.fisiere(g).items()))
 
     def test_procese_distincte(self):
         """trei procese Python separate, fiecare cu dosarul lui: carantină și predare; preluare peste o stare veche; restaurare și citire de către radar"""
