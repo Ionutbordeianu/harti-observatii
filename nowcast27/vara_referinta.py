@@ -58,7 +58,7 @@ def compozite(var, z, ies, C, FLH):
         def unu(c):
             try: return c, rg.process_radar(c, L[c][m], False)
             except Exception as e: return c, e
-        with ThreadPoolExecutor(2) as ex: got = list(ex.map(unu, [c for c in rg.RCODES if m in L[c]]))
+        with ThreadPoolExecutor(4) as ex: got = list(ex.map(unu, [c for c in rg.RCODES if m in L[c]]))
         for c, r in got:
             if isinstance(r, Exception): er += 1; er <= 3 and S(var, m, c, "necitit:", repr(r)[:140])
             else: per[c] = r
@@ -72,7 +72,7 @@ def compozite(var, z, ies, C, FLH):
 def verifica(z, ies):
     """totalul 06–06 UTC față de pluviometrele oficiale ANM (qc = 0); cel puțin 20 din 24 de ore valide la pixel. Descriere a datelor, nu scor de prognoză"""
     import radar_galati as rg; la, lo = rg.GLAT[rg.PSL], rg.GLON[rg.PSL]; ST = {str(f.get("id") or f["properties"].get("id")): (f["properties"]["lat"], f["properties"]["lon"]) for f in json.loads(ia(B_ + "stations.geojson"))["features"]}; R = list(csv.DictReader(io.StringIO(ia(B_ + "by_year/2026.csv").decode("utf8", "replace")))); idc = next(k for k in R[0] if k in ("wsi", "id", "station_id", "station", "wigos_id", "code")); G = {r[idc]: float(r["r"]) for r in R if r["date"][:10] == str(z) and r["qc"].strip() == "0" and r["r"] not in ("", "-999", "-999.0") and r[idc] in ST}
-    for var in "BC":
+    for var in "B":
         q = np.load("%s/r_%s_%s.npz" % (ies, var, z)); KM = [str(x) for x in q["cadre"]]; t0 = dt.datetime(z.year, z.month, z.day, 6, tzinfo=UTC); N = {k: n for n, k in enumerate(KM)}; T = np.zeros(la.shape, np.float32); O = np.zeros(la.shape, np.uint8); mx = 0
         for h in range(24):
             k = [N[K(t0 + h * H1 + i * D5)] for i in range(12) if K(t0 + h * H1 + i * D5) in N]
@@ -92,5 +92,6 @@ if __name__ == "__main__":
     import subprocess, pickle, glob, radar_galati as rg
     FLH = izoterma(z, rg); pickle.dump((C, FLH), open(ies + "/i.pkl", "wb")); [os.remove(f) for f in glob.glob("radar_cache/clutter_*") + glob.glob("radar_cache/comp*")]; PR = []
     import shutil
-    for v in "BC": d = os.path.abspath("../V_" + v); shutil.copytree(".", d); PR.append(subprocess.Popen([sys.executable, "-u", "-W", "ignore", "-c", "import pickle,datetime as d,vara_referinta as v;C,F=pickle.load(open(%r,'rb'));v.compozite(%r,d.date.fromisoformat(%r),%r,C,F)" % (ies + "/i.pkl", v, str(z), ies)], cwd=d))
+    for v in "B":                                          # pe 22.07 C (numai DBZH) a dat exact aceleași totaluri: viteza nu intră în intensitate
+        d = os.path.abspath("../V_" + v); shutil.copytree(".", d); PR.append(subprocess.Popen([sys.executable, "-u", "-W", "ignore", "-c", "import pickle,datetime as d,vara_referinta as v;C,F=pickle.load(open(%r,'rb'));v.compozite(%r,d.date.fromisoformat(%r),%r,C,F)" % (ies + "/i.pkl", v, str(z), ies)], cwd=d))
     cod = [p.wait() for p in PR]; os.remove(ies + "/i.pkl"); verifica(z, ies); sys.exit(any(cod))
