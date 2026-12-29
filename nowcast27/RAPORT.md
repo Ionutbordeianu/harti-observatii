@@ -51,6 +51,12 @@ OPERA ACRR față de totalurile zilnice oficiale ANM, 01.07–30.09.2026. 12 672
 
 Rulările: 52519704951 și 52521719101.
 
+**Completări după audit** (52537449479 și 52536587317):
+
+- Interval pe episoade, nu pe zile: toate 2,21 (1,99–2,69), 15 episoade umede și 15 uscate; QI ≥ 0,8: 1,76 (1,61–2,13); Galați 1,79 (1,48–2,81).
+- Ferestrele mutate, pe exact aceleași 10 765 de perechi: maximul rămâne la 06–06 UTC (0,707; vecinele 0,681 și 0,672).
+- Mediana 3 × 3: toți cei 9 pixeli valizi în 97,0 % din perechi, cel puțin 5 în 98,8 %.
+
 **Urmarea pentru rezultatele vechi:** scorurile calculate numai față de OPERA, inclusiv cele din PR #45 și din experimentul preliminar, au un adevăr prea umed. POD și alarmele false din ele nu descriu ploaia de la sol.
 
 ## 4. MTG: arhiva există
@@ -127,7 +133,32 @@ Procentele sunt partea din circumferința cercului acoperită de grilă.
 - Licența este scrisă în catalog (CC BY 4.0) numai la ALARO-4. Pentru modelele noi trebuie verificată.
 - Niciunul nu intră în producție. Sunt candidați de cercetare. `COSMO-LEPS`, exclus prin mandat, este alt produs, un ansamblu; dacă excluderea trebuie să cuprindă și COSMO 2,8 și 7 km, hotărăște proprietarul.
 
-## 7. Ce urmează
+## 7. Fidelitatea ALARO-4: A, B, C din perechea nativă
+
+Perechea păstrată: rularea 52535409739, artefactul `nowcast27_alaro_pereche` (2,1 GB, până la 29.03.2027). 4 rulări × 79 de fișiere GRIB, octeții nativi comprimați fără pierderi, decodate toate cu ecCodes; plus produsul publicat, cu SHA-256. Tabelele: 52538377654, `fidelitate_alaro.py`, generatorul la `0b734141829761b52a9123d909b97fa927f7f440`.
+
+- **A:** GRIB nativ, numai remapat. **B:** publicat. **C:** experiment, așezare după relief cu apa păstrată pe 3 km.
+- **Identități, la toate cele 4 rulări:** decodorul paginii = ecCodes; publicatul = ajustarea refăcută, în limita rotunjirii, la ploaie, temperatură, umezeală, vânt, presiune și nori. Deci diferența B − A vine numai din ajustare și rotunjire.
+
+Ploaia medie în 78 h, B față de A:
+
+|Rularea|România|Galați 100 km|400 km|Peste 800 m|Sub 300 m|
+|---|---|---|---|---|---|
+|25.12|−1,4 %|−0,5 %|−1,3 %|**−4,5 %**|−0,6 %|
+|27.12|**−4,6 %**|−2,2 %|**−4,3 %**|**−7,9 %**|−2,5 %|
+|28.12|**−4,9 %**|−13,7 % (0,19 mm)|**−5,3 %**|**−7,7 %**|−2,8 %|
+|29.12|**−6,3 %**|0,025 → 0,006 mm|**−7,6 %**|**−8,4 %**|**−3,4 %**|
+
+- Îngroșat: peste toleranța de ±3 % fixată dinainte. Este „de investigat”, nu motiv de corecție.
+- **Primele 8 ore:** în România −0,6 %, −1,6 %, −3,5 %, −5,7 %; la Galați, unde a plouat, −0,2 % și −0,4 %.
+- **Galați:** pierderea mare în procente apare numai la ploaie foarte slabă și vine din rotunjirea la 0,02 mm pe oră.
+- **C păstrează totalul** (cel mult ±0,2 % în România), dar schimbă altceva: netezește maximele orare din câmpie (25.12: 4,5 → 1,9 mm) și ridică vârfurile de munte (28.12: 37 → 57 mm în 78 h, față de 53 la B).
+- **Celule intense:** la 2,5 mm/h, în România, ajustarea adaugă 31–87 de celule × ore și scoate 2–4, din 25–88 (rulările 27–29.12). La 5 și 10 mm/h nu există destule cazuri iarna: **neconcludent**.
+- **Cumulul ANM scade uneori de la o oră la alta:** 245–393 de celule × ore cu peste 0,1 mm pe rulare, până la 4,6 mm; în total 0,15–0,16 % din apă. Decodorul paginii tratează cazul prin maximul de până atunci. Este o întrebare pentru ANM.
+- **Temperatura la 2 m:** în câmpie diferența medie absolută este 0,05 °C; peste 800 m, circa 0,26 °C, cu maxime de 2,6 °C, din corecția de altitudine.
+- **Limite:** patru rulări de iarnă, apropiate. Cercul de 400 km este numai 46 % pe hartă. Meteogramele și intrarea nowcastingului nu sunt încă verificate. Care variantă este mai bună se hotărăște numai pe observații.
+
+## 8. Ce urmează
 
 1. Referința operațională pe vara 2026: motorul neschimbat, alimentat cu volumele ANM, pe episoade alese după pluviometre, nu după scor.
 2. ANM față de OPERA și de pluviometre, pe aceleași episoade.
