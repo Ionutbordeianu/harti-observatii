@@ -1,18 +1,24 @@
 """Evaluatorul experimental NOWCAST 2027. Nimic nu se exclude pentru că este uscat, fără mișcare sau greu; ce lipsește se numără separat și nu devine zero.
-   Un „caz” = o emitere × un termen. Pentru fiecare variantă, pe aceleași cazuri și aceeași mască: H, M, FA, TN absolute, FSS pe scări, Brier, bias, MAE, pe pixel și pe obiect."""
-import collections
+   Un „caz” = o emitere × un termen. Două socoteli separate (B47-1): PERECHE, toate variantele pe aceeași mască, numai în cazurile în care fiecare acoperă destul;
+   și SERVICIUL COMPLET, fiecare variantă completată cu referința unde lipsește, pe tot domeniul cu adevăr valid. Cazurile pierdute rămân numărate și opresc verdictul (dovada.py)."""
+import collections, os, sys
 import numpy as np
-from scipy.ndimage import label, uniform_filter
-OK, FARA_PROGNOZA, FARA_ADEVAR = "evaluat", "fără prognoză", "fără adevăr"
+from scipy.ndimage import binary_dilation, center_of_mass, label, uniform_filter
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import dovada
+OK, FARA_PROGNOZA, FARA_ADEVAR, PARTIAL = "evaluat", "fără prognoză", "fără adevăr", "acoperire insuficientă"
+ACOPERIRE = .95                                              # preînregistrat: partea din pixelii cu adevăr, și din cei cu ploaie observată, pe care fiecare variantă trebuie să o acopere ca să intre în pereche
 
 
-def masca(obs, variante, domeniu, acop=0.5):
-    """(masca comună, starea). Masca = domeniul ∩ adevăr valid ∩ toate variantele valide. O variantă absentă (None) sau un adevăr cu acoperire sub `acop` fac cazul neevaluabil, cu motivul lui, nu „corect uscat”"""
-    if obs is None or np.isfinite(obs)[domeniu].mean() < acop: return None, FARA_ADEVAR
-    if any(v is None for v in variante.values()): return None, FARA_PROGNOZA
-    M = domeniu & np.isfinite(obs)
+def masca(obs, variante, domeniu, praguri=(), acop=.5, acop_v=ACOPERIRE):
+    """(masca comună, starea, {variantă: acoperirea cea mai mică dintre: toți pixelii cu adevăr; pixelii observați peste fiecare prag}). Adevăr sub `acop` din domeniu: fără adevăr.
+       O variantă absentă: fără prognoză. O variantă sub `acop_v`: acoperire insuficientă. În niciunul dintre cazuri lipsa nu devine „corect uscat”"""
+    if obs is None or np.isfinite(obs)[domeniu].mean() < acop: return None, FARA_ADEVAR, {}
+    N = domeniu & np.isfinite(obs); E = [N] + [e for e in (N & (np.nan_to_num(obs, nan=-1) >= p) for p in praguri) if e.any()]; A = {k: 0. if v is None else float(min(np.isfinite(v)[e].mean() for e in E)) for k, v in variante.items()}
+    if any(v is None for v in variante.values()): return None, FARA_PROGNOZA, A
+    if min(A.values()) < acop_v: return None, PARTIAL, A
+    M = N
     for v in variante.values(): M = M & np.isfinite(v)
-    return (M, OK) if M.any() else (None, FARA_PROGNOZA)
+    return M, OK, A
 
 
 def contingenta(F, O, M, prag): f, o = F[M] >= prag, O[M] >= prag; return np.array([(f & o).sum(), (~f & o).sum(), (f & ~o).sum(), (~f & ~o).sum()], np.int64)
@@ -34,12 +40,25 @@ def brier(p, O, M, prag, clase=10):
     k = np.minimum((q * clase).astype(int), clase - 1); return float(((q - o) ** 2).sum()), q.size, np.stack([np.bincount(k, minlength=clase), np.bincount(k, q, clase), np.bincount(k, o, clase)], 1)
 
 
-def obiecte(F, O, M, prag, min_pix=1, dist=0):
-    """evenimente: obiecte conexe (8 vecini). Lovit: obiectul observat atinge (la cel mult `dist` pixeli) unul prognozat. → (lovite, ratate, false)"""
-    S = np.ones((3, 3), int); a, na = label((np.nan_to_num(O, nan=-1) >= prag) & M, S); b, nb = label((np.nan_to_num(F, nan=-1) >= prag) & M, S)
-    def mari(L, n): s = np.bincount(L.ravel(), minlength=n + 1); return [k for k in range(1, n + 1) if s[k] >= min_pix]
-    from scipy.ndimage import binary_dilation
-    g = lambda X: binary_dilation(X, iterations=dist, structure=S) if dist else X; fa, ob = g(b > 0), g(a > 0); A, B = mari(a, na), mari(b, nb); h = sum(bool(fa[a == k].any()) for k in A); return h, len(A) - h, sum(not ob[b == k].any() for k in B)
+def obiecte(F, O, M, prag, min_pix=1, dist=0, dmax=None, raport=.25):
+    """Obiecte conexe (8 vecini) de cel puțin `min_pix` pixeli; cele mai mici nu există pentru nicio parte. Potrivire UNU LA UNU (B47-2). O pereche este admisă dacă marginile sunt la cel mult `dist` pixeli (0 = se ating),
+       centrele la cel mult `dmax` pixeli (dacă se cere) și aria mică este cel puțin `raport` din cea mare. Se aleg perechile în ordinea suprapunerii (IoU), apoi a distanței dintre centre.
+       → {"lovite", "ratate", "false", "divizate", "unite"}: divizate = prognozate rămase libere lângă un obiect observat deja potrivit; unite = observate rămase libere lângă unul prognozat deja potrivit. Ele rămân și la false / ratate"""
+    S = np.ones((3, 3), int)
+    def ob(X):
+        L, n = label((np.nan_to_num(X, nan=-1) >= prag) & M, S); s = np.bincount(L.ravel(), minlength=n + 1); k = [i for i in range(1, n + 1) if s[i] >= min_pix]; return [L == i for i in k], [int(s[i]) for i in k], center_of_mass(L > 0, L, k) if k else []
+    A, sa, ca = ob(O); B, sb, cb = ob(F); P = []
+    for i, a in enumerate(A):
+        g = binary_dilation(a, S, iterations=dist) if dist else a
+        for j, b in enumerate(B):
+            if not (g & b).any(): continue
+            d = float(np.hypot(ca[i][0] - cb[j][0], ca[i][1] - cb[j][1])); u = int((a & b).sum())
+            if min(sa[i], sb[j]) < raport * max(sa[i], sb[j]) or (dmax is not None and d > dmax): continue
+            P.append((-u / (sa[i] + sb[j] - u), d, i, j))
+    la, lb = set(), set()
+    for _, _, i, j in sorted(P):
+        if i not in la and j not in lb: la.add(i); lb.add(j)
+    return {"lovite": len(la), "ratate": len(A) - len(la), "false": len(B) - len(lb), "divizate": len({j for _, _, i, j in P if j not in lb and i in la}), "unite": len({i for _, _, i, j in P if i not in la and j in lb})}
 
 
 def cumul(cadre, minute, L0, L1, pas):
@@ -50,33 +69,59 @@ def cumul(cadre, minute, L0, L1, pas):
 
 
 class Evaluare:
-    """acumulează; cheia = (termen, strat, variantă, prag). `strat` = lista de straturi ale cazului (uscat, fără ecou inițial …), fixată din observație și din datele emiterii"""
-    def __init__(s, praguri=(.1, .5, 2., 5.), scari=(1, 5, 11, 21)):
-        s.praguri, s.scari = praguri, scari; s.T = {}; s.F = {}; s.stari = collections.Counter(); s.cazuri = collections.defaultdict(set); s.Q = {}
+    """Acumulează pe zile. Cheia = (termen, strat, variantă, prag). `straturi`: ale cazului întreg (uscat, organizat …); `pixeli`: straturi pe pixel (fără ecou la emitere). Ambele se fixează din observație și din datele emiterii.
+       `referinta` este numele variantei care ține loc unde alta lipsește. Obiectele: min_pix, dist, dmax ca la obiecte()"""
+    OB = ("lovite", "ratate", "false", "divizate", "unite")
 
-    def adauga(s, emitere, episod, L, obs, variante, domeniu, straturi=("toate",), pixeli=None):
-        """pixeli: {strat: mască} pentru straturi care se definesc pe pixel (de ex. fără ecou la emitere)"""
-        M, st = masca(obs, variante, domeniu); s.stari[L, st] += 1
-        if M is None: return st
+    def __init__(s, referinta, praguri=(.1, .5, 2., 5.), scari=(1, 5, 11, 21), ob=None):
+        s.ref, s.praguri, s.scari, s.ob = referinta, praguri, scari, ob; s.T, s.F, s.Q, s.O, s.B, s.S, s.N, s.R = ({} for _ in range(8)); s.stari = collections.Counter(); s.cazuri = collections.defaultdict(set); s.acop = []
+
+    @staticmethod
+    def _p(D, k, zi, x):
+        q = D.setdefault(k, {}); q[zi] = q[zi] + x if zi in q else np.array(x)
+
+    def adauga(s, emitere, zi, L, obs, variante, domeniu, straturi=("toate",), pixeli=None, prob=None):
+        """prob: {variantă: {prag: probabilitatea 0…1}}. Întoarce starea cazului"""
+        if s.ref not in variante: raise KeyError("lipsește referința")
+        M, st, A = masca(obs, variante, domeniu, s.praguri); s.stari[L, st] += 1; s.acop.append({"emitere": emitere, "zi": zi, "termen": L, "stare": st, "acoperire": A})
+        if st == FARA_ADEVAR: return st
+        N = domeniu & np.isfinite(obs); sb = lambda K, sr: K & pixeli[sr] if pixeli and sr in pixeli else K; r = variante[s.ref]
         for sr in list(straturi) + list(pixeli or {}):
-            K = M & pixeli[sr] if pixeli and sr in pixeli else M
+            s._p(s.N, (L, sr), zi, int(sb(N, sr).sum()))                                                     # nominal: adevăr valid, cu sau fără prognoză
+            if r is not None:                                                                                    # serviciul complet
+                V = sb(N, sr) & np.isfinite(r)
+                for v, F in variante.items():
+                    f = r if F is None else np.where(np.isfinite(F), F, r); s._p(s.R, (L, sr, v), zi, int(V.sum()) if F is None else int((V & ~np.isfinite(F)).sum()))
+                    for p in s.praguri: s._p(s.S, (L, sr, v, p), zi, contingenta(f, obs, V, p))
+            if M is None: continue
+            K = sb(M, sr)
             if not K.any(): continue
             s.cazuri[L, sr].add(emitere)
             for v, F in variante.items():
-                q = s.Q.setdefault((L, sr, v), {}).setdefault(episod, np.zeros(4)); d = (F - obs)[K]; q += [d.sum(), np.abs(d).sum(), obs[K].sum(), K.sum()]
+                d = (F - obs)[K]; s._p(s.Q, (L, sr, v), zi, [float(d.sum()), float(np.abs(d).sum()), float(obs[K].sum()), float(K.sum())])
                 for p in s.praguri:
-                    k = L, sr, v, p; s.T.setdefault(k, {}).setdefault(episod, np.zeros(4, np.int64)); s.T[k][episod] += contingenta(F, obs, K, p)
+                    k = L, sr, v, p; s._p(s.T, k, zi, contingenta(F, obs, K, p))
+                    if prob and v in prob and p in prob[v]:
+                        if not np.isfinite(prob[v][p][K]).all(): raise ValueError("probabilitate lipsă unde prognoza există")
+                        b, n, C = brier(prob[v][p], obs, K, p); s._p(s.B, k, zi, np.r_[b, n, C.ravel()])
                     if sr in straturi:
-                        for n in s.scari: x = s.F.setdefault(k + (n,), {}).setdefault(episod, np.zeros(2)); x += fss(F, obs, K, p, n)
+                        for n in s.scari: s._p(s.F, k + (n,), zi, fss(F, obs, K, p, n))
+                        if s.ob is not None: x = obiecte(F, obs, K, p, **s.ob); s._p(s.O, k, zi, [x[q] for q in s.OB])
         return st
 
     def total(s, *k): return sum(s.T[k].values())
     def fss_total(s, *k): a, b = sum(s.F[k].values()); return 1 - a / b if b else float("nan")
+    def obiecte_total(s, *k): return dict(zip(s.OB, (int(x) for x in sum(s.O[k].values()))))
+    def brier_total(s, *k): x = sum(s.B[k].values()); return x[0] / x[1], x[2:].reshape(-1, 3)
 
-    def diferenta(s, L, sr, a, b, p, rep=2000, sam=27):
-        """b − a, pereche, reeșantionând episoade întregi: {măsură: (valoare, 2,5 %, 97,5 %)}; și numărul de episoade"""
-        A, B = s.T[L, sr, a, p], s.T[L, sr, b, p]; E = sorted(A); assert E == sorted(B); X, Y = (np.array([Z[e] for e in E]) for Z in (A, B)); assert np.array_equal(X.sum(1), Y.sum(1)) and np.array_equal(X[:, 0] + X[:, 1], Y[:, 0] + Y[:, 1]), "alte cazuri la cele două variante"
-        i = np.random.default_rng(sam).integers(0, len(E), (rep, len(E))); R = {}; f = lambda t: {**scoruri(t), "FA": float(t[2])}; x0, y0 = f(X.sum(0)), f(Y.sum(0)); S = [(f(X[j].sum(0)), f(Y[j].sum(0))) for j in i]
-        for m in ("POD", "FAR", "CSI", "FA"):
-            d = np.array([v[m] - u[m] for u, v in S]); R[m] = (y0[m] - x0[m],) + (tuple(np.nanpercentile(d, [2.5, 97.5])) if np.isfinite(d).any() and len(E) >= 5 else (float("nan"),) * 2)
-        return R, len(E)
+    def fa_set(s, L, sr, nou, p, zile):
+        """tabelele pentru dovada.judeca; o zi fără niciun caz rămâne pe zero cazuri, deci scade acoperirea, nu dispare"""
+        g = lambda D, k, z0: np.array([D.get(k, {}).get(z, z0) for z in zile]); o = np.zeros(4); return dovada.Set(list(zile), g(s.T, (L, sr, s.ref, p), o), g(s.T, (L, sr, nou, p), o), g(s.N, (L, sr), 0), g(s.S, (L, sr, nou, p), o), g(s.S, (L, sr, s.ref, p), o), g(s.R, (L, sr, nou), 0))
+
+    def interval(s, fel, L, sr, nou, p, zile, c, n=None, rep=2000, sam=2027):
+        """(diferența nou − referință, 2,5 %, 97,5 %, numărul de episoade) pentru fel = "FSS" (scara n), "Brier", "POD obiecte", "CSI obiecte"; aceleași episoade ca la pixeli. NaN sub 5 episoade sau când o măsură este nedefinită"""
+        D, f = {"FSS": (s.F, lambda x: 1 - x[..., 0] / x[..., 1]), "Brier": (s.B, lambda x: x[..., 0] / x[..., 1]), "POD obiecte": (s.O, lambda x: x[..., 0] / (x[..., 0] + x[..., 1])), "CSI obiecte": (s.O, lambda x: x[..., 0] / (x[..., 0] + x[..., 1] + x[..., 2]))}[fel]
+        cheie = lambda v: (L, sr, v, p) + ((n,) if fel == "FSS" else ()); A, B = D[cheie(s.ref)], D[cheie(nou)]; assert sorted(A) == sorted(B), "alte zile la cele două variante"
+        z = [x for x in zile]; R = np.array([s.S.get((L, sr, s.ref, p), {}).get(x, np.zeros(4)) for x in z]); e = dovada.episoade(z, dovada.zi_umeda(R, c)); m = int(e.max()) + 1; w = len(next(iter(A.values()))); X, Y = (np.array([sum((np.asarray(Z[x], float) for x, q in zip(z, e) if q == k and x in Z), np.zeros(w)) for k in range(m)]) for Z in (A, B))
+        with np.errstate(all="ignore"): d0 = float(f(Y.sum(0)) - f(X.sum(0))); i = np.random.default_rng(sam).integers(0, m, (rep, m)); d = f(Y[i].sum(1)) - f(X[i].sum(1)); d = d[np.isfinite(d)]
+        return (d0,) + (tuple(float(q) for q in np.percentile(d, [2.5, 97.5])) if m >= 5 and len(d) >= .95 * rep else (float("nan"),) * 2) + (m,)

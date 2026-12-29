@@ -20,13 +20,20 @@ Consecință: verificările operaționale nu văd tocmai celulele mici și alarm
 
 ## 2. Evaluatorul experimental
 
-`evaluator.py`, 9 teste. Aceleași două cazuri de mai sus sunt acum numărate: 400 de alarme false, 49 de ratări.
+`evaluator.py`, 13 teste, și `dovada.py`, 13 teste. Aceleași două cazuri de mai sus sunt acum numărate: 400 de alarme false, 49 de ratări.
+
+După auditul 8186838595:
+
+- **Lipsa selectivă (B47-1).** Acoperirea se măsoară pe caz, pe variantă și separat pe pixelii cu ploaie observată, la fiecare prag; sub 95 % cazul nu intră în pereche, dar rămâne numărat. Serviciul complet se socotește separat, cu referința pusă unde varianta lipsește. Contraexemplul 2 × 2 al auditului dă acum „acoperire insuficientă”, iar ratarea referinței rămâne.
+- **Obiectele (B47-2).** `min_pix` se aplică și măștilor de potrivire. Potrivirea este unu la unu: atingere sau distanță maximă, raport al ariilor de cel puțin 0,25, ordine după suprapunere. Divizările și unirile se numără separat și rămân la alarme false, respectiv ratări.
+- **Acumulate acum:** obiecte, Brier și intervale pentru FSS, Brier și obiecte, pe aceleași episoade ca pixelii.
+- **Trei răspunsuri:** admis, respins, neconcludent. `dovada.py` este același fișier în PR #45, #46 și #47.
 
 ## 3. OPERA supraestimează: măsurat
 
 OPERA ACRR față de totalurile zilnice oficiale ANM, 01.07–30.09.2026. 12 672 de perechi stație–zi, 160 de stații, numai zile cu toate cele 24 de ore radar.
 
-|Grup|Cantitate OPERA / ANM, cu interval 95 %|Suprafața ≥ 1 mm|Zile ≥ 25 mm: ANM → OPERA|
+|Grup|Cantitate OPERA / ANM, cu interval 95 %|Frecvența stație–zi ≥ 1 mm|Zile ≥ 25 mm: ANM → OPERA|
 |---|---|---|---|
 |Toate|**2,21** (1,97–2,52)|× 1,51|99 → 306|
 |Toate, mediana pe 6 km|1,88 (1,72–2,07)|× 1,52|99 → 252|
@@ -36,9 +43,9 @@ OPERA ACRR față de totalurile zilnice oficiale ANM, 01.07–30.09.2026. 12 672
 |Galați, 100 km|1,79 (1,52–2,51)|× 1,65|18 → 32|
 
 - În 6,2 % din zilele fără ploaie la pluviometru, OPERA arată cel puțin 1 mm.
-- Observația proprietarului se confirmă, și la extindere, și la intensitate, în fiecare lună și la orice distanță de radarele ANM.
+- Observația proprietarului este susținută, la frecvența depășirilor și la cantitate, în fiecare lună. **Suprafața geografică nu a fost măsurată**, numai stații; nici eroarea orară sau pe convecție. Raportul nu se schimbă de fond și la orice distanță de radarele ANM.
 - **Un coeficient unic nu ajunge:** raportul se schimbă cu altitudinea, luna și calitatea.
-- **Limite:** radarul vede 2 × 2 km, pluviometrul un punct, deci suprafața umedă iese mai mare și fără eroare. Aceasta nu explică dublarea cantității. Pluviometrele pierd și ele câteva procente la vânt. Cauza nu este stabilită. Comparația cu radarul ANM nu este încă făcută.
+- **Limite:** radarul vede 2 × 2 km, pluviometrul un punct, deci frecvența zilelor umede iese mai mare și fără eroare. Aceasta nu explică dublarea cantității. Pluviometrele pierd și ele câteva procente la vânt. Cauza nu este stabilită. Comparația cu radarul ANM nu este încă făcută.
 
 **Intervalul este cel corect.** Aceleași totaluri au fost comparate cu ferestre radar mutate: potrivirea maximă este la 06–06 UTC (corelație de rang 0,715; la ±3 h scade la 0,690 și 0,680). Raportul rămâne 2,0–2,5 la orice fereastră, deci nu vine din nepotrivirea orelor.
 

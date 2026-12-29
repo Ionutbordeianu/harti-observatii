@@ -48,3 +48,15 @@ for h0 in (-24, -18, -12, -6, 0, 3, 6, 9, 12, 18, 24):
             s = TT[k:k + 24, ids.index(i)]
             if np.isfinite(s).all(): a.append(g); b.append(s.sum())
     a, b = np.array(a), np.array(b); S("fereastra începe la ziua D %+d h: n %d, corelație de rang %.3f, acord la ≥ 1 mm (CSI) %.3f, raport %.2f" % (h0, len(a), spearmanr(a, b)[0], ((a >= 1) & (b >= 1)).sum() / ((a >= 1) | (b >= 1)).sum(), b.sum() / a.sum()))
+# completări după auditul 8186838595: lipsurile din mediana 3 × 3; ferestrele pe EXACT aceleași perechi; intervalul pe episoade, nu pe zile
+W9 = np.stack([np.isfinite(np.concatenate([H[a][0][:, 7:], H[b][0][:, :7]], 1)).all(1).sum(0) for a, b in zip(Zi, Zi[1:]) if a in H and b in H and "20260701" <= a <= "20260930"]); S("mediana 3 × 3: perechi cu pixelul central valid 24 h", int((W9 >= 1).sum()), "| cu toți cei 9 pixeli valizi %.2f %%, cu cel puțin 5: %.2f %%" % tuple(100 * (W9[W9 >= 1] >= n).mean() for n in (9, 5)))
+h_ = (-24, -18, -12, -6, -3, 0, 3, 6, 9, 12, 18, 24); co = []
+for (i, z), g in G.items():
+    if i not in ids: continue
+    k = 24 * ((dt.date.fromisoformat(z) - dt.date(2026, 6, 30)).days) + 1; n = ids.index(i); L = [TT[k + a:k + a + 24, n] for a in h_ if k + a >= 0 and k + a + 24 <= len(TT)]
+    if len(L) == len(h_) and all(len(s) == 24 and np.isfinite(s).all() for s in L): co.append([g] + [s.sum() for s in L])
+co = np.array(co, float); S("ferestre pe aceleași perechi, n", len(co), "|", "; ".join("%+d h: rang %.3f, raport %.2f" % (a, spearmanr(co[:, 0], co[:, 1 + j])[0], co[:, 1 + j].sum() / co[:, 0].sum()) for j, a in enumerate(h_)))
+import dovada
+def epis(nume, Z):
+    zile = sorted(set(Z[:, 0].astype(int))); um = [(Z[Z[:, 0] == k][:, 2] >= 1).mean() >= .1 for k in zile]; e = dovada.episoade([dt.date(2026, 7, 1) + dt.timedelta(days=k) for k in zile], um); m = e.max() + 1; g, o = (np.array([sum(Z[Z[:, 0] == k][:, c].sum() for k, q in zip(zile, e) if q == b) for b in range(m)]) for c in (2, 3)); i = np.random.default_rng(27).integers(0, m, (2000, m)); S("intervalul pe episoade,", nume, "episoade umede", len(set(e[np.array(um)])), "uscate", len(set(e[~np.array(um)])), "| OPERA/ANM %.2f [%.2f, %.2f]" % ((o.sum() / g.sum(),) + tuple(np.percentile(o[i].sum(1) / np.maximum(g[i].sum(1), 1e-9), [2.5, 97.5]))))
+epis("toate", Y); epis("QI ≥ 0,8", Y[Y[:, 6] >= .8]); epis("Galați, 100 km", Y[gl <= 100])

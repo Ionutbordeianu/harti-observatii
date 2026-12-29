@@ -34,9 +34,9 @@ Complet uscat; celule sub 200 km²; convecție organizată; dezvoltare; disipare
 
 ## 6. Împărțirea
 
-- Calibrare: iulie și august 2026. Pauză: 1 septembrie.
-- Test nevăzut: 2–25 septembrie 2026. Se folosește o singură dată. **Este comun cu PR #45:** orice scor calculat pe el, în oricare dintre proiecte, îl consumă; de aceea nu se deschide fără acordul proprietarului.
-- Experimentul preliminar ChatGPT a folosit deja toată vara, pe OPERA, la Galați. Pentru alegerile inspirate din el, septembrie nu mai este complet nevăzut. **Dovada care decide este deci prospectivă: mai–august 2027.**
+- Calibrare: iulie–septembrie 2026. Se îngheață printr-un commit înaintea perioadei care decide.
+- **Septembrie nu este test orb.** Diagnosticul OPERA de aici și experimentele anterioare l-au consultat. Se poate folosi numai ca verificare de drum.
+- **Decide numai validarea prospectivă: mai–august 2027**, cu varianta înghețată înainte. Sfârșitul perioadei se hotărăște din observații, nu din scoruri.
 - Iarna: numai prospectiv.
 
 ## 7. Acceptarea
@@ -60,7 +60,7 @@ Adăugat la cererea proprietarului, înaintea oricărui scor. ALARO-4 ANM devine
 
 1. **Este deja în referință.** Produsul operațional îl folosește în îmbinarea cu modelele. Aportul lui se măsoară prin scoatere: referința întreagă față de aceeași referință fără ALARO-4, pe aceleași cazuri. Nu se adaugă a doua oară.
 2. **Trei probe:** singur, necorectat; ca aport în combinație; pe vârsta rulării.
-3. **Vârsta contează.** Există o singură rulare pe zi, 00 UTC. Se folosește numai rularea publicată la emitere, cu ora reală a scrierii pe server. Până atunci se folosește cea din ziua precedentă, iar cazul se raportează separat. O republicare ulterioară nu schimbă ce era disponibil.
+3. **Vârsta contează.** Există o singură rulare pe zi, 00 UTC. Se folosește numai rularea publicată la emitere, cu prima recepție demonstrată (precizarea 5). Până atunci se folosește cea din ziua precedentă, iar cazul se raportează separat. O republicare ulterioară nu schimbă ce era disponibil.
 4. **Sursa:** fișierele GRIB ale ANM, nu câmpurile rafinate ale paginii, care modifică ploaia (`alaro_ploaie/RAPORT.md`, ramura `proba-pas1`). Ploaia este cumul de la începutul rulării; se trece pe oră cu regula scăderilor din PR #45.
 5. **Vara, 0–3 h:** poziția și ora ploii prognozate; divergența vântului la 10 m, 1000 și 850 hPa; temperatura și umezeala la 850, 700 și 500 hPa; indicele K. CAPE, CIN și viteza verticală nu sunt în fișiere și nu se reconstruiesc din patru niveluri.
 6. **Restul anului, până la +8 h:** debutul, durata și cantitatea ploii frontale; temperatura la 850 și 1000 hPa și la 2 m pentru fază. Patru niveluri pot rata un strat cald subțire, deci riscul de ploaie înghețată nu se stabilește numai din ALARO-4.
@@ -81,5 +81,13 @@ Fixat înaintea tabelelor noi pe termene și domenii. Rezultatele vechi din `ala
 
 - Colectorul local este în `colector-anm/`. Este separat de producție și de colecția GitHub.
 - ANM nu va publica prognozele istorice. Pentru modelele ANM, orice validare este prospectivă și începe cu prima rulare salvată.
-- Rularea se ia din conținutul fișierului, nu din nume. Ora disponibilității este ora scrierii pe server; prima observare se păstrează separat.
+- Rularea se ia din conținutul fișierului, nu din nume. Ora disponibilității este prima recepție demonstrată; ora scrierii pe server se păstrează separat.
 - Inventarul primei săptămâni: 4–10 ianuarie, raport pe 11 ianuarie.
+
+## Precizări după auditul 8186838595 (29.12.2026), înaintea oricărui scor comparativ
+
+1. **Acoperire:** fiecare variantă trebuie să acopere cel puțin 95 % din pixelii cu adevăr valid și 95 % din cei observați peste fiecare prag; altfel cazul are starea „acoperire insuficientă” și nu intră în pereche. Pe toată perioada, cel puțin 95 % din cazurile cu adevăr trebuie evaluate pereche.
+2. **Serviciul complet:** pe tot domeniul cu adevăr valid, cu referința operațională pusă unde varianta lipsește, cel mult 5 % din pixeli. Nici acolo nu cresc alarmele false și nu scade POD.
+3. **Obiecte:** 8 vecini, cel puțin 4 pixeli la ambele părți, potrivire unu la unu, margini la cel mult 5 km, centre la cel mult 20 km, raportul ariilor cel puțin 0,25. Se dau și divizările și unirile.
+4. **Dovada minimă pe strat și termen:** 60 de zile, 10 episoade cu ploaie, 5 uscate, 200 de evenimente. Sub ele: neconcludent.
+5. **Disponibilitatea ALARO-4:** `Last-Modified` este ora scrierii, nu prima disponibilitate. În simulări se folosește prima recepție demonstrată a colectorului; pentru rulările vechi, republicate, ora conservatoare +13,0 h.
