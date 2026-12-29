@@ -84,7 +84,7 @@ def copil(T, script, prima):
 def ruleaza(d, mod, T, script, prima, extra={}):
     t = time.time(); x = subprocess.run([sys.executable, "-u", os.path.abspath(__file__), "copil", str(T), script, prima], cwd=d, env={**E, **extra, "WIS2_MOD": mod, "HARTI_CLOUD": "1", "RADAR_SEPARAT": "1"}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=2400)
     er = re.findall(r"^.*(?:Traceback|Error:|a eșuat).*$", x.stdout, re.M); lin = re.findall(r"^FIX\|.*$|^.*(?:corecția intensității cu pluv|corecția afișată|WIS2 \(OMM).*$", x.stdout, re.M)
-    print("FIX| %-10s %-7s %-20s cod %d, %.0f s%s" % (os.path.basename(d), mod, script + (" tara" if extra else ""), x.returncode, time.time() - t, "; probleme: %s" % er[:3] if er else "")); [print("FIX|     ", l[:220]) for l in dict.fromkeys(lin)]
+    print("FIX| %-10s %-7s %-20s cod %d, %.0f s%s" % (os.path.basename(d), mod, script + (" tara" if "DRUM_ZONA" in extra else ""), x.returncode, time.time() - t, "; probleme: %s" % er[:3] if er else "")); [print("FIX|     ", l[:220]) for l in dict.fromkeys(lin)]
     if x.returncode: print("\n".join(x.stdout.splitlines()[-25:]))
     for a, _, F in os.walk(d):                         # fișierele scrise acum primesc ora fixă: vârsta lor e aceeași în toți arborii
         for f in F:
@@ -210,14 +210,15 @@ def moduri(M, B, S):
 
 
 def poarta(M, S):
-    """PR #45, poarta 1: motorul de pe main rulează pe starea reală, la momente la rând; intrările și ieșirile lui seamless se rețin și se refac în alt proces"""
-    import calendar; ult = max(json.load(open(S + "/qpe/stare.json"))["done"]); ep = calendar.timegm(time.strptime(ult[:12], "%Y%m%d%H%M")); T0 = (ep // 1800 + 1) * 1800; D = arbore("T_poarta", M, S); shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "poarta46.py"), D); P = os.path.abspath("poarta"); os.makedirs(P); n = 0
+    """PR #45 și #47, poarta 1: motorul de pe main rulează pe starea reală, câte o copie nouă la fiecare moment; intrările și ieșirile lui seamless se rețin și se refac în alt proces.
+       Un moment contează numai dacă îmbinarea cu modelele chiar a rulat: codul 0 cu „rămâne prognoza radar de 2 ore” este eșec"""
+    import calendar; ult = max(json.load(open(S + "/qpe/stare.json"))["done"]); ep = calendar.timegm(time.strptime(ult[:12], "%Y%m%d%H%M")); T0 = (ep // 1800 + 1) * 1800; P = os.path.abspath("poarta"); os.makedirs(P); N = int(os.environ.get("MOMENTE", "4"))
     while T0 + 420 > time.time(): T0 -= 1800
-    for k in range(int(os.environ.get("MOMENTE", "4"))):
-        m = T0 + 1800 * k
+    MO = [T0 + 1800 * k for k in range(N)]
+    for k, m in enumerate(MO):
         while time.time() < m + 480: time.sleep(20)
-        c = ruleaza(D, "oprit", m + 360, "radar_galati.py", "1", {"POARTA": P}); n += c == 0; print("FIX| momentul", time.strftime("%d.%m %H:%M", time.gmtime(m)), "cod", c, os.listdir(P))
-    v("motorul a rulat la fiecare moment", n == int(os.environ.get("MOMENTE", "4"))); x = subprocess.run([sys.executable, "-u", "-W", "ignore", "poarta46.py", P], cwd=D, env=E); v("replica trece comparațiile exacte", x.returncode == 0)
+        D = arbore("T_poarta%d" % k, M, S); shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "poarta46.py"), D); c = ruleaza(D, "oprit", m + 360, "radar_galati.py", "1", {"POARTA": P}); n = "p_%s.pkl" % time.strftime("%Y%m%d%H%M", time.gmtime(m)); v("momentul %s: îmbinarea a rulat și a fost reținută" % time.strftime("%d.%m %H:%M", time.gmtime(m)), c == 0 and n in os.listdir(P), sorted(os.listdir(P)))
+    D = os.path.abspath("T_poarta0"); x = subprocess.run([sys.executable, "-u", "-W", "ignore", "poarta46.py", P], cwd=D, env=E); v("fiecare termen refăcut identic", x.returncode == 0)
 
 
 def lant(M, B, S, arh):
