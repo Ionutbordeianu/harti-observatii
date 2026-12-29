@@ -23,7 +23,7 @@ with cf.ThreadPoolExecutor(12) as p:
             m = RX.match(k); q[m[2] if m else "ATIPIC"] += 1; m or at.append(k)
         C.update(q); T[tuple(sorted(q))].append((z, r, K)); ZR[z, r] = q
 S("radar × zile", len(ZR), "| chei citite", sum(C.values()), "| pagini pe radar și zi:", dict(NP), "| chei pe mărime:", dict(C)); S("chei atipice", len(at), at[:8])
-S("alte directoare RO decât cele 7 radare, în 5 zile:", {str(z): sorted({c.text for c in X.fromstring(ia(OP + "?list-type=2&delimiter=/&prefix=" + P.quote(z.strftime("%Y/%m/%d/RO/")))).iter() if c.tag.endswith("}Prefix") and c.text} - {z.strftime("%Y/%m/%d/RO/%s/") % r for r in RD}) for z in (Z[0], Z[60], Z[99], Z[150], Z[-1])})
+S("alte directoare RO decât cele 7 radare, în 5 zile:", {str(z): sorted({c.text for c in X.fromstring(ia(OP + "?list-type=2&delimiter=/&prefix=" + P.quote(z.strftime("%Y/%m/%d/RO/")))).iter() if c.tag.endswith("}Prefix") and c.text} - {z.strftime("%Y/%m/%d/RO/") + r + "/" for r in RD}) for z in (Z[0], Z[60], Z[99], Z[150], Z[-1])})
 g = random.Random(27)
 for s, L in sorted(T.items(), key=lambda x: -len(x[1])):
     d = sorted({z for z, _, _ in L}); S(s or "fără fișiere", "| radar × zile", len(L), "| date distincte", len(d), d[0], "…", d[-1], "| iulie–august, date distincte:", len({z for z in d if z.month in (7, 8)}))
