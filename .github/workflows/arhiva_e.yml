@@ -20,7 +20,8 @@ jobs:
         shell: cmd
         run: echo C:\Windows\SysWOW64\WindowsPowerShell\v1.0>>"%GITHUB_PATH%"
       - shell: cmd
-        run: powershell -NoProfile -Command "Write-Host ('PY^| biti in proces: ' + 8 * [IntPtr]::Size)"
+        run: |
+          powershell -NoProfile -Command "Write-Host ('PY| biti ' + 8 * [IntPtr]::Size)"
       - run: cd arhiva-e; python -W error -m unittest -v test_proba_restaurare 2>&1 | % { "PY| $_" }
       - shell: powershell
         run: .\arhiva-e\test_arhiva_e.ps1 -Lucru D:\t
@@ -52,5 +53,6 @@ jobs:
           copy D:\NOWCAST_ARHIVA\DOVADA_STERGERE.json d.json
           call arhiva-e\porneste.cmd -NumaiInventar < nul > b.txt 2>&1
           exit /b 0
-      - run: foreach ($q in 'v64', 'v32') { Get-Content "$q.txt" | % { "$q| $_" } }; Get-Content a.txt | ? { $_ -notlike 'aduc*' } | % { "RE1| $_" }; Get-Content b.txt | select -Last 6 | % { "RE2| $_" }; (Get-Content d.json) -replace '\s+', ' ' | % { "DOV|$_" }
+      - run: |
+          foreach ($q in 'v64', 'v32') { Get-Content "$q.txt" | % { "$q| $_" } }; Get-Content a.txt | ? { $_ -notlike 'aduc*' } | % { "RE1| $_" }; Get-Content b.txt | select -Last 6 | % { "RE2| $_" }; (Get-Content d.json) -replace '\s+', ' ' | % { "DOV|$_" }
 # lansator cu rezerva pe 32 de biti: 1
