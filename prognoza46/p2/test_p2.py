@@ -20,7 +20,12 @@ class Timpul(unittest.TestCase):
     def test_ecmwf_025_refuzat(s):
         with s.assertRaises(KeyError): p.alege("ecmwf_ifs025", T(7, 5), TOATE)
     def test_manifest(s):
-        t = T(7, 5, 12); i = dict(run_time=T(7, 5), valid_start=T(7, 5, 15), valid_end=T(7, 5, 16), first_available_at=T(7, 5, 11)); s.assertTrue(p.verifica_intrare(i, t)); s.assertFalse(p.verifica_intrare(dict(i, first_available_at=T(7, 5, 12, 1)), t)); s.assertFalse(p.verifica_intrare(dict(i, first_available_at=None), t))
+        """B45-5: fiecare stricăciune se refuză separat"""
+        t = T(7, 5, 12); m = dt.timedelta(minutes=1); i = dict(fel="prognoza", issue_time=t, run_time=T(7, 5), lead_h=4, valid_start=T(7, 5, 15), valid_end=T(7, 5, 16), first_available_at=T(7, 5, 11)); s.assertEqual(p.motive_intrare(i, t), []); s.assertTrue(p.verifica_intrare(dict(i, first_available_at=t), t))
+        rau = [dict(run_time=t + p.H), dict(run_time=T(7, 5, 11) + m), dict(first_available_at=t + m), dict(issue_time=t + p.H), dict(lead_h=5), dict(lead_h=None), dict(valid_start=T(7, 5, 14)), dict(valid_end=T(7, 5, 15)), dict(fel=None), dict(obs_end=t), dict(run_time=dt.datetime(2026, 7, 5)), dict(valid_start=T(7, 4, 23), valid_end=T(7, 5), lead_h=-12)] + [{k: None} for k in ("issue_time", "run_time", "valid_start", "valid_end", "first_available_at")]
+        for x in rau: s.assertFalse(p.verifica_intrare(dict(i, **x), t), x)
+        o = dict(fel="observatie", issue_time=t, obs_start=T(7, 5, 11), obs_end=T(7, 5, 11, 45), first_available_at=t); s.assertTrue(p.verifica_intrare(o, t)); s.assertTrue(p.verifica_intrare(dict(o, obs_start=o["obs_end"]), t), "o imagine")
+        for x in (dict(obs_end=t + m), dict(obs_start=T(7, 5, 11, 50)), dict(first_available_at=T(7, 5, 11, 44)), dict(run_time=T(7, 5)), dict(valid_end=t)): s.assertFalse(p.verifica_intrare(dict(o, **x), t), x)
     def test_interval(s): s.assertEqual(p.interval(T(9, 30, 21), 6), (T(10, 1, 2), T(10, 1, 3)))
     def test_calendar(s):
         import comun
@@ -49,7 +54,8 @@ class Ecoul(unittest.TestCase):
     N = 121
     def f(s, v=0.0, q=1.0): return np.full((s.N, s.N), v), np.full((s.N, s.N), q)
     def test_trei_clase(s):
-        R, Q = s.f(); c, a = p.clase(R, Q); m = s.N // 2; s.assertEqual(c[m, m], p.FARA); s.assertAlmostEqual(a[m, m], 1); s.assertEqual(c[0, 0], p.NECUNOSCUT, "marginea câmpului nu este absență"); R2 = R.copy(); R2[m, m + 20:m + 22] = 1.0; c = p.clase(R2, Q)[0]; s.assertEqual((c[m, m], c[m, m - 10]), (p.ECOU, p.FARA)); R2[m, m + 21] = 0; s.assertEqual(p.clase(R2, Q)[0][m, m], p.FARA, "un pixel izolat nu este ecou")
+        R, Q = s.f(); c, a = p.clase(R, Q); m = s.N // 2; s.assertEqual(c[m, m], p.FARA); s.assertAlmostEqual(a[m, m], 1); s.assertEqual(c[0, 0], p.NECUNOSCUT, "marginea câmpului nu este absență"); R2 = R.copy(); R2[m, m + 20:m + 22] = 1.0; c = p.clase(R2, Q)[0]; s.assertEqual((c[m, m], c[m, m - 10]), (p.ECOU, p.FARA)); R2[m, m + 21] = 0; s.assertEqual(p.clase(R2, Q)[0][m, m], p.NECUNOSCUT, "un pixel izolat nu este nici ecou, nici absență"); s.assertEqual(p.clase(R2, Q, izolat_este_ecou=True)[0][m, m], p.ECOU)
+        R2 = R.copy(); R2[m, m] = 20; s.assertEqual(p.clase(R2, Q)[0][m, m], p.NECUNOSCUT, "cazul auditului: 20 mm/h, QI 1, singur"); Q2 = Q.copy(); Q2[m, m] = .2; s.assertEqual((p.clase(R2, Q2)[0][m, m], p.clase(R2, Q2, izolat_este_ecou=True)[0][m, m]), (p.NECUNOSCUT,) * 2)
     def test_nodata_nu_e_zero(s):
         R, Q = s.f(); m = s.N // 2; n = p.disc(50).sum(); R.ravel()[np.random.default_rng(2).permutation(R.size)[: int(.04 * R.size)]] = np.nan; s.assertEqual(p.clase(R, Q)[0][m, m], p.FARA); R[m - 10:m + 10, m - 10:m + 10] = np.nan; c, a = p.clase(R, Q); s.assertEqual(c[m, m], p.NECUNOSCUT); s.assertLess(a[m, m], .95); s.assertGreater(n, 1900)
     def test_calitatea(s):
@@ -59,19 +65,23 @@ class Ecoul(unittest.TestCase):
 
 
 class Verdictul(unittest.TestCase):
-    def date(s, dpod=.15, df=-5, zile=24):
-        r = np.random.default_rng(3); T_ = {}
-        for d, c in p.CERUTE:
-            for L in p.TERMENE: o = r.integers(80, 120, zile); a = np.stack([(.3 * o).round(), o - (.3 * o).round(), np.full(zile, 60), np.full(zile, 900)], 1).astype(float); h = np.round((.3 + dpod) * o); T_[d, c, L] = (a, np.stack([h, o - h, np.full(zile, 60 + df), np.full(zile, 900 - df)], 1).astype(float))
-        return T_
-    K = dict(pluviometre=True, intens=True, celelalte_neschimbate=True)
-    def test_trece(s): s.assertEqual(p.verdict(s.date(), **s.K), (True, []))
-    def test_un_singur_criteriu(s):
-        for k in list(s.date()):
-            x = s.date(); x[k][1][0, 2] += 200; x[k][1][0, 3] -= 200; s.assertFalse(p.verdict(x, **s.K)[0]); x = s.date(); del x[k]; s.assertIn("nemăsurat", p.verdict(x, **s.K)[1][0])
-        s.assertFalse(p.verdict(s.date(dpod=.09), **s.K)[0]); s.assertFalse(p.verdict(s.date(df=1), **s.K)[0]); s.assertFalse(p.verdict(s.date(), "reutilizat_toamna", **s.K)[0])
-        for k in s.K: s.assertFalse(p.verdict(s.date(), **{**s.K, k: None})[0]); s.assertFalse(p.verdict(s.date(), **{**s.K, k: False})[0])
-    def test_alte_cazuri(s): x = s.date(); k = list(x)[0]; x[k][1][0, 0] += 50; s.assertIn("alte cazuri", p.verdict(x, **s.K)[1][0])
+    CAL = [dt.date(2027, 5, 1) + dt.timedelta(days=k) for k in range(100)]; C0 = {L: 0.0 for L in p.CELELALTE}
+    def date(s, **k):
+        import test_dovada
+        x = test_dovada.bun(zile=s.CAL, **k); return {q: x for q in p.CERUTE}
+    def test_admis(s): s.assertEqual(p.verdict(s.date(), s.CAL, s.C0), ("ADMIS", []))
+    def test_audit(s):
+        """B45-6: o singură zi, repetată de bootstrap, nu mai dă răspuns favorabil; nici confirmările fără numere"""
+        import dovada as d
+        A, B = np.array([[30, 70, 60, 900]]), np.array([[45, 55, 55, 905]]); x = d.Set(s.CAL[:1], A, B, A.sum(1), B, A, np.zeros(1)); s.assertEqual(p.verdict({q: x for q in p.CERUTE}, s.CAL[:1], s.C0)[0], "NECONCLUDENT"); s.assertEqual(p.verdict(s.date(), s.CAL, None)[0], "NECONCLUDENT"); s.assertEqual(p.verdict(s.date(), s.CAL, {**s.C0, 3: .01})[0], "RESPINS")
+    def test_fiecare_strat(s):
+        for q in p.CERUTE: x = s.date(); del x[q]; v, m = p.verdict(x, s.CAL, s.C0); s.assertEqual(v, "NECONCLUDENT"); s.assertIn(str(q), m[0]); x = s.date(); x[q] = s.date(df=2)[q]; s.assertEqual(p.verdict(x, s.CAL, s.C0)[0], "RESPINS", q)
+    def test_calendarul(s):
+        s.assertEqual(p.calendar_decizie(dt.date(2027, 8, 1)), []); s.assertEqual(p.verdict(s.date(), [], s.C0)[0], "NECONCLUDENT"); g = ("a" * 40, dt.date(2027, 5, 1)); s.assertEqual(p.calendar_decizie(s.CAL[-1], g), s.CAL)
+        for z in p.PERIOADE.values():
+            with s.assertRaises(ValueError): p.calendar_decizie(dt.date(2027, 8, 1), ("a" * 40, z[0]))
+    def test_set(s):
+        n = np.nan; x = p.fa_set(s.CAL[:2], [0, 0, 0, 1, 1, 1], [1, 0, 1, n, 0, 1], [0, 0, 0, 1, 1, n], [1, 0, n, 1, 0, 1]); s.assertEqual((x.nominale.tolist(), x.din_rezerva.tolist()), ([3, 2], [1, 0])); s.assertEqual((x.A.tolist(), x.B.tolist()), ([[0, 1, 0, 1], [0, 0, 1, 0]], [[1, 0, 0, 1], [0, 0, 0, 1]])); s.assertEqual((x.referinta.tolist(), x.serviciu.tolist()), ([[0, 2, 0, 1], [0, 0, 1, 0]], [[1, 1, 0, 1], [0, 0, 0, 1]]))
     def test_masca_comuna(s): y = np.array([1, np.nan, 0, 2.]); k, c = p.aceleasi_cazuri(y, np.array([1, 1, np.nan, 0]), np.array([0, 1, 1, np.nan])); s.assertEqual((k.tolist(), c["comune"]), ([True, False, False, False], 1))
 
 

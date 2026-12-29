@@ -32,16 +32,18 @@ Radar: 15 minute; satelit H40B: 45 minute; ACRR se folosește numai pentru orele
 
 ## 4. Adevărul
 
-- Principal: OPERA ACRR în punct. Sensibilitate: mediana 3 × 3, maximul 3 × 3, FSS pe 10 și 20 km. Concluzia se dă numai dacă semnul câștigului este același la toate.
-- Clase la emitere: **cu ecou**, **fără ecou confirmat** (cel puțin 95 % acoperire validă, cu indice de calitate, pe 50 km), **necunoscut**. Necunoscut nu intră la „fără ecou”.
+- **Decide radarul ANM**, unde este valid: cumulul pe oră din produsele ANM, cu masca de acoperire. Un pixel nevăzut este lipsă, nu zero.
+- **Pluviometrele, separat.** Nu se amestecă cu radarul; stațiile folosite la o corecție nu se folosesc la verificarea ei.
+- **OPERA, numai diagnostic.** Nu decide. Pe vara 2026 depășește pragurile zilnice de 2,21 ori mai des decât pluviometrele oficiale (PR #47).
+- Sensibilitate: mediana 3 × 3, maximul 3 × 3, FSS pe 10 și 20 km. Concluzia se dă numai dacă semnul câștigului este același la toate.
+- Clase la emitere: **cu ecou**, **fără ecou confirmat**, **necunoscut** (abaterea 9). Necunoscut nu intră la „fără ecou”.
 - Pluviometre: GHCNh, numai rapoarte cu durata cumulului cunoscută (cod de măsurare) și control de calitate; plus totalul zilnic oficial ANM, 156–160 de stații, ca verificare a bilanțului pe zi.
 
 ## 5. Împărțirea
 
-- Calibrare: 01.07–31.08. O zi liberă la mijloc.
-- Alegerea variantei și pragurile, pe termen: numai prin validare încrucișată pe zile, în calibrare.
-- **Test final, folosit o singură dată:** 02.09–30.09.2026 și 12.10–11.11.2026. A doua perioadă a mai fost văzută în protocolul 1, deci se raportează separat și nu poate decide singură.
-- Iarna: numai prospectiv, din datele care se strâng de acum.
+- Calibrare: 01.07–31.08.2026. Alegerea variantei și a pragurilor, pe termen: numai prin validare încrucișată pe zile, în calibrare.
+- 02.09–11.11.2026: numai verificare de drum. Toate aceste zile au fost consultate, în protocolul 1 sau în diagnosticele OPERA din PR #47. **Niciuna nu decide.**
+- **Decide numai o perioadă viitoare**, începută după înghețarea variantei printr-un commit (`INGHETAT` în `reguli.py`). Se încheie după numărul de zile, episoade și evenimente **observate** (`dovada.sfarsit`), cel târziu la 120 de zile, niciodată după scoruri. Vara se judecă din mai 2027, iarna separat.
 
 ## 6. Variantele, testate separat și apoi combinat
 
@@ -51,9 +53,9 @@ GFS, GEFS, GEM, GSM, AIFS sunt excluse. BOLAM: renunțat de proprietar la 29.12.
 
 ## 7. Acceptarea, la fiecare dintre +4, +5, +6 h
 
-POD cu cel puțin 10 puncte peste referință; alarme false ≤ referința, ca număr absolut; FAR ≤; CSI și ETS mai mari; POD mai mare fără ecou, cu limita inferioară a intervalului peste zero și fără mai multe alarme false acolo; câștig confirmat la pluviometre; fără regresie la ≥ 2,5 mm/h; celelalte termene neschimbate. Un singur criteriu neîndeplinit la un singur termen înseamnă **respins**.
+POD cu cel puțin 10 puncte peste referință; alarme false ≤ referința, ca număr absolut; FAR ≤; CSI și ETS mai mari; POD mai mare fără ecou, cu limita inferioară a intervalului peste zero și fără mai multe alarme false acolo; câștig confirmat la pluviometre; fără regresie la ≥ 2,5 mm/h; celelalte termene neschimbate. Un singur criteriu neîndeplinit la un singur termen înseamnă **respins**; un criteriu fără destulă dovadă înseamnă **neconcludent**. Ambele înseamnă: nu se activează.
 
-Intervale de 95 %: reeșantionare pereche pe blocuri de 2 zile, 2 000 de repetări. România și Galați (100 km) separat.
+Intervale de 95 %: reeșantionare pereche pe episoade întregi, 2 000 de repetări. România și Galați (100 km) separat.
 
 ## Abateri și precizări
 
@@ -67,3 +69,11 @@ Intervale de 95 %: reeșantionare pereche pe blocuri de 2 zile, 2 000 de repetă
 6. ICON-EU: CIN −999,9 și vârf convectiv −500 sunt marcaje „nedefinit”, nu valori. `tot_prec` este cumul de la începutul rulării (`stepRange` 0–h).
 7. `ecmwf_ifs025` este refuzat de cod. ECMWF 9 km înseamnă `ecmwf_ifs`, grila nativă; punctele colectate la 20 km sunt un pilot, nu rezoluția produsului.
 8. **Poarta 1** se raportează separat pe: cazuri umede, praguri, termen, Galați; cu P95 și maximul erorii și cu partea de cazuri și puncte acoperite. 99 % pe toate punctele nu ajunge, fiind dominat de zone uscate: aceeași clasă se cere în cel puțin 99 % din **punctele umede în cel puțin una dintre părți**.
+
+**29.12.2026, după auditul 8186865661, înaintea oricărui scor nou.** Punctele 1, 3 și 8 de mai sus se citesc cu aceste schimbări:
+
+9. **Fără ecou confirmat** cere acum ca în 50 km să nu fie nicio valoare ≥ 0,1 mm/h, nici izolată, nici cu calitate mică. Un pixel singur, de exemplu 20 mm/h cu QI 1, poate fi începutul unei celule: cazul este **necunoscut**. Strat de sensibilitate: același pixel socotit ecou.
+10. **Intrările.** Se cere `run_time ≤ first_available_at ≤ issue_time`, intervalul de valabilitate egal cu cel al termenului și fus orar la fiecare oră. Observațiile au câmpurile lor, `obs_start` și `obs_end`, separate de valabilitatea prognozelor.
+11. **Dovada minimă, pe fiecare domeniu, strat și termen:** 60 de zile; 10 episoade cu ploaie (8 la 2,5 mm) și 5 uscate; 200 de evenimente observate (100 la fără ecou, la pluviometre și la 2,5 mm); cel puțin 95 % din cazurile cu adevăr evaluate pereche, și tot 95 % din cele cu ploaie; cel mult 5 % servite din rezervă. O zi este „cu ploaie” dacă cel puțin 1 % din cazurile ei trec pragul (0,1 % la 2,5 mm). Sub acestea: **neconcludent**.
+12. **Serviciul complet** se judecă separat: unde varianta lipsește se pune referința. Nici acolo nu are voie să crească numărul alarmelor false sau să scadă POD.
+13. Pluviometrele, ploaia intensă și celelalte termene intră ca tabele și diferențe numerice, nu ca „da / nu”.

@@ -14,5 +14,5 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: '3.13'}
-      - run: pip install -q numpy scipy
-      - run: for r in 52512557246 52516491064; do gh run download $r -R $GITHUB_REPOSITORY -p 'p46p2_*' -D date/$r; done; python -u prognoza46/p2/verifica_date.py date
+      - run: pip install -q numpy scipy h5py pyproj && python -W ignore prognoza46/p2/test_p2.py && python -W ignore prognoza46/p2/test_dovada.py
+      - run: for r in 52512557246; do gh run download $r -R $GITHUB_REPOSITORY -p 'p46p2_*' -D date/$r; done; python -u -W ignore prognoza46/p2/clase_radar.py date
