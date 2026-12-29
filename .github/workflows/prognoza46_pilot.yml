@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        t: [puncte ecmwf_ifs 2026-07-01 21, puncte chmi_aladin_central_europe_2km 2026-07-01 21, icon_grib 2026-07-01 31 0 4, icon_grib 2026-07-01 31 1 4, icon_grib 2026-07-01 31 2 4, icon_grib 2026-07-01 31 3 4]
+        t: [icon_grib 2026-07-01 31 0 4, icon_grib 2026-07-01 31 1 4, icon_grib 2026-07-01 31 2 4, icon_grib 2026-07-01 31 3 4]
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
