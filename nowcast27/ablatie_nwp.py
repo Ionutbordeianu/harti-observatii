@@ -70,15 +70,26 @@ def ruleaza(var, ies, n):
 
 
 def operational(ies, n):
-    """prognoza operațională reală, octeții publicați: …_N.dat al emiterii, cu frames.json, prima recepție și SHA-256"""
-    os.makedirs(ies + "/operational", exist_ok=True); B = "https://ionutbordeianu.github.io/harti-observatii/radar/"; ia = lambda f: U.urlopen(U.Request(B + f + "?x=%d" % time.time(), headers={"User-Agent": "harti-observatii nowcast27 (cercetare)"}), timeout=60).read()
+    """prognoza operațională reală 0–8 h, octeții publicați: mg_ultima.dat cu mg_index.js (rulările și ponderile folosite) și …_N.dat al aceleiași emiteri; prima recepție și SHA-256. mg_ultima.dat se rescrie la 30 min:
+       se păstrează numai dacă indexul spune aceeași emitere și înainte, și după descărcare"""
+    d = ies + "/operational"; os.makedirs(d, exist_ok=True); B = "https://ionutbordeianu.github.io/harti-observatii/radar/"; ia = lambda f: U.urlopen(U.Request(B + f + "?x=%d" % time.time(), headers={"User-Agent": "harti-observatii nowcast27 (cercetare)"}), timeout=60).read(); cheie = lambda x: json.loads(x.decode().split("=", 1)[1].strip().rstrip(";"))["key"]
     for t in [dt.datetime.fromisoformat(x) for x in n.split(",")]:
-        m = K(t); gasit = False
-        while dt.datetime.now(UTC) < t + dt.timedelta(minutes=29) and not gasit:
+        m = K(t); are = {}; er = ""
+        while dt.datetime.now(UTC) < t + dt.timedelta(minutes=34) and len(are) < 2:
             try:
-                b = ia(m + "_N.dat"); f = json.loads(ia("frames.json")); fr = [x for x in f["frames"] if x["key"] == m]; la = dt.datetime.now(UTC).isoformat(); open("%s/operational/%s_N.dat" % (ies, m), "wb").write(b); json.dump({"emitere": m, "prima_receptie": la, "octeti": len(b), "sha256": hashlib.sha256(b).hexdigest(), "cadru": fr[0] if fr else None}, open("%s/operational/%s.json" % (ies, m), "w")); gasit = True; S("operațional", m, len(b), "octeți, primit la", la[11:19], "| cadrul în frames.json:", bool(fr))
-            except Exception as e: er = repr(e)[:80]; time.sleep(45)
-        gasit or S("operațional", m, "nepublicat în 29 min:", er)
+                if "mg" not in are:
+                    x = ia("mg_index.js")
+                    if cheie(x) == m:
+                        b = ia("mg_ultima.dat"); y = ia("mg_index.js")
+                        if cheie(y) == m and x == y: are["mg"] = {"mg_ultima.dat": b, "mg_index.js": x}
+                if "N" not in are: are["N"] = {"N.dat": ia(m + "_N.dat")}
+            except Exception as e: er = repr(e)[:80]
+            for k in are:
+                for f, b in are[k].items():
+                    q = "%s/%s_%s" % (d, m, f)
+                    if not os.path.exists(q): open(q, "wb").write(b); json.dump({"emitere": m, "fisier": f, "prima_receptie": dt.datetime.now(UTC).isoformat(), "octeti": len(b), "sha256": hashlib.sha256(b).hexdigest()}, open(q + ".json", "w"))
+            len(are) < 2 and time.sleep(40)
+        S("operațional", m, "păstrate:", sorted(are), "la", dt.datetime.now(UTC).strftime("%H:%M"), er)
 
 
 def judeca(dos, sfarsit):
