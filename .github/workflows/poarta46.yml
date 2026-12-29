@@ -56,3 +56,4 @@ jobs:
       - run: python -u _proba/fix.py poarta _main _stare
         env: {MOMENTE: '3'}
 # captura corectată
+# momentele :00 și :30, răspunsuri separate

@@ -8,6 +8,8 @@ ep = lambda t: int(round(t.timestamp()))           # orele se păstrează ca sec
 
 
 def inregistreaza(rg, D):
+    if os.environ.get("POARTA_PANA_LA"):                 # cadrul cel mai nou al rulării este chiar momentul cerut (:00 sau :30, cel cu +7 și +8 h)
+        l0 = rg.listing; rg.listing = lambda c: {k: x for k, x in l0(c).items() if k[:12] <= os.environ["POARTA_PANA_LA"]}
     f0, sr, si = rg.seamless, rg.sm_rate, rg.imgw_rate; A = {}
 
     def seamless(m, t, nc):

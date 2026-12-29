@@ -15,7 +15,7 @@ def copil(T, script, prima):
         def now(cls, tz=None): return cls.fromtimestamp(T, tz)
         @classmethod
         def utcnow(cls): return cls.fromtimestamp(T, D.timezone.utc).replace(tzinfo=None)
-    D.datetime = DT; time.time = lambda: T; os.makedirs(R, exist_ok=True); vechi = urllib.request.urlopen
+    D.datetime = DT; time.time = lambda: T; R = os.environ.get("RASPUNSURI", globals()["R"]); os.makedirs(R, exist_ok=True); vechi = urllib.request.urlopen
 
     def redat(cheie, fa):
         p = os.path.join(R, hashlib.sha256(repr(cheie).encode()).hexdigest())
@@ -213,11 +213,10 @@ def poarta(M, S):
     """PR #45 și #47, poarta 1: motorul de pe main rulează pe starea reală, câte o copie nouă la fiecare moment; intrările și ieșirile lui seamless se rețin și se refac în alt proces.
        Un moment contează numai dacă îmbinarea cu modelele chiar a rulat: codul 0 cu „rămâne prognoza radar de 2 ore” este eșec"""
     import calendar; ult = max(json.load(open(S + "/qpe/stare.json"))["done"]); ep = calendar.timegm(time.strptime(ult[:12], "%Y%m%d%H%M")); T0 = (ep // 1800 + 1) * 1800; P = os.path.abspath("poarta"); os.makedirs(P); N = int(os.environ.get("MOMENTE", "4"))
-    while T0 + 420 > time.time(): T0 -= 1800
     MO = [T0 + 1800 * k for k in range(N)]
     for k, m in enumerate(MO):
-        while time.time() < m + 480: time.sleep(20)
-        D = arbore("T_poarta%d" % k, M, S); shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "poarta46.py"), D); c = ruleaza(D, "oprit", m + 360, "radar_galati.py", "1", {"POARTA": P}); n = "p_%s.pkl" % time.strftime("%Y%m%d%H%M", time.gmtime(m)); v("momentul %s: îmbinarea a rulat și a fost reținută" % time.strftime("%d.%m %H:%M", time.gmtime(m)), c == 0 and n in os.listdir(P), sorted(os.listdir(P)))
+        while time.time() < m + 1080: time.sleep(20)                 # după 15 min motorul face cadrul și cu radarele lipsă
+        D = arbore("T_poarta%d" % k, M, S); shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "poarta46.py"), D); c = ruleaza(D, "oprit", m + 1000, "radar_galati.py", "1", {"POARTA": P, "POARTA_PANA_LA": time.strftime("%Y%m%d%H%M", time.gmtime(m)), "RASPUNSURI": os.path.abspath("raspunsuri_%d" % k)}); n = "p_%s.pkl" % time.strftime("%Y%m%d%H%M", time.gmtime(m)); v("momentul %s: îmbinarea a rulat și a fost reținută" % time.strftime("%d.%m %H:%M", time.gmtime(m)), c == 0 and n in os.listdir(P), sorted(os.listdir(P)))
     D = os.path.abspath("T_poarta0"); x = subprocess.run([sys.executable, "-u", "-W", "ignore", "poarta46.py", P], cwd=D, env=E); v("fiecare termen refăcut identic", x.returncode == 0)
 
 
