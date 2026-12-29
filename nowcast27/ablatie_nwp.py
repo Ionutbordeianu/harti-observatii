@@ -54,7 +54,7 @@ def ruleaza(var, ies, n):
     for t in [dt.datetime.fromisoformat(x) for x in n.split(",")]:
         asteapta(t + dt.timedelta(minutes=16)); L = M.lista(); F = {}; urm = urm or t - H1; t9 = time.time()
         while urm <= t: q = M.cadru(urm, L); q is None or F.__setitem__("cadru_" + K(urm), u16(q)); urm += D5
-        m = K(t); ok = {}; nc = rg.nowcast(m)
+        rg._IMGW.clear(); m = K(t); ok = {}; nc = rg.nowcast(m)          # grila IMGW se recitește la fiecare emitere, ca în producție
         for f, fara in FARA.items():
             rg.sm_runs = lambda mi, tt: [] if nume[mi] in fara else runs(mi, tt); rg.imgw_models = (lambda *a: []) if "IMGW" in fara else im
             try: o = rg.seamless(m, t, nc)
