@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 env:
-  SHA_AUDIT: 8c06ec0a49ac9dda564292d1a06e42d2545768d7
+  SHA_AUDIT: 4f0a178854daa0cf05437b894fdf11e8b1e16bc7
   SHA_42: 7c218f8907875adf3686962590076e03e06389a7
   SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a
 jobs:
@@ -70,3 +70,4 @@ jobs:
 # rulat c5
 # ore ieșite din fereastra EUMETNET
 # B38-3a
+# B38-4

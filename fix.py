@@ -38,6 +38,7 @@ def copil(T, script, prima):
     def urlopen(req, data=None, timeout=60, **k):
         q = req if isinstance(req, urllib.request.Request) else urllib.request.Request(req, data=data); u = q.full_url
         if "api.github.com" in u or "ntfy" in u: raise OSError("scrierea în afară este oprită în probă")
+        if os.environ.get("FIX_INGHET") and u != os.environ["FIX_INGHET"]: raise urllib.error.URLError("intrare înghețată: nicio completare din rețea")
         def fa():
             for i in range(3):
                 try:
@@ -58,13 +59,14 @@ def copil(T, script, prima):
     hg, ls = rg.http_get, rg.listing; M = real.fromtimestamp(T - 360, D.timezone.utc).strftime("%Y%m%d%H%M")
 
     def http_get(path, rng=None, tries=4):
+        if os.environ.get("FIX_INGHET"): raise FileNotFoundError(path)
         def fa():
             try: return hg(path, rng, tries)
             except FileNotFoundError: return None
         x = redat(("anm", path, rng), fa)
         if x is None: raise FileNotFoundError(path)
         return x
-    rg.http_get = http_get; rg.listing = lambda c: {k: v for k, v in ls(c).items() if k[:12] <= M}; rg.refresh_stations = lambda *a: None
+    rg.http_get = http_get; rg.listing = lambda c: {} if os.environ.get("FIX_INGHET") else {k: v for k, v in ls(c).items() if k[:12] <= M}; rg.refresh_stations = lambda *a: None
     if script == "radar_oprire":
         rg.RUN_T0 = T; rg.main(); sys.exit()
     if script == "radar_galati.py":
@@ -354,6 +356,28 @@ def eum42(M, B, S):
         A = {n: json.load(open(d + "/arhiva_orara.json")) for n, d in D.items()}; v("WIS2 %s: fiecare stație–oră–variabilă și proveniența sunt identice (%d stații)" % (mod, len(A["main"])), A["main"] == A["ramura"]); v("WIS2 %s: sumele oficiale identice" % mod, st(D["main"]) == st(D["ramura"]), "%d zile" % len(st(D["main"])))
 
 
+def schimburi(D, B, P, mod, a, u, sh):
+    """B38-4 și reapariția analizelor, pe starea reală: schimb.py al ramurii, fiecare pas în proces nou, copii separate"""
+    py = lambda c, *z: subprocess.run([sys.executable, "-W", "ignore", "-c", c, *map(str, z)], cwd=B, env={**E, "WIS2_MOD": mod}, capture_output=True, text=True); RP = "/rezultate_precipitatii"
+    car = lambda d, r=RP: {f: sh(d + r + "/carantina/" + f) for f in os.listdir(d + r + "/carantina")} if os.path.isdir(d + r + "/carantina") else {}
+    def stare(nume, din): d = os.path.abspath(nume); shutil.rmtree(d, ignore_errors=True); os.makedirs(d + "/radar_cache"); shutil.copytree(din + RP, d + RP); shutil.copy(din + "/arhiva_orara.json", d); return d
+    ST = "import schimb,sys; schimb.stage(sys.argv[1])"; AP = "import schimb,sys; print('PRELUAT' if schimb.apply_products(sys.argv[1]) else 'NEPRELUAT')"
+    RAD = "import sys,numpy as np,radar_galati as g\ng.RES=sys.argv[1]\nfor h in sys.argv[2:]: print(g.adjust_hour_1km(np.ones(g.GLAT.shape,np.float32),h)[1])"
+    C = car(D["ramura"]); pr = "WIS2 %s, schimb: " % mod; ore = (a, u); mut = lambda x, y: (shutil.rmtree(y + "/_produse", ignore_errors=True), shutil.move(x + "/_produse", y + "/_produse"))
+    # 1. set abandonat cu singurul exemplar
+    for nume, marc in (("expirat", "%.0f" % (time.time() - 7 * 3600)), ("fără marcaj", None), ("marcaj corupt", "x")):
+        s, b = stare("S1", D["ramura"]), stare("S2", D["ramura"]); shutil.rmtree(b + RP + "/carantina"); x = py(ST, s); mut(s, b); f = b + "/_produse/complet"; os.remove(f) if marc is None else open(f, "w").write(marc); n0 = {q: sh(b + RP + "/" + q) for q in os.listdir(b + RP) if os.path.isfile(b + RP + "/" + q)}; y = py(AP, b)
+        v(pr + "set %s cu singurele exemplare: respins, dar cele %d fișiere din carantină au trecut în stare, SHA-256 identic; analizele stării neschimbate" % (nume, len(C)), x.returncode == y.returncode == 0 and "NEPRELUAT" in y.stdout and len(C) == 4 and car(b) == C and n0 == {q: sh(b + RP + "/" + q) for q in n0}, (x.stderr + y.stderr)[-300:])
+    # 2. reîmpachetare peste un set nepreluat
+    s, b = stare("S1", D["ramura"]), stare("S2", D["ramura"]); shutil.rmtree(b + RP + "/carantina"); py(ST, s); mut(s, b); x = py(ST, b); v(pr + "reîmpachetare: exemplarele sunt în setul nou", x.returncode == 0 and car(b + "/_produse") == C, x.stderr[-300:])
+    # 3. un set făcut din starea dinaintea invalidării aduce din nou analizele active
+    s, b = stare("S1", P), stare("S2", D["ramura"]); v(pr + "setul vechi chiar are analizele active, iar radarul le-ar folosi", all(os.path.exists(s + RP + "/ora_%s.npz" % h) for h in ore) and "None" not in py(RAD, s + RP, *ore).stdout); py(ST, s); mut(s, b); y = py(AP, b); z = py(RAD, b + RP, *ore)
+    v(pr + "după preluarea lui, radarul nu folosește analizele invalidate, iar carantina este întreagă", "NEPRELUAT" not in y.stdout and "PRELUAT" in y.stdout and z.stdout.split() == ["None", "None"] and set(C.items()) <= set(car(b).items()), (y.stdout + y.stderr + z.stdout + z.stderr)[-300:])
+    rest = lambda d: {q: sh(d + RP + "/" + q) for q in os.listdir(d + RP) if q.endswith(".npz") and q not in ["ora_%s.npz" % h for h in ore]}; v(pr + "celelalte analize ale setului au trecut neschimbate", rest(b) == rest(P) and len(rest(b)) > 5, len(rest(b)))
+    # 4. readusă la cerere: rămâne activă și după un schimb
+    x = py("import obs_harti as o,sys; o.RES_DIR=sys.argv[1]; o.restaureaza_analiza(sys.argv[2])", b + RP, a); py(ST, b); s = stare("S1", D["ramura"]); mut(b, s); y = py(AP, s); z = py(RAD, s + RP, *ore); v(pr + "analiza readusă la cerere rămâne activă după schimb, cealaltă nu", x.returncode == 0 and z.stdout.split()[0] != "None" and z.stdout.split()[1] == "None" and sh(s + RP + "/ora_%s.npz" % a) == sh(P + RP + "/ora_%s.npz" % a), (x.stderr + y.stdout + z.stdout)[-300:])
+
+
 def doisprezece(M, B, S):
     """1. starea reală: ramura = main. 2. o oră recentă scade la 11 pluviometre: ramura șterge numai analiza ei; radarul lipsă sau ora incompletă nu șterg nimic"""
     import glob; W = {**os.environ, "WIS2_MOD": "produse"}; T0 = int(time.time()) // 60 * 60; doar = ("data", "arhiva_orara.json", "drumuri_date", "rezultate_precipitatii"); ora = lambda d: sorted(os.path.basename(f) for f in glob.glob(d + "/rezultate_precipitatii/*ora_*.npz"))
@@ -362,8 +386,9 @@ def doisprezece(M, B, S):
     for n, p in (("main", "1"), ("ramura", "0")): v("starea reală, WIS2 pornit, %s: s-a încheiat" % n, not ruleaza(D[n], "produse", T0, "obs_harti.py", p))
     X = {n: amprente(d, doar) for n, d in D.items()}; q = deosebiri(X["main"], X["ramura"]); v("starea reală: 0 deosebiri față de main în %d fișiere" % len(X["main"]), not q, pe_fel(q))
     P = arbore("T_pregatire", M, S); x = subprocess.run([sys.executable, "-c", "import json,wis2; A=wis2.vedere(json.load(open('arhiva_orara.json'))); json.dump({s:{t:r[:9] for t,r in x.items()} for s,x in A.items()},open('arhiva_orara.json','w'))"], cwd=P, env=W, capture_output=True, text=True); v("pregătire: arhiva de bază cu pluviometre recente", x.returncode == 0, x.stderr[-200:]); [os.remove(f) for f in glob.glob(P + "/rezultate_precipitatii/wis2_ora_*")]
-    v("pregătire: main face analizele de bază", not ruleaza(P, "oprit", T0, "obs_harti.py", "1")); U = [f[4:14] for f in ora(P) if f[4:14] >= time.strftime("%Y%m%d%H", time.gmtime(T0 - 30 * 3600))]; print("FIX|      analize de bază din ultimele 30 h:", len(U)); V = [k for k in U if k <= time.strftime("%Y%m%d%H", time.gmtime(T0 - 25 * 3600))]; print("FIX|      dintre ele, mai vechi de 25 h (EUMETNET nu le mai completează):", len(V))
-    if len(V) < 5: print("FIX| REZULTAT doisprezece: NU SE POATE PROBA ACUM: prea puține ore vechi de peste 25 h; nu spune nimic despre cod"); sys.exit(3)
+    v("pregătire: main face analizele de bază", not ruleaza(P, "oprit", T0, "obs_harti.py", "1")); U = [f[4:14] for f in ora(P) if f[4:14] >= time.strftime("%Y%m%d%H", time.gmtime(T0 - 30 * 3600))]; print("FIX|      analize de bază din ultimele 30 h:", len(U)); V = U[:-3]
+    if len(V) < 5: print("FIX| REZULTAT doisprezece: NU SE POATE PROBA ACUM: prea puține analize de bază; nu spune nimic despre cod"); sys.exit(3)
+    E["FIX_INGHET"] = U0; W["FIX_INGHET"] = U0; print("FIX|      de aici intrările sunt înghețate: nicio cerere nouă sau păstrată, în afară de lista stațiilor; aceleași fișiere pentru toți arborii")
     a, r, i, u = V[-2], V[-4], V[-1], V[-3]; iso = lambda k: "%s-%s-%sT%s" % (k[:4], k[4:6], k[6:8], k[8:])
     A = json.load(open(P + "/arhiva_orara.json")); n = lambda k, c: sum(1 for x in A.values() for y in [x.get(iso(k))] if y and len(y) > c and y[c] is not None); inainte = {k: (n(k, 4), n(k, 2)) for k in (a, r, i)}
     for k in (a, r, i):
@@ -413,19 +438,20 @@ for u in sys.argv[1:]:
     T=datetime.strptime(u,'%Y%m%d%H').replace(tzinfo=timezone.utc); k=T.strftime('%Y-%m-%dT%H'); S=[s for s in A if s in st and A[s].get(k) and len(A[s][k])>4 and A[s][k][4] is not None]; a,b=o.radar_pair(T); f=lambda R: None if R is None else int(np.isfinite(R[o.gauge_cells([st[s][2] for s in S],[st[s][3] for s in S])]).sum()); print(u,'pluviometre',len(S),'cu radar propriu',f(a),'cu radar ANM',f(b),end='; ')"""
         x = subprocess.run([sys.executable, "-c", dg, a, u, r, i], cwd=D["ramura"], env=E, capture_output=True, text=True); print("FIX|      după rulare:", x.stdout or x.stderr[-300:])
         pr = dict((q_.split()[0], q_.split()) for q_ in x.stdout.split("; ") if q_.strip()); v("WIS2 %s: cazul a rămas cel construit: 11 pluviometre; 12 cu 11 perechi; fără radar; oră incompletă" % mod, pr.get(a, [0]*3)[2] == "11" and pr.get(u, [0]*3)[2] == "12" and pr.get(u, [0]*7)[6] == "11" and pr.get(r, [0]*7)[6] == "None" and pr.get(i, [0]*3)[2] == "11", x.stdout)
-        O = {k: set(ora(d)) for k, d in D.items()}; X = {k: amprente(d, doar) for k, d in D.items()}; q = deosebiri(X["main"], X["ramura"]); e = {"ora_%s.npz" % a, "ora_%s.npz" % u}; v("WIS2 %s: main păstrează analizele vechi" % mod, e <= O["main"]); v("WIS2 %s: ramura șterge numai analizele celor două ore (11 pluviometre; 12 pluviometre, dar 11 perechi); radarul lipsă și ora incompletă nu șterg" % mod, O["main"] - O["ramura"] == e and not O["ramura"] - O["main"] and {"ora_%s.npz" % r, "ora_%s.npz" % i} <= O["ramura"], sorted(O["main"] ^ O["ramura"])); cn = [z for z in q if "/carantina/" in z]; v("WIS2 %s: nicio altă deosebire în afara carantinei" % mod, {z.split("/")[-1] for z in q if z not in cn} == e, [z for z in q if z not in cn][:5])
+        O = {k: set(ora(d)) for k, d in D.items()}; X = {k: amprente(d, doar) for k, d in D.items()}; q = deosebiri(X["main"], X["ramura"]); e = {"ora_%s.npz" % a, "ora_%s.npz" % u}; v("WIS2 %s: main păstrează analizele vechi" % mod, e <= O["main"]); v("WIS2 %s: ramura șterge numai analizele celor două ore (11 pluviometre; 12 pluviometre, dar 11 perechi); radarul lipsă și ora incompletă nu șterg" % mod, O["main"] - O["ramura"] == e and not O["ramura"] - O["main"] and {"ora_%s.npz" % r, "ora_%s.npz" % i} <= O["ramura"], sorted(O["main"] ^ O["ramura"])); cn = [z for z in q if re.search("/carantina/|/revalidari.json$", z)]; v("WIS2 %s: nicio altă deosebire în afara carantinei" % mod, {z.split("/")[-1] for z in q if z not in cn} == e, [z for z in q if z not in cn][:5])
         cq = D["ramura"] + "/rezultate_precipitatii/carantina/"; fise = {f: json.load(open(cq + f)) for f in sorted(os.listdir(cq)) if f.endswith(".json")}; sh = lambda f: hashlib.sha256(open(f, "rb").read()).hexdigest(); print("FIX|      fișe:", list(fise.values()))
         v("WIS2 %s: carantina are exact cele două analize, octet cu octet ca înainte, cu 11 perechi în fișă" % mod, {"ora_%s.npz" % j["ora"] for j in fise.values()} == e and len(os.listdir(cq)) == 4 and all(sh(cq + f[:-5]) == j["sha256"] == sh(P + "/rezultate_precipitatii/ora_%s.npz" % j["ora"]) and j["perechi"] == 11 for f, j in fise.items()))
         c1 = {f: sh(cq + f) for f in os.listdir(cq)}
         for q_, p in (("main", "1"), ("ramura", "0")): v("WIS2 %s, a doua rulare, %s: s-a încheiat" % (mod, q_), not ruleaza(D[q_], mod, T0 + 600, "obs_harti.py", p))
-        X = {k: amprente(d, doar) for k, d in D.items()}; q = [z for z in deosebiri(X["main"], X["ramura"]) if "/carantina/" not in z]; v("WIS2 %s, a doua rulare: aceleași două deosebiri, carantina neschimbată" % mod, {z.split("/")[-1] for z in q} == e and c1 == {f: sh(cq + f) for f in os.listdir(cq)}, q[:5])
+        X = {k: amprente(d, doar) for k, d in D.items()}; q = [z for z in deosebiri(X["main"], X["ramura"]) if not re.search("/carantina/|/revalidari.json$", z)]; v("WIS2 %s, a doua rulare: aceleași două deosebiri, carantina neschimbată" % mod, {z.split("/")[-1] for z in q} == e and c1 == {f: sh(cq + f) for f in os.listdir(cq)}, q[:5])
         for q_, p in (("main", "1"), ("ramura", "0")): v("WIS2 %s, evaluarea oficială, %s: s-a încheiat" % (mod, q_), not ruleaza(D[q_], mod, T0 + 900, "evaluare.py", p))
         ev = {k: {f: z for f, z in amprente(d, ("drumuri_date",)).items() if "eval" in f} for k, d in D.items()}; v("WIS2 %s: evaluarea oficială identică cu main în %d fișiere" % (mod, len(ev["main"])), len(ev["main"]) > 0 and ev["main"] == ev["ramura"], deosebiri(ev["main"], ev["ramura"])[:5])
+        schimburi(D, B, P, mod, a, u, sh)
         for k_ in (a, u):
             x = subprocess.run([sys.executable, "obs_harti.py", "--restaureaza", k_], cwd=D["ramura"], env=E, capture_output=True, text=True); v("WIS2 %s: ora %s restaurată prin comandă" % (mod, k_), x.returncode == 0, x.stderr[-200:] if x.returncode else "")
-        X = {k: amprente(d, doar) for k, d in D.items()}; q = [z for z in deosebiri(X["main"], X["ramura"]) if "/carantina/" not in z]; v("WIS2 %s: după restaurare starea este identică cu cea de pe main" % mod, not q, q[:5])
+        X = {k: amprente(d, doar) for k, d in D.items()}; q = [z for z in deosebiri(X["main"], X["ramura"]) if not re.search("/carantina/|/revalidari.json$", z)]; v("WIS2 %s: după restaurare starea este identică cu cea de pe main" % mod, not q, q[:5])
         if mod == "oprit":                       # revenirea la codul de pe main peste starea ramurii
-            I = arbore("T_inapoi", M, D["ramura"]); v("revenire: codul de pe main peste starea ramurii, s-a încheiat", not ruleaza(I, mod, T0 + 1200, "obs_harti.py", "1") and not ruleaza(D["main"], mod, T0 + 1200, "obs_harti.py", "1")); q = [z for z in deosebiri(amprente(I, doar), amprente(D["main"], doar)) if "/carantina/" not in z]; v("revenire: 0 deosebiri", not q, q[:5])
+            I = arbore("T_inapoi", M, D["ramura"]); v("revenire: codul de pe main peste starea ramurii, s-a încheiat", not ruleaza(I, mod, T0 + 1200, "obs_harti.py", "1") and not ruleaza(D["main"], mod, T0 + 1200, "obs_harti.py", "1")); q = [z for z in deosebiri(amprente(I, doar), amprente(D["main"], doar)) if not re.search("/carantina/|/revalidari.json$", z)]; v("revenire: 0 deosebiri", not q, q[:5])
 
 
 if sys.argv[1] == "copil": copil(*sys.argv[2:5]); sys.exit()
