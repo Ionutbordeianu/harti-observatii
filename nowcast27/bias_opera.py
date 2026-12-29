@@ -37,3 +37,14 @@ for n, a, b in (("QI mediu < 0,5", 0, .5), ("QI 0,5–0,8", .5, .8), ("QI ≥ 0,
 for a, b in ((0, 50), (50, 100), (100, 150), (150, 400)): raport("distanța la radarul ANM %d–%d km" % (a, b), Y[(Y[:, 7] >= a) & (Y[:, 7] < b)])
 for a, b in ((-10, 300), (300, 800), (800, 3000)): raport("altitudine %d–%d m" % (a, b), Y[(Y[:, 8] >= a) & (Y[:, 8] < b)])
 gl = np.array([np.hypot((ST[i][1] - 45.43) * 111.2, (ST[i][2] - 28.05) * 78.) for i in ids])[Y[:, 1].astype(int)]; raport("Galați, 100 km", Y[gl <= 100]); usc = Y[Y[:, 2] == 0]; S("stație–zi fără ploaie la pluviometru:", len(usc), "OPERA ≥ 0,1: %.1f %%, ≥ 1: %.1f %%, ≥ 5: %.2f %%" % tuple(100 * (usc[:, 3] >= p).mean() for p in (.1, 1, 5)))
+# verificarea intervalului: aceleași totaluri față de ferestre radar de 24 h mutate în timp. Fereastra corectă trebuie să aibă corelația de rang cea mai mare
+from scipy.stats import spearmanr
+Zi = [(dt.date(2026, 6, 30) + dt.timedelta(days=k)).strftime("%Y%m%d") for k in range(94)]; TT = np.concatenate([H[z][0][4] if z in H else np.full((24, len(ids)), np.nan) for z in Zi])      # ora h a zilei k = cumulul care se încheie la h
+for h0 in (-24, -18, -12, -6, 0, 3, 6, 9, 12, 18, 24):
+    a, b = [], []
+    for (i, z), g in G.items():
+        k = 24 * ((dt.date.fromisoformat(z) - dt.date(2026, 6, 30)).days) + h0 + 1
+        if i in ids and 0 <= k and k + 24 <= len(TT):
+            s = TT[k:k + 24, ids.index(i)]
+            if np.isfinite(s).all(): a.append(g); b.append(s.sum())
+    a, b = np.array(a), np.array(b); S("fereastra începe la ziua D %+d h: n %d, corelație de rang %.3f, acord la ≥ 1 mm (CSI) %.3f, raport %.2f" % (h0, len(a), spearmanr(a, b)[0], ((a >= 1) & (b >= 1)).sum() / ((a >= 1) | (b >= 1)).sum(), b.sum() / a.sum()))
