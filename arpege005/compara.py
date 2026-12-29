@@ -19,7 +19,7 @@ for (v, r, h, n), a in F.items():
     d = a[::2, ::2] - b; e = (a - bil(b))[nou]; B[v].append((abs(d).max(), np.median(abs(d)), np.sqrt((d ** 2).mean()), np.sqrt((e ** 2).mean()), a[nou].std(), abs(e).max(), a.mean() - b.mean(), abs(d).size))
 for v, x in B.items(): x = np.array(x); P("valori", v, "câmpuri", len(x), "| puncte comune: diferența maximă %.4f, RMS %.4f | puncte noi față de interpolarea 0,1: RMS %.4f (abaterea câmpului %.4f), maxim %.3f | media hărții 0,05−0,1: %+.4f" % (x[:, 0].max(), np.sqrt((x[:, 2] ** 2).mean()), np.sqrt((x[:, 3] ** 2).mean()), np.sqrt((x[:, 4] ** 2).mean()), x[:, 5].max(), x[:, 6].mean()))
 # ---- observații
-import obs_harti as ob, evaluare as e
+sys.path.insert(0, os.getcwd()); import obs_harti as ob, evaluare as e
 S = json.load(open("_stare/arhiva_orara.json")); e.STATIONS = "_stare/data/stations.js"; ID, LO, LA, NU = e.stations(); ID = [str(x) for x in ID]
 ob.RCACHE = "_stare/radar_ore2"; M = ob.ro_mask(); GX, GY = ob.GLON[M], ob.GLAT[M]; gr = np.hypot((GX - 28.05) * 78.1, (GY - 45.43) * 110.6) <= 100; P("ore radar păstrate:", len(glob.glob("_stare/radar_ore2/*.npz")), sorted(map(os.path.basename, glob.glob("_stare/radar_ore2/*")))[:3])
 ix = lambda la, lo, d: (np.rint((49 - la) / d).astype(int), np.rint((lo - 19) / d).astype(int))

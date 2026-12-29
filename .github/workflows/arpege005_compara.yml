@@ -49,3 +49,4 @@ jobs:
       - run: |
           for i in 52500405743 52501699172; do gh run download $i -R $GITHUB_REPOSITORY -D grib/$i; done
           python -u arpege005/compara.py grib
+# 2
