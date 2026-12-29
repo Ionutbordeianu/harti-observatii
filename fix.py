@@ -70,6 +70,7 @@ def copil(T, script, prima):
     if script == "radar_oprire":
         rg.RUN_T0 = T; rg.main(); sys.exit()
     if script == "radar_galati.py":
+        if os.environ.get("POARTA"): import poarta46; poarta46.inregistreaza(rg, os.environ["POARTA"])
         rg.RUN_T0 = T; rg.main()
         n = json.load(open("radar/frames.json"))["frames"][-1]; import numpy as np; print("FIX| cadrul", n["key"], "prognoză" if n["nowcast"] else "fără prognoză", "yw", n.get("yw"), "WIS2" if n.get("wis2") else "")
         # prognoza reținută de evaluarea oficială din acest cadru
@@ -206,6 +207,17 @@ def moduri(M, B, S):
             if SEC[n][k] == "produse": print("FIX|     ", j + ", așteptate:", pe_fel(q)); v("%s: WIS2 chiar schimbă produsele" % n, bool(q))
             else: on = [ORE[i] for i in range(k) if SEC[n][i] == "produse"]; v(j + (", la %d h după ultima rulare cu WIS2" % (o - on[-1]) if on else ""), not q, pe_fel(q)); w = [z for z in X[n] if re.search(r"(^|/)wis2_stare|(^|/)wis2_ploaie", z)]; v("%s: nu rămâne nicio stare de drum a WIS2" % n, not w, w[:4])
             if c: print("FIX|      câmpuri de model decodate, aflate numai într-un arbore (fără efect, nu conțin stații):", len(c))
+
+
+def poarta(M, S):
+    """PR #45, poarta 1: motorul de pe main rulează pe starea reală, la momente la rând; intrările și ieșirile lui seamless se rețin și se refac în alt proces"""
+    import calendar; ult = max(json.load(open(S + "/qpe/stare.json"))["done"]); ep = calendar.timegm(time.strptime(ult[:12], "%Y%m%d%H%M")); T0 = (ep // 1800 + 1) * 1800; D = arbore("T_poarta", M, S); shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "poarta46.py"), D); P = os.path.abspath("poarta"); os.makedirs(P); n = 0
+    while T0 + 420 > time.time(): T0 -= 1800
+    for k in range(int(os.environ.get("MOMENTE", "4"))):
+        m = T0 + 1800 * k
+        while time.time() < m + 480: time.sleep(20)
+        c = ruleaza(D, "oprit", m + 360, "radar_galati.py", "1", {"POARTA": P}); n += c == 0; print("FIX| momentul", time.strftime("%d.%m %H:%M", time.gmtime(m)), "cod", c, os.listdir(P))
+    v("motorul a rulat la fiecare moment", n == int(os.environ.get("MOMENTE", "4"))); x = subprocess.run([sys.executable, "-u", "-W", "ignore", "poarta46.py", P], cwd=D, env=E); v("replica trece comparațiile exacte", x.returncode == 0)
 
 
 def lant(M, B, S, arh):
