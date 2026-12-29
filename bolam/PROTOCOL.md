@@ -11,3 +11,7 @@ Separat de producție: numai citește, nimic nu intră în portal, ponderi, eval
 - **Incertitudine:** rulările se suprapun și sunt puține, deci intervalul de 90 % vine din reeșantionarea zilelor întregi, nu a stațiilor.
 - **Criteriu pentru continuarea experimentului (nu pentru activare):** în ziua 1, MAE nu mai mare decât mediana celorlalte patru modele și ETS la 1 mm nu mai mic decât mediana lor.
 - **Limite știute:** 8 rulări dintr-o singură perioadă de iarnă; publicat în jur de 05:10 UTC, o dată pe zi. Un rezultat bun nu este o validare; una serioasă cere câteva luni.
+
+## Modificare din 29.12.2026, înainte de a vedea vreun scor
+
+Între 24 și 28 decembrie arhiva orară nu are ploaie măsurată (pana EUMETNET). Referința devine **ploaia zilnică oficială ANM**, numai valorile validate (qc = 0). Fereastra ei se stabilește prin comparație cu sumele orare din zilele cu date complete. Ferestrele prognozei: ziua 1 = orele 7–30, ziua 2 = orele 31–54, dacă totalul zilnic se încheie la 06 UTC. Ziua 3 nu încape în cele 72 h ale BOLAM. Restul protocolului rămâne neschimbat; ALADIN are orizontul lui și intră numai unde are toate orele.

@@ -3,7 +3,7 @@ python alaro_etape.py <pagini harti-meteo> <rularea AAAALLZZHH>   (codul de prod
 import json, os, sys, urllib.request as u
 from datetime import datetime, timedelta, timezone
 import numpy as np, eccodes as ec
-sys.path[:0] = [os.path.abspath("_meteo"), os.getcwd()]; import alaro_harti as al, evaluare as e, obs_harti as ob, radar_galati as rg
+sys.path[:0] = [os.path.abspath("_meteo"), os.getcwd()]; sys.path.insert(0, '_proba'); from zilnic import zilnic; import alaro_harti as al, evaluare as e, obs_harti as ob, radar_galati as rg
 N, RUN = sys.argv[1:3]; rau = []; P_ = lambda *a: print("ET|", *a, flush=True)
 def v(ce, ok, det=""): P_("%s %s — %s" % ("✅" if ok else "❌", ce, det)); ok or rau.append(ce)
 js = lambda p: json.loads((lambda t: t[t.index("=") + 1:].strip().rstrip(";"))(open(p, encoding="utf-8").read())); oj = lambda p: json.loads((lambda t: t[t.index("]=") + 2:].strip().rstrip(";"))(open(p, encoding="utf-8").read()))
@@ -60,12 +60,12 @@ for n in ("toată harta", "România"):
     for k in (E[2], E[4], E[7], E[8]):
         a = np.where(Z[n], T[k], -1); j, i = np.unravel_index(a.argmax(), a.shape); d = np.hypot((LON - LON[j, i]) * 111.32 * np.cos(np.radians(LAT[j, i])), (LAT - LAT[j, i]) * 110.57) <= 15
         P_("maximul, %s, etapa %s: %.1f mm la %.2fN %.2fE, relief %d m (văzut de ALARO %d m) | acolo etapa 3: %.1f, 5: %.1f, C: %.1f | media pe 15 km: 3: %.1f, 5: %.1f, C: %.1f" % (n, k[:1], a[j, i], LAT[j, i], LON[j, i], zf[j, i], al.gblur(zf, 3000.)[j, i], T[E[2]][j, i], T[E[4]][j, i], T[E[7]][j, i], T[E[2]][d].mean(), T[E[4]][d].mean(), T[E[7]][d].mean()))
-S = json.load(open("_stare/arhiva_orara.json")); e.STATIONS = "_stare/data/stations.js"; ID, LO, LA, NU = e.stations(); al_ = e.station_alt(); t0 = datetime.strptime(RUN, "%Y%m%d%H").replace(tzinfo=timezone.utc); O = {k: np.array(x) for k, x in ORE.items()}; W = []; ACOP = np.zeros((3, 7), int)
-for d in range(3):
+S = json.load(open("_stare/arhiva_orara.json")); e.STATIONS = "_stare/data/stations.js"; ID, LO, LA, NU = e.stations(); al_ = e.station_alt(); t0 = datetime.strptime(RUN, "%Y%m%d%H").replace(tzinfo=timezone.utc); O = {k: np.array(x) for k, x in ORE.items()}; W = []; ZI = zilnic(S, lambda *q: P_("ZI", *q))
+for d in range(3):                             # totalul zilnic oficial: 06–06 UTC, adică orele 7–30, 31–54, 55–78
+    te = t0 + timedelta(hours=30 + 24 * d)
     for n, s in enumerate(ID):
-        y = np.array([np.nan if (q := e.obs_value(S.get(str(s)), t0 + timedelta(hours=24 * d + k + 1), "P")) is None else q for k in range(24)]); ok = np.isfinite(y); j, i = int(round((LA[n] - al.FLAT0) / al.FDLAT)), int(round((LO[n] - al.FLON0) / al.FDLON)); ACOP[d, min(int(ok.sum()) // 4, 6)] += 1
-        if ok.sum() >= 20 and 0 <= j < CH and 0 <= i < CW: W.append([d, int(s), al_[n], float(zf[j, i]), y[ok].sum()] + [float(O[k][24 * d:24 * d + 24, j, i][ok].sum()) for k in ("3", "5", "C", "D")])   # aceleași ore la model și la pluviometru
-P_("stații după numărul de ore cu ploaie măsurată (0–3, 4–7, …, 20–23, 24), pe zile:", ACOP.tolist())
+        y = ZI.get((str(s), te)); j, i = int(round((LA[n] - al.FLAT0) / al.FDLAT)), int(round((LO[n] - al.FLON0) / al.FDLON))
+        if y is not None and 0 <= j < CH and 0 <= i < CW: W.append([d, n, al_[n], float(zf[j, i]), y] + [float(O[k][6 + 24 * d:30 + 24 * d, j, i].sum()) for k in ("3", "5", "C", "D")])
 W = np.array(W)
 if len(W): P_("PLUV", json.dumps([[round(float(q), 2) for q in x] for x in W], separators=(",", ":")))
 v("decodorul portalului = ecCodes", DE["dec"] < .001, "%.2e mm" % DE["dec"]); v("factorul reconstituit = refine_fields", DE["w"] < 1e-3, "%.2e mm" % DE["w"])

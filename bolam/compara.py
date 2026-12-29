@@ -2,7 +2,8 @@
 import glob, json, sys, time, urllib.request as U
 from datetime import datetime, timedelta, timezone
 import numpy as np
-D = [json.load(open(p)) for p in sorted(glob.glob(sys.argv[1] + "/**/bolam_*.json", recursive=True))]; S = json.load(open("_stare/arhiva_orara.json")); OM = {"ALADIN": "chmi_aladin_central_europe_2km", "ICON": "icon_eu", "ECMWF": "ecmwf_ifs"}; NM = ["BOLAM", "ALADIN", "ALARO", "ICON", "ECMWF"]; X = []
+sys.path.insert(0, '_proba'); from zilnic import zilnic
+D = [json.load(open(p)) for p in sorted(glob.glob(sys.argv[1] + "/**/bolam_*.json", recursive=True))]; S = json.load(open("_stare/arhiva_orara.json")); OM = {"ALADIN": "chmi_aladin_central_europe_2km", "ICON": "icon_eu", "ECMWF": "ecmwf_ifs"}; NM = ["BOLAM", "ALADIN", "ALARO", "ICON", "ECMWF"]; X = []; ZI = zilnic(S)
 arr = lambda a: np.array([[np.nan if z is None else z for z in y] for y in a], float)
 def om(m, d, t0):
     o = np.full((72, len(d["st"])), np.nan)
@@ -18,17 +19,13 @@ def om(m, d, t0):
         time.sleep(4)
     return o
 for d in D:
-    t0 = datetime.strptime(d["run"], "%Y%m%d%H").replace(tzinfo=timezone.utc); M = {"BOLAM": arr(d["BOLAM"]), "ALARO": arr(d["ALARO"]), **{m: om(m, d, t0) for m in OM}}; Y = np.full((72, len(d["st"])), np.nan)
-    for h in range(72):
-        k = (t0 + timedelta(hours=h + 1)).strftime("%Y-%m-%dT%H")
+    t0 = datetime.strptime(d["run"], "%Y%m%d%H").replace(tzinfo=timezone.utc); M = {"BOLAM": arr(d["BOLAM"]), "ALARO": arr(d["ALARO"]), **{m: om(m, d, t0) for m in OM}}
+    print("BC| rularea", d["run"], "ore-stație:", {m: int(np.isfinite(v).sum()) for m, v in M.items()})
+    for z in range(2):
+        q = slice(6 + 24 * z, 30 + 24 * z); te = t0 + timedelta(hours=30 + 24 * z)
         for n, s in enumerate(d["st"]):
-            r = (S.get(str(s)) or {}).get(k)
-            if r and 5 <= len(r) <= 9 and r[4] is not None: Y[h, n] = r[4]
-    print("BC| rularea", d["run"], "ore-stație:", {m: int(np.isfinite(v).sum()) for m, v in M.items()}, "măsurate", int(np.isfinite(Y).sum()))
-    for z in range(3):
-        for n in range(len(d["st"])):
-            q = slice(24 * z, 24 * z + 24); ok = np.isfinite(Y[q, n]); w = [M[m][q, n][ok] for m in NM]
-            if ok.sum() >= 20: X.append([int(d["run"]), z + 1, n, int((t0 + timedelta(days=z)).strftime("%Y%m%d")), np.hypot((d["lon"][n] - 28.05) * 78.1, (d["lat"][n] - 45.43) * 110.6), Y[q, n][ok].sum()] + [x.sum() if np.isfinite(x).all() else np.nan for x in w])
+            y = ZI.get((str(s), te))
+            if y is not None: X.append([int(d["run"]), z + 1, n, int(te.strftime("%Y%m%d")), np.hypot((d["lon"][n] - 28.05) * 78.1, (d["lat"][n] - 45.43) * 110.6), y] + [M[m][q, n].sum() for m in NM])
 X = np.array(X, float); print("BC| cazuri", len(X), "pe model:", dict(zip(NM, np.isfinite(X[:, 6:]).sum(0).tolist()))); T = X[np.isfinite(X).all(1)]; print("BC| cazuri comune tuturor:", len(T), "rulări", sorted({int(r) for r in T[:, 0]}))
 def sc(w, c):
     y, p = w[:, 5], w[:, 6 + c]; o = {"abatere": (p - y).mean(), "MAE": abs(p - y).mean(), "RMSE": ((p - y) ** 2).mean() ** .5, "r": np.corrcoef(p, y)[0, 1] if len(y) > 2 and y.std() and p.std() else np.nan}
@@ -37,7 +34,7 @@ def sc(w, c):
         o["POD%d" % L] = a / (a + m) if a + m else np.nan; o["FAR%d" % L] = b / (a + b) if a + b else np.nan
     return o
 rng = np.random.default_rng(1)
-for nume, z in [("ziua %d" % k, T[:, 1] == k) for k in (1, 2, 3)] + [("ziua 1, Galați 100 km", (T[:, 1] == 1) & (T[:, 4] <= 100))]:
+for nume, z in [("ziua %d" % k, T[:, 1] == k) for k in (1, 2)] + [("ziua 1, Galați 100 km", (T[:, 1] == 1) & (T[:, 4] <= 100))]:
     w = T[z]
     if len(w) < 10: print("BC|", nume, "prea puține cazuri:", len(w)); continue
     zi = sorted(set(w[:, 3])); print("BC| ==", nume, "cazuri", len(w), "zile", len(zi), "măsurat, medie %.2f mm; ≥ 1 mm: %d; ≥ 5: %d; ≥ 10: %d" % (w[:, 5].mean(), *[(w[:, 5] >= L).sum() for L in (1, 5, 10)])); R = [sc(w, c) for c in range(5)]
