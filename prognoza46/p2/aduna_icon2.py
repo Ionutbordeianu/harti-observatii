@@ -6,9 +6,11 @@ A = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [A, os.path.dirna
 import reguli as p; from comun import ia
 B = "https://data.source.coop/dynamical/dwd-icon-grib/icon-eu/regular-lat-lon/"; LA, LO = (43.0, 49.0), (19.5, 30.5)
 # (disciplină, categorie, număr), unitate, statistică, minim, maxim, marcajul „nedefinit” al modelului (nu este o valoare)
-V = {"tot_prec": ((0, 1, 52), "kg m**-2", "accum", 0, 900, None), "rain_con": ((0, 1, 76), None, "accum", 0, 900, None), "cape_ml": ((0, 7, 6), "J kg-1", "instant", 0, 12000, None), "cin_ml": ((0, 7, 7), "J kg-1", "instant", 0, 5000, -999.9), "htop_con": ((0, 6, 27), "m", "instant", 0, 25000, -500.0),
+V = {"tot_prec": ((0, 1, 52), "kg m**-2", "accum", 0, 900, None), "rain_con": ((0, 1, 76), None, "accum", 0, 900, None), "cape_ml": ((0, 7, 6), "J kg-1", "instant", 0, 12000, None), "cin_ml": ((0, 7, 7), "J kg-1", "instant", -.1, 5000, -999.9), "htop_con": ((0, 6, 27), "m", "instant", 0, 25000, -500.0),
      "tqv": ((0, 1, 64), "kg m-2", "instant", 0, 100, None), "clcl": ((0, 6, 22), "%", "instant", 0, 100.01, None), "clcm": ((0, 6, 22), "%", "instant", 0, 100.01, None), "relhum_2m": ((0, 1, 1), "%", "instant", 0, 110, None), "u_10m": ((0, 2, 2), "m s**-1", "instant", -70, 70, None), "v_10m": ((0, 2, 3), "m s**-1", "instant", -70, 70, None)}
+# CIN: împachetarea pe 16 biți a intervalului −999,9 … 1 300 are pasul 0,035, deci 0 se decodează uneori −0,03; se păstrează cum este
 # unitatea lui rain_con în ecCodes este „kg m-2 s-1”, deși statistica este acumulare de la 0: valoarea este cumul (mm), verificat prin rain_con ≤ tot_prec mai jos
+V = {v: x for v, x in V.items() if v in os.environ.get('P46_VAR', ' '.join(V)).split()}
 PASI = {v: list(range(43)) if v == "tot_prec" else list(range(0, 43, 3)) for v in V}
 
 
@@ -51,6 +53,10 @@ def main():
             for m, x in ex.map(unul, [(v, h) for v in V for h in PASI[v]]):
                 man.append(m); oct_ += m.get("octeti", 0)
                 if x is not None: O[m["var"]][PASI[m["var"]].index(m["pas"])] = x
+        if "tot_prec" not in V or "rain_con" not in V:       # completarea unei singure mărimi
+            rele = [(m["var"], m["pas"], m["motiv"]) for m in man if m["stare"] != "valid"]; ok += not rele; np.savez_compressed("%s/icon2_%s_%s.npz" % (D, "_".join(V), r.strftime("%Y%m%d%H")), manifest=json.dumps(man), **{"st_" + v: O[v].astype(np.float16) for v in V})
+            if rele: print("I2|", r.strftime("%Y%m%d%H"), "valide", len(man) - len(rele), "din", len(man), rele[:3], flush=True)
+            continue
         P_, c = p.orar(O["tot_prec"], PASI["tot_prec"]); kc = [PASI["tot_prec"].index(h) for h in PASI["rain_con"]]; dep = O["rain_con"] - O["tot_prec"][kc]; rele = [(m["var"], m["pas"], m["motiv"]) for m in man if m["stare"] != "valid"]; complet = not rele and c["reluare"] == 0; ok += complet
         np.savez_compressed("%s/icon2_%s.npz" % (D, r.strftime("%Y%m%d%H")), lat=LA[0] + .0625 * np.arange(97), lon=LO[0] + .0625 * np.arange(177), ploaie_ora=P_, manifest=json.dumps(man), numarat=json.dumps(c), **{"st_" + v: O[v].astype(np.float16 if v not in ("tot_prec", "rain_con") else np.float32) for v in V})
         print("I2|", r.strftime("%Y%m%d%H"), "valide", len(man) - len(rele), "din", len(man), rele[:3], "| ora:", c, "| convectivă peste total, maxim %.3f mm" % float(np.nanmax(dep)), "| max pe oră %.1f" % float(np.nanmax(P_)), "%.0f s" % (time.time() - t0), flush=True)
