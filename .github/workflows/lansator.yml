@@ -1,0 +1,38 @@
+name: Lansatorul arhivei, Python din dosarul utilizatorului (doar citește)
+on:
+  push:
+    branches: [proba-pas1]
+    paths: [.github/workflows/lansator.yml]
+permissions: {contents: read, actions: read}
+jobs:
+  lansator:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - shell: cmd
+        run: |
+          mkdir D:\fals "D:\Date (x86)\Python\bin"
+          echo class P { static int Main() { return unchecked((int)0xC0000409); } }> D:\p.cs
+          echo class P { static int Main() { System.Console.Error.WriteLine("Python was not found"); return 9009; } }> D:\q.cs
+          echo class P { static int Main() { System.Console.WriteLine("PYTHON BUN"); return 0; } }> D:\r.cs
+          set C=C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo
+          %C% /out:D:\fals\powershell.exe D:\p.cs
+          %C% /out:D:\fals\python.exe D:\q.cs
+          %C% "/out:D:\Date (x86)\Python\bin\python.exe" D:\r.cs
+          echo Write-Host ('biti ' + 8 * [IntPtr]::Size + '; argumente: ' + ($args -join ' ')); python --version; exit 5 > D:\proba.ps1
+          mkdir "D:\un dosar"
+          copy arhiva-e\porneste.cmd "D:\un dosar\porneste.cmd"
+          copy D:\proba.ps1 "D:\un dosar\arhiva_e.ps1"
+          set "LOCALAPPDATA=D:\Date (x86)"
+          set "PATH=D:\fals;%PATH%"
+          call "D:\un dosar\porneste.cmd" -Restaurare -Suport2 F:\X < nul > l.txt 2>&1
+          echo iesire %errorlevel%>> l.txt
+          call arhiva-e\porneste.cmd -NumaiInventar < nul > n.txt 2>&1
+          echo iesire %errorlevel%>> n.txt
+          exit /b 0
+      - run: |
+          Get-Content l.txt | % { "LA| $_" }
+          Get-Content n.txt | select -Last 8 | % { "LB| $_" }
