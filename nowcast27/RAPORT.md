@@ -158,9 +158,26 @@ Ploaia medie în 78 h, B față de A:
 - **Temperatura la 2 m:** în câmpie diferența medie absolută este 0,05 °C; peste 800 m, circa 0,26 °C, cu maxime de 2,6 °C, din corecția de altitudine.
 - **Limite:** patru rulări de iarnă, apropiate. Cercul de 400 km este numai 46 % pe hartă. Meteogramele sunt identice cu harta la toate cele 4 rulări (52541911851). Intrarea nowcastingului nu este încă verificată separat. Care variantă este mai bună se hotărăște numai pe observații.
 
-## 8. Ce urmează
+## 8. Referința operațională pe vara 2026: nu se poate reface exact
 
-1. Referința operațională pe vara 2026: motorul neschimbat, alimentat cu volumele ANM, pe episoade alese după pluviometre, nu după scor.
+Rulările 52573732683 (episoade, volume) și 52574197711 (mărimi, 14.04–11.11.2026).
+
+- **Volumele există:** 7 radare, de regulă câte 288 de momente pe zi. Pentru episoadele alese: 109 GB, citiți din arhivă în GitHub Actions, nu pe laptop.
+- **Lipsește dubla polarizare.** În toată perioada arhiva are numai DBZH, TH și VRADH, iar în 36 de zile (9 în iulie–august) numai DBZH. ZDR, KDP și RhoHV nu apar deloc. Motorul operațional le cere pe toate trei: fără ele nu prelucrează momentul.
+- **Urmarea:** motorul neschimbat nu poate rula pe vara 2026. Orice referință de vară este o aproximare, din două motive: fără dublă polarizare și fără ALARO și IMGW (PR #45, 52544029628). Se folosește numai la calibrare. Comparația cu producția reală se poate face numai prospectiv.
+
+**Episoadele, alese numai din pluviometrele zilnice ANM**, cu reguli scrise înaintea citirii radarului (`volume_anm.py`), 01.07–31.08.2026, la cel puțin 2 zile între ele:
+
+- intense în țară: 01.07, 03.07, 19.07, 22.07, 25.08, 27.08;
+- Galați: 12.07. Regula cerea patru zile, dar s-a găsit una singură cu cel puțin o stație la 10 mm care să nu fie lângă un episod deja ales; 01.07, 03.07, 22.07 și 25.08 au și ele ploaie de peste 10 mm în zonă;
+- moderate, la întâmplare: 09.07, 27.07, 06.08;
+- uscate, la întâmplare: 04.08, 20.08, 22.08.
+
+În 12–13.07 și 19–20.07 există numai câte un fișier pe moment. În 07.08 sunt circa 186 de momente din 288. Lipsurile rămân lipsuri.
+
+## 9. Ce urmează
+
+1. Referința **aproximativă** pe vara 2026, numai din DBZH și VRADH (secțiunea 8), pe episoadele alese. Întâi se măsoară cât se pierde: motorul actual, pe volume de azi, cu și fără dublă polarizare.
 2. ANM față de OPERA și de pluviometre, pe aceleași episoade.
 3. Fidelitatea 0–8 h, inclusiv +7 și +8 h.
 4. Primul test: referința, S-PROG, LINDA, STEPS și ANVIL, la +15…+180.
