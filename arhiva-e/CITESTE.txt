@@ -5,21 +5,22 @@ Pentru al doilea exemplar: un disc extern USB, cu cel putin 50 GB liberi. O alta
 
 0. Dupa dezarhivare, intai: dublu clic pe vezi_disc.cmd. Arata spatiul de pe D: si dosarele existente; nu scrie nimic. Trimite textul.
 1. Dezarhiveaza tot dosarul, de exemplu pe Desktop. Nu muta fisierele separat: programul verifica asteptate.json.
-2. Deschide PowerShell si instaleaza, o singura data:
+2. Deschide Command Prompt (tasta Windows, scrie cmd, Enter) si instaleaza, o singura data:
       winget install GitHub.cli
       winget install Git.Git
       winget install Python.Python.3.14
-   Inchide PowerShell, deschide-l din nou si conecteaza-te:
+   Inchide fereastra, deschide alta si conecteaza-te:
       gh auth login
    (GitHub.com, HTTPS, "Login with a web browser"). Jetonul ramane in programul gh, pe laptopul tau.
 3. Dublu clic pe porneste.cmd. Aduce circa 22 GB in D:\NOWCAST_ARHIVA. Daca se intrerupe, porneste-l din nou: continua de unde a ramas.
-4. In PowerShell, din dosarul programului, cu discul extern conectat (aici F:):
-      .\porneste.cmd -Restaurare -Suport2 F:\NOWCAST_2
+4. In Command Prompt, din dosarul programului, cu discul extern conectat (aici F:):
+      porneste.cmd -Restaurare -Suport2 F:\NOWCAST_2
    Probeaza restaurarea celor cinci copii complete si face al doilea exemplar.
 5. Trimite-i lui Claude, din D:\NOWCAST_ARHIVA:  INVENTAR.csv  si  DOVADA_STERGERE.json, in aceeasi zi (dovada este valabila 24 de ore).
 
-Fara disc extern poti face pasii 1-3 si:   .\porneste.cmd -Restaurare
-Numai privire, fara nicio scriere:         .\porneste.cmd -NumaiInventar
+Fara disc extern poti face pasii 1-3 si:   porneste.cmd -Restaurare
+Numai privire, fara nicio scriere:         porneste.cmd -NumaiInventar
 
+Daca PowerShell pe 64 de biti nu porneste, programul foloseste singur varianta pe 32 de biti.
 La sfarsit trebuie sa scrie "Terminat". Daca scrie "ATENTIE", "GOL" sau "NEINDEPLINIT", trimite textul din fereastra; nu sterge nimic.
 Programul nu are nicio comanda de stergere, nici pentru laptop, nici pentru GitHub, si lucreaza numai in cele doua dosare.

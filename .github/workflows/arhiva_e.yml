@@ -9,30 +9,48 @@ permissions:
 jobs:
   teste:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    strategy: {fail-fast: false, matrix: {biti: [64, 32]}}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: '3.14'}
+      - if: matrix.biti == 32
+        shell: cmd
+        run: echo C:\Windows\SysWOW64\WindowsPowerShell\v1.0>>"%GITHUB_PATH%"
+      - shell: cmd
+        run: powershell -NoProfile -Command "Write-Host ('PY^| biti in proces: ' + 8 * [IntPtr]::Size)"
       - run: cd arhiva-e; python -W error -m unittest -v test_proba_restaurare 2>&1 | % { "PY| $_" }
       - shell: powershell
         run: .\arhiva-e\test_arhiva_e.ps1 -Lucru D:\t
   repetitie:
     runs-on: windows-latest
-    timeout-minutes: 120
-    env: {GH_TOKEN: "${{ github.token }}", TEMP: 'D:\tmp', TMP: 'D:\tmp'}      # temporarele chiar pe partitia arhivei, cazul cel mai strans
+    timeout-minutes: 150
+    env: {GH_TOKEN: "${{ github.token }}", TEMP: 'D:\tmp', TMP: 'D:\tmp'}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: '3.14'}
-      - shell: cmd
+      - name: Un powershell care cade la pornire cu 0xC0000409, ca pe laptop
+        shell: cmd
         run: |
           mkdir D:\tmp
-          powershell -NoProfile -ExecutionPolicy Bypass -File arhiva-e\arhiva_e.ps1 -Restaurare -Suport2 C:\NOWCAST_2 > a.txt 2>&1 & call echo cod %%ERRORLEVEL%%>> a.txt
+          mkdir D:\fals
+          echo class P { static int Main() { return unchecked((int)0xC0000409); } }> D:\tmp\p.cs
+          C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /out:D:\fals\powershell.exe D:\tmp\p.cs
+      - shell: cmd
+        run: |
+          call arhiva-e\vezi_disc.cmd < nul > v64.txt 2>&1
+          set "PATH=D:\fals;%PATH%"
+          powershell
+          echo L^| falsul da %errorlevel%
+          call arhiva-e\vezi_disc.cmd < nul > v32.txt 2>&1
+          call arhiva-e\porneste.cmd -Restaurare -Suport2 C:\NOWCAST_2 < nul > a.txt 2>&1
+          echo L^| cod la iesire %errorlevel%
           copy D:\NOWCAST_ARHIVA\DOVADA_STERGERE.json d.json
-          powershell -NoProfile -ExecutionPolicy Bypass -File arhiva-e\arhiva_e.ps1 -Dosar D:\NOWCAST_ARHIVA > b.txt 2>&1 & call echo cod %%ERRORLEVEL%%>> b.txt
-          exit 0
-      - run: Get-Content a.txt | ? { $_ -notlike 'aduc*' } | % { "RE1| $_" }; Get-Content b.txt | select -Last 6 | % { "RE2| $_" }; (Get-Content d.json) -replace '\s+', ' ' | % { "DOV|$_" }; Import-Csv D:\NOWCAST_ARHIVA\INVENTAR.csv | ? { $_.acoperire -ne 'aici' -or $_.nume -eq 'copie_completa' } | % { "CSV| $($_.artefact) $($_.nume) $($_.github) $($_.local) | $($_.acoperire) | $($_.restaurare) | $($_.suport2)" }
-# partitia D, implicita: 6
+          call arhiva-e\porneste.cmd -NumaiInventar < nul > b.txt 2>&1
+          exit /b 0
+      - run: foreach ($q in 'v64', 'v32') { Get-Content "$q.txt" | % { "$q| $_" } }; Get-Content a.txt | ? { $_ -notlike 'aduc*' } | % { "RE1| $_" }; Get-Content b.txt | select -Last 6 | % { "RE2| $_" }; (Get-Content d.json) -replace '\s+', ' ' | % { "DOV|$_" }
+# lansator cu rezerva pe 32 de biti: 1
