@@ -115,6 +115,7 @@ def amprente(d, doar):
     return F
 
 
+U0 = "https://opendata.geo.meteoromania.ro/data/stations/stations.geojson"
 rau = []
 def v(ce, ok, det=""): print("FIX| %s %s%s" % ("✅" if ok else "❌", ce, " — %s" % (det,) if det != "" else "")); ok or rau.append(ce)
 def deosebiri(A, B): return sorted(k for k in set(A) | set(B) if A.get(k) != B.get(k))
@@ -338,7 +339,7 @@ def completare(M, B, S):
 
 
 def lista_anm(S):
-    import urllib.request; U0 = "https://opendata.geo.meteoromania.ro/data/stations/stations.geojson"
+    import urllib.request
     try: urllib.request.urlopen(U0, timeout=40).read(); print("FIX| lista stațiilor ANM: de la server")
     except Exception as e:                    # 28.12.2026, de la 17:17 UTC: serverul ANM închide conexiunea; aceeași listă, din ultima stare publicată, pentru toți arborii
         J = json.loads(open(S + "/data/stations.js", encoding="utf-8").read().split("=", 1)[1].strip().rstrip(";"))["st"]; b = json.dumps({"features": [{"id": x[0], "properties": {"name": x[1], "lon": x[2], "lat": x[3], "elevation_m": x[4]}} for x in J]}).encode()
