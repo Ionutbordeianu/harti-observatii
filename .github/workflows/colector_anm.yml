@@ -1,0 +1,58 @@
+name: Colectorul local ANM, probe pe Windows (cercetare)
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/colector_anm.yml]
+permissions: {contents: read}
+jobs:
+  proba:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env: {COLECTOR_FARA_PAUZA: '1', PYTHONIOENCODING: utf-8}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - name: Testele pe server local
+        shell: cmd
+        run: python -W ignore colector-anm\test_colector.py
+      - name: Lansatorul, fara rezerva de 50 GB si fara Python
+        shell: cmd
+        run: |
+          xcopy /E /I /Q colector-anm "D:\proba colector" >nul
+          set "PATH=C:\Windows\System32" & set "LocalAppData=D:\nimic" & set "ProgramFiles=D:\nimic" & call "D:\proba colector\PORNESTE_COLECTOR.cmd"
+          echo CA^| fara Python, cod %errorlevel%
+          call "D:\proba colector\PORNESTE_COLECTOR.cmd" --buget-gb 31
+          echo CA^| buget peste limita, cod %errorlevel%
+          call "D:\proba colector\PORNESTE_COLECTOR.cmd" --liber-gb 9999
+          echo CA^| fara loc, cod %errorlevel%
+          exit /b 0
+      - name: Date ANM reale, buget mic
+        shell: cmd
+        env: {COLECTOR_PROBA: '1'}
+        run: |
+          call "D:\proba colector\PORNESTE_COLECTOR.cmd" --liber-gb 1 --buget-gb 5 --minute 14
+          echo CA^| prima pornire, cod %errorlevel%
+          call "D:\proba colector\PORNESTE_COLECTOR.cmd" --liber-gb 1 --buget-gb 5 --minute 6
+          echo CA^| a doua pornire, cod %errorlevel%
+          call "D:\proba colector\PORNESTE_COLECTOR.cmd" --verifica --liber-gb 1
+          echo CA^| verificarea, cod %errorlevel%
+          call "D:\proba colector\VEZI_RAPORT.cmd" --liber-gb 1
+          exit /b 0
+      - name: Sarcina programata
+        shell: cmd
+        env: {COLECTOR_PROBA: '1'}
+        run: |
+          call "D:\proba colector\PROGRAMEAZA.cmd" --liber-gb 1 --buget-gb 5 --minute 1 --dosar "D:\Meteo_Arhiva\sarcina"
+          echo CA^| programare, cod %errorlevel%
+          setx COLECTOR_PROBA 1 >nul
+          schtasks /Query /TN "Colector ANM Open Data" /FO LIST /V | findstr /C:"Task To Run" /C:"Run As" /C:"Repeat: Every" /C:"Power"
+          schtasks /Run /TN "Colector ANM Open Data"
+          ping -n 150 127.0.0.1 >nul
+          schtasks /Query /TN "Colector ANM Open Data" /FO LIST /V | findstr /C:"Last Result" /C:"Status"
+          type "D:\Meteo_Arhiva\sarcina\rapoarte\jurnal_*.txt"
+          call "D:\proba colector\OPRESTE.cmd"
+          schtasks /Query /TN "Colector ANM Open Data"
+          echo CA^| sarcina scoasa, cod %errorlevel%
+          exit /b 0

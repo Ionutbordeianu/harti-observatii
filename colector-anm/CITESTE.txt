@@ -1,0 +1,18 @@
+COLECTORUL ANM OPEN DATA PE D:
+
+Ce face: aduce prognozele numerice publicate de ANM si le pastreaza pe D:, pentru cercetarea NOWCAST PRO 2027.
+Ce NU face: nu publica, nu schimba portalul, nu sterge nimic, nu cere parole, nu foloseste partitia E:.
+
+PASI
+1. Dezarhiveaza tot dosarul pe D:, de exemplu D:\colector-anm. Nu porni din arhiva zip.
+2. Dublu clic pe PORNESTE_COLECTOR.cmd. Prima data dureaza mai mult. Daca spune ca lipseste Python, urmeaza textul de pe ecran.
+   La sfarsit trebuie sa scrie "Cod: 0" sau "Cod: 1".
+3. Dublu clic pe PROGRAMEAZA.cmd si scrie DA. De atunci lucreaza singur la 30 de minute, cat timp laptopul este pornit, la priza si esti conectat in Windows.
+4. Trimite-i lui Claude raportul din D:\Meteo_Arhiva\ANM_OpenData_2027\rapoarte (fisierul RAPORT_... cel mai nou).
+
+DE CE CONTEAZA CA LAPTOPUL SA FIE PORNIT
+La modelele noi ale ANM fisierele au acelasi nume la fiecare rulare: rularea noua o inlocuieste pe cea veche. Ce nu este adus la timp se pierde.
+
+LIMITE: cel mult 30 GB pentru acest colector si cel putin 50 GB liberi pe D:. La limita se opreste si scrie in raport; nu face loc stergand.
+Oprire: OPRESTE.cmd. Raport oricand: VEZI_RAPORT.cmd.
+Datele ANM: licenta CC BY 4.0, conform catalogului ANM pentru ALARO-4; pentru modelele noi licenta se verifica la publicarea oficiala.
