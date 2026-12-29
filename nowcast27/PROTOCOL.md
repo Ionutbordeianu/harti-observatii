@@ -53,3 +53,15 @@ Un criteriu neîndeplinit: **respins**. Un criteriu nemăsurabil: **neconcludent
 ## 8. Resurse
 
 Rulează numai în GitHub Actions, separat de producție. Se notează durata, memoria și discul. O sursă căzută nu oprește celelalte.
+
+## Completare, 29.12.2026: ALARO-4 ANM
+
+Adăugat la cererea proprietarului, înaintea oricărui scor. ALARO-4 ANM devine model de cercetare explicit, vara și în celelalte anotimpuri, până la +8 h. Este alt model decât ALARO IMGW: IMGW acoperă numai nordul României, deci la Galați contează ALARO-4 ANM.
+
+1. **Este deja în referință.** Produsul operațional îl folosește în îmbinarea cu modelele. Aportul lui se măsoară prin scoatere: referința întreagă față de aceeași referință fără ALARO-4, pe aceleași cazuri. Nu se adaugă a doua oară.
+2. **Trei probe:** singur, necorectat; ca aport în combinație; pe vârsta rulării.
+3. **Vârsta contează.** Există o singură rulare pe zi, 00 UTC. Se folosește numai rularea publicată la emitere, cu ora reală a scrierii pe server. Până atunci se folosește cea din ziua precedentă, iar cazul se raportează separat. O republicare ulterioară nu schimbă ce era disponibil.
+4. **Sursa:** fișierele GRIB ale ANM, nu câmpurile rafinate ale paginii, care modifică ploaia (`alaro_ploaie/RAPORT.md`, ramura `proba-pas1`). Ploaia este cumul de la începutul rulării; se trece pe oră cu regula scăderilor din PR #45.
+5. **Vara, 0–3 h:** poziția și ora ploii prognozate; divergența vântului la 10 m, 1000 și 850 hPa; temperatura și umezeala la 850, 700 și 500 hPa; indicele K. CAPE, CIN și viteza verticală nu sunt în fișiere și nu se reconstruiesc din patru niveluri.
+6. **Restul anului, până la +8 h:** debutul, durata și cantitatea ploii frontale; temperatura la 850 și 1000 hPa și la 2 m pentru fază. Patru niveluri pot rata un strat cald subțire, deci riscul de ploaie înghețată nu se stabilește numai din ALARO-4.
+7. **Nicio pondere fixată dinainte.** Dacă aportul nu este demonstrat pe un regim, acolo rămâne ca în referință.

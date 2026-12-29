@@ -71,8 +71,28 @@ Căutare publică în Data Store, fără cheie (rularea 52519704951):
 |Pluviometre orare|9 stații cu peste 90 % din ore|referința orară este slabă|
 |ICON-EU, ECMWF 9 km, ALADIN CHMI|368, 368 și 366 de rulări din 368||
 |ARPEGE 0,05°|serviciul păstrează circa 4 zile|fără vară|
-|ALARO, AROME, ICON IMGW; ALARO ANM|**fără arhivă de vară**|numai prospectiv, din noiembrie și decembrie 2026|
+|ALARO, AROME, ICON IMGW|**fără arhivă de vară**|numai prospectiv, din decembrie 2026|
+|ALARO-4 ANM|**fără arhivă de vară**; orar numai din 23.12.2026|vezi mai jos|
 |Iarnă, primăvară, toamnă|OPERA și volume ANM cel puțin până la 11.11.2026|inventarul pe episoade nu este făcut|
+
+### ALARO-4 ANM, verificat pe serverul oficial (rularea 52525677890)
+
+|Ce|Găsit la 29.12.2026, 12:59 UTC|
+|---|---|
+|Rulări|42, numai 00 UTC, 17.11–29.12; lipsește 07.12|
+|17.11–09.12|28 de termene pe rulare, neorar|
+|10.12–22.12|14 termene pe rulare, neorar|
+|**23.12–29.12**|**79 de termene, orar, +0…+78 h**|
+|Grila|0,05° × 0,035°, circa 4 km; 38–51 N, 16,5–41,5 E: acoperă și Moldova, Bulgaria și vestul Ucrainei|
+|Conținut|26 de câmpuri: vânt, temperatură, umezeală, geopotențial la 500, 700, 850, 1000 hPa; ploaie cumulată; nori; vânt la 10 m; temperatură și umezeală la 2 m|
+|Lipsesc din fișiere|CAPE, CIN, viteza verticală, rafala, zăpada, tipul precipitațiilor|
+|Ora scrierii pe server|28.12: +12,3 h; 29.12: +12,8 h de la rulare. Rulările 11–27.12 au fost republicate, deci ora lor inițială nu se mai vede|
+
+**Ce înseamnă:**
+- După-amiaza, când apar furtunile, ALARO-4 are cel puțin 12 ore vechime. Dimineața este disponibilă numai rularea din ziua precedentă. Orizontul de +78 h acoperă oricum +8 h.
+- Pentru +15…+180 min nu poate înlocui radarul și satelitul. Poate ajuta la zona și ora probabilă a dezvoltării. **Aceasta este ipoteza de testat, nu un rezultat.**
+- Pe vara 2026 nu se poate testa: fișierele lipsesc de pe server. Testul pe convecție începe în primăvara 2027, dacă ANM nu dă arhiva.
+- Pentru sezonul rece sunt acum șapte rulări orare; pentru o validare sunt mult prea puține.
 
 **Întrebarea „care model IMGW vede primul furtuna” nu are răspuns posibil din vara 2026.** Se poate răspunde numai din datele strânse până în mai–august 2027.
 
@@ -83,3 +103,4 @@ Căutare publică în Data Store, fără cheie (rularea 52519704951):
 3. Fidelitatea 0–8 h, inclusiv +7 și +8 h.
 4. Primul test: referința, S-PROG, LINDA, STEPS și ANVIL, la +15…+180.
 5. Fulgerele pe toată vara; vârful norilor pe episoade.
+6. ALARO-4 ANM: păstrarea zilnică a decupajului de 400 km, cu ora reală a scrierii; aportul în referință, prin scoatere.
