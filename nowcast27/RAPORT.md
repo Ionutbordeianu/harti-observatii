@@ -163,7 +163,7 @@ Ploaia medie în 78 h, B față de A:
 Rulările 52573732683 (episoade, volume) și 52574197711 (mărimi, 14.04–11.11.2026).
 
 - **Volumele există:** 7 radare, de regulă câte 288 de momente pe zi. Pentru episoadele alese: 109 GB, citiți din arhivă în GitHub Actions, nu pe laptop.
-- **Lipsește dubla polarizare.** În toată perioada arhiva are numai DBZH, TH și VRADH, iar în 36 de zile (9 în iulie–august) numai DBZH. ZDR, KDP și RhoHV nu apar deloc. Motorul operațional le cere pe toate trei: fără ele nu prelucrează momentul.
+- **Lipsește dubla polarizare.** Inventarul reluat cu toate paginile (52618083775): 1 074 532 de chei, 1 484 de combinații radar × zi, nicio cheie atipică, 243 de fișiere deschise la întâmplare, toate cu mărimea din nume. Combinații radar × zi: 1 229 cu DBZH, TH, VRADH; 246 numai DBZH, în 36 de date (în 35 dintre ele, la toate cele 7 radare); 1 numai TH și VRADH; 8 fără fișiere. ZDR, KDP și RhoHV nu apar în **această** arhivă; despre alte arhive nu spune nimic. Motorul operațional le cere pe toate trei: fără ele nu prelucrează momentul.
 - **Urmarea:** motorul neschimbat nu poate rula pe vara 2026. Orice referință de vară este o aproximare, din două motive: fără dublă polarizare și fără ALARO și IMGW (PR #45, 52544029628). Se folosește numai la calibrare. Comparația cu producția reală se poate face numai prospectiv.
 
 **Episoadele, alese numai din pluviometrele zilnice ANM**, cu reguli scrise înaintea citirii radarului (`volume_anm.py`), 01.07–31.08.2026, la cel puțin 2 zile între ele:
@@ -175,7 +175,32 @@ Rulările 52573732683 (episoade, volume) și 52574197711 (mărimi, 14.04–11.11
 
 În 12–13.07 și 19–20.07 există numai câte un fișier pe moment. În 07.08 sunt circa 186 de momente din 288. Lipsurile rămân lipsuri.
 
-## 9. Ce urmează
+**Stratul local.** Selecția originală rămâne. Cele cinci zile cu cel puțin o stație la 10 mm în 100 km de Galați se raportează separat, suprapuse peste celelalte straturi: **01.07, 03.07, 12.07, 22.07, 25.08**. Nu sunt dovedite ca episoade independente, iar totalul pe 24 h nu dovedește singur convecția.
+
+## 9. Cât se pierde fără polarimetrie: primul rezultat, numai iarna
+
+Rularea 52618397075, `ablatie_radar.py`. A = dBZ, V, ZDR, KDP, RhoHV; B = dBZ și V; C = numai dBZ. Aceleași volume, aceiași coeficienți, aceeași izotermă din ICON, fără corecția cu pluviometrele. Trei blocuri de câte 9 ore, alese numai din pluviometre: 28.12 18 UTC, 29.12 00 și 06 UTC. Este o singură noapte de iarnă.
+
+- **B și C sunt identice:** viteza nu intră în calculul intensității.
+- **Radarul însuși, România.** Aria cu cel puțin 2 mm/h crește cu 45–85 %; la 5 mm/h, cu 15–145 %. La 0,1 mm/h aria scade cu 1–23 %, iar 26–29 % din ce arată B nu este în A. Cauza probabilă: fără ZDR și RhoHV se schimbă clasa hidrometeorilor, deci și relația de intensitate; nu este demonstrată.
+- **Față de pluviometre** (4 001 stație × oră, România), A nu este adevărul:
+
+|Prag, 1 h|Evenimente|A: POD / FAR / alarme false|B: POD / FAR / alarme false|
+|---|---|---|---|
+|0,1 mm|594|0,34 / 0,36 / 113|0,37 / 0,33 / 107|
+|0,5 mm|154|0,21 / 0,57 / 44|0,42 / 0,55 / **77**|
+|2 mm|20|0 / 1 / 7|0,50 / 0,77 / **34**|
+
+  Media: pluviometre 0,057 mm, A 0,039, B 0,071. În noaptea aceea A a subestimat și B a supraestimat. Deci lipsa polarimetriei **nu** înseamnă aici numai pierdere, dar aduce alarme false la ploaia mai mare.
+- **Prognoza prin extrapolare, față de radarul A** (35 de emiteri, dependente): la +60 min și 0,5 mm/h, CSI 0,165 la A și 0,147 la B; la 2 mm/h, alarme false cu 66 % mai multe la B.
+- **Galați:** niciun eveniment la pluviometre în cele trei blocuri. **Neconcludent.**
+- **Limite.** Nu spune nimic despre vară sau convecție. Pluviometrele pot subestima ninsoarea. Tipul precipitației folosește stațiile de la ora probei, la fel în toate variantele. Un cadru (28.12, 23:55) este incomplet chiar la ANM.
+
+## 10. Referința aproximativă de vară: prima zi
+
+22.07.2026 (52619794152): 4 207 volume, 301 cadre din 301, 7 radare la fiecare cadru. Totalul 06–06 UTC față de 157 de pluviometre: raport 1,15, corelație 0,79. La 100 km de Galați, 14 stații: raport 1,28, corelație −0,06: cantitatea totală este apropiată, dar așezarea ei între stații nu este prinsă. B și C dau aceleași totaluri. Adaptările sunt scrise în `vara_referinta.py`.
+
+## 11. Ce urmează
 
 1. Referința **aproximativă** pe vara 2026, numai din DBZH și VRADH (secțiunea 8), pe episoadele alese. Întâi se măsoară cât se pierde: motorul actual, pe volume de azi, cu și fără dublă polarizare.
 2. ANM față de OPERA și de pluviometre, pe aceleași episoade.

@@ -91,3 +91,12 @@ Fixat înaintea tabelelor noi pe termene și domenii. Rezultatele vechi din `ala
 3. **Obiecte:** 8 vecini, cel puțin 4 pixeli la ambele părți, potrivire unu la unu, margini la cel mult 5 km, centre la cel mult 20 km, raportul ariilor cel puțin 0,25. Se dau și divizările și unirile.
 4. **Dovada minimă pe strat și termen:** 60 de zile, 10 episoade cu ploaie, 5 uscate, 200 de evenimente. Sub ele: neconcludent.
 5. **Disponibilitatea ALARO-4:** `Last-Modified` este ora scrierii, nu prima disponibilitate. În simulări se folosește prima recepție demonstrată a colectorului; pentru rulările vechi, republicate, ora conservatoare +13,25 h (maximul observat, +12,8 h, plus 15 minute, rotunjit în sus).
+
+## Decizia 8200259908 (29.12.2026): referința aproximativă
+
+1. Vara 2026, din DBZH și VRADH, servește numai la calibrare și dezvoltare. Niciun rezultat nu se numește „față de producție” și nu admite un algoritm.
+2. Efectele se măsoară separat: polarimetria (`ablatie_radar.py`), modelele ALARO și IMGW (`ablatie_nwp.py`, 2 × 4 combinații la aceeași emitere).
+3. Ce lipsește rămâne lipsă; nu se pun valori presupuse pentru ZDR, KDP, RhoHV.
+4. Adevărul: radarul ANM valid și, separat, pluviometrele care nu au intrat în corecție. Varianta A nu este adevăr.
+5. Se repetă în primăvara și vara 2027, pe convecție reală. Până atunci, efectul de vară este necunoscut.
+6. Bancul 0–3 h (`banc_0_3.py`): pers, extrapolarea paginii, S-PROG, ANVIL, LINDA, STEPS; +15 … +180; 0,5, 2 și 5 mm/h; România și Galați; toate, convectiv, slab, fără ecou la emitere. LINDA numai la ore fixe.
