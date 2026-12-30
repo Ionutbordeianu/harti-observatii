@@ -357,3 +357,120 @@ Disponibilitatea pe vară este dintr-un eșantion de o zi din 4. Trecerile Senti
 În curs: decodarea TCWV și profilurile (52745503836), nașterile de celule pe cele 13 zile (52750294265). Până la rezultatul lor, verdictul etapei 1 este **neconcludent**.
 
 **Stocare pe D, estimare numai pentru decupajul de 400 km**, de măsurat înainte de orice descărcare mare: se propune GII, mască, tip, CTTH și LI, decupate la primire, plus TCWV; fără FCI L1c complet (circa 120 GB pe zi) și fără OCA. Bugetul satelitar rămâne 30 GB.
+
+## 17. Răspuns la reauditul 8223879833 (30.12.2026, după-amiaza)
+
+Pe scurt: sistemul combinat cu S-PROG nu crește alarmele în România și la Galați 100 km, pe niciun lot. La Galați 60 km le crește în 5 din 21 de combinații, pe iulie–august. **Candidatul nu este admis.** Nașterile corectate sunt prea puține la Galați ca să se poată judeca un detector.
+
+### 17.1 Ce s-a corectat
+
+|Punct|Corecția|Dovada|
+|---|---|---|
+|B47-7a, coduri|Codul întors este cel mai grav: 2 disc sau dosar, 4 spațiu, 5 date pierdute sau stricate, 3 server, 1 rămase de adus, 6 emiteri pierdute în 24 h, 0 bine. „Incomplet definitiv” și defectele nerefăcute dau 5|`test_codul_cel_mai_grav`, `test_defect_dupa_expirare`|
+|B47-7a, versiuni|Raportul și `--verifica` judecă numai versiunea activă; versiunile stricate și deja refăcute se numără separat, ca istoric|`test_refacut_nu_mai_este_defect`|
+|B47-7a, dincolo de eșantion|Existența și mărimea se verifică pentru tot manifestul, nu pentru 20 de fișiere. Prognozele publicate au acum aceeași verificare|`test_defect_dincolo_de_esantion` (60 de fișiere), `test_prognoza_stricata_si_emiteri_pierdute`|
+|B47-8|Acoperirea pe vecinătatea întregii celule, înainte și după; aceeași celulă urmărită unu la unu; clasa pentru toate cutiile, fără locul sau ora evenimentului|7 teste noi, între care cazul auditorului: 100 × 100, celulă de 2 × 25|
+|B47-9|Acoperirea pe grila de 3 km; ora reală a publicării; geolocalizarea verificată|`tcwv_grila.py`, 5 teste|
+|Evaluatorul (P2)|Sistemul combinat pe masca observației; poartă locală în alegerea adaptivă; diferența absolută a alarmelor; cazurile rare se tipăresc „NECONCLUDENT”|`test_sistemul_combinat`, `test_poarta_locala`|
+|B47-6a|SHA-256 și mărimea verificate la fiecare citire; stări de eroare distincte; amprenta volumelor radar comune A și B; termenul efectiv tipărit lângă cel nominal|`test_dat_stricat`; ablația repornită, 52775312102|
+
+Ablația 52744647792, pornită fără aceste corecții, a fost oprită. Nu are scoruri.
+
+### 17.2 Candidatul 0–3 h înghețat, pe mai–iunie (52744647722), cu socoteala veche
+
+16 zile, 672 de emiteri. În România, la Galați 100 km și la Galați 60 km: **0 din 63 de combinații cu mai multe alarme false, 0 din 63 cu CSI mai mic**. La +120 min, 5 mm/h:
+
+|Domeniu|POD|Alarme false|
+|---|---|---|
+|România|0,163 → 0,184 [+0,008; +0,031]|393 739 → 372 605 (−5 %) [−14; +1]|
+|Galați 100 km|0,161 → 0,177 [−0,012; +0,040]|32 463 → 27 378 (−16 %) [−37; +2]|
+|Galați 60 km|0,160 → 0,168 [−0,022; +0,036]|9 036 → 5 231 (−42 %) [−60; −25]|
+
+Ce nu arată bine: POD scade la +15 min; la Galați 100 km și la +180 min, 5 mm/h; la Galați 60 km la +150 și +180 min, 5 mm/h. Câștigul de la +120 și +180 min este de cel mult 4 puncte, față de cele 10 cerute. Intervalele POD de la Galați includ zero. Referința este aproximativă.
+
+**Verdict: neadmis.** Pe lotul de calibrare iulie–august, același candidat are la Galați 60 km, 5 mm/h, alarme false +6 % la +120 și +8 % la +180. Regula proprietarului nu permite compensarea între loturi sau domenii. Mai–iunie nu mai poate fi folosit pentru reglaj.
+
+### 17.3 Vaporii de apă Sentinel-3, acoperirea corectată (52775312549)
+
+- 25 de zile, 1121. Acoperirea veche ajungea la 112 % pe 400 km și 129 % pe 100 km.
+- Utilizabil = fără nor, cu convergență și incertitudine ≤ 6 kg/m². La Galați 100 km, din ce era **deja publicat** la ora 12 UTC: ≥ 50 % în 14 zile din 25, median 63 %. La 10 UTC: nimic, în nicio zi. Pe cercul de 400 km: ≥ 50 % în 8 zile din 25.
+- Geolocalizarea: în 33 din 33 de treceri, anticorelația cu relieful este cea mai puternică la deplasare zero (pas 3 km). Limită: algoritmul TCWV folosește și el un model al terenului, deci proba nu este complet independentă.
+- Urmare: TCWV poate ajuta numai după circa 10:15–11:30 UTC, o singură dată pe zi.
+
+### 17.4 Profilurile, etapa 2
+
+|Model|Profil în vara 2026|Observație|
+|---|---|---|
+|ECMWF 9 km (Open-Meteo)|nu|are CAPE, apă totală, strat limită; CIN pe 22.07: 18 ore din 24|
+|ECMWF 0,25°|da, 8 niveluri|nu se prezintă drept 9 km|
+|ALADIN 2,3 km (CHMI)|da, 8 niveluri, orar|fără CIN și fără apă totală: se calculează din profil|
+|ALARO-4 ANM|12 niveluri, dar nu există arhivă pentru vară|numai prospectiv; corectează secțiunea 16, care spunea patru niveluri|
+|ICON și COSMO ANM, 2,8 km|4 niveluri|prea puține pentru CIN|
+|WRF ANM|numai la sol și nebulozitate|fără profil|
+
+MODIS (MOD05, MYD05): granule în toate zilele verii; publicate, după catalog, la 12–78 h (mediane pe lună): numai verificare, nu intrare.
+
+`cape_ajustat.py` calculează CAPE și CIN din profil, cu umezeala ajustată în trei feluri și masa păstrată. Pe un profil construit, +3 kg/m² schimbă CAPE cu +889 J/kg dacă umezeala se pune jos și cu −21 J/kg dacă se pune sus. TCWV singur nu spune care este cazul. Proba pe treceri reale: secțiunea 17.6.
+
+### 17.5 Arhivarea
+
+- **Produsele noi ANM, de la 4 ianuarie:** cele 7 modele cunoscute se aduc automat la 30 de minute. Un model nou apărut este descoperit singur, inventariat o dată pe zi și arhivat cu fișiere întregi, cel mult 400 MB pe zi și model și 8 GB în total, în cei 30 GB aprobați. Înainte se luau numai 3 fișiere. Limită: se caută numai în dosarul `nwp` al ANM.
+- **Zilele uscate:** din 8 în 8 zile, de la 4 ianuarie 2027 (dată fixă, independentă de vreme), reflectivitatea celor 24 de ore la Barnova și Medgidia. Cost: 0,32–0,40 GB pe zi; circa 6 GB până la 1 mai, în limita de 15 GB, și circa 8 GB din mai până în septembrie, în limita de 45 GB. Rezerva de 50 GB nu se schimbă.
+- Raportul real de pe laptop nu a fost primit încă. B47-7 nu se poate închide fără el.
+
+### 17.6 CAPE Sharpening, proba pe treceri reale
+
+`nowcast27_cape.yml`, rularea 52777766363, în curs la scrierea raportului. Nu citește nașterile, deci nu dă niciun scor. Până la rezultat și până la validare: **NECONCLUDENT**.
+
+### 17.7 Sistemul combinat, ambele loturi (runda 5, 52775312549)
+
+Masca este numai observația. Alarmele din afara extrapolării se numără, iar ploaia fără nicio emisie este ratată. Candidatul înghețat, neschimbat; 21 de combinații de termen și prag pe domeniu. CSI nu scade în niciuna.
+
+|Domeniu|Iulie–august, 13 zile|Mai–iunie, 16 zile|
+|---|---|---|
+|România|fără creștere, 0 din 21|fără creștere, 0 din 21|
+|Galați 100 km|fără creștere, 0 din 21|fără creștere, 0 din 21|
+|Galați 60 km|**creștere în 5 din 21**|fără creștere, 0 din 21|
+
+Creșterile de la Galați 60 km: 5 mm/h la +90 (22 073 → 23 162), +120 (23 202 → 24 482), +150 (23 433 → 25 495) și +180 (22 939 → 24 829); 2 mm/h la +150 (38 826 → 38 980).
+
+Câștigul de POD, puncte procentuale:
+
+|Domeniu, termen|Iul–aug: 0,5 / 2 / 5 mm/h|Mai–iun: 0,5 / 2 / 5 mm/h|
+|---|---|---|
+|România +120|+2,8 / +1,8 / +1,5|+3,2 / +3,6 / +2,0|
+|România +180|+1,9 / +0,2 / −0,2|+2,9 / +2,6 / +0,6|
+|Galați 100 km +120|+5,8 / +5,9 / +6,6|+1,9 / +2,1 / +1,5|
+|Galați 100 km +180|+5,6 / +3,5 / +3,3|+1,4 / +1,0 / −0,3|
+|Galați 60 km +120|+6,8 / +6,7 / +8,4|+3,6 / +1,4 / +0,7|
+|Galați 60 km +180|+7,9 / +4,5 / +5,7|+2,2 / +0,4 / −0,7|
+
+- **Verdict: NEADMIS.** Regula alarmelor cade la Galați 60 km pe un lot, iar +10 puncte nu se ating nicăieri. Varianta secundară `inghetat_cdf` crește alarmele în 21 din 21 de combinații la Galați, la 60 și la 100 km, pe iulie–august: respinsă.
+- Socoteala nouă schimbă puțin cifrele, fiindcă extrapolarea acoperă aproape tot. Ploaia ≥ 2 mm/h fără nicio emisie, la +180 min: România 0,8 % și 7,0 % din observat; Galați 100 km 0,2 % și 1,8 %.
+- **Lângă golurile de măsurare S-PROG strică.** Iulie–august, Galați 100 km, 5 mm/h, originea la cel mult 20 km de un gol: POD 0,121 → 0,050 la +120 și 0,056 → 0,009 la +180. Golurile umplute cu zero sting ploaia. Ipoteză pentru un candidat nou, de înghețat separat: extrapolare, nu S-PROG, în aceste zone. Nu s-a încercat.
+- Fondul Steiner calculat numai din pixeli măsurați ar schimba regimul la sub 0,05 % din pixelii convectivi: fără urmări practice.
+- **Alegerea adaptivă, chiar cu poarta locală, nu garantează nimic în ziua nevăzută.** Iulie–august, 5 mm/h: la Galați 100 km alarme +10 % la +60 și +9 % la +120; la 60 km +16 % și +14 %. Respinsă. Pe mai–iunie alegerea învață chiar din acele zile: cifrele ei sunt numai diagnostic și nu se folosesc.
+
+### 17.8 Nașterile corectate (52775312061)
+
+|Domeniu|Sigure, înainte|Sigure, acum|Nesigure|Zile cu naștere|
+|---|---|---|---|---|
+|Cercul de 400 km|242|225|63|12 din 13|
+|România|158|151|8, din care 4 contopiri|11|
+|Galați 100 km|8|8|0|4|
+|Galați 60 km|2|2|0|1|
+
+Clasa „nouă”, cutii × emiteri fără ≥ 35 dBZ la emitere:
+
+|Termen|România: nașteri din cutii (zile)|Galați 100 km|
+|---|---|---|
+|+60|42 din 154 013 (10)|2 din 22 669 (2)|
+|+120|28 din 93 185 (8)|4 din 14 460 (3)|
+|+180|17 din 52 592 (6)|2 din 8 931 (2)|
+
+La Galați 60 km: o singură cutie cu naștere în clasa „nouă” la +30 și niciuna la +60 … +180.
+
+- La +120, o cutie din circa 3 300 are o naștere. Un detector care anunță greșit 1 % din cutii ar da circa 930 de avertizări false pentru cel mult 28 de nașteri.
+- Protocolul cere cel puțin 10 zile cu nașteri din clasa „nouă” în domeniu. La Galați sunt cel mult 3, în România 8 la +120 și 6 la +180. **Pe aceste 13 zile, detectorul CI-1 sau CI-2 ar fi neconcludent la +120 și +180 oriunde.** Nu l-am antrenat.
+- Pasul următor: același inventar pe toate zilele din iulie și august care au date radar, inclusiv cele uscate, înaintea antrenării. Mai–iunie rămâne neatins.
+- Vântul modelului ca deplasare de rezervă nu este încercat. Emiterile fără deplasare din clasa „nouă” sunt cel mult una la fiecare termen.
