@@ -53,13 +53,23 @@ def cape_cin(p, T, q):
 
 
 def model(mod, zi, ora, la, lo):
+    """un punct în afara domeniului face Open-Meteo să refuze toată cererea: lista se înjumătățește până rămân numai punctele din domeniu; celelalte sunt NaN, nu zero"""
+    try: return cere(mod, zi, ora, la, lo)
+    except RuntimeError as e:
+        if "No data is available" not in str(e): raise
+        if len(la) == 1: n = np.full(1, np.nan); return n, n, n, NIV_, np.full((1, 8), np.nan), np.full((1, 8), np.nan), n, None
+        k = len(la) // 2; a, b = model(mod, zi, ora, la[:k], lo[:k]), model(mod, zi, ora, la[k:], lo[k:]); return tuple(x if i == 3 or x is None or y is None else np.concatenate([x, y]) for i, (x, y) in enumerate(zip(a, b)))
+NIV_ = (1000, 925, 850, 700, 600, 500, 400, 300)
+
+
+def cere(mod, zi, ora, la, lo):
     NIV = (1000, 925, 850, 700, 600, 500, 400, 300); V = ["surface_pressure", "temperature_2m", "dew_point_2m", "cape"] + (["total_column_integrated_water_vapour"] if "ifs" in mod else []) + ["%s_%dhPa" % (a, n) for a in ("temperature", "relative_humidity") for n in NIV]; J = []
     for i in range(0, len(la), 50):
         u = "https://single-runs-api.open-meteo.com/v1/forecast?" + P.urlencode({"latitude": ",".join("%.3f" % x for x in la[i:i + 50]), "longitude": ",".join("%.3f" % x for x in lo[i:i + 50]), "hourly": ",".join(V), "models": mod, "run": zi + "T00:00", "forecast_days": 1, "timezone": "GMT", "elevation": ",".join(["nan"] * len(la[i:i + 50]))})
         for k in range(4):
             try: j = json.loads(U.urlopen(U.Request(u, headers={"User-Agent": "harti-observatii nowcast27 (cercetare)"}), timeout=180).read()); break
             except Exception as e:
-                if k == 3: raise RuntimeError("%s %s" % (repr(e)[:80], e.read()[:200] if hasattr(e, "read") else ""))
+                if getattr(e, "code", 0) == 400 or k == 3: raise RuntimeError("%s %s" % (repr(e)[:80], e.read()[:200] if hasattr(e, "read") else ""))
                 time.sleep(65 if getattr(e, "code", 0) == 429 else 8)
         J += j if isinstance(j, list) else [j]; time.sleep(2)
     h0 = int(ora); g_ = lambda x, v, h: np.nan if (x["hourly"].get(v) or [None] * 24)[h] is None else x["hourly"][v][h]
@@ -67,14 +77,18 @@ def model(mod, zi, ora, la, lo):
     return f("surface_pressure"), f("temperature_2m") + 273.15, f("dew_point_2m") + 273.15, NIV, np.stack([f("temperature_%dhPa" % n) for n in NIV], 1) + 273.15, np.stack([f("relative_humidity_%dhPa" % n) for n in NIV], 1), f("cape"), f("total_column_integrated_water_vapour") if "ifs" in mod else None
 
 
+MODELE = tuple(os.environ.get("CAPE_MODELE", "chmi_aladin_central_europe_2km,ecmwf_ifs025").split(",")); ZILE = set(filter(None, os.environ.get("CAPE_ZILE", "").split(",")))      # pentru completări: numai zilele care au eșuat
+
+
 def main(dos):
     import tcwv_grila as g
     TOT = collections.defaultdict(list); F = sorted(glob.glob(dos + "/**/tcwv_1121_*.npz", recursive=True)); nr = 0; med = lambda x: round(float(np.nanmedian(x)), 1) if np.isfinite(x).any() else None
     for f in F:
+        if ZILE and "%s-%s-%s" % (os.path.basename(f)[10:14], os.path.basename(f)[14:16], os.path.basename(f)[16:18]) not in ZILE: continue
         z = np.load(f); v, s, u, T_, Un, Tc = g.grila(z["lat"].astype(float), z["lon"].astype(float), z["tcwv"].astype(float), z["unc"].astype(float), z["steaguri"].astype(np.uint32)); m = u & (g.D <= 400)
         if m.sum() < .2 * (g.D <= 400).sum(): continue
         i, j = np.where(m); r = (i % 11 == 5) & (j % 11 == 5); i, j = i[r], j[r]; i, j = (x[np.linspace(0, len(i) - 1, min(len(i), 50)).astype(int)] for x in (i, j)); obs = dt.datetime.strptime(os.path.basename(f)[10:22], "%Y%m%d%H%M"); zi = str(obs.date()); ora = obs.hour + obs.minute / 60; la, lo, sat, sg = g.LA[i, j], g.LO[i, j], Tc[i, j], Un[i, j]; nr += 1
-        for mod in ("chmi_aladin_central_europe_2km", "ecmwf_ifs025"):
+        for mod in MODELE:
             try: ps, t2, td, niv, T, RH, cm, wm = model(mod, zi, ora, la, lo)
             except Exception as e: S(zi, mod, "eșec:", repr(e)[:200]); continue
             p, T, q = profil(ps, t2, td, niv, T, RH); w0 = tcwv(p, q); sus3 = np.zeros(len(w0)) if wm is None else np.clip(np.nan_to_num(wm - w0), 0, 1.5); c0, i0 = cape_cin(p, T, q); D = {}; I = {}
