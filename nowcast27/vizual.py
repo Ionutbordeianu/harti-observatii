@@ -79,6 +79,26 @@ def vara(f, ies):
     P = rg.PSL; la, lo = rg.GLAT[P], rg.GLON[P]; tr = ini.tara(la, lo, INELE); g = np.hypot((la - 45.4353) * 110.57, (lo - 28.0480) * 78.2); D1 = {"România": tr & rg.INSIDE, "Galați 100 km": g <= 100, "Galați 60 km": g <= 60}; DO = {k: d2(v.astype(np.float32)) >= .5 for k, v in D1.items()}; par = lambda a: a[:a.shape[0] // 2 * 2, :a.shape[1] // 2 * 2]; D1p = {k: par(v) for k, v in D1.items()}
     ro = d2(rg.INSIDE.astype(np.float32)) == 1; gk = np.hypot((d2(la) - 45.43) * 110.57, (d2(lo) - 28.05) * 78.2); DB = {"Romania": ro & (d2(tr.astype(np.float32)) >= .5), "Galati": ro & (gk <= 100), "Galati 60 km": ro & (gk <= 60)}      # măștile rundei 5, numai pentru proba de identitate
     y, x = np.where(g <= 160); ZG = np.s_[y.min():y.max() + 1, x.min():x.max() + 1]; MG = (g <= 150)[ZG]; ST, S1, CE, EVO, NA, CT, ID, CD = [], [], [], [], [], [], {}, {}; nr = collections.Counter(); amp = hashlib.sha256()
+    def scoruri(m, e, acum, ad, l1, al, L2_, pr1):
+        """aceleași 42 de emiteri ca în bancul rundei 5, și cele fără cadru la emitere: acolo nu există prognoză, deci ploaia este ratată"""
+        CD[m] = {"acum": acum}
+        for L in TOATE:
+            o1 = ad(K(e + dt.timedelta(minutes=L)))
+            if o1 is None: continue
+            o = d2(o1); j = L // 5; gol = np.full(o.shape, np.nan); a2 = gol if l1 is None else d2(l1(j)); b2 = gol if l1 is None else (al(j), L2_[j])[1]; amp.update(np.nan_to_num(b2, nan=-1.).astype(np.float32).tobytes())
+            for d, M in DB.items():
+                w = M & np.isfinite(o)
+                if np.isfinite(o)[M].mean() < .5: continue
+                for v, c in (("lag", a2), ("inghetat", b2)):
+                    for p in PR: c_ = np.where(np.isfinite(c), c, -1.) >= p; o_ = np.nan_to_num(o, nan=-1.) >= p; i = "%s|%d|%s|%g" % (d, L, v, p); ID[i] = (np.array(ID.get(i, [0] * 4)) + [(w & c_ & o_).sum(), (w & ~c_ & o_).sum(), (w & c_ & ~o_).sum(), (w & ~c_ & ~o_).sum()]).tolist()
+            if L not in TER: continue
+            CD[m]["o%d" % L] = cod(o); a1, b1 = (np.full(par(o1).shape, np.nan),) * 2 if l1 is None else (par(l1(j)), pr1(j))
+            for v, c, c1 in (("op", a2, a1), ("pro", b2, b1)):
+                CD[m]["%s%d" % (v, L)] = cod(c)
+                for d, M in DO.items():
+                    if (np.isfinite(o) & M).sum() < .5 * M.sum(): continue
+                    ST.append([m, L, v, d, descrie(c, o, M)]); S1.append([m, L, v, d, descrie(c1, par(o1), D1p[d], SC1, 21)]); CE.append([m, L, v, d, celule(c1, par(o1), D1p[d] & np.isfinite(par(o1)))])
+    ctx = {}
     def la_emitere(q):
         m, k, n, nc, KM = q["m"], q["k"], q["n"], q["nc"], q["KM"]; e = q["z0"] + k * D5; h = (k - 12) // 6; nr["emiteri"] += 1; de, zv, cal = q["de"], q["zv"], q["cal"]; ist = all(K(e - j * D5) in KM for j in (1, 2)); l1 = s1 = None; ales = {}; L2_ = {}
         ad = lambda t: None if t not in KM else np.where(cal(KM[t]), de(KM[t]), np.nan)
@@ -90,24 +110,8 @@ def vara(f, ies):
                 return ales[j]
             pr1 = lambda j: inghetat1(l1(j), s1(j), al(j))
         else: nr["fără prognoză"] += 1
-        if h < 42:                                            # aceleași 42 de emiteri ca în bancul rundei 5
-            CD[m] = {"acum": cod(d2(np.where(cal(n), de(n), np.nan)))}
-            for L in TOATE:
-                o1 = ad(K(e + dt.timedelta(minutes=L)))
-                if o1 is None: continue
-                o = d2(o1); j = L // 5; gol = np.full(o.shape, np.nan); a2 = gol if l1 is None else d2(l1(j)); b2 = gol if l1 is None else (al(j), L2_[j])[1]; amp.update(np.nan_to_num(b2, nan=-1.).astype(np.float32).tobytes())
-                for d, M in DB.items():
-                    w = M & np.isfinite(o)
-                    if np.isfinite(o)[M].mean() < .5: continue
-                    for v, c in (("lag", a2), ("inghetat", b2)):
-                        for p in PR: c_ = np.where(np.isfinite(c), c, -1.) >= p; o_ = np.nan_to_num(o, nan=-1.) >= p; i = "%s|%d|%s|%g" % (d, L, v, p); ID[i] = (np.array(ID.get(i, [0] * 4)) + [(w & c_ & o_).sum(), (w & ~c_ & o_).sum(), (w & c_ & ~o_).sum(), (w & ~c_ & ~o_).sum()]).tolist()
-                if L not in TER: continue
-                CD[m]["o%d" % L] = cod(o); a1, b1 = (np.full(par(o1).shape, np.nan),) * 2 if l1 is None else (par(l1(j)), pr1(j))
-                for v, c, c1 in (("op", a2, a1), ("pro", b2, b1)):
-                    CD[m]["%s%d" % (v, L)] = cod(c)
-                    for d, M in DO.items():
-                        if (np.isfinite(o) & M).sum() < .5 * M.sum(): continue
-                        ST.append([m, L, v, d, descrie(c, o, M)]); S1.append([m, L, v, d, descrie(c1, par(o1), D1p[d], SC1, 21)]); CE.append([m, L, v, d, celule(c1, par(o1), D1p[d] & np.isfinite(par(o1)))])
+        if h < 42:
+            scoruri(m, e, cod(d2(np.where(cal(n), de(n), np.nan))), ad, l1, *((al, L2_, pr1) if l1 else (None, None, None))); ctx.update(ad=ad)
             if h % 2 == 0 and l1 is not None:                # evoluția: din oră în oră la Galați (150 km), din trei în trei ore în țară
                 for d, zona, M in (("Galați 150 km", ZG, MG),) + ((("România", np.s_[:, :], D1["România"]),) if h % 6 == 0 else ()):
                     ob = [ad(K(e + i * D5)) for i in range(25)]
@@ -129,8 +133,11 @@ def vara(f, ies):
                     w = q["DC"][d] & (q["X"][b] == c) & ~q["tare"]
                     for s, a in ((1, "naștere"), (0, "negativ"), (2, "nesigur"), (3, "nemăsurat")):
                         u = w & (q["Y"][b] == s); CT.append([d, L, ini.CLASE[c], a, int(u.sum()), 0 if F else int(u.sum())] + [int((F[v][u] >= p).sum()) if F else 0 for v in ("op", "pro") for p in (2., 5.)])
-    tmp = ies + "/_ini"; os.makedirs(tmp, exist_ok=True); ini.ruleaza(f, tmp, None, la_emitere); zi = ini.ancora(f, []).date(); C2 = collections.defaultdict(lambda: np.zeros(6, int))
+    tmp = ies + "/_ini"; os.makedirs(tmp, exist_ok=True); ini.ruleaza(f, tmp, None, la_emitere); z0 = ini.ancora(f, np.load(f)["cadre"]); zi = z0.date(); C2 = collections.defaultdict(lambda: np.zeros(6, int))
     for d, L, c, a, *v in CT: C2["%s|%d|%s|%s" % (d, L, c, a)] += v
+    for h in range(42):
+        e = z0 + dt.timedelta(hours=1, minutes=30 * h)
+        if K(e) not in CD: nr["fără cadru la emitere"] += 1; scoruri(K(e), e, np.full(DB["Romania"].shape, 15, np.uint8), ctx["ad"], None, None, None, None)
     json.dump({"zi": str(zi), "ST": ST, "S1": S1, "CE": CE, "EVO": EVO, "NA": NA, "CT": {k: v.tolist() for k, v in C2.items()}, "ID": ID, "nr": nr, "amprenta": amp.hexdigest(), "sha_date": hashlib.sha256(open(f, "rb").read()).hexdigest()}, open("%s/car_%s.json" % (ies, zi), "w")); np.savez_compressed("%s/harti_%s.npz" % (ies, zi), **{"%s_%s" % (m, k): a for m, x in CD.items() for k, a in x.items()}); shutil.rmtree(tmp); S(zi, dict(nr), "stări", len(ST), "nașteri × termene", len(NA), "amprenta câmpului înghețat", amp.hexdigest()[:16])
 
 

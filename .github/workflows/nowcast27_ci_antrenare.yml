@@ -1,0 +1,18 @@
+name: 'NOWCAST 2027, CI-Guard, prima probă a detectorului, zi lăsată afară, 62 de zile, secțiunea 10 (doar citește)'
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_ci_antrenare.yml]
+permissions: {contents: read, actions: read}
+env: {GH_TOKEN: "${{ github.token }}", NASTERI: '52798633841', PREDICTORI: '52848644878'}
+jobs:
+  detector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: |
+          pip install -q numpy scipy scikit-learn; python -W ignore nowcast27/test_ci_antrenare.py
+          gh run download $NASTERI -R $GITHUB_REPOSITORY -p 'ci_*' -D c; gh run download $PREDICTORI -R $GITHUB_REPOSITORY -p 'ci_*' -D p
+          python -u -W ignore nowcast27/ci_antrenare.py c p
