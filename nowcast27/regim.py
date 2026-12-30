@@ -12,17 +12,17 @@ from scipy.signal import fftconvolve
 REGIM = ("convectiv", "moderat", "slab", "fara ecou", "necunoscut"); raza = lambda L: 10. + 18. * L / 60
 
 
-def nuclee(z):
-    """z în dBZ, pe 1 km, NaN unde nu este ecou sau măsurătoare"""
-    a = np.where(np.isfinite(z), 10 ** (np.nan_to_num(z) / 10), 0.); b = 10 * np.log10(np.maximum(uniform_filter(a, 23, mode="constant"), 1e-3)); Z = np.nan_to_num(z, nan=-99.); v = np.where(b < 0, 10., np.where(b < 42.43, 10 - b * b / 180, 0.)); L, n = label((Z >= 30) & ((Z >= 40) | (Z - b >= v)), np.ones((3, 3))); s = np.bincount(L.ravel()); s[0] = 0; return s[L] >= 4
+def nuclee(z, masurat=None):
+    """z în dBZ, pe 1 km, NaN unde nu este ecou sau măsurătoare. Fondul numără nemăsuratul drept zero (varianta înghețată); cu masca `masurat`, fondul se face numai din măsurat (probă de sensibilitate)"""
+    a = np.where(np.isfinite(z), 10 ** (np.nan_to_num(z) / 10), 0.); q = 1. if masurat is None else np.maximum(uniform_filter(masurat.astype(float), 23, mode="constant"), 1e-3); b = 10 * np.log10(np.maximum(uniform_filter(a, 23, mode="constant") / q, 1e-3)); Z = np.nan_to_num(z, nan=-99.); v = np.where(b < 0, 10., np.where(b < 42.43, 10 - b * b / 180, 0.)); L, n = label((Z >= 30) & ((Z >= 40) | (Z - b >= v)), np.ones((3, 3))); s = np.bincount(L.ravel()); s[0] = 0; return s[L] >= 4
 
 
 class Regim:
-    def __init__(s, rate, z, qv=None):
+    def __init__(s, rate, z, qv=None, fond=False):
         """rate: mm/h, NaN = fără măsurătoare; qv = masca de calitate a motorului (None numai în teste); toate pe 1 km"""
         if qv is not None: rate, z = np.where(qv, rate, np.nan), np.where(qv, z, np.nan)
         s.A = {}
-        d = lambda m: distance_transform_edt(~m) if m.any() else np.full(m.shape, 1e9); r = np.nan_to_num(rate, nan=0.); s.v = np.isfinite(rate).astype(np.float32); s.d = [d(m) for m in (nuclee(z), r >= .5, r >= .1)]
+        d = lambda m: distance_transform_edt(~m) if m.any() else np.full(m.shape, 1e9); r = np.nan_to_num(rate, nan=0.); s.v = np.isfinite(rate).astype(np.float32); s.d = [d(m) for m in (nuclee(z, np.isfinite(rate) if fond else None), r >= .5, r >= .1)]
 
     def acoperire(s, R):
         """partea măsurată din discul de rază R al fiecărui pixel; în afara domeniului = nemăsurat"""

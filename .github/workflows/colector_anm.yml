@@ -1,4 +1,4 @@
-name: Colectorul local ANM, probe pe Windows, integritatea pe disc (cercetare)
+name: Colectorul local ANM, probe pe Windows, integritatea pe disc, coduri explicite (B47-7a), cercetare
 on:
   push:
     branches: [nowcast-2027-research]

@@ -2,6 +2,7 @@
      radar: A = polarimetrie completă, B = numai dBZ și V      modele: toate | fără IMGW | fără ALARO | fără ALARO și IMGW
    Funcția operațională seamless este neschimbată; i se ascund numai modelele. Prognoza operațională de pe pagină se păstrează separat, exact cum a fost publicată.
    Runda 2 (B47-6): toate cele 8 combinații citesc aceleași intrări înghețate (inghetat.py), cu ora recepției și SHA-256; momentul efectiv al emiterii se notează. Ponderea 1,0 a modelelor de la +180 min NU înseamnă că radarul nu contează: el le aliniază și le calibrează.
+   TERMENE: intrările sunt luate de la t + 16 min, iar scorul se socotește de la t. „+4 h” este deci termenul NOMINAL; cel EFECTIV, de la ultima recepție, este mai scurt și se tipărește. Volumele radar citite de motor se amprentează (SHA-256 al conținutului decodat) și se compară între A și B.
    Cumulul orei h: câmpul de la termenul L acoperă [L, L+30), deci ora (h−60, h] = media termenelor h−60 și h−30, ca cele 12 cadre radar h−60 … h−5. Separat: valoarea la termen față de radarul din L ± 5 min.
    python ablatie_nwp.py ruleaza VARIANTA IESIRE EMITERI | operational IESIRE EMITERI | judeca DOSAR ORA_SFARSIT"""
 import datetime as dt, glob, hashlib, json, os, sys, time, urllib.request as U
@@ -16,10 +17,13 @@ class Motor:
     """aceeași ordine de prelucrare ca radar_galati.main; volumele citite direct de la ANM"""
     def __init__(s, var):
         import radar_galati as rg
-        s.rg, s.var, s.ml, s.vpr, s.gata = rg, var, {}, {}, set(); s.necitite = []; c0 = rg.read_volume
+        s.rg, s.var, s.ml, s.vpr, s.gata = rg, var, {}, {}, set(); s.necitite = []; s.sha = {}; c0 = rg.read_volume
         def read_volume(code, ts, prod, names):
             if prod != "Height" and prod not in ab.VAR[var]: raise FileNotFoundError("mărime absentă: " + prod)
-            return c0(code, ts, prod, names)
+            r = c0(code, ts, prod, names); h = hashlib.sha256()
+            for n in sorted(r[1]):
+                x = r[1][n]; h.update(n.encode()); [h.update(np.ascontiguousarray(y).tobytes()) for y in (x if isinstance(x, (tuple, list)) else x.values() if isinstance(x, dict) else [x]) if isinstance(y, np.ndarray)]; h.update(repr(sorted((k, repr(v)) for k, v in x.items() if not isinstance(v, np.ndarray)) if isinstance(x, dict) else "").encode())
+            h.update(repr(sorted(r[0].items(), key=str)).encode()); s.sha["%s_%s%s|%s" % (code, ts, prod, ",".join(names))] = h.hexdigest(); return r
         rg.read_volume = read_volume
     def cadru(s, t, L):
         rg, m = s.rg, K(t); per = {}; are = [c for c in rg.RCODES if m in L[c]]
@@ -55,7 +59,7 @@ def asteapta(t):
 def ruleaza(var, ies, n):
     M = Motor(var); rg = M.rg; os.makedirs(ies, exist_ok=True); runs, im = rg.sm_runs, rg.imgw_models; nume = [m[0] for m in rg.SM_MODELS]; Z = Inghetat(os.path.join(os.path.dirname(os.path.abspath(ies)), "inghetat")); U.urlopen = Z.urlopen; rg.sm_cleanup = lambda k: None; assert "ALARO" in nume; urm = None
     for t in [dt.datetime.fromisoformat(x) for x in n.split(",")]:
-        asteapta(t + dt.timedelta(minutes=16)); Z.emitere(K(t)); L = Z.lista(M.lista); M.necitite = []; F = {}; urm = urm or t - H1; t9 = time.time()
+        asteapta(t + dt.timedelta(minutes=16)); Z.emitere(K(t)); L = Z.lista(M.lista); M.necitite = []; M.sha = {}; F = {}; urm = urm or t - H1; t9 = time.time()
         while urm <= t: q = M.cadru(urm, L); q is None or F.__setitem__("cadru_" + K(urm), u16(q)); urm += D5
         rg._IMGW.clear(); m = K(t); ok = {}; nc = rg.nowcast(m)          # grila IMGW se recitește la fiecare emitere, ca în producție
         for f, fara in FARA.items():
@@ -69,7 +73,7 @@ def ruleaza(var, ies, n):
             if f == "toate":
                 for l in TER:
                     if l in o["E"]: F["p_radar_%03d" % l] = u16(o["E"][l])
-        ok["intrari"] = Z.citit; ok["radar"] = {"cadre": {c: max(x) for c, x in L.items() if x}, "necitite": M.necitite}; ok["emis"] = dt.datetime.now(UTC).isoformat(); F["stare"] = np.array(json.dumps(ok, ensure_ascii=False, default=str)); np.savez_compressed("%s/n_%s_%s.npz" % (ies, var, m), **F); S(var, m, "%.0f s" % (time.time() - t9), "gata la", dt.datetime.now(UTC).strftime("%H:%M"), {f: (len(x["modele"].split(", ")), x["imgw"], x["w"]) if x else None for f, x in ok.items() if f in FARA}, "intrări înghețate", len(Z.citit), "ultima recepție", max((x[1] for x in Z.citit.values()), default="–")[11:19])
+        ok["intrari"] = Z.citit; ok["radar"] = {"cadre": {c: max(x) for c, x in L.items() if x}, "necitite": M.necitite, "sha": dict(M.sha)}; ok["stari_intrari"] = {k: v for k, v in Z.stari.items() if v != "bine"}; ok["prima_cerere"] = (t + dt.timedelta(minutes=16)).isoformat(); ok["emis"] = dt.datetime.now(UTC).isoformat(); F["stare"] = np.array(json.dumps(ok, ensure_ascii=False, default=str)); np.savez_compressed("%s/n_%s_%s.npz" % (ies, var, m), **F); S(var, m, "%.0f s" % (time.time() - t9), "gata la", dt.datetime.now(UTC).strftime("%H:%M"), {f: (len(x["modele"].split(", ")), x["imgw"], x["w"]) if x else None for f, x in ok.items() if f in FARA}, "intrări înghețate", len(Z.citit), "ultima recepție", max((x[1] for x in Z.citit.values()), default="–")[11:19])
 
 
 def operational(ies, n):
@@ -104,8 +108,8 @@ def aceleasi_intrari(a, b):
     """stările celor două procese la aceeași emitere. Se cere reuniunea cheilor, nu numai intersecția: o intrare citită de un singur proces este permisă numai dacă este un volum polarimetric (ZDR, KDP, RhoHV), citit numai de A: aceasta este ablația.
     Întoarce None (fără înghețare) sau {"comune", "diferite", "numai_A", "numai_B", "intentionate", "cadre", "valid"}"""
     if "intrari" not in a or "intrari" not in b: return None
-    A, B = a["intrari"], b["intrari"]; pol = lambda k: any(k.split("?")[0].endswith(x + ".hdf") for x in ("ZDR", "KDP", "RhoHV")); c = set(A) & set(B); dif = [k for k in c if A[k][0] != B[k][0]]; na, nb = [k for k in set(A) - set(B) if not pol(k)], sorted(set(B) - set(A)); cadre = sorted(set(a["radar"]["necitite"]) ^ set(b["radar"]["necitite"]))
-    return {"comune": len(c), "diferite": dif, "numai_A": sorted(na), "numai_B": nb, "intentionate": sum(pol(k) for k in set(A) - set(B)), "cadre": cadre, "valid": bool(c) and not (dif or na or nb or cadre) and a["radar"]["cadre"] == b["radar"]["cadre"]}
+    A, B = a["intrari"], b["intrari"]; pol = lambda k: any(k.split("?")[0].endswith(x + ".hdf") for x in ("ZDR", "KDP", "RhoHV")); c = set(A) & set(B); dif = [k for k in c if A[k][0] != B[k][0]]; na, nb = [k for k in set(A) - set(B) if not pol(k)], sorted(set(B) - set(A)); cadre = sorted(set(a["radar"]["necitite"]) ^ set(b["radar"]["necitite"])); ra, rb = a["radar"].get("sha") or {}, b["radar"].get("sha") or {}; cr = [k for k in set(ra) & set(rb)]; vd = sorted(k for k in cr if ra[k] != rb[k]); vn = sorted(set(rb) - set(ra)); rele = [k for x in (a, b) for k, v in (x.get("stari_intrari") or {}).items() if v in ("stricat", "așteptare")]
+    return {"comune": len(c), "diferite": dif, "numai_A": sorted(na), "numai_B": nb, "intentionate": sum(pol(k) for k in set(A) - set(B)), "cadre": cadre, "volume_comune": len(cr), "volume_diferite": vd + vn, "stricate": rele, "valid": bool(c) and bool(cr) and not (dif or na or nb or cadre or vd or vn or rele) and a["radar"]["cadre"] == b["radar"]["cadre"]}
 
 
 def citeste_mg(b):
@@ -132,6 +136,10 @@ def judeca(dos, sfarsit):
     S("INTRĂRI: emiteri validate", len(bun), "din", len(E), "| volume polarimetrice citite numai de A:", sorted({x["intentionate"] for x in I.values() if x}))
     for m, x in I.items():
         if x and not x["valid"]: S("   EXCLUSĂ", m, {k: (v[:4] if isinstance(v, list) else v) for k, v in x.items()})
+    if not veche:
+        R_ = [((dt.datetime.fromisoformat(max(x[1] for v in "AB" for x in st[v, m]["intrari"].values())) - TM(m)).total_seconds() / 60, max((dt.datetime.fromisoformat(st[v, m]["emis"]) - TM(m)).total_seconds() / 60 for v in "AB")) for m in E if st["A", m].get("intrari") and st["B", m].get("intrari")]
+        if R_: q = np.array(R_); S("TERMENE: tăierea comună a intrărilor, minute după t: median %.0f, max %.0f; prognoza gata: median %.0f, max %.0f. Termenul nominal +180 min are efectiv, de la tăiere, %.0f min; +480: %.0f. Scorurile de mai jos sunt pe termene NOMINALE" % (*np.median(q, 0)[:1], q[:, 0].max(), np.median(q[:, 1]), q[:, 1].max(), 180 - np.median(q[:, 0]), 480 - np.median(q[:, 0])))
+        S("VOLUME RADAR comune, cu același SHA-256:", sorted({x["volume_comune"] for x in I.values() if x}), "| diferite:", sum(len(x["volume_diferite"]) for x in I.values() if x))
     if veche: S("PROBĂ FĂRĂ ÎNGHEȚARE: numai diagnostic, nicio comparație A–B nu este validată")
     elif not bun: S("nicio emitere validată: fără scoruri"); return
     else: E = bun                                             # cele nevalidate nu intră în niciun scor

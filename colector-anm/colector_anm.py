@@ -307,7 +307,8 @@ def raport(ar, S, zi=None, proba=20):
 
 
 def verifica(ar):
-    A = [m for m in ar.M if m["fel"] == "arhivat"]; b = [m["cale"] for m in A if not os.path.isfile(ar.p(m["cale"])) or hashlib.sha256(open(ar.p(m["cale"]), "rb").read()).hexdigest() != m["sha256"]]; are = {m["cale"] for m in A}; s = [os.path.relpath(os.path.join(a, f), ar.d).replace("\\", "/") for a, _, F in os.walk(ar.d) for f in F]; s = [x for x in s if "/" in x and x not in are and not x.startswith(("temp/", "rapoarte/"))]; return len(A), b, s
+    baza = lambda m: re.sub(r"refacut_\d+/", "", m["cale"]); rau = {m["cale"] for m in ar.M if m["fel"] == "defect"}; T = [m for m in ar.M if m["fel"] == "arhivat"]; ok = {baza(m) for m in T if m["cale"] not in rau}; A = [m for m in T if m["cale"] not in rau or baza(m) not in ok]      # o versiune stricata, deja refacuta, nu se mai socoteste
+    b = [m["cale"] for m in A if not os.path.isfile(ar.p(m["cale"])) or hashlib.sha256(open(ar.p(m["cale"]), "rb").read()).hexdigest() != m["sha256"]]; are = {m["cale"] for m in T}; s = [os.path.relpath(os.path.join(a, f), ar.d).replace("\\", "/") for a, _, F in os.walk(ar.d) for f in F]; s = [x for x in s if "/" in x and x not in are and not x.startswith(("temp/", "rapoarte/"))]; return len(A), b, s
 
 
 def main(a=None):

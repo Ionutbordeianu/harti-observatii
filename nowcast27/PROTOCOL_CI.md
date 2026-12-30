@@ -14,8 +14,10 @@ Cercul de 400 km (date și context). Judecate separat: România, Galați 100 km,
 
 1. O arie de cel puțin 10 km² cu ≥ 35 dBZ.
 2. Niciun pixel ≥ 35 dBZ la cel mult 15 km în cele 10 minute dinainte și la cel mult 5 km în cele 30 de minute dinainte. Pragul și această regulă urmează definiția folosită în literatură (Colbert și colab., 2019; Fan și colab.), cu 10 în loc de 11 minute, fiindcă avem un cadru la 5 minute.
-3. Persistă în următoarele două cadre, la cel mult 10 km. Aria și persistența sunt alegerea noastră.
-4. Dacă istoricul vecinătății de 15 km este măsurat sub 90 %, cu `qvalid`: „naștere nesigură”, numărată separat.
+3. **Aceeași celulă** persistă în următoarele două cadre: urmașul se alege unu la unu față de toate celulele cadrului, cu marginile la cel mult 6 km (72 km/h). Dacă urmașul aparține altei celule, este contopire: „nesigură”. Aria și persistența sunt alegerea noastră.
+4. „Sigură” numai dacă este măsurat (`qvalid`) cel puțin 90 % din vecinătatea **întregii** celule: 15 km și, separat, 5 km în fiecare din cele 6 cadre dinainte; 10 km în cele două de după. Ce iese din grilă este nemăsurat. Altfel: „nesigură”, cu motivul, numărată separat.
+
+*Corectat la 30.12.2026 (B47-8), înaintea oricărui scor: acoperirea se măsura într-un pătrat în jurul centrului, iar persistența accepta orice celulă vecină. Inventarul 52750294265 (158 de nașteri sigure în România, 8 la Galați) este retras.*
 
 **Clasa, la fiecare emitere**, pe discul din care poate veni aerul (10 km + 18 km/h × termen):
 
@@ -25,6 +27,8 @@ Cercul de 400 km (date și context). Judecate separat: România, Galați 100 km,
 |intensificare (b)|ecou slab, sub 35 dBZ|
 |adusă (c)|exista deja ≥ 35 dBZ|
 |necunoscută|sub 90 % măsurat, sau aer din afara domeniului|
+
+Clasa se calculează pentru **toate** cutiile, la toate emiterile și termenele, din datele emiterii și din termenul nominal (mijlocul ferestrei de 30 de minute). Locul și ora nașterii observate nu intră nicăieri în predictori; ele sunt numai adevărul. Emiterile fără deplasare, mai ales cele fără ecou, rămân în tabel, socotite pe loc, și se numără separat. Alternativă de cercetat: advecția cu vântul modelului.
 
 Numai clasa (a) este inițiere fără ecou. (b) și (c) se dau separat.
 
@@ -49,11 +53,12 @@ Metode: întâi regresia logistică, apoi gradient boosting sau Random Forest. O
 
 ## 6. Reguli pentru date
 
-- O sursă intră numai dacă era **publicată** la emitere. Ora publicării se ia din catalog; dacă lipsește, întârzierea p95 măsurată.
+- O sursă intră numai dacă era **publicată** la emitere. Ora publicării se ia din catalog, pentru fiecare fișier. Dacă lipsește, cazul nu intră în acceptare; întârzierea p95 se folosește numai ca probă de sensibilitate.
 - **Lipsa nu este senin.** Cer senin = masca de nori (0678) spune senin, cu calitate bună. Fără mască: necunoscut. `geneza.py` punea 300 K la orice lipsă; rezultatul lui rămâne valabil numai ca probă a unei reguli simple.
 - Paralaxa se corectează cu deplasările din produsul CTTH. Ziua, noaptea și norii înalți care acoperă convecția sunt straturi separate.
 - Emiterile fără satelit nu se scot. Se dau: masca comună și sistemul întreg, cu varianta de rezervă.
-- TCWV este o coloană, nu un profil. Ajustarea se face întâi ca în studiu (aceeași formă a profilului), apoi cu trei distribuții diferite ale umezelii și cu ± incertitudinea satelitului. Dacă semnul efectului asupra CAPE sau CIN depinde de alegere, cazul este „nesigur”.
+- TCWV este o coloană, nu un profil. CAPE Sharpening se judecă factorial, pe aceleași cazuri: (0) fără TCWV; (1) TCWV numai ca predictor; (2) CAPE și CIN din profilul neajustat; (3) din profilul ajustat, cu trei distribuții ale umezelii (forma studiului; numai stratul limită; numai deasupra lui), fiecare la TCWV − σ, TCWV, TCWV + σ. Aportul lui (3) se măsoară față de (1) și (2), nu numai față de (0). Dacă semnul efectului asupra CAPE sau CIN depinde de distribuție sau de σ, cazul este „nesigur”. Dacă lipsesc profilurile: neconcludent.
+- Acoperirea TCWV se dă pe grila de 3 km, fără pixeli numărați de două ori (`tcwv_grila.py`): văzut, fără nor, utilizabil.
 - ERA5 numai diagnostic, etichetat. ECMWF 0,25° nu se prezintă drept ECMWF 9 km.
 - ICON-IL pleacă din IFS, la margini și la început, și asimilează precipitațiile OPERA (din noiembrie 2021, după ECMWF Newsletter): nu este independent nici de ECMWF, nici de OPERA. Aportul lui se măsoară numai prin scoatere, fără pondere dinainte.
 
@@ -72,4 +77,13 @@ H, M, FA, TN, POD, FAR, CSI, FSS, Brier și calibrarea probabilităților; numer
 
 POD cu cel puțin 10 puncte mai mare la +120 și +180, limita inferioară a intervalului peste zero, fără creșterea numărului absolut de alarme false și fără scădere la Galați.
 
-**Observație, înaintea scorurilor.** În clasa (a) extrapolarea nu prognozează nimic, deci are aproape zero alarme false. Orice sistem care anunță ceva acolo adaugă alarme. Condiția se judecă de aceea pe **sistemul întreg**: alarmele adăugate de CI-Guard trebuie acoperite de cele eliminate în altă parte. Cifra din clasa (a) se dă separat, oricum ar ieși. Dacă auditorul consideră că pragul trebuie aplicat numai în clasa (a), criteriul este practic de neatins și trebuie spus de pe acum.
+**Confirmat de proprietar la 30.12.2026, 16:38, după opinia auditorului:**
+
+1. Condiția alarmelor false se aplică **sistemului combinat** (0–3 h plus CI-Guard, ca un singur câmp publicat), separat pentru Galați 60 km, Galați 100 km și România, la fiecare termen și prag.
+2. Nicio compensare: nici între domenii, nici între termene, nici între praguri. O pierdere la Galați nu se acoperă cu un câștig în țară.
+3. Cutiile de 20 × 20 km nu se adună la pixeli. CI-Guard scrie un **câmp de intensitate** pe aceiași pixeli; sistemul combinat = maximul dintre el și câmpul de bază, numai în clasa „nouă”. Scorul pe cutii descrie detectorul; verdictul îl dă câmpul combinat.
+4. Se dau: detectări câștigate și pierdute, alarme adăugate și eliminate, POD, FAR, CSI, FPR; rata avertizărilor false ale detectorului; potrivirea unu la unu a evenimentelor; zilele uscate separat.
+5. Bugetul de alarme al CI-Guard, adică pragul probabilității, se fixează numai pe zilele de calibrare: cel mult câte alarme elimină câmpul de bază față de extrapolare, **în același domeniu, la același termen și prag**. Unde baza nu elimină nimic, bugetul este zero și CI-Guard tace.
+6. Totul se îngheață prin commit înaintea primului scor de verificare.
+
+În clasa „nouă” extrapolarea nu anunță aproape nimic, deci are aproape zero alarme. Cifra din această clasă se dă oricum ar ieși.

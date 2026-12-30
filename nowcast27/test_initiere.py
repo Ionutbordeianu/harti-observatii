@@ -23,5 +23,32 @@ class T(unittest.TestCase):
     def test_clase(s):
         r = np.zeros((N, N)); z = np.full((N, N), np.nan); s.assertEqual(c.clasa(r, z, 60, 100, 100), "noua"); r[100, 125] = .2; s.assertEqual(c.clasa(r, z, 60, 100, 100), "intensificare"); s.assertEqual(c.clasa(r, z, 30, 100, 100), "noua"); z[100, 125] = 40; s.assertEqual(c.clasa(r, z, 60, 100, 100), "adusa")
         r[:] = np.nan; s.assertEqual(c.clasa(r, z, 60, 100, 100), "necunoscut"); s.assertEqual(c.clasa(np.zeros((N, N)), z, 120, 5, 100), "necunoscut"); s.assertEqual(c.clasa(np.zeros((N, N)), z, 60, float("nan"), 5), "necunoscut")
+    def lung(s, gaura=None, cadre=range(0, 10), dupa=()):
+        """cazul auditului 8223879833: grilă de 100 × 100, celulă de 2 × 25 pixeli, 40 dBZ, persistentă; gaura în qvalid"""
+        F = []
+        for k in range(20):
+            z = np.full((100, 100), np.nan); v = np.ones((100, 100), bool)
+            if k >= 10: z[49:51, 40:65] = 40
+            if gaura and (k in cadre or k in dupa): v[gaura] = False; z[~v] = np.nan if k < 10 else z[~v]
+            F.append((z, v))
+        return [e for e in c.nasteri(lambda k: F[k], 10, True)]
+    def test_acoperirea_intregii_celule(s):
+        s.assertEqual([(x[2], x[3]) for x in s.lung()], [(50, True)]); o = s.lung(np.s_[35:65, 64:77]); s.assertEqual([(x[3], x[4]) for x in o], [(False, "nemăsurat înainte")])
+        o = s.lung(np.s_[44:47, 40:65]); s.assertEqual([(x[3], x[4]) for x in o], [(False, "nemăsurat înainte")])                       # gaură îngustă, la mai puțin de 5 km
+        o = s.lung(np.s_[35:65, 60:80], (), (11, 12)); s.assertEqual([(x[3], x[4]) for x in o], [(False, "nemăsurat după")])
+    def test_marginea_grilei(s): o = s.toate(s.film({k: [(1, 100, 5, 42)] for k in range(10, 20)})); s.assertEqual([(x[0], x[4]) for x in o], [(10, False)])
+    def test_contopire_cu_o_celula_veche(s):
+        """celula apare la 20 km de una veche, iar în cadrul următor o singură arie le acoperă pe amândouă: persistența nu este a ei"""
+        f = s.film({**{k: [(100, 60, 12, 45)] for k in range(0, 11)}, 10: [(100, 60, 12, 45), (100, 92, 5, 45)], **{k: [(100, 60, 38, 45)] for k in range(11, 20)}}); s.assertEqual([(x[3], x[4]) for x in c.nasteri(f, 10, True)], [(False, "contopire")])
+    def test_alta_celula_aproape_nu_tine_loc_de_persistenta(s):
+        """celula de un singur cadru, cu o celulă veche care ajunge la 8 km de locul ei: înainte trecea drept persistentă"""
+        f = s.film({**{k: [(100, 60 + k, 5, 45)] for k in range(0, 20)}, 10: [(100, 70, 5, 45), (100, 91, 5, 45)], 11: [(100, 79, 5, 45)], 12: [(100, 80, 5, 45)]}); s.assertEqual(c.nasteri(f, 10, True), [])
+    def test_celula_noua_in_miscare(s): o = s.toate(s.film({k: [(100, 100 + 5 * (k - 10), 5, 42)] for k in range(10, 20)})); s.assertEqual([(x[0], x[4]) for x in o], [(10, True)])       # 60 km/h
+    def test_doua_deodata(s): o = s.toate(s.film({k: [(100, 60, 5, 42), (100, 100, 5, 42)] for k in range(10, 20)})); s.assertEqual([(x[0], x[4]) for x in o], [(10, True)] * 2)
+    def test_clase_pe_tot_campul(s):
+        """varianta pe tablouri dă același răspuns ca definiția, numărată pixel cu pixel"""
+        g = np.random.default_rng(3); r = np.where(g.random((N, N)) < .001, 1., 0.); z = np.where(g.random((N, N)) < .0002, 40., np.nan); r[:, 150:] = np.nan; y, x = np.mgrid[:N, :N]; O = [(a, b) for a in range(5, N, 20) for b in range(5, N, 20)]; q = c.clase(r, z, 60, *zip(*O))
+        for (a, b), k in zip(O, q):
+            d = (y - a) ** 2 + (x - b) ** 2 <= c.raza(60) ** 2; plin = sum(1 for i in range(-28, 29) for j in range(-28, 29) if i * i + j * j <= 28 * 28); v = 3 if (d & np.isfinite(r)).sum() < .9 * plin else 2 if (np.nan_to_num(z[d], nan=-99) >= 35).any() else 1 if (np.nan_to_num(r[d]) >= .1).any() else 0; s.assertEqual(k, v)
     def test_tara(s): la, lo = np.mgrid[0:10, 0:10] + .5; m = c.tara(la, lo, [[(2, 2), (6, 2), (6, 5), (2, 5)]]); s.assertEqual(m.sum(), 12)
 if __name__ == "__main__": unittest.main()

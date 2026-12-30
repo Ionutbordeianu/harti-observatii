@@ -1,4 +1,4 @@
-name: 'NOWCAST 2027, ablația 0–8 h cu intrări înghețate, runda 3 (doar citește)'
+name: 'NOWCAST 2027, ablația 0–8 h cu intrări înghețate și verificate la citire, runda 4 (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]

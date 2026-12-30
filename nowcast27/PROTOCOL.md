@@ -109,3 +109,12 @@ Fixat înaintea tabelelor noi pe termene și domenii. Rezultatele vechi din `ala
 4. Referința rămâne aproximativă: verificare de dezvoltare, nu admitere. Pragurile din secțiunea 7 nu se schimbă; +10 puncte de POD la +120 și +180 rămân cerute.
 
 **Precizare, 30.12.2026, 14:10, tot înaintea oricărui scor din mai–iunie** (prima pornire, 52741648102, a fost oprită înaintea bancului): regimul folosește `qvalid`, iar acoperirea și căutarea au același disc. Domenii: cercul de 400 km, România, Galați 100 km, Galați 60 km. Condiția de la punctul 3 se verifică în România și la Galați 100 km; Galați 60 km se raportează.
+
+**Precizare, 30.12.2026, după reauditul 8223879833 și decizia proprietarului (16:38), scrisă înaintea rundei 5.** Candidatul înghețat a fost judecat pe mai–iunie cu socoteala veche (52744647722). Aceasta lăsa afară pixelii fără extrapolare, deci și eventualele alarme false ale candidatului de acolo. Runda 5 (`nowcast27_combinat.yml`) repetă socoteala, nu algoritmul:
+
+1. Definiția candidatului, regimurile, pragurile și zilele sunt aceleași. Nimic nu se reglează pe mai–iunie, oricare ar fi rezultatul.
+2. Se judecă **sistemul combinat**: candidat → extrapolare → nimic, pe masca observației. Ploaia fără nicio emisie este ratată. Alarmele din afara extrapolării se numără.
+3. Regula alarmelor false se aplică **separat** în România, la Galați 100 km și la Galați 60 km, la fiecare termen și prag. Nicio compensare între domenii, termene sau praguri. Galați 60 km nu mai este doar raportat.
+4. Verdictul cere ambele loturi: o creștere într-unul dintre ele înseamnă că regula nu este îndeplinită. Lotul favorabil nu îl șterge pe celălalt.
+5. Alegerea adaptivă are aceeași poartă, pe zilele de învățare, în toate cele trei domenii.
+6. Se dau separat pixelii cu originea la cel mult 20 km de un gol de măsurare, unde filtrele spectrale primesc zero, și câți pixeli își schimbă regimul dacă fondul Steiner se face numai din pixeli măsurați. Sunt probe de sensibilitate; nu schimbă candidatul.

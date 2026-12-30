@@ -96,7 +96,7 @@ class T(unittest.TestCase):
         s.ora("BAR", "2027011003", 45); a = s.ar(); s.fa(a); M = [m for m in a.M if m["fel"] == "arhivat"]; p, q = a.p(M[0]["cale"]), a.p(M[1]["cale"]); os.remove(p); b = open(q, "rb").read(); open(q, "wb").write(b[:-1] + b"?")
         os.remove(a.p("verificare.json")) if os.path.exists(a.p("verificare.json")) else None; a = s.ar(); s.fa(a); D = [m for m in a.M if m["fel"] == "defect"]; s.assertEqual({m["motiv"] for m in D}, {"lipseste de pe disc", "alt continut pe disc"}); a = s.ar(); s.assertEqual(len(r.integritate(a)), 60); s.assertTrue(open(q, "rb").read().endswith(b"?")); s.assertEqual(s.st(a)["BAR", "03"]["stare"], "complet"); n = len(a.M); s.fa(a); s.assertEqual(len(a.M), n)
     def test_defect_dupa_expirare(s):
-        s.ora("BAR", "2027011003", 45); s.ora("BAR", "2027011004", None); a = s.ar(); s.fa(a); m = next(m for m in a.M if m["fel"] == "arhivat" and "11003" in m["url"]); os.remove(a.p(m["cale"])); [s.S.F.pop(k) for k in list(s.S.F) if "BAR_2027011003" in k]; a = s.ar(); st, gata = s.fa(a); s.assertFalse(gata); s.assertEqual(st["fisiere defecte pe disc, inca nerefacute"], 1); s.assertEqual(s.st(a)["BAR", "03"]["stare"], "incomplet definitiv"); t, _ = r.raport(s.ar("p"), a, "2027-01-10"); s.assertIn("pierdute 1", t)
+        s.ora("BAR", "2027011003", 45); s.ora("BAR", "2027011004", None); a = s.ar(); s.fa(a); m = next(m for m in a.M if m["fel"] == "arhivat" and "11003" in m["url"]); os.remove(a.p(m["cale"])); [s.S.F.pop(k) for k in list(s.S.F) if "BAR_2027011003" in k]; a = s.ar(); st, gata = s.fa(a); s.assertFalse(gata); s.assertEqual(st["fisiere defecte pe disc, inca nerefacute"], 1); s.assertEqual(s.st(a)["BAR", "03"]["stare"], "incomplet definitiv"); t, k = r.raport(s.ar("p"), a, "2027-01-10"); s.assertIn("integritate, radar: 71 fisiere active, defecte nerefacute 1", t); s.assertIn("defecte istorice, deja refacute 0", t); s.assertEqual(k, 5)
     def test_fara_h5py(s):
         from unittest import mock
         s.ora("BAR", "2027011003", 45); a = s.ar()
@@ -123,7 +123,7 @@ class T(unittest.TestCase):
         def inainte(p):
             if p == "p/mg_ultima.dat" and not f[0]: f[0] = 1; s.S.F.update({"p/mg_index.js": s.idx("202701100630"), "p/mg_ultima.dat": b"B"})
         s.S.inainte = inainte; a = s.ar("p"); s.assertEqual(r.prognoza(a, s.R()), "noua"); s.assertEqual([m["cheie"] for m in a.M if m["fel"] == "emitere"], ["202701100630"]); s.assertEqual(open(a.p("202701", "10", "202701100630_mg_ultima.dat"), "rb").read(), b"B")
-    def test_raport(s): s.ora("BAR", "2027011003", 45); s.S.F.pop(s.nume("BAR", "202701100325", "KDP")); a, p = s.ar(), s.ar("p"); s.fa(a); s.S.F.update({"p/mg_index.js": s.idx("202701100600"), "p/mg_ultima.dat": b"A"}); r.prognoza(p, s.R()); t, bun = r.raport(p, a, "2027-01-10"); s.assertTrue(bun); s.assertIn("BAR: ore 3 (complete 0, incomplete 3", t); s.assertIn("BAR 2027011003 25KDP", t); s.assertIn("liber pe disc", t); open(p.p("202701", "10", "202701100600_mg_ultima.dat"), "wb").write(b"X"); s.assertFalse(r.raport(p, a, "2027-01-10")[1])
+    def test_raport(s): s.ora("BAR", "2027011003", 45); s.S.F.pop(s.nume("BAR", "202701100325", "KDP")); a, p = s.ar(), s.ar("p"); s.fa(a); s.S.F.update({"p/mg_index.js": s.idx("202701100600"), "p/mg_ultima.dat": b"A"}); r.prognoza(p, s.R()); t, bun = r.raport(p, a, "2027-01-10"); s.assertEqual(bun, 1); s.assertIn("BAR: ore 3 (complete 0, incomplete 3", t); s.assertIn("BAR 2027011003 25KDP", t); s.assertIn("liber pe disc", t); open(p.p("202701", "10", "202701100600_mg_ultima.dat"), "wb").write(b"X"); s.assertEqual(r.raport(p, a, "2027-01-10")[1], 5)
     def test_radarul_blocat_nu_opreste_prognoza(s):
         """radarul picat: prognoza se pastreaza, iar raportul se scrie"""
         from unittest import mock
@@ -131,6 +131,30 @@ class T(unittest.TestCase):
         def cade(*x, **k): raise RuntimeError("proba")
         with mock.patch.object(r, "ore_radar", cade), mock.patch.dict(os.environ, COLECTOR_PROBA="1"), mock.patch("builtins.print"): cod = r.main(["--radacina", s.d, "--liber-gb", "0.001"])
         s.assertEqual(cod, 1); s.assertTrue(os.path.isfile(os.path.join(s.d, "Prognoze_Operationale_2027", "202701", "10", "202701100600_mg_ultima.dat")))
+
+    def test_refacut_nu_mai_este_defect(s):
+        """auditul B47-7a: dupa refacere, versiunea veche se trece la istoric, iar raportul si verificarea nu o mai socotesc"""
+        s.ora("BAR", "2027011003", 45); a = s.ar(); s.fa(a); m = next(m for m in a.M if m["fel"] == "arhivat"); open(a.p(m["cale"]), "wb").write(b"X"); s.assertEqual(r.stare(s.ar("p"), a, s.t)[0][0], 5)
+        a = s.ar(); s.fa(a); A, V, N = r.versiuni(a.M); s.assertEqual((len(V), len(N)), (1, 0)); t, k = r.raport(s.ar("p"), a, "2027-01-10"); s.assertIn("defecte nerefacute 0; defecte istorice, deja refacute 1", t); s.assertNotIn(5, [x for x, _ in r.stare(s.ar("p"), a, s.t)]); s.assertNotEqual(k, 5); s.assertEqual(c.verifica(a)[1:], ([], []))
+    def test_defect_dincolo_de_esantion(s):
+        """manifest cu mult peste 20 de fisiere: un singur fisier disparut da cod, oricare ar fi esantionul"""
+        s.ora("BAR", "2027011003", 45); a = s.ar(); s.fa(a); F = [m for m in a.M if m["fel"] == "arhivat"]; s.assertGreaterEqual(len(F), 60)
+        for m in F[::17]: f = a.p(m["cale"]); os.rename(f, f + "x"); s.assertEqual(r.raport(s.ar("p"), a, "2027-01-10")[1], 5); os.rename(f + "x", f)
+        s.assertNotEqual(r.raport(s.ar("p"), a, "2027-01-10")[1], 5)
+    def test_codul_cel_mai_grav(s):
+        s.assertEqual([r.grav(1, 5), r.grav(5, 3), r.grav(3, 4), r.grav(4, 2, 5), r.grav(0, 6), r.grav(1, 6), r.grav(0, 0)], [5, 5, 4, 2, 6, 1, 0])
+        from unittest import mock
+        s.ora("BAR", "2027011003", 45); a = c.Arhiva(os.path.join(s.d, "Radar_Polarimetric_2027"), 1e9, 1e6); s.fa(a); os.remove(a.p(next(m for m in a.M if m["fel"] == "arhivat")["cale"])); s.S.F.clear()          # defect si, in acelasi timp, server gol
+        def cade(*x, **k): raise ConnectionError("proba")
+        with mock.patch.object(r, "ore_radar", cade), mock.patch.object(r, "prognoza", cade), mock.patch.dict(os.environ, COLECTOR_PROBA="1"), mock.patch("builtins.print"): s.assertEqual(r.main(["--radacina", s.d, "--liber-gb", "0.001"]), 5); s.assertEqual(r.main(["--radacina", s.d, "--liber-gb", "0.001", "--raport"]), 5); s.assertEqual(r.main(["--radacina", s.d, "--liber-gb", "0.001", "--verifica"]), 5)
+    def test_prognoza_stricata_si_emiteri_pierdute(s):
+        p = s.ar("p"); s.S.F.update({"p/mg_ultima.dat": b"A"})
+        for k in ("202701100300", "202701100600"): s.S.F["p/mg_index.js"] = s.idx(k); r.prognoza(p, s.R())
+        t = dt.datetime(2027, 1, 10, 6, 20, tzinfo=UTC); s.assertEqual(r.emiteri_pierdute(p, t), ["202701100330", "202701100400", "202701100430", "202701100500", "202701100530"]); s.assertEqual([x for x, _ in r.stare(p, s.ar(), t)], [6])
+        os.remove(p.p("202701", "10", "202701100300_mg_ultima.dat")); r.integritate(p, cheie="cale"); s.assertEqual(sorted(x for x, _ in r.stare(p, s.ar(), t)), [5, 6]); s.assertEqual(len(r.versiuni(p.M)[2]), 1)
+    def test_zi_martor(s):
+        """din 8 in 8 zile, fara ecou: reflectivitatea celor 24 de ore ramane"""
+        s.assertEqual([d for d in range(4, 32) if r.zi_martor(dt.date(2027, 1, d))], [4, 12, 20, 28]); s.t = dt.datetime(2027, 1, 12, 6, 10, tzinfo=UTC); s.ora("BAR", "2027011203", None); a = s.ar(); s.fa(a); m = next(m for m in a.M if m["fel"] == "stare" and m["ora"] == "2027011203"); s.assertEqual((m["mod"], m["motiv"], m["stare"]), ("reflectivitate", "zi martor, oricare ar fi vremea", "complet"))
 
 
 if __name__ == "__main__": unittest.main()

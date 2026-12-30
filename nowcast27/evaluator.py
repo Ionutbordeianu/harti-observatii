@@ -1,6 +1,7 @@
 """Evaluatorul experimental NOWCAST 2027. Nimic nu se exclude pentru că este uscat, fără mișcare sau greu; ce lipsește se numără separat și nu devine zero.
    Un „caz” = o emitere × un termen. Două socoteli separate (B47-1): PERECHE, toate variantele pe aceeași mască, numai în cazurile în care fiecare acoperă destul;
-   și SERVICIUL COMPLET, fiecare variantă completată cu referința unde lipsește, pe tot domeniul cu adevăr valid. Cazurile pierdute rămân numărate și opresc verdictul (dovada.py)."""
+   și SERVICIUL COMPLET, fiecare variantă completată cu referința unde lipsește, pe tot domeniul cu adevăr valid ȘI cu referință. Al treilea, SISTEMUL COMBINAT (reauditul 8223879833): masca este numai observația; unde nu emite nimeni, ploaia observată este ratată,
+   iar alarmele candidatului din afara extrapolării se numără. Aceasta este socoteala regulii „fără creșterea alarmelor false”. Cazurile pierdute rămân numărate și opresc verdictul (dovada.py)."""
 import collections, os, sys
 import numpy as np
 from scipy.ndimage import binary_dilation, center_of_mass, label, uniform_filter
@@ -74,7 +75,7 @@ class Evaluare:
     OB = ("lovite", "ratate", "false", "divizate", "unite")
 
     def __init__(s, referinta, praguri=(.1, .5, 2., 5.), scari=(1, 5, 11, 21), ob=None):
-        s.ref, s.praguri, s.scari, s.ob = referinta, praguri, scari, ob; s.T, s.F, s.Q, s.O, s.B, s.S, s.N, s.R = ({} for _ in range(8)); s.stari = collections.Counter(); s.cazuri = collections.defaultdict(set); s.acop = []
+        s.ref, s.praguri, s.scari, s.ob = referinta, praguri, scari, ob; s.T, s.F, s.Q, s.O, s.B, s.S, s.N, s.R, s.C = ({} for _ in range(9)); s.stari = collections.Counter(); s.cazuri = collections.defaultdict(set); s.acop = []
 
     @staticmethod
     def _p(D, k, zi, x):
@@ -88,6 +89,10 @@ class Evaluare:
         N = domeniu & np.isfinite(obs); sb = lambda K, sr: K & pixeli[sr] if pixeli and sr in pixeli else K; r = variante[s.ref]
         for sr in list(straturi) + list(pixeli or {}):
             s._p(s.N, (L, sr), zi, int(sb(N, sr).sum()))                                                     # nominal: adevăr valid, cu sau fără prognoză
+            W = sb(N, sr); o_ = np.nan_to_num(obs, nan=-1.)                                                   # sistemul combinat: varianta → referința → nimic
+            for v, F in variante.items():
+                f = np.full(obs.shape, np.nan) if r is None else r; f = f if F is None else np.where(np.isfinite(F), F, f); are = np.isfinite(f); x = np.where(are, f, -1.)
+                for p in s.praguri: P_, O_ = x >= p, o_ >= p; s._p(s.C, (L, sr, v, p), zi, np.array([(W & P_ & O_).sum(), (W & ~P_ & O_).sum(), (W & P_ & ~O_).sum(), (W & ~P_ & ~O_).sum(), (W & ~are & O_).sum(), (W & ~are & ~O_).sum()], np.int64))      # ultimele două: din ratate și din corecte, cele fără nicio emisie
             if r is not None:                                                                                    # serviciul complet
                 V = sb(N, sr) & np.isfinite(r)
                 for v, F in variante.items():

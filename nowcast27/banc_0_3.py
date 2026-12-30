@@ -5,10 +5,13 @@
      lag = extrapolarea paginii (referința)   pers = ultima imagine   sprog = S-PROG al motorului, prelungit la +180   sprog_cdf = S-PROG cu distribuția valorilor din extrapolare (pentru alarmele false slabe)
      anvil, linda = pysteps   steps_med = mediana a 12 membri STEPS   hibrid = S-PROG, iar unde el are ≥ 0,5 mm/h maximul cu ANVIL (ales după prima rundă, pe aceleași zile)
    SERVICIU = candidatul completat cu extrapolarea unde lipsește, pe pixelii cu adevăr unde există extrapolare. PERECHE = numai cazurile în care ambele acoperă ≥ 95 % din adevăr.
+   COMBINAT (runda 5, reauditul 8223879833) = câmpul întreg al sistemului pe masca observației: candidat → extrapolare → nimic; ploaia fără nicio emisie este ratată, iar alarmele din afara extrapolării se numără.
+     inghetat, inghetat_cdf = candidații înghețați ca un singur câmp explicit: S-PROG în regim convectiv, extrapolarea în rest. Definiția lor nu s-a schimbat; s-a schimbat numai socoteala.
    ADAPTIV = algoritmul ales pe regim și termen, cu ziua judecată lăsată afară; regula este în alege()."""
 import collections, datetime as dt, glob, os, pickle, sys, time
 import numpy as np
-UTC = dt.timezone.utc; S = lambda *a: print("B3|", *a, flush=True); TER = (15, 30, 60, 90, 120, 150, 180); PR = (.5, 2., 5.); CAND = ("pers", "sprog", "sprog_cdf", "anvil", "hibrid", "steps_med"); FARA = set(filter(None, os.environ.get("BANC_FARA", "").split(","))); CAND = tuple(v for v in CAND if v not in FARA); LIN = () if "linda" in FARA else ("linda",); D5 = dt.timedelta(minutes=5); K = lambda t: t.strftime("%Y%m%d%H%M")
+from scipy.ndimage import distance_transform_edt
+UTC = dt.timezone.utc; S = lambda *a: print("B3|", *a, flush=True); TER = (15, 30, 60, 90, 120, 150, 180); PR = (.5, 2., 5.); CAND = ("pers", "sprog", "sprog_cdf", "anvil", "hibrid", "steps_med"); FARA = set(filter(None, os.environ.get("BANC_FARA", "").split(","))); CAND = tuple(v for v in CAND if v not in FARA) + ("inghetat", "inghetat_cdf"); LIN = () if "linda" in FARA else ("linda",); D5 = dt.timedelta(minutes=5); K = lambda t: t.strftime("%Y%m%d%H%M")
 def d2(a): H, W = a.shape[0] // 2 * 2, a.shape[1] // 2 * 2; return a[:H, :W].reshape(H // 2, 2, W // 2, 2).mean((1, 3))          # NaN dacă unul dintre cei 4 pixeli lipsește
 
 
@@ -35,12 +38,15 @@ def ruleaza(f, ies):
             n = KM[m]; r0 = load_comp(m); reg = Regim(r0[P], zv(n), cal(n)); X["pers"] = {L: d2(r0[P]) for L in TER}
             if nc is None or not nc.get("fc"): nr["fără deplasare: numai persistența"] += 1; nc = None
         if nc is not None:
+            regm = Regim(r0[P], zv(n), cal(n), True);
             Cc = {"rate": r0, "valid": np.isfinite(r0), "cls": plin(C[n], 0).astype(np.uint8), "Z": plin(np.where(np.isfinite(zv(n)), zv(n), -np.inf)), "qvalid": plin(cal(n), 0).astype(bool)}; t = time.time(); nl = rg.nowcast_lag(nc, Cc)["fc"]; T["lag"] += time.time() - t; X["lag"] = {L: d2(nl[L // 5 - 1][P]) for L in TER}; X["sprog"] = {L: d2(nc["fc"][L // 5 - 1][P]) for L in TER}
             V = np.stack([d2(nc["mot"]["u"][P].astype(np.float32)), d2(nc["mot"]["v"][P].astype(np.float32)) * (1 if sus else -1)]) / 12 / 2; B = [d2(load_comp(k)[P]) for k in [K(e - 3 * D5)] * (K(e - 3 * D5) in KM) + ist]; ok = np.isfinite(B[-1]) & np.isfinite(B[-2]) & np.isfinite(B[-3]); I = np.stack([np.nan_to_num(b) for b in B]).astype(float); I[I < .1] = 0; db = np.where(I > 0, 10 * np.log10(np.maximum(I, .1)), -15.)      # filtrele spectrale cer câmp plin; pixelii nemăsurați se scot după aceea, prin origine
             oyx = {L: tuple(d2(nc["steps"][L // 5 - 1][k][P].astype(np.float32)) - o for k, o in ((0, y0), (1, x0))) for L in TER}
             def origine(L):
                 a, b = (np.where(np.isfinite(w), np.round((np.nan_to_num(w) - .5) / 2), -1).astype(int) for w in oyx[L]); g = (a >= 0) & (a < ok.shape[0]) & (b >= 0) & (b < ok.shape[1]); return g & ok[np.clip(a, 0, ok.shape[0] - 1), np.clip(b, 0, ok.shape[1] - 1)]
             OR = {L: origine(L) for L in TER}
+            dg = distance_transform_edt(ok) * 2 if not ok.all() else np.full(ok.shape, 1e9)
+            def HAL(w): a, b = (np.where(np.isfinite(x), np.round((np.nan_to_num(x) - .5) / 2), -1).astype(int) for x in w); g = (a >= 0) & (a < ok.shape[0]) & (b >= 0) & (b < ok.shape[1]); return g & (dg[np.clip(a, 0, ok.shape[0] - 1), np.clip(b, 0, ok.shape[1] - 1)] <= 20)      # originea la cel mult 20 km de un gol: acolo filtrele spectrale au primit zero în loc de „nemăsurat”
             F = {"anvil": lambda: anvil.forecast(I, V, 36, n_cascade_levels=6, ar_order=2, num_workers=2) if len(I) == 4 else None, "linda": lambda: linda.forecast(I[-3:], V, 36, kmperpixel=2., timestep=5, add_perturbations=False, use_multiprocessing=False, num_workers=2, feature_kwargs={"threshold": 1.5, "min_sigma": 1, "max_sigma": 5}) if e.minute == 0 else None,
                  "steps_med": lambda: 10 ** (steps.forecast(db[-3:], V, 36, n_ens_members=12, n_cascade_levels=6, precip_thr=-10., kmperpixel=2., timestep=5, seed=27, num_workers=4) / 10)}
             for v, fa in F.items():
@@ -53,12 +59,15 @@ def ruleaza(f, ies):
                 if v == "steps_med": g = np.isfinite(y).all(0); y = np.where(g, np.median(np.where(np.nan_to_num(y) < .1, 0, np.nan_to_num(y)), 0), np.nan)
                 X[v] = {L: np.where(OR[L], y[L // 5 - 1], np.nan) for L in TER}
             for L in TER:
-                a, b = X["sprog"][L], X["anvil"][L]; X["hibrid"][L] = None if b is None else np.where((a >= .5) & np.isfinite(b), np.fmax(a, b), a); g = np.isfinite(a) & np.isfinite(X["lag"][L]); y = np.full(a.shape, np.nan)
+                a, b = X["sprog"][L], X.get("anvil", {}).get(L); X.setdefault("hibrid", {})[L] = None if b is None else np.where((a >= .5) & np.isfinite(b), np.fmax(a, b), a); g = np.isfinite(a) & np.isfinite(X["lag"][L]); y = np.full(a.shape, np.nan)
                 if g.sum() > 100 and (X["lag"][L][g] > 0).any(): y[g] = cdf(np.where(a[g] < .01, 0., a[g]).astype(float), X["lag"][L][g].astype(float))
                 X["sprog_cdf"][L] = y if g.sum() > 100 else None
+                c0 = reg.la(L, *oyx[L]) == 0; l = X["lag"][L]; fg = regm.la(L, *oyx[L]) == 0; nr["pixeli convectivi"] += int((c0 & ro).sum()); nr["… alt regim dacă fondul Steiner se face numai din măsurat"] += int(((c0 != fg) & ro).sum())
+                for w, y in (("inghetat", X["sprog"][L]), ("inghetat_cdf", X["sprog_cdf"][L])): X[w][L] = l if y is None else np.where(c0 & np.isfinite(y), y, l)
         for L in TER:
             o = adevar(K(e + dt.timedelta(minutes=L))); k = None if reg is None or nc is None else reg.la(L, *oyx[L])
             px = {r: (k == j) if k is not None else np.full(ro.shape, r == "necunoscut") for j, r in enumerate(REGIM)}
+            px["lângă goluri"] = np.zeros(ro.shape, bool) if k is None else HAL(oyx[L])
             for d, D in DOM.items():
                 nr["pixeli în domeniu " + d] += int(D.sum())
                 if o is not None:
@@ -68,7 +77,7 @@ def ruleaza(f, ies):
                 if e.minute == 0 and LIN:
                     for v in CAND + LIN: E[d + " ore fixe", v].adauga(m, zi, L, o, {"lag": X["lag"][L], v: X[v][L]}, D, pixeli=px)
         if e.minute == 0 and e.hour % 6 == 0: S(m, dict(T))
-    pickle.dump({"zi": zi, "E": {d: {k: getattr(x, k) for k in ("T", "F", "Q", "N", "S", "R", "stari", "acop")} for d, x in E.items()}, "nr": nr}, open("%s/banc_%s.pkl" % (ies, zi), "wb")); S(zi, {k: v for k, v in nr.items() if "+" not in k}); S(zi, "secunde", {k: round(v) for k, v in T.items()})
+    pickle.dump({"zi": zi, "E": {d: {k: getattr(x, k) for k in ("T", "F", "Q", "N", "S", "R", "C", "stari", "acop")} for d, x in E.items()}, "nr": nr}, open("%s/banc_%s.pkl" % (ies, zi), "wb")); S(zi, {k: v for k, v in nr.items() if "+" not in k}); S(zi, "secunde", {k: round(v) for k, v in T.items()})
 
 
 DOMENII = ("400 km", "Romania", "Galati", "Galati 60 km"); LOCAL = tuple(filter(None, os.environ.get("BANC_LOCAL", "").split(","))) or ("2026-07-01", "2026-07-03", "2026-07-12", "2026-07-22", "2026-08-25"); REG = ("convectiv", "moderat", "slab", "fara ecou", "necunoscut")
@@ -79,13 +88,14 @@ def schimbare(a, b, r):
     return "nicio alarmă" if a == b == 0 else "%+d, fără procent: referința are 0" % b if a == 0 else "%+.0f %% [%+.0f, %+.0f]" % (100 * (b / a - 1), 100 * (r[0] - 1), 100 * (r[1] - 1))
 
 
-def alege(TB, cand):
-    """TB[variantă] = [prag → tabelul lovite, ratate, false, corecte], numai din zilele de învățare. Regula, fixată înaintea rundei: dintre variantele fără mai multe alarme false decât extrapolarea la NICIUNUL dintre praguri și fără POD mai mic la niciunul, cea cu CSI mediu mai mare; altfel extrapolarea"""
+def alege(TB, cand, porti=()):
+    """TB[variantă] = [prag → tabelul lovite, ratate, false, corecte], numai din zilele de învățare. Regula, fixată înaintea rundei: dintre variantele fără mai multe alarme false decât extrapolarea la NICIUNUL dintre praguri și fără POD mai mic la niciunul, cea cu CSI mediu mai mare; altfel extrapolarea.
+       porti = același tabel pe fiecare domeniu protejat (România, Galați 100 km, Galați 60 km): și acolo, la fiecare prag, fără mai multe alarme false și fără CSI mai mic. Câștigul din țară nu compensează o pierdere locală"""
     from dovada import scor
     a = [scor(t) for t in TB["lag"]]; m = lambda s: np.nanmean([x["CSI"] for x in s]) if np.isfinite([x["CSI"] for x in s]).any() else -1; bun, val = "lag", m(a)
     for v in cand:
         b = [scor(t) for t in TB[v]]
-        if all(y["FA"] <= x["FA"] and t[0] >= u[0] for x, y, t, u in zip(a, b, TB[v], TB["lag"])) and m(b) > val: bun, val = v, m(b)
+        if all(scor(u)["FA"] <= scor(t)["FA"] and not scor(u)["CSI"] < scor(t)["CSI"] for q in porti for t, u in zip(q["lag"], q[v])) and all(y["FA"] <= x["FA"] and t[0] >= u[0] for x, y, t, u in zip(a, b, TB[v], TB["lag"])) and m(b) > val: bun, val = v, m(b)
     return bun
 
 
@@ -96,9 +106,11 @@ def aduna(dos):
     for d in DOMENII: S("ACOPERIRE", d, "| observat fără nicio extrapolare, % din observat:", "; ".join("+%d: %s" % (L, " / ".join("%.0f" % (100 * nr["… fără extrapolare ≥ %g %s +%d" % (p, d, L)] / max(nr["observat ≥ %g %s +%d" % (p, d, L)], 1)) for p in PR)) for L in TER))
     def linie(nume, A, B):
         A, B = np.array(A, float), np.array(B, float); assert np.array_equal(A.sum(1), B.sum(1)) and np.array_equal(A[:, 0] + A[:, 1], B[:, 0] + B[:, 1]), nume + ": alți pixeli"
-        if A[:, :2].sum() < 100 and A[:, 2].sum() + B[:, 2].sum() < 100: return
+        if A[:, :3].sum() + B[:, 2].sum() == 0: return
+        rar = A[:, :2].sum() < 100 or A[:, 2].sum() + B[:, 2].sum() < 100       # se tipărește, dar nu se judecă
         a, b = scor(A.sum(0)), scor(B.sum(0)); i = g.integers(0, len(A), (1000, len(A))); x, y = scor(A[i].sum(1)), scor(B[i].sum(1)); ci = lambda k: "[%+.3f, %+.3f]" % tuple(np.nanpercentile(y[k] - x[k], [2.5, 97.5])) if np.isfinite(y[k] - x[k]).any() else "–"; r = np.nanpercentile(y["FA"] / np.maximum(x["FA"], 1), [2.5, 97.5])
-        S(nume, "| zile %d, observați %d" % (len(A), A[:, :2].sum()), "| POD %s→%s %s" % (f3(a["POD"]), f3(b["POD"]), ci("POD")), "| CSI %s→%s %s" % (f3(a["CSI"]), f3(b["CSI"]), ci("CSI")), "| FA %d→%d (%s)" % (a["FA"], b["FA"], schimbare(a["FA"], b["FA"], r)), "| zile cu FA mai mari %d" % (B[:, 2] > A[:, 2]).sum())
+        S(nume, "| zile %d, observați %d" % (len(A), A[:, :2].sum()), "| POD %s→%s %s" % (f3(a["POD"]), f3(b["POD"]), ci("POD")), "| CSI %s→%s %s" % (f3(a["CSI"]), f3(b["CSI"]), ci("CSI")), "| FA %d→%d (%s)" % (a["FA"], b["FA"], schimbare(a["FA"], b["FA"], r)), "ΔFA %+d [%+.0f, %+.0f]" % (b["FA"] - a["FA"], *np.percentile(y["FA"] - x["FA"], [2.5, 97.5])), "| zile cu FA mai mari %d" % (B[:, 2] > A[:, 2]).sum(), "| NECONCLUDENT, prea rar" if rar else "")
+    verd = []
     for d in DOMENII + (tuple(d + " ore fixe" for d in DOMENII) if LIN else ()):
         cand = CAND + (LIN if "ore" in d else ())
         for v in cand: st = sum((p["E"][d, v]["stari"] for p in Pk), collections.Counter()); S("STĂRI", d, v, {"+%d" % L: {s: n for (l, s), n in st.items() if l == L} for L in (60, 120, 180)})
@@ -109,6 +121,10 @@ def aduna(dos):
                 for v in (cand if "ore" not in d else LIN + ("sprog", "anvil")):
                     for sr in ("toate",) + REG:
                         for p in PR: linie("SERVICIU %s %s | %s | %s +%d ≥ %g" % (nume, d, sr, v, L, p), [G(q, v, "S", L, sr, "lag", p) for q in Q], [G(q, v, "S", L, sr, v, p) for q in Q])
+                    for sr in ("toate", "lângă goluri"):
+                        for p in PR:
+                            X6, Y6 = (np.array([(lambda w: np.r_[w, np.zeros(6 - len(w))])(G(q, v, "C", L, sr, w, p)) for q in Q]) for w in ("lag", v)); linie("COMBINAT %s %s | %s | %s +%d ≥ %g" % (nume, d, sr, v, L, p), X6[:, :4], Y6[:, :4])
+                            if sr == "toate" and v.startswith("inghetat"): verd.append((nume, d, v, L, p, X6.sum(0), Y6.sum(0)))
                     for p in PR: linie("PERECHE %s %s | toate | %s +%d ≥ %g" % (nume, d, v, L, p), [G(q, v, "T", L, "toate", "lag", p) for q in Q], [G(q, v, "T", L, "toate", v, p) for q in Q])
         for w in ("sprog", "sprog_cdf") if "ore" not in d else ():       # candidații înghețați (PROTOCOL, 30.12.2026): S-PROG numai în regim convectiv, extrapolarea în rest
             for L in TER:
@@ -121,7 +137,8 @@ def aduna(dos):
             for q in Pk:
                 alt = [x for x in Pk if x["zi"] != q["zi"]]; a = np.zeros((3, 4)); b = np.zeros((3, 4))
                 for sr in REG:
-                    h = lambda w, v, p: sum((x["E"][dl, v]["S"].get((L, sr, w, p), {}).get(x["zi"], nul) for x in alt), nul); TB = {"lag": [h("lag", "sprog", p) for p in PR], **{v: [h(v, v, p) for p in PR] for v in cand}}; w = "lag" if sr in ("fara ecou", "necunoscut") else alege(TB, cand); ales[sr][w] += 1; x = np.array([G(q, "sprog", "S", L, sr, "lag", p) for p in PR]); y = x if w == "lag" else np.array([G(q, w, "S", L, sr, w, p) for p in PR]); a += x; b += y; Ar[sr].append(x); Br[sr].append(y)
+                    hd = lambda D_, w, v, p: sum((x["E"][D_, v]["S"].get((L, sr, w, p), {}).get(x["zi"], nul) for x in alt), nul)
+                    h = lambda w, v, p: sum((x["E"][dl, v]["S"].get((L, sr, w, p), {}).get(x["zi"], nul) for x in alt), nul); TB = {"lag": [h("lag", "sprog", p) for p in PR], **{v: [h(v, v, p) for p in PR] for v in cand}}; porti = [{"lag": [hd(D_, "lag", "sprog", p) for p in PR], **{v: [hd(D_, v, v, p) for p in PR] for v in cand}} for D_ in (y_ + (" ore fixe" if "ore" in d else "") for y_ in ("Romania", "Galati", "Galati 60 km"))]; w = "lag" if sr in ("fara ecou", "necunoscut") else alege(TB, [v for v in cand if not v.startswith("inghetat")], porti); ales[sr][w] += 1; x = np.array([G(q, "sprog", "S", L, sr, "lag", p) for p in PR]); y = x if w == "lag" else np.array([G(q, w, "S", L, sr, w, p) for p in PR]); a += x; b += y; Ar[sr].append(x); Br[sr].append(y)
                 A.append(a); B.append(b)
             S("ALES", d, "+%d" % L, {k: dict(v) for k, v in ales.items() if set(v) != {"lag"}})
             for i, p in enumerate(PR):
@@ -130,6 +147,13 @@ def aduna(dos):
                     if j:
                         linie("ADAPTIV %s %s | toate | +%d ≥ %g" % (nume, d, L, p), [A[n][i] for n in j], [B[n][i] for n in j])
                         for sr in REG[:3]: linie("ADAPTIV %s %s | %s | +%d ≥ %g" % (nume, d, sr, L, p), [Ar[sr][n][i] for n in j], [Br[sr][n][i] for n in j])
+
+    # verdictul pe SISTEMUL COMBINAT, regula proprietarului (30.12.2026): separat pe domeniu, termen și prag, fără compensare
+    for v in ("inghetat", "inghetat_cdf"):
+        for d in DOMENII[1:]:
+            for nume in ("TOATE", "LOCAL"):
+                V = [(L, p, a, b) for n, D_, w, L, p, a, b in verd if (n, D_, w) == (nume, d, v)]; csi = lambda t: float(t[0] / max(t[:3].sum(), 1)); fa = [(L, p, int(a[2]), int(b[2])) for L, p, a, b in V if b[2] > a[2]]; cs = [(L, p, round(csi(a), 3), round(csi(b), 3)) for L, p, a, b in V if csi(b) < csi(a)]; pod = [(L, p) for L, p, a, b in V if b[0] < a[0]]; z = [(L, p, "%+.1f pp" % (100 * (b[0] - a[0]) / max(a[:2].sum(), 1))) for L, p, a, b in V if L in (120, 180)]
+                V and S("VERDICT COMBINAT", nume, d, "|", v, "| combinații", len(V), "|", "FĂRĂ CREȘTERE" if not fa else "CREȘTERE ÎN %d" % len(fa), "| FA mai mari", fa, "| CSI mai mic", cs, "| detectări mai puține", pod, "| POD la +120, +180", z, "| ratate fără nicio emisie, % din observat", {L: round(100 * float(b[4]) / max(a[:2].sum(), 1), 1) for L, p, a, b in V if p == 2.})
 
 
 if __name__ == "__main__": {"ruleaza": ruleaza, "aduna": aduna}[sys.argv[1]](*sys.argv[2:])

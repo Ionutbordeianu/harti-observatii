@@ -3,7 +3,8 @@
 ANM tine volumele circa 3 zile, deci orele pierdute cu laptopul oprit se recupereaza in acest timp. Prognoza se rescrie la 30 de minute: emiterile pierdute NU se mai pot recupera.
 Tot setul (7 radare) are circa 5,8 GB pe zi; de aceea fiecare ora de radar este intai triata, pe toate cele 12 scanari. Masuratorile si hotararea raman in manifest, deci o ora nepastrata nu inseamna "fara ploaie".
 O ora este "completa" numai cand toate fisierele asteptate sunt pe disc si verificate; altfel lipsurile, si numai ele, se cer din nou pana cand dispar de pe server.
-Coduri: 0 bine; 1 a ramas ceva; 2 dosar sau parametri; 3 serverul nu raspunde; 4 spatiu sau buget; 7 alta pornire in curs."""
+Coduri, de la cel mai grav: 2 dosar, disc sau parametri; 4 spatiu sau buget; 5 date pierdute sau stricate, nerefacute (inclusiv ore incomplete definitiv); 3 un server nu raspunde; 1 a ramas ceva de adus;
+6 emiteri ale prognozei pierdute in ultimele 24 de ore (laptop oprit); 0 bine. 7: alta pornire in curs. Se intoarce codul cel mai grav; raportul le scrie pe toate."""
 import argparse, collections, datetime as dt, hashlib, io, json, os, random, re, shutil, sys, threading, time, urllib.error
 import colector_anm as c
 from colector_anm import UTC, Nevalid, Oprire, acum, iso
@@ -12,6 +13,13 @@ PROD = ("dBZ", "ZDR", "KDP", "RhoHV", "V"); PRIM = ("BAR", "MED"); SEC = ("BUC",
 MARIME = {"dBZ": "DBZH", "ZDR": "ZDR", "KDP": "KDP", "RhoHV": "RHOHV", "V": "VRADH"}; SCANARI = ["%02d" % m for m in range(0, 60, 5)]
 GALATI = (45.4353, 28.0480); INCERCARI = 6                  # un fisier nevalid se cere din nou, de cel mult 6 ori
 CALD = lambda t: 4 <= t.month <= 9
+GRAV = (0, 6, 1, 3, 5, 4, 2)                                 # de la bine la cel mai grav
+def grav(*k): return max(k, key=lambda x: GRAV.index(x) if x in GRAV else len(GRAV))
+def zi_martor(h): return h.toordinal() % 8 == dt.date(2027, 1, 4).toordinal() % 8      # din 8 in 8 zile, de la 4 ianuarie 2027, oricare ar fi vremea: reflectivitatea completa, 24 h, la Barnova si Medgidia
+def versiuni(M):
+    """(active, istorice, nerefacute): versiunea activa a fiecarui fisier; versiunile vechi stricate, inlocuite deja; cele stricate fara inlocuitor. Un fisier refacut are aceeasi cale, sub refacut_N/"""
+    baza = lambda m: re.sub(r"refacut_\d+/", "", m["cale"]); rau = {m["cale"] for m in M if m["fel"] == "defect"}; A = {m["cale"]: m for m in M if m["fel"] == "arhivat"}; ok = [m for k, m in A.items() if k not in rau]; are = {baza(m) for m in ok}; D = [m for k, m in A.items() if k in rau]
+    return ok, [m for m in D if baza(m) in are], [m for m in D if baza(m) not in are]
 def buget_radar(t): return 15e9 if t < dt.datetime(2027, 5, 1, tzinfo=UTC) else 45e9       # 30 GB raman pentru sezonul convectiv
 
 
@@ -110,10 +118,10 @@ def prognoza(ar, R):
     d = "%s/%s/%s_" % (k[:6], k[6:8], k); em = dt.datetime.strptime(k, "%Y%m%d%H%M").replace(tzinfo=UTC); scrie(ar, d + "mg_index.js", x, url="mg_index.js", scris_pe_server=lm); scrie(ar, d + "mg_ultima.dat", b, url="mg_ultima.dat", scris_pe_server=lb); ar.noteaza(fel="emitere", cheie=k, intarziere_min=round((acum() - em).total_seconds() / 60, 1), rulari=index_mg(x).get("run")); return "noua"
 
 
-def integritate(ar, mb=300, t=None):
+def integritate(ar, mb=300, t=None, cheie="url"):
     """manifestul nu dovedeste ca fisierul mai este pe disc. La fiecare pornire: existenta si marimea tuturor; SHA-256, pe rand, pentru cel mult mb megaocteti necontrolati de 7 zile.
     Intoarce {url: intrarea buna}; un fisier disparut sau stricat este notat "defect", nu se atinge si se cere din nou, cat timp mai este pe server"""
-    t = t or acum(); f = ar.p("verificare.json"); ult = {m["url"]: m for m in ar.M if m["fel"] == "arhivat"}; stiut = {m["cale"] for m in ar.M if m["fel"] == "defect"}
+    t = t or acum(); f = ar.p("verificare.json"); ult = {m[cheie]: m for m in ar.M if m["fel"] == "arhivat"}; stiut = {m["cale"] for m in ar.M if m["fel"] == "defect"}
     try: V = json.load(open(f))
     except (OSError, ValueError): V = {}
     bune, n = {}, 0
@@ -126,7 +134,7 @@ def integritate(ar, mb=300, t=None):
             n += m["octeti"]
             if hashlib.sha256(open(p, "rb").read()).hexdigest() != m["sha256"]: er = "alt continut pe disc"
             else: V[m["cale"]] = t.isoformat()
-        if er: ar.noteaza(fel="defect", url=u, cale=m["cale"], motiv=er)
+        if er: ar.noteaza(fel="defect", url=m["url"], cale=m["cale"], motiv=er)
         else: bune[u] = m
     if n: g = f + ".tmp"; json.dump(V, open(g, "w")); os.replace(g, f)
     return bune
@@ -182,6 +190,8 @@ def ore_radar(ar, R, P=print, minute=20, ceas=time.monotonic, t=None):
         for c2 in {cod, *PRIM}:
             for q in (-2, -1): c2 == cod and tot.setdefault((c2, plus(h, q)), "istoricul episodului")      # intrarile de dinainte
             for q in range(-3, 9): ctx.setdefault((c2, plus(h, q)), "contextul episodului, -3 ... +8 h")    # adevarul radar pana la +8 h
+    for cod, h in cl:
+        if cod in PRIM and zi_martor(ora(h)): ctx.setdefault((cod, h), "zi martor, oricare ar fi vremea")
     # 3. fisierele
     lucru = {(h, i, cod) for h, i, cod in ore} | {(h, (PRIM + SEC).index(cod), cod) for (cod, h), m in ult.items() if m["stare"] == "incomplet"} | {(u[4:14], (PRIM + SEC).index(u[:3]), u[:3]) for u in defecte - are}
     for h, _, cod in sorted(lucru):
@@ -206,6 +216,26 @@ def ore_radar(ar, R, P=print, minute=20, ceas=time.monotonic, t=None):
     return st, gata
 
 
+def emiteri_pierdute(P_, t=None):
+    """emiterile :00 si :30 din ultimele 24 de ore, de la prima pastrata incoace, care nu sunt pe disc"""
+    t = t or acum(); A = {m["cheie"] for m in P_.M if m["fel"] == "emitere"}; x = t.replace(minute=t.minute // 30 * 30, second=0, microsecond=0); K = [(x - k * dt.timedelta(minutes=30)) for k in range(49)]
+    return sorted(k.strftime("%Y%m%d%H%M") for k in K if dt.timedelta(minutes=45) < t - k <= dt.timedelta(hours=24) and A and min(A) <= k.strftime("%Y%m%d%H%M") not in A)
+
+
+def stare(P_, RA, t=None):
+    """[(cod, text)] din ce este acum in manifest si pe disc, fara retea; lista goala = nimic de semnalat"""
+    L = []; O = {(m["radar"], m["ora"]): m for m in RA.M if m["fel"] == "stare"}.values()
+    for nume, ar in (("prognoze", P_), ("radar", RA)):
+        A, _, N = versiuni(ar.M); N = [m["cale"] for m in N]; lip = [m["cale"] for m in A if not os.path.isfile(ar.p(*m["cale"].split("/"))) or os.path.getsize(ar.p(*m["cale"].split("/"))) != m["octeti"]]
+        if N or lip: L.append((5, "%s: %d fisiere disparute sau stricate, nerefacute: %s" % (nume, len(N) + len(lip), ", ".join((N + lip)[:4]))))
+    d = [m for m in O if m["stare"] == "incomplet definitiv"]; i = [m for m in O if m["stare"] == "incomplet"]
+    if d: L.append((5, "radar: %d ore incomplete definitiv (fisierele nu mai sunt pe server): %s" % (len(d), ", ".join("%s %s" % (m["radar"], m["ora"]) for m in sorted(d, key=lambda m: m["ora"])[-6:]))))
+    if i: L.append((1, "radar: %d ore inca incomplete, se reiau" % len(i)))
+    e = emiteri_pierdute(P_, t)
+    if e: L.append((6, "prognoza: %d emiteri pierdute in ultimele 24 de ore: %s" % (len(e), ", ".join(k[6:8] + " " + k[8:] for k in e[-12:]))))
+    return L
+
+
 def raport(P_, RA, zi=None):
     zi = zi or acum().strftime("%Y-%m-%d"); z = zi.replace("-", ""); L = ["RAPORT PROGNOZE SI RADAR, %s (UTC), scris la %s" % (zi, iso(acum())), ""]; bun = True
     E = [m for m in P_.M if m["fel"] == "emitere"]; A = sorted(m["cheie"] for m in E if m["cheie"][:8] == z); cer = [z + "%02d%02d" % (h, k) for h in range(24) for k in (0, 30)]; cer = [k for k in cer if dt.datetime.strptime(k, "%Y%m%d%H%M").replace(tzinfo=UTC) < acum() - dt.timedelta(minutes=45) and E and k >= min(m["cheie"] for m in E)]
@@ -219,13 +249,18 @@ def raport(P_, RA, zi=None):
             x = [m for m in O if m["ora"][:8] == d and m["radar"] == cod]; n_ = collections.Counter(m["stare"] for m in x)
             if x: L.append("  %s %s: ore %d (complete %d, incomplete %d, incomplete definitiv %d); pastrate tot %d, numai reflectivitatea %d; %s; fisiere lipsa %d, scanari nemasurate %d" % (d, cod, len(x), n_["complet"], n_["incomplet"], n_["incomplet definitiv"], sum(m["mod"] == "tot" for m in x), sum(m["mod"] == "reflectivitate" for m in x), ", ".join("%s %d" % y for y in sorted(collections.Counter(m["clasa"] for m in x).items())), sum(len(m["lipsa"]) for m in x), sum(len(m["scanari_nemasurate"]) for m in x)))
     q = [m for m in O if m["lipsa"] or m["scanari_nemasurate"]]; q and L.append("  ore cu lipsuri: " + "; ".join("%s %s %s" % (m["radar"], m["ora"], ",".join(m["lipsa"][:4] + ["masurare " + y for y in m["scanari_nemasurate"][:3]])) for m in sorted(q, key=lambda m: m["ora"])[-12:]))
-    b = {m["url"] for m in RA.M if m["fel"] == "arhivat" and m["cale"] not in {x["cale"] for x in RA.M if x["fel"] == "defect"}}; q = {m["url"]: m for m in RA.M if m["fel"] == "defect"}
-    L.append("  integritate: %d fisiere in manifest, defecte gasite %d, refacute %d, pierdute %d%s" % (len({m["url"] for m in RA.M if m["fel"] == "arhivat"}), len(q), len(set(q) & b), len(set(q) - b), "; " + "; ".join("%s: %s" % (u, m["motiv"]) for u, m in list(q.items())[:5] if u not in b) if set(q) - b else ""))
+    for nume, ar in (("prognoze", P_), ("radar", RA)):
+        A_, V_, N_ = versiuni(ar.M); mo = {m["cale"]: m["motiv"] for m in ar.M if m["fel"] == "defect"}
+        try: W = json.load(open(ar.p("verificare.json")))
+        except (OSError, ValueError): W = {}
+        w = sorted(W[m["cale"]] for m in A_ if m["cale"] in W)
+        L.append("  integritate, %s: %d fisiere active, defecte nerefacute %d%s; defecte istorice, deja refacute %d; SHA-256 recitit la %d, cel mai vechi %s, ultimul %s" % (nume, len(A_), len(N_), " (" + "; ".join("%s: %s" % (m["cale"], mo[m["cale"]]) for m in N_[:5]) + ")" if N_ else "", len(V_), len(w), w[0][:16] if w else "-", w[-1][:16] if w else "-"))
     q = sum(len(m.get("fara_volum_la_sursa", [])) for m in O); q and L.append("  scanari fara volum la sursa (ANM pune o imagine, la 23:55): %d; orele lor sunt complete in rest" % q)
     n = {m["ora"][:8] for m in O}; r = sum(m["octeti"] for m in RA.M if m["fel"] == "arhivat") / max(len(n), 1); L.append("  medie %.2f GB pe zi de date; la acest ritm limita ajunge inca circa %.0f zile" % (r / 1e9, max(RA.buget - RA.folosit, 0) / r if r else 0)); v = sum(m["fel"] == "ora" for m in RA.M); v and L.append("  fise din varianta veche, reexaminate cat timp volumele sunt pe server: %d" % v)
     for nume, ar in (("prognoze", P_), ("radar", RA)):
-        F = [m for m in ar.M if m["fel"] == "arhivat"]; T = random.Random(zi).sample(F, min(20, len(F))); b = [m["cale"] for m in T if not os.path.isfile(ar.p(m["cale"])) or hashlib.sha256(open(ar.p(m["cale"]), "rb").read()).hexdigest() != m["sha256"]]; bun &= not b; L.append("Proba de citire, %s: %d fisiere, %d bune%s" % (nume, len(T), len(T) - len(b), "; STRICATE: " + ", ".join(b) if b else ""))
-    return "\n".join(L) + "\n", bun
+        F = versiuni(ar.M)[0]; T = random.Random(zi).sample(F, min(20, len(F))); b = [m["cale"] for m in T if not os.path.isfile(ar.p(m["cale"])) or hashlib.sha256(open(ar.p(m["cale"]), "rb").read()).hexdigest() != m["sha256"]]; bun &= not b; L.append("Proba de citire, %s: %d fisiere, %d bune%s" % (nume, len(T), len(T) - len(b), "; STRICATE: " + ", ".join(b) if b else ""))
+    X = stare(P_, RA) + ([] if bun else [(5, "proba de citire a gasit fisiere stricate")]); k = grav(0, *(c_ for c_, _ in X)); L += ["", "STARE: cod %d%s" % (k, "" if X else ", nimic de semnalat")] + ["  [%d] %s" % x for x in sorted(X, key=lambda x: -GRAV.index(x[0]))]
+    return "\n".join(L) + "\n", k
 
 
 def main(a=None):
@@ -238,17 +273,17 @@ def main(a=None):
             if a.jurnal: sys.stdout = sys.stderr = open(PR.p("rapoarte", "jurnal_%s.txt" % acum().strftime("%Y%m")), "a", encoding="utf-8", buffering=1)
             print("---", iso(acum()), a.radacina, flush=True); cod = 0
             if a.verifica:
-                for ar in (PR, RA): n, b, s = c.verifica(ar); print("%s: %d fisiere, %d bune, %d stricate sau lipsa, %d straine" % (ar.d, n, n - len(b), len(b), len(s))); cod |= bool(b)
+                for ar in (PR, RA): n, b, s = c.verifica(ar); print("%s: %d fisiere, %d bune, %d stricate sau lipsa, %d straine" % (ar.d, n, n - len(b), len(b), len(s))); cod = grav(cod, 5 if b else 0)
                 n = b = 0
-                for m in RA.M:
-                    if m["fel"] == "arhivat" and not m.get("imagine"):
+                for m in versiuni(RA.M)[0]:
+                    if not m.get("imagine"):
                         n += 1; q = re.fullmatch(r"[A-Z]{3}_(\d{12})\d{4}(\w+)\.hdf", m["url"])
                         try: volum(open(RA.p(m["cale"]), "rb").read(), q[2], q[1])
                         except (Nevalid, OSError) as e: b += 1; print("  NEVALID:", m["cale"], e)
-                print("Radar, marimea si momentul din fisier: %d citite, %d nepotrivite" % (n, b)); cod |= bool(b)
-                return int(cod)
+                print("Radar, marimea si momentul din fisier: %d citite, %d nepotrivite" % (n, b)); cod = grav(cod, 5 if b else 0, *(k for k, _ in stare(PR, RA)))
+                print("Cod:", cod); return cod
             if not a.raport:
-                rez = {}
+                rez = {}; integritate(PR, cheie="cale")
                 def radar():
                     try: st, gata = ore_radar(RA, c.Retea(pauza=.05), minute=a.minute); rez.update(text="Ore de radar: " + (", ".join("%s %d" % x for x in sorted(st.items())) or "nimic nou"), cod=int(not gata))
                     except (ConnectionError, urllib.error.URLError) as e: rez.update(text="Radar: serverul ANM nu raspunde (%s)" % str(e)[:100], cod=3)
@@ -262,8 +297,8 @@ def main(a=None):
                     if s != s0: print("Prognoza operationala:", s, flush=True); s0 = s
                     f.join(300)
                     if not f.is_alive() or time.monotonic() > lim: break
-                print(rez.get("text", "Radar: nu a terminat la timp; reia la pornirea urmatoare")); cod = cod or rez.get("cod", 1); RA = c.Arhiva(dr, buget_radar(acum()), a.liber_gb * 1e9)
-            t, bun = raport(PR, RA); f = PR.p("rapoarte", "RAPORT_RADAR_%s.txt" % acum().strftime("%Y%m%d")); open(f, "w", encoding="utf-8").write(t); a.raport and print(t); cod = cod or int(not bun); print("Raport:", f, "| Cod:", cod); return cod
+                print(rez.get("text", "Radar: nu a terminat la timp; reia la pornirea urmatoare")); cod = grav(cod, rez.get("cod", 1)); RA = c.Arhiva(dr, buget_radar(acum()), a.liber_gb * 1e9)
+            t, bun = raport(PR, RA); f = PR.p("rapoarte", "RAPORT_RADAR_%s.txt" % acum().strftime("%Y%m%d")); open(f, "w", encoding="utf-8").write(t); a.raport and print(t); cod = grav(cod, bun); print("Raport:", f, "| Cod:", cod); return cod
     except Oprire as e: print(e); return e.cod
 
 

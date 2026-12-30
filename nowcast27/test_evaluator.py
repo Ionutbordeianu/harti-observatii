@@ -26,6 +26,15 @@ class Evaluator(unittest.TestCase):
             if k % 5 < 3: O[(g.random((60, 60)) < .1)] = 2
             r = O * (g.random((60, 60)) < .3); b = np.maximum(r, O * (g.random((60, 60)) < .5)); E["bun"].adauga(z, z, 120, O, {"ref": r, "nou": b}, D); E["tace"].adauga(z, z, 120, O, {"ref": r, "nou": np.where(O > 0, np.nan, 0)}, D)
         J = {k: e.dovada.judeca(E[k].fa_set(120, "toate", "nou", .5, zile), zile, c, cr)[0] for k in E}; s.assertEqual(J, {"bun": "ADMIS", "tace": "NECONCLUDENT"}); d, lo, hi, m = E["bun"].interval("FSS", 120, "toate", "nou", .5, zile, c, 5); s.assertTrue(0 < lo < d < hi); s.assertEqual(m, 16)
+    def test_sistemul_combinat(s):
+        """reauditul 8223879833: extrapolarea lipsește în jumătate de câmp; alarma candidatului de acolo se numără, iar ploaia fără nicio emisie este ratată"""
+        n = np.nan; O = Z(); O[0, 0] = O[59, 0] = O[59, 1] = 5; r = Z(); r[30:] = n; F = np.full((60, 60), n); F[59, 0] = 5; F[40, 40] = 5; E = e.Evaluare("ref", praguri=(2.,)); E.adauga("a", "z", 60, O, {"ref": r, "nou": F}, D)
+        x = lambda v: E.C[60, "toate", v, 2.]["z"].tolist(); s.assertEqual(x("ref"), [0, 3, 0, 3597, 2, 1798]); s.assertEqual(x("nou"), [1, 2, 1, 3596, 1, 1797]); s.assertEqual(E.S[60, "toate", "nou", 2.]["z"].tolist(), [0, 1, 0, 1799], "vechea socoteală nu vedea alarma")
+        E = e.Evaluare("ref", praguri=(2.,)); E.adauga("a", "z", 60, O, {"ref": None, "nou": None}, D); s.assertEqual(E.C[60, "toate", "nou", 2.]["z"].tolist(), [0, 3, 0, 3597, 3, 3597], "nicio prognoză: toată ploaia este ratată"); O[5] = n; E = e.Evaluare("ref", praguri=(2.,)); E.adauga("a", "z", 60, O, {"ref": r, "nou": r}, D); s.assertEqual(E.C[60, "toate", "nou", 2.]["z"][:4].sum(), 3540)
+    def test_poarta_locala(s):
+        """câștigul din țară nu compensează o alarmă în plus la Galați, la niciun prag"""
+        import banc_0_3 as b; T = {"lag": [[10, 90, 50, 900]] * 3, "v": [[40, 60, 20, 930]] * 3}; f = lambda *x: [np.array(q, float) for q in x]; T = {k: f(*v) for k, v in T.items()}; bun = {"lag": f(*[[5, 5, 5, 85]] * 3), "v": f(*[[6, 4, 5, 85]] * 3)}; rau = {"lag": bun["lag"], "v": f([6, 4, 5, 85], [6, 4, 5, 85], [6, 4, 6, 84])}
+        s.assertEqual([b.alege(T, ["v"]), b.alege(T, ["v"], [bun]), b.alege(T, ["v"], [bun, rau])], ["v", "v", "lag"])
     def test_strat_pe_pixel(s): O = Z(); O[5, 5] = O[50, 50] = 3; m = np.zeros_like(D); m[:20] = True; E = e.Evaluare("x"); E.adauga("a", "z", 120, O, {"x": O}, D, pixeli={"fără ecou": m}); s.assertEqual(E.total(120, "fără ecou", "x", 2.).tolist(), [1, 0, 0, 1199]); s.assertEqual(E.total(120, "toate", "x", 2.)[0], 2)
     def test_fss(s):
         O, F = Z(), Z(); O[20:30, 20:30] = 1; F[20:30, 22:32] = 1; x = [1 - a / b for a, b in (e.fss(F, O, D, .5, n) for n in (1, 5, 11, 21))]; s.assertAlmostEqual(x[0], .8); s.assertEqual(x, sorted(x)); s.assertEqual(e.fss(O, O, D, .5, 5)[0], 0)

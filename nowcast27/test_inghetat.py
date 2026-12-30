@@ -20,6 +20,19 @@ class T(unittest.TestCase):
         s.assertEqual(s.n, 1)
     def test_concurenta(s): zz = [s.Z() for _ in range(8)]; o = []; t = [threading.Thread(target=lambda z=z: o.append(z.urlopen("http://x/a").read())) for z in zz]; [x.start() for x in t]; [x.join() for x in t]; s.assertEqual((set(o), s.n), ({b"versiunea 1"}, 1))
     def test_lista(s): s.assertEqual(s.Z().lista(lambda: {"BAR": {"1": "2"}}), s.Z().lista(lambda: 1 / 0))
+    def test_dat_stricat(s):
+        """reauditul 8223879833: fișierul înghețat modificat pe disc nu se mai întoarce în tăcere, iar stările erorilor sunt distincte"""
+        a = s.Z(); a.urlopen("http://x/a"); p = [os.path.join(s.d, "202612300900", f) for f in os.listdir(os.path.join(s.d, "202612300900")) if f.endswith(".dat")][0]; b = s.Z(); b.urlopen("http://x/a"); s.assertEqual(set(b.stari.values()), {"bine"})
+        for x in (b"versiunea 9", b"vers"):
+            open(p, "wb").write(x); b = s.Z()
+            with s.assertRaises(g.Stricat): b.urlopen("http://x/a")
+            s.assertEqual(list(b.stari.values()), ["stricat"])
+        def f404(r, data=None, timeout=0): raise urllib.error.HTTPError(r, 404, "", None, None)
+        def cade(r, data=None, timeout=0): raise OSError("rupt")
+        for f, u, e in ((f404, "http://x/b", "http"), (cade, "http://x/c", "rețea")):
+            c = s.Z(f)
+            with s.assertRaises(urllib.error.URLError): c.urlopen(u)
+            s.assertEqual(list(c.stari.values()), [e])
 class Ora(unittest.TestCase):
     """câmpul termenului L = intervalul modelului care conține L; adevărul = 12 cadre de 5 minute. Rampă și impuls la capătul orei"""
     def test_rampa_si_impuls(s):
@@ -38,7 +51,7 @@ class Ora(unittest.TestCase):
             for t0, h, asteptat in ((3, 240, 7.), (3, 300, 8.), (3.5, 240, 7.5), (3.5, 480, 11.5)): t = b + dt.timedelta(hours=t0); s.assertAlmostEqual(float(an.cumul_ora(lambda L: rg.sm_rate(k, t + dt.timedelta(minutes=L)), h)[0, 0]), asteptat)
         finally: rg._SMR.pop(k)
     def test_intrari(s):
-        import ablatie_nwp as an; R = {"necitite": [], "cadre": {"BAR": "1"}}; a = {"intrari": {"u": ["1"], "v": ["2"], "x/BAR_1ZDR.hdf": ["9"]}, "radar": R}; b = {"intrari": {"u": ["1"], "v": ["2"]}, "radar": R}; f = an.aceleasi_intrari; x = f(a, b); s.assertTrue(x["valid"]); s.assertEqual((x["comune"], x["intentionate"]), (2, 1)); s.assertIsNone(f({}, a))
+        import ablatie_nwp as an; R = {"necitite": [], "cadre": {"BAR": "1"}, "sha": {"BAR_1dBZ|d": "7"}}; a = {"intrari": {"u": ["1"], "v": ["2"], "x/BAR_1ZDR.hdf": ["9"]}, "radar": R}; b = {"intrari": {"u": ["1"], "v": ["2"]}, "radar": R}; f = an.aceleasi_intrari; x = f(a, b); s.assertTrue(x["valid"]); s.assertEqual((x["comune"], x["intentionate"]), (2, 1)); s.assertIsNone(f({}, a))
         I = lambda q, **k: {"intrari": {**q["intrari"], **k}, "radar": R}
-        for p, q in ((I(a, v=["3"]), b), (I(a, w=["3"]), b), (a, I(b, w=["3"])), (a, {**b, "radar": {**R, "necitite": ["1BAR"]}}), (a, {**b, "radar": {**R, "cadre": {"BAR": "2"}}}), (b, a), ({"intrari": {}, "radar": R}, {"intrari": {}, "radar": R})): s.assertFalse(f(p, q)["valid"])
+        for p, q in ((I(a, v=["3"]), b), (I(a, w=["3"]), b), (a, I(b, w=["3"])), (a, {**b, "radar": {**R, "necitite": ["1BAR"]}}), (a, {**b, "radar": {**R, "cadre": {"BAR": "2"}}}), (b, a), (a, {**b, "radar": {**R, "sha": {"BAR_1dBZ|d": "8"}}}), (a, {**b, "radar": {**R, "sha": {}}}), (a, {**b, "stari_intrari": {"q": "stricat"}}), ({"intrari": {}, "radar": R}, {"intrari": {}, "radar": R})): s.assertFalse(f(p, q)["valid"])
 if __name__ == "__main__": unittest.main()
