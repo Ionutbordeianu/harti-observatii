@@ -1,4 +1,4 @@
-name: 'NOWCAST 2027, rejudecarea ablației cu validatorul nou, fără repornire, lotul înghețat, prima parte (doar citește)'
+name: 'NOWCAST 2027, rejudecarea ablației cu validatorul nou, fără repornire, lotul înghețat, prima parte, cu volumele polarimetrice (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]

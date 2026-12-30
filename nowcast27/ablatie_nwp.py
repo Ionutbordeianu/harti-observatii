@@ -159,7 +159,7 @@ def judeca(dos, sfarsit):
     S("cadre de adevăr acum", len(Y), "%.0f s" % (time.time() - t9)); st = {k: json.loads(str(z["stare"])) for k, z in N.items()}; I = {m: aceleasi_intrari(st["A", m], st["B", m]) for m in E}; PJ = [[(m, I.get(m)) for m in sorted(v)] for v in JOB.values()]; pas = {(TM(b) - TM(a)).seconds // 60 for q in PJ for (a, _), (b, _) in zip(q, q[1:])}; ist = lant(PJ, pas=min(pas) if pas else 120, spin=int(os.environ.get("INCALZIRE_MIN", "180"))); bun = [m for m in E if ist.get(m, "x") is None]; S("ISTORIC COMUN: validate", len(bun), "din", len(ist), "| motive:", {m: x for m, x in sorted(ist.items()) if x})
     if os.environ.get("DIAGNOSTIC") and not bun: bun = [m for m in E if I[m] and (ist.get(m) is None or ist[m].startswith("istoric scurt"))]; S("DIAGNOSTIC: intră și emiterile cu istoric scurt; NU este validare", len(bun))
     rec = [m for m in E if all((st[v, m].get("radar") or {}).get("receptie") for v in "AB")]; S("ora recepției volumelor radar: păstrată la", len(rec), "emiteri din", len(E), "" if len(rec) == len(E) else "| la celelalte, tăierea de mai jos este NUMAI a intrărilor de model; validarea cauzală completă nu se poate susține"); veche = all(x is None for x in I.values())
-    S("INTRĂRI: emiteri validate", len(bun), "din", len(E), "| volume polarimetrice citite numai de A:", sorted({x["intentionate"] for x in I.values() if x}))
+    S("INTRĂRI: emiteri validate", len(bun), "din", len(E), "| volume polarimetrice citite numai de A:", sorted({x.get("volume_polarimetrice_A", 0) for x in I.values() if x}))
     for m, x in I.items():
         if x and not x["valid"]: S("   EXCLUSĂ", m, {k: (v[:4] if isinstance(v, list) else v) for k, v in x.items()})
     if not veche:

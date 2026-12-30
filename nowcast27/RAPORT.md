@@ -520,3 +520,53 @@ Programul raportează acum și CIN, interpolează între ore și este comparat c
 ### 18.7 Evaluatorul
 
 Adevărul pierdut prin emiteri excluse se numără de acum pe domeniu, termen și prag. În runda 5 au fost excluse la +120: 1 emitere din 546 pe iulie–august și 15 din 672 pe mai–iunie, în fiecare dintre cele trei domenii. Masa de ploaie pierdută nu s-a păstrat în acele rezultate. Zilele complet uscate se tipăresc cu 0→0. Intervalul relativ al alarmelor este nedefinit când referința reeșantionată are zero.
+
+## 19. Răspuns la reauditul 8230396098 (30.12.2026, noaptea)
+
+### 19.1 Corecții
+
+- **B47-6b.** Istoricul se judecă pe grila așteptată a fiecărui proces, nu pe emiterile rămase. O emitere absentă, fără pereche sau cu orice neconcordanță le compromite pe **toate** cele de după ea din același proces: profilul vertical se adună recursiv, deci trei ore nu ajung ca să fie uitată. Un proces nou pornește curat. Sub 3 ore de istoric comun: „istoric scurt”, numai diagnostic. Încălzirea este de acum 3 ore, dar numai pentru loturi viitoare. Teste la 30, 180 și 185 de minute, plus cazul auditorului (`radar.cadre` diferite).
+- **B47-8b.** Ancora de 05:00 UTC vine din data fișierului. Un cadru din altă zi este eroare. Toate cele 13 zile de calibrare au primul cadru. Celelalte zile: se verifică la închiderea inventarului; primele 16 au 301 cadre din 301. Lipsurile găsite până acum sunt interioare (25.08, 09:00), deci nu mută emiterile. Inventarul în curs nu se repornește.
+- **B47-7b.** Un fișier se reface numai cu aceiași octeți (SHA-256). Dacă serverul republică aceeași cheie cu alt conținut, perechea nouă se păstrează întreagă, ca revizie separată, cu identificator comun, cele două SHA și momentul capturii. Originalul rămâne neatins și nerecuperabil.
+- **B47-7c.** Codul 0 cere o pereche întreagă pe disc și un volum radar recitit. O oră triată fără fișier de păstrat nu mai este dovadă. Rezumatul dă ultima captură, vechimea și SHA. SHA-256 se recitește la ultimele 48 de emiteri; la cele vechi, mărimea la fiecare pornire și SHA pe rând.
+- **Plafonul modelelor noi** se verifică și pe octeții primiți. Răspuns fără mărime, trunchiat sau prea mare: refuz controlat, fără fișiere temporare rămase.
+- **B47-9b.** Se tipăresc ambele sensuri, separat pentru medie → mediană și pentru numărul minim de pixeli, plus sfârșitul observării și produsul întreg. Pragul de 6 nu se schimbă. Cifrele noi pe lot nu sunt încă rulate.
+- Windows, 52813962473: 31 + 20 teste. **D reală: tot neverificată.**
+
+Corecție la 18.4: ipoteza golurilor este **neconfirmată de acest test**, care judecă numai pixeli comuni. Nu este infirmată în general.
+
+### 19.2 CAPE și CIN (52798470957)
+
+|Model|Treceri|Puncte cu CAPE ≥ 100 în vreo variantă, ajustabile|Semnul CAPE depinde de distribuție|Semnul CIN depinde de distribuție|
+|---|---|---|---|---|
+|ECMWF 0,25°|23|599|85 %|29 %|
+|ALADIN 2,3 km|11|262|86 %|40 %|
+
+Cu incertitudinea satelitului inclusă, semnul CAPE este nesigur în toate punctele. Abaterea satelit − model (2,5–3,3 kg/m²) este mai mică decât incertitudinea satelitului (3,8 kg/m²). „Depinde” înseamnă aici că o distribuție schimbă clar CAPE, iar alta nu îl schimbă sau îl schimbă invers.
+
+**Verdict: NECONCLUDENT**, fără aport dovedit. Ajustarea CAPE cu TCWV nu intră în CI-4 C pe acest lot. TCWV poate rămâne predictor simplu, de testat. 12 treceri ALADIN au eșuat (puncte în afara domeniului sau timp depășit); completarea lor, 52815323058, este în curs.
+
+### 19.3 Ablația
+
+- Lotul vechi, 52619240056, rejudecat (52818281769): 0 emiteri validate din 39. Nu are intrări înghețate și nici proveniență radar. Rămâne diagnostic.
+- Lotul înghețat, prima parte (52829161399): 2 emiteri din 3 trec de validare; prima are numai 60 de minute de istoric. Ora recepției volumelor radar nu s-a păstrat, deci validarea cauzală completă nu se poate susține pe acest lot. Termenul nominal +180 min are efectiv 158 de minute de la prognoza gata. Lotul durează până în jurul datei de 4 ianuarie; sub 5 zile nu se dă niciun scor.
+- Fidelitatea față de fișierul publicat: peste 99 % pixeli identici, dar cantitatea diferă de la 0,65 la 1,18. Vremea este aproape uscată.
+
+### 19.4 Comparația vizuală (52814596029, 52798633841 pentru inventar)
+
+Pagina: `nowcast27/pagina_31_12/`. Vara: metoda 0–3 h refăcută și candidatul înghețat, aceleași 13 zile, aceleași emiteri. Iarna: fișierul real al portalului, 37 de emiteri, 29–30.12. Pixeli de 4 km²; unde nu există prognoză, ploaia este ratată.
+
+|Galați 100 km|+60, operațional → candidat|+120, operațional → candidat|
+|---|---|---|
+|POD ≥ 5 mm/h|0,368 → 0,456|0,229 → 0,295|
+|Alarme false ≥ 5 mm/h|46 198 → 43 352|56 877 → 55 648|
+|Structura fină (1 = radar)|1,01 → 0,47|1,08 → 0,35|
+|Percentila 99, mm/h (radar 13)|14,6 → 10,2|17,1 → 9,8|
+|Celule ≥ 2 mm/h găsite|582 → 300 din 1 395|392 → 170 din 1 434|
+|Celule false|809 → 208|1 060 → 231|
+|FSS la 42 km|0,877 → 0,865|0,718 → 0,696|
+
+- **Câștigul de POD vine împreună cu o netezire puternică.** Candidatul pierde mai mult de jumătate din celulele găsite de metoda actuală la +120 min. Aceasta nu se vedea în scorurile pe pixeli.
+- Galați 60 km, ≥ 5 mm/h: alarme false +5 % la +120, +8 % la +180. NEADMIS, neschimbat.
+- **Inițierea fără ecou:** în România, 0 din 50 de celule la +60 și 0 din 35 la +120, la amândouă (≥ 2 mm/h la cel mult 10 km). La celulele de lângă o furtună existentă, +60: 8 din 38 la metoda actuală, 3 din 38 la candidat.
+- **Portalul real, iarna:** la ≥ 0,5 mm/h în România, 929 lovite, 2 561 ratate și 1 588 false la +30; de la +180 înainte, aproape nicio lovitură și de 2,9–3,8 ori mai multă cantitate decât radarul. Aproape uscat: nu se generalizează. Pentru 4–8 h nu există candidat.
