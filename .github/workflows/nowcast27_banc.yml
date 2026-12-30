@@ -1,4 +1,4 @@
-name: NOWCAST 2027, bancul 0–3 h pe vara 2026 (calibrare, doar citește)
+name: NOWCAST 2027, bancul 0–3 h, runda 3 (calibrare, doar citește)
 on:
   push:
     branches: [nowcast-2027-research]
@@ -9,7 +9,7 @@ jobs:
   banc:
     runs-on: ubuntu-latest
     timeout-minutes: 345
-    strategy: {fail-fast: false, max-parallel: 7, matrix: {z: ['2026-07-22', '2026-07-01', '2026-07-03', '2026-07-12', '2026-08-25', '2026-07-09', '2026-07-19', '2026-07-27', '2026-08-04', '2026-08-06', '2026-08-20', '2026-08-22', '2026-08-27']}}
+    strategy: {fail-fast: false, max-parallel: 9, matrix: {z: ['2026-07-22', '2026-07-01', '2026-07-03', '2026-07-12', '2026-08-25', '2026-07-09', '2026-07-19', '2026-07-27', '2026-08-04', '2026-08-06', '2026-08-20', '2026-08-22', '2026-08-27']}}
     steps:
       - uses: actions/checkout@v4
         with: {path: _proba, persist-credentials: false}
@@ -45,7 +45,7 @@ jobs:
           cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
       - run: |
           gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_${{ matrix.z }} -D d; sha256sum d/r_B_*.npz
-          cp _proba/nowcast27/{banc_0_3,evaluator}.py T/; mkdir ies; I=$PWD/ies; D=$PWD/d; cd T && python -u -W ignore banc_0_3.py ruleaza $D/r_B_${{ matrix.z }}.npz $I
+          cp _proba/nowcast27/{banc_0_3,evaluator,regim}.py T/; mkdir ies; I=$PWD/ies; D=$PWD/d; cd T && python -u -W ignore banc_0_3.py ruleaza $D/r_B_${{ matrix.z }}.npz $I
       - uses: actions/upload-artifact@v4
         with: {name: "banc_${{ matrix.z }}", path: ies, retention-days: 90}
   aduna:
