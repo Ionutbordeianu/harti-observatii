@@ -301,3 +301,59 @@ Regula simplă pe pixel nu merge. Rămân de încercat, cu alt protocol: obiecte
 **Ablația cu intrări înghețate:** prima pornire (52701751199) a căzut la un import inutil; nu a produs nicio emitere. Repornită în 30.12.2026, 11:34 UTC.
 
 **De adăugat la întrebările pentru ANM, 11 ianuarie:** la 23:55 UTC, fișierele de volum ale radarelor conțin o imagine (obiect IMAGE, 700 × 700, 500 m), nu volumul. Este intenționat? Se poate publica și volumul?
+
+## 15. Reauditul din 30.12.2026 (după `e748493`): corecții și bancul, runda 4
+
+**Colectorul (B47-7).** La fiecare pornire se verifică existența și mărimea tuturor fișierelor din manifest și, prin rotație, SHA-256. Un fișier dispărut sau stricat este notat „defect”, nu se atinge și se cere din nou cât timp este pe server. Imaginea în loc de volum este acceptată numai la 23:55; în rest este fișier nevalid și se recere. Codul 1 = mai este ceva de recuperat; 0 = totul complet. Proba Windows 52745657751: 21 + 17 teste, 235 de fișiere recitite, 0 nepotriviri. **Raportul real de pe laptop rămâne neverificat.**
+
+**Regimul (B47-5).** Folosește `qvalid`, atât pentru acoperire, cât și pentru ecouri; amândouă pe același disc euclidian. 10 teste.
+
+**Evaluatorul (B47-4).** 0 → 0 alarme nu mai apare ca „−100 %”. Domenii: cercul de 400 km, România, Galați 100 km, Galați 60 km. Până la runda 3, „România” din tabele însemna cercul de 400 km.
+
+**Ablația (B47-6).** Identitatea se verifică pe reuniunea cheilor; singura diferență permisă sunt volumele ZDR, KDP și RhoHV, citite numai de A. Emiterile nevalidate nu intră în scoruri. `cumul_ora` este verificată față de `sm_rate`, funcția neschimbată a motorului, cu emitere la fix și la jumătate. Asta arată aceeași convenție de timp; fidelitatea față de pagina publicată se măsoară pe emiteri reale, la judecată. Pornită din nou: 52744647792, cu eccodes verificat și testele rulate înainte.
+
+**Bancul, runda 4** (52744647741), aceleași 13 zile de calibrare. Candidatul principal înghețat, S-PROG numai în regim convectiv, față de extrapolarea paginii:
+
+|Loc, termen, prag|POD|CSI|Alarme false|
+|---|---|---|---|
+|România +60, 5 mm/h|0,251 → 0,288|0,146 → 0,180|−15 % [−23, −9]|
+|România +120, 2 mm/h|0,241 → 0,260|0,145 → 0,167|−16 % [−24, −8]|
+|România +120, 5 mm/h|0,135 → 0,150|0,076 → 0,090|−15 % [−25, −7]|
+|Galați 100 km +60, 5 mm/h|0,368 → 0,457 [−0,044, +0,125]|0,219 → 0,278|−6 % [−37, +8]|
+|Galați 100 km +120, 2 mm/h|0,415 → 0,474|0,250 → 0,291|−4 % [−19, +4]|
+|Galați 100 km +120, 5 mm/h|0,229 → 0,295 [−0,010, +0,086]|0,125 → 0,162|−2 % [−35, +14]|
+|Galați 100 km +180, 5 mm/h|0,169 → 0,202|0,090 → 0,107|−0 % [−33, +16]|
+
+- În România și la Galați 100 km, alarmele false nu cresc la niciun termen afișat (+30, +60, +120, +180) și niciun prag, iar CSI crește. La Galați intervalele includ creșteri, deci scăderea nu este dovedită.
+- **Galați 60 km, 5 mm/h:** alarme false +6 % la +120 și +8 % la +180. Se raportează, nu se ascunde.
+- **Obiectivul de +10 puncte de POD nu este atins:** cel mult 2,0 puncte în România și 6,6 la Galați, la +120.
+- Varianta cu distribuția extrapolării (`sprog_cdf`) crește alarmele la Galați, până la +12 %. Regula adaptivă o alege pe aceasta, fiindcă învață pe tot cercul.
+- Verificarea pe mai–iunie este în curs (52744647722). Prima pornire a fost oprită înaintea oricărui scor, ca să intre corecția de regim.
+
+## 16. CI-Guard și CAPE Sharpening: inventarul surselor
+
+Protocolul: `PROTOCOL_CI.md`, scris înaintea oricărui scor. Rularea 52743532257.
+
+|Sursa|Vara 2026|Întârziere azi, median / p95|MB pe produs|
+|---|---|---|---|
+|0683 GII|143–146 pe zi|7,2 / 8,2 min|13|
+|0681 CTTH|143–146|9,0 / 10,6|82|
+|0678 mască de nori|143–146|7,3 / 8,2|6|
+|0680 tip de nor|143–146|7,5 / 8,4|20|
+|0684 OCA|142–146|8,9 / 9,9|193|
+|0687 și 0691 LI|137–146|0,8 / 0,9|0,3 și 0,1|
+|0662 FCI L1c|141–144|4,8 / 5,7|854|
+|1121 TCWV Sentinel-3|treceri în toate cele 92 de zile, 215 fișiere|2,1 h (până la 24,6 h)|circa 360|
+
+Disponibilitatea pe vară este dintr-un eșantion de o zi din 4. Trecerile Sentinel-3 sunt între 07 și 09 UTC și se publică în jur de 10–11:30 UTC: pot ajuta numai de la prânz. TCWV este o valoare pe zi, nu o urmărire.
+
+- **ECMWF 0,25°** (oglinda AWS) are toate rulările verii, cu temperatură, umezeală, vânt și înălțimi pe niveluri și MUCAPE, la pas de 3 ore. Publicat acolo la 6,5–7,6 ore după rulare. **Nu este ECMWF 9 km** și se etichetează ca atare. Corectez secțiunea 13: câmpuri de model arhivate pentru vara 2026 există, dar numai la 0,25°.
+- **Modelele ANM:** în fișierele citite pe 28–29.12, niciunul nu are CAPE sau CIN. ALARO-4 are patru niveluri; COSMO are viteza verticală la patru niveluri.
+- **ICON-IL:** după ECMWF Newsletter (2022), 2,5 km, domeniul 4–45,5° E, 25,5–53° N, două rulări pe zi, condiții din IFS și precipitații OPERA asimilate prin latent heat nudging din noiembrie 2021. Dependent deci și de ECMWF, și de OPERA. Accesul nu este confirmat. Instrumentul de primă citire este gata: `fidelitate_grib.py`, 7 teste.
+- **CAPE Sharpening (Carbajal Henken și colab.):** patru zile din Germania și împrejurimi, profiluri ERA5, o singură rescalare a umezelii după diferența TCWV, aceeași formă a profilului. Autorii spun că distribuția pe verticală nu se corectează și că cerul trebuie să fie senin. ERA5 nu este prognoză operațională. Este o metodă promițătoare pe studii de caz, nu o dovadă pentru Galați.
+- **MTG TCWV 0,9 µm (El Kassar și colab., AMT 2026):** numai ziua și cu cer senin; verificarea pe FCI este preliminară.
+- **Autentificarea EUMETSAT:** API v1, cel cu cheie și secret, se oprește la sfârșitul lunii ianuarie 2027. V2 cere contul de utilizator. Privește sondele de cercetare și fluxul manual de verificare din `main`; paginile portalului folosesc WMS public.
+
+În curs: decodarea TCWV și profilurile (52745503836), nașterile de celule pe cele 13 zile (52750294265). Până la rezultatul lor, verdictul etapei 1 este **neconcludent**.
+
+**Stocare pe D, estimare numai pentru decupajul de 400 km**, de măsurat înainte de orice descărcare mare: se propune GII, mască, tip, CTTH și LI, decupate la primire, plus TCWV; fără FCI L1c complet (circa 120 GB pe zi) și fără OCA. Bugetul satelitar rămâne 30 GB.
