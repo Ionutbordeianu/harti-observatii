@@ -53,7 +53,7 @@ def asteapta(t):
 
 
 def ruleaza(var, ies, n):
-    M = Motor(var); rg = M.rg; os.makedirs(ies, exist_ok=True); runs, im = rg.sm_runs, rg.imgw_models; nume = [m[0] for m in rg.SM_MODELS]; import imgw; Z = Inghetat(os.path.join(os.path.dirname(os.path.abspath(ies)), "inghetat")); U.urlopen = Z.urlopen; imgw.urlopen = Z.urlopen; rg.sm_cleanup = lambda k: None; assert "ALARO" in nume; urm = None
+    M = Motor(var); rg = M.rg; os.makedirs(ies, exist_ok=True); runs, im = rg.sm_runs, rg.imgw_models; nume = [m[0] for m in rg.SM_MODELS]; Z = Inghetat(os.path.join(os.path.dirname(os.path.abspath(ies)), "inghetat")); U.urlopen = Z.urlopen; rg.sm_cleanup = lambda k: None; assert "ALARO" in nume; urm = None
     for t in [dt.datetime.fromisoformat(x) for x in n.split(",")]:
         asteapta(t + dt.timedelta(minutes=16)); Z.emitere(K(t)); L = Z.lista(M.lista); M.necitite = []; F = {}; urm = urm or t - H1; t9 = time.time()
         while urm <= t: q = M.cadru(urm, L); q is None or F.__setitem__("cadru_" + K(urm), u16(q)); urm += D5
