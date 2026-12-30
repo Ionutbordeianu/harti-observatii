@@ -200,7 +200,42 @@ Rularea 52618397075, `ablatie_radar.py`. A = dBZ, V, ZDR, KDP, RhoHV; B = dBZ ș
 
 22.07.2026 (52619794152): 4 207 volume, 301 cadre din 301, 7 radare la fiecare cadru. Totalul 06–06 UTC față de 157 de pluviometre: raport 1,15, corelație 0,79. La 100 km de Galați, 14 stații: raport 1,28, corelație −0,06: cantitatea totală este apropiată, dar așezarea ei între stații nu este prinsă. B și C dau aceleași totaluri. Adaptările sunt scrise în `vara_referinta.py`.
 
-## 11. Ce urmează
+## 11. Vara 2026: cele 13 zile și prima rundă a bancului 0–3 h (numai calibrare)
+
+Rularea 52626452141. Radarul: 301 cadre din 301 în 12 zile, 300 în 25.08.
+
+**Radarul aproximativ supraestimează ploaia.** Raportul radar / pluviometre în România, în zilele cu ploaie: 1,15–2,45 (22.08, cu 0,16 mm în medie: 8,1); corelație 0,79–0,95. În cele cinci zile de la Galați:
+
+|Ziua|Pluviometre, mm|Radar, mm|Raport|Corelație|
+|---|---|---|---|---|
+|01.07|3,40|7,81|2,30|1,00|
+|03.07|9,71|22,67|2,34|0,96|
+|12.07|4,27|8,27|1,94|0,87|
+|22.07|27,44|35,03|1,28|−0,06|
+|25.08|2,19|7,70|3,52|0,98|
+
+12–14 stații pe zi. Posibile cauze, nedemonstrate: ecouri neploioase necurățate fără polarimetrie, grindină, evaporare sub nor. Deci pragurile în mm/h nu se pot muta de aici în producție.
+
+**Prognoza 0–3 h**, 443 de emiteri convective și 89 slabe; adevărul este același radar B. Extrapolarea paginii față de S-PROG-ul care există deja în motor, România:
+
+|Termen, prag|Extrapolare: POD / CSI / alarme false|S-PROG: POD / CSI / alarme false|
+|---|---|---|
+|+60, 0,5 mm/h|0,561 / 0,400 / 971 958|0,584 / 0,437 / 808 701 (−17 %)|
+|+60, 5 mm/h|0,303 / 0,182 / 423 398|0,339 / 0,216 / 367 360 (−13 %)|
+|+120, 0,5 mm/h|0,380 / 0,250 / 1 249 781|0,411 / 0,284 / 1 072 310 (−14 %)|
+|+120, 5 mm/h|0,163 / 0,094 / 465 582|0,176 / 0,107 / 416 240 (−11 %)|
+
+La Galați semnul este același: la +60 și 5 mm/h, POD 0,371 → 0,462, alarme false −5 %.
+
+- **S-PROG este primul candidat:** prinde mai mult și greșește mai puțin. Nu este încă o dovadă: fără intervale, zile alese pentru calibrare, adevăr aproximativ. Câștigul de POD este mic, 1–4 puncte în România.
+- **ANVIL** prinde mai mult la 5 mm/h (0,365 la +60), dar cu mai multe alarme false: singur, nu îndeplinește condiția.
+- **STEPS, media membrilor:** alarme false de peste 3 ori la 0,5 mm/h. Respins în această formă.
+- **LINDA nu a rulat** (lipsea o bibliotecă). Cifrele ei din rularea 52626452141, ca și cele ale S-PROG la +150 și +180, vin numai din emiterile fără deplasare și **nu se folosesc**.
+- **Celule noi, fără ecou la 20 km la emitere:** la +30 min toate prind sub 3 %, în afară de STEPS (7 %, cu alarme false foarte multe). Extrapolarea nu rezolvă inițierea; aici trebuie altă sursă (satelit MTG, modele).
+
+A doua rundă compară pereche, cu intervale pe zile și cu cele cinci zile de la Galați separat, și adaugă S-PROG până la +180, LINDA, mediana STEPS și un hibrid S-PROG + ANVIL. Hibridul a fost gândit după prima rundă, pe aceleași zile: se poate judeca numai prospectiv.
+
+## 12. Ce urmează
 
 1. Referința **aproximativă** pe vara 2026, numai din DBZH și VRADH (secțiunea 8), pe episoadele alese. Întâi se măsoară cât se pierde: motorul actual, pe volume de azi, cu și fără dublă polarizare.
 2. ANM față de OPERA și de pluviometre, pe aceleași episoade.
