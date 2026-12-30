@@ -41,6 +41,12 @@ class Srv(http.server.BaseHTTPRequestHandler):
         s.da(200, b, **h)
 
 
+def marime(f):
+    """fisierele din temp pot disparea intre listare si masurare: cel disparut nu are marime"""
+    try: return os.path.getsize(f)
+    except OSError: return 0
+
+
 class Colector(unittest.TestCase):
     def setUp(s):
         t = tempfile.TemporaryDirectory(); s.addCleanup(t.cleanup); s.t = t.name; s.d = os.path.join(t.name, "Arhiva ANM"); s.s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Srv); s.s.F, s.s.cereri, s.s.strica = {}, [], None; threading.Thread(target=s.s.serve_forever, daemon=True).start(); s.addCleanup(s.s.server_close); s.addCleanup(s.s.shutdown)
@@ -134,7 +140,7 @@ class Colector(unittest.TestCase):
                 except OSError: pass
                 return True
         s.s.strica = incet; P = subprocess.Popen(s.proces("--liber-gb", "0.001"), env=E, stdout=subprocess.PIPE, stderr=subprocess.STDOUT); t = time.time(); T = os.path.join(s.d, "temp")
-        while time.time() - t < 60 and not (os.path.isdir(T) and any(os.path.getsize(os.path.join(T, f)) > 1e6 for f in os.listdir(T))): time.sleep(.1)
+        while time.time() - t < 60 and not (os.path.isdir(T) and any(marime(os.path.join(T, f)) > 1e6 for f in os.listdir(T))): time.sleep(.1)
         r = subprocess.run(s.proces("--liber-gb", "0.001"), env=E, capture_output=True, text=True); s.assertEqual(r.returncode, 7, r.stdout + r.stderr); P.kill(); P.communicate(); r = subprocess.run(s.proces("--liber-gb", "0.001"), env=E, capture_output=True, text=True); s.assertIn(r.returncode, (0, 1), r.stdout + r.stderr); a = s.ar(); s.assertEqual(sum(m["fel"] == "arhivat" and m["sha256"] == hashlib.sha256(b).hexdigest() for m in a.M), 1); s.assertFalse(c.verifica(a)[1]); s.assertTrue([f for f in s.fisiere() if f.startswith("rapoarte/RAPORT_")])
     def test_praguri(s): self = subprocess.run(s.proces("--liber-gb", "20"), env={k: v for k, v in os.environ.items() if k != "COLECTOR_PROBA"}, capture_output=True, text=True); s.assertEqual(self.returncode, 2); s.assertFalse(os.path.exists(s.d))
 
