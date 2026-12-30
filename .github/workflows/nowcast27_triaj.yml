@@ -1,4 +1,4 @@
-name: NOWCAST 2027, volumele refuzate la triajul radar (doar citește)
+name: NOWCAST 2027, volumele de la 23.55 (doar citește)
 on:
   push:
     branches: [nowcast-2027-research]

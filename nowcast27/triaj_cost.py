@@ -1,15 +1,12 @@
-"""B47-7: volumele de reflectivitate pe care validarea le refuză, pe ultimele zile de pe server: ce au, dacă se repară la recitire, și cât ține o scanare (rețea, decodare). Doar citește."""
-import collections, re, sys, time
+"""B47-7: ce lipsește din volumele de la 23:55, refuzate la toate radarele, față de cele de la 23:50. Doar citește."""
+import io, re, sys
+import h5py
 sys.path.insert(0, "colector-anm"); import colector_anm as c, colector_radar as r
-S = lambda *a: print("TC|", *a, flush=True); R = c.Retea(pauza=0); A = collections.defaultdict(list)
-for cod in r.PRIM + r.SEC:
-    L = [n for n, _ in R.lista(r.RADAR + cod + "/") if n.endswith("dBZ.hdf")]; rau = []; tr = td = 0; n = 0
-    for x in L[::1] if cod == "BAR" else L[:60]:
-        k = re.fullmatch(cod + r"_(\d{12})\d{4}dBZ\.hdf", x)[1]; t = time.time()
-        try: b, lm = r.ia(R, r.RADAR + cod + "/" + x)
-        except Exception as e: rau.append((x, "neadus " + repr(e)[:80])); continue
-        u = time.time(); tr += u - t; n += 1
-        try: r.volum(b, "dBZ", k)
-        except c.Nevalid as e: rau.append((x, len(b), str(e), lm, b[:8]))
-        td += time.time() - u
-    S(cod, "citite", n, "| pe scanare: rețea %.2f s, decodare %.2f s" % (tr / n, td / n), "| refuzate", len(rau), rau[:8])
+S = lambda *a: print("TC|", *a, flush=True); R = c.Retea(pauza=0); s = lambda v: v.decode() if isinstance(v, bytes) else str(v)
+for cod in ("BAR", "BUC"):
+    L = [n for n, _ in R.lista(r.RADAR + cod + "/")]; z = sorted(n[4:12] for n in L if n.endswith("2355" + n[16:]) )[-1]
+    for hm in ("2350", "2355"):
+        for x in [n for n in L if n.startswith(cod + "_" + z + hm)]:
+            b, _ = r.ia(R, r.RADAR + cod + "/" + x)
+            with h5py.File(io.BytesIO(b), "r") as f:
+                a = {}; f.visititems(lambda n, o: a.__setitem__(n, sorted(o.attrs))); d = [k for k in f if k.startswith("dataset")]; S(x, len(b), "rădăcina", sorted(f), "| elevații", len(d), "| what", {k: s(v) for k, v in f["what"].attrs.items()} if "what" in f else None, "| where", dict(f["where"].attrs) if "where" in f else None, "| dataset1:", {k: v for k, v in a.items() if k.startswith("dataset1/") or k == "dataset1"} if "KDP" in x or "dBZ" in x else "", "| forma", f["dataset1/data1/data"].shape if "dataset1/data1/data" in f else None, "| quantity", [s(f[k + "/data1/what"].attrs.get("quantity", "-")) for k in d if k + "/data1/what" in f][:2])
