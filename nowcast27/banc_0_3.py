@@ -16,7 +16,7 @@ def d2(a): H, W = a.shape[0] // 2 * 2, a.shape[1] // 2 * 2; return a[:H, :W].res
 
 
 def ruleaza(f, ies):
-    import warnings; warnings.simplefilter("ignore"); import radar_galati as rg; from evaluator import Evaluare; from regim import REGIM, Regim; from initiere import tara; from romania_contur import INELE
+    import warnings; warnings.simplefilter("ignore"); import radar_galati as rg; from evaluator import Evaluare; from regim import REGIM, Regim; from initiere import ancora, tara; from romania_contur import INELE
     from pysteps.nowcasts import anvil, linda, steps; from pysteps.postprocessing.probmatching import nonparam_match_empirical_cdf as cdf
     q = np.load(f); KM = {str(k): n for n, k in enumerate(q["cadre"])}; R, C, Q, Z = (q[k] for k in ("rate", "cls", "qv", "z")); P = rg.PSL; sh = R.shape[1:]; de = lambda a: np.where(a == 65535, np.nan, a / 100.).astype(np.float32); y0, x0 = P[0].start or 0, P[1].start or 0
     def plin(a, gol=np.nan): x = np.full((rg.GH, rg.GW), gol, np.float32); x[P] = a; return x
@@ -25,7 +25,7 @@ def ruleaza(f, ies):
         if m not in KM: return None
         n = KM[m]; r = de(R[n]); return plin(r if not kind else np.where(np.isfinite(r), np.where((C[n] >= 3) & np.isfinite(zv(n)), zv(n), rg.NC_ZZERO), np.nan))
     rg.NC_STEPS = 36; rg.load_comp = load_comp; la, lo = d2(rg.GLAT[P]), d2(rg.GLON[P]); ro = d2(rg.INSIDE.astype(np.float32)) == 1; gkm = np.hypot((la - 45.43) * 110.57, (lo - 28.05) * 78.2); tara = d2(tara(rg.GLAT[P], rg.GLON[P], INELE).astype(np.float32)) >= .5; DOM = {"400 km": ro, "Romania": ro & tara, "Galati": ro & (gkm <= 100), "Galati 60 km": ro & (gkm <= 60)}; sus = rg.GLAT[1, 0] > rg.GLAT[0, 0]
-    E = {(d, v): Evaluare("lag", praguri=PR, scari=(5,)) for d in DOM for v in CAND}; E.update({(d + " ore fixe", v): Evaluare("lag", praguri=PR, scari=(5,)) for d in DOM for v in CAND + LIN if LIN}); z0 = dt.datetime.strptime(min(KM), "%Y%m%d%H%M").replace(tzinfo=UTC) + dt.timedelta(hours=1); zi = z0.date(); nr = collections.Counter(); T = collections.Counter(); X0 = {v: dict.fromkeys(TER) for v in ("lag",) + CAND + LIN}
+    E = {(d, v): Evaluare("lag", praguri=PR, scari=(5,)) for d in DOM for v in CAND}; E.update({(d + " ore fixe", v): Evaluare("lag", praguri=PR, scari=(5,)) for d in DOM for v in CAND + LIN if LIN}); z0 = ancora(f, q["cadre"]) + dt.timedelta(hours=1); zi = z0.date(); nr = collections.Counter(); T = collections.Counter(); X0 = {v: dict.fromkeys(TER) for v in ("lag",) + CAND + LIN}
     def adevar(t):
         if t not in KM: return None
         n = KM[t]; return d2(np.where(cal(n), de(R[n]), np.nan))

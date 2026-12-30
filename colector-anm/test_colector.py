@@ -117,6 +117,17 @@ class Colector(unittest.TestCase):
             with mock.patch.object(c.Retea, "lista", lambda q, u: [(x, i if "arome" not in x or x.endswith("/") else "10-Jan-2027 10:00 " + fals) for x, i in lista(q, u)]): a, st, _ = s.ia()
             A = [m for m in a.M if m["fel"] == "arhivat" and m["model"] == "arome1km"]; s.assertEqual(len(A), 2); s.assertLessEqual(sum(m["octeti"] for m in A), 2.5 * n); s.assertGreaterEqual(st["modele"]["arome1km (NOU)"]["peste limita zilei"], 2)
         s.S["necunoscute"] = {"mb_pe_zi_si_model": 400, "gb_in_total": 3.5 * n / 1e9}; a, st, _ = s.ia(); q = sum(m["octeti"] for m in a.M if m["fel"] == "arhivat" and m["model"] == "arome1km"); s.assertTrue(2 * n - 9 <= q <= 3.5 * n, "limita tuturor modelelor noi")
+    def test_plafonul_pe_octetii_primiti(s):
+        """auditul 8230396098: raspuns fara marime, trunchiat sau mai mare decat plafonul: refuz controlat, fara fisiere temporare ramase"""
+        x = g2(R0, 0, 3); n = len(x); s.pune("arome1km/00/arome_0", x); s.S["necunoscute"] = {"mb_pe_zi_si_model": 1.5 * n / 1e6, "gb_in_total": 8}; T = lambda a: [f for f in os.listdir(a.p("temp")) if "arome" in f or f.endswith((".part", ".etag"))] if os.path.isdir(a.p("temp")) else []
+        def fara(p, h, k):
+            if "arome_0" not in p: return
+            h.send_response(200); h.send_header("Connection", "close"); h.end_headers(); h.wfile.write(x * 50); h.close_connection = True; return True
+        s.s.strica = fara; a, st, _ = s.ia(); s.assertEqual(st["modele"]["arome1km (NOU)"]["nevalid"], 1); s.assertEqual(T(a), []); s.assertFalse([m for m in a.M if m["fel"] == "arhivat" and m["model"] == "arome1km"])
+        s.s.strica = lambda p, h, k: "arome_0" in p and (h.da(200, x * 50), True)[1]; a = s.ar(); q = c.loc_nou(a, s.S, "arome1km", c.iso(c.acum())[:10]); s.assertEqual(q, int(1.5 * n)); f = a.p("temp", "z.part"); s.assertRaises(c.Plafon, c.Retea(0, somn=lambda z: None).adu, s.S["radacina"] + "arome1km/00/arome_0", f, a, q); s.assertFalse(os.path.exists(f), "nimic scris")
+        def taiat(p, h, k):
+            if "arome_0" in p and k == 1: h.send_response(200); h.send_header("Content-Length", str(n)); h.end_headers(); h.wfile.write(x[:n // 2]); h.wfile.flush(); h.close_connection = True; return True
+        s.s.strica = taiat; s.s.cereri.clear(); shutil.rmtree(s.d); a, st, _ = s.ia(); A = [m for m in a.M if m["fel"] == "arhivat" and m["model"] == "arome1km"]; s.assertEqual([m["sha256"] for m in A], [hashlib.sha256(x).hexdigest()]); s.assertEqual(T(a), [])
     def test_model_disparut(s): [s.s.F.pop(k) for k in list(s.s.F) if k.startswith("wrf1km")]; a, st, gata = s.ia(); s.assertTrue(gata); s.assertEqual(s.nr(st, "nou"), 14)
     def test_buget_si_rezerva(s):
         n = len(s.s.F); a = s.ar(buget=40000)

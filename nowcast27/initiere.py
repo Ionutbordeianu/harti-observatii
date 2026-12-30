@@ -8,7 +8,7 @@
      adusa        exista deja ≥ 35 dBZ         intensificare   exista ecou ≥ 0,1 mm/h, dar sub 35 dBZ         noua   niciun ecou ≥ 0,1 mm/h         necunoscut   sub 90 % măsurat
    ADEVĂRUL „fără naștere” al unei cutii cere, pentru toate cadrele ferestrei, istoricul de 6 cadre și cele 2 de după, măsurate ≥ 90 % pe cutie și pe 15 km în jurul ei; altfel „nemăsurat”, nu negativ.
    Emiterile fără deplasare rămân în tabel, socotite pe loc și numărate separat: ele sunt mai ales zilele fără ecou."""
-import collections, datetime as dt, glob, json, os, sys
+import collections, datetime as dt, glob, json, os, re, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scipy.ndimage import distance_transform_edt, label, uniform_filter
@@ -90,6 +90,15 @@ def tara(la, lo, inele):
     return m
 
 
+def ancora(f, cadre):
+    """05:00 UTC a zilei din NUMELE fișierului (r_B_AAAA-LL-ZZ.npz), nu primul cadru găsit: un prim cadru lipsă nu mută emiterile (B47-8b). Un cadru în afara celor 25 de ore ale zilei arată că fișierul este altul: eroare"""
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})\.npz$", os.path.basename(f))
+    if not m: raise ValueError("numele fișierului nu are data: " + f)
+    z0 = dt.datetime(*map(int, m.groups()), 5, tzinfo=UTC); C = sorted(str(k) for k in cadre)
+    if C and not (K(z0) <= C[0] and C[-1] <= K(z0 + dt.timedelta(hours=25))): raise ValueError("cadre din altă zi în " + f)
+    return z0
+
+
 def lipite(q, u):
     """cadrele zilei, urmate de cele ale zilei următoare care lipsesc din ea: ferestrele de la capătul zilei au astfel adevăr"""
     X = {k: q[k] for k in ("cadre", "rate", "cls", "z", "qv")}
@@ -99,12 +108,12 @@ def lipite(q, u):
 
 def ruleaza(f, ies, urm=None):
     import warnings; warnings.simplefilter("ignore"); import radar_galati as rg; from romania_contur import INELE
-    q = lipite(np.load(f), np.load(urm) if urm and os.path.exists(urm) else None); KM = {str(k): n for n, k in enumerate(q["cadre"])}; R, C, Z, Q = (q[k] for k in ("rate", "cls", "z", "qv")); sh = R.shape[1:]; cal = lambda n: np.unpackbits(Q[n])[:sh[0] * sh[1]].reshape(sh).astype(bool); P = rg.PSL; la, lo = rg.GLAT[P], rg.GLON[P]; y0, x0 = P[0].start or 0, P[1].start or 0; de = lambda n: np.where(R[n] == 65535, np.nan, R[n] / 100.).astype(np.float32); zv = lambda n: np.where(Z[n] > 0, (Z[n].astype(np.float32) - 40) / 2, np.nan)
+    q0 = np.load(f); z0 = ancora(f, q0["cadre"]); q = lipite(q0, np.load(urm) if urm and os.path.exists(urm) else None); KM = {str(k): n for n, k in enumerate(q["cadre"])}; R, C, Z, Q = (q[k] for k in ("rate", "cls", "z", "qv")); sh = R.shape[1:]; cal = lambda n: np.unpackbits(Q[n])[:sh[0] * sh[1]].reshape(sh).astype(bool); P = rg.PSL; la, lo = rg.GLAT[P], rg.GLON[P]; y0, x0 = P[0].start or 0, P[1].start or 0; de = lambda n: np.where(R[n] == 65535, np.nan, R[n] / 100.).astype(np.float32); zv = lambda n: np.where(Z[n] > 0, (Z[n].astype(np.float32) - 40) / 2, np.nan)
     gl = np.hypot((la - 45.4353) * 110.57, (lo - 28.0480) * 78.2); ro = tara(la, lo, INELE); DOM = {"400 km": rg.INSIDE, "Galați 100 km": gl <= 100, "Galați 60 km": gl <= 60, "România": ro & rg.INSIDE}
     def load_comp(m, kind=""):
         if m not in KM: return None
         n = KM[m]; r = de(n); x = np.full((rg.GH, rg.GW), np.nan, np.float32); x[P] = r if not kind else np.where(np.isfinite(r), np.where((C[n] >= 3) & np.isfinite(zv(n)), zv(n), rg.NC_ZZERO), np.nan); return x
-    rg.NC_STEPS = 36; rg.load_comp = load_comp; z0 = dt.datetime.strptime(min(KM), "%Y%m%d%H%M").replace(tzinfo=UTC); zi = (z0 + dt.timedelta(hours=1)).date(); t_ = lambda k: K(z0 + k * D5); memo = {}
+    rg.NC_STEPS = 36; rg.load_comp = load_comp; zi = (z0 + dt.timedelta(hours=1)).date(); t_ = lambda k: K(z0 + k * D5); memo = {}
     def cadre(k):
         if k not in memo: m = t_(k); memo[k] = (np.where(cal(KM[m]), zv(KM[m]), np.nan), np.isfinite(de(KM[m])) & cal(KM[m])) if m in KM else None; [memo.pop(j) for j in list(memo) if j < k - 12]
         return memo[k]

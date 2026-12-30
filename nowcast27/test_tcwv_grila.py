@@ -19,11 +19,14 @@ class T(unittest.TestCase):
         la = np.full(3, t.LA0 + .001); lo = t.LO0 + np.array([.001, .002, .003]); x = (la, lo, np.full(3, 30.), np.array([1., 8, 8]), np.full(3, 16384, np.uint32)); s.assertEqual((t.grila(*x)[2].sum(), t.grila(*x, medie=True)[2].sum()), (0, 1)); s.assertEqual(np.nanmax(t.grila(*x)[4]), 8)
         x = (la[:2], lo[:2], np.full(2, 30.), np.ones(2), np.full(2, 16384, np.uint32)); s.assertEqual(t.grila(*x)[2].sum(), 0, "sub 3 pixeli")
         g = np.random.default_rng(1); k = g.integers(0, 50, 999); w = g.random(999); r = t.mediana_celula(k, w, 51); s.assertTrue(all(np.isclose(r[i], np.median(w[k == i])) for i in range(50))); s.assertTrue(np.isnan(r[50]))
+    def test_ambele_sensuri(s):
+        """B47-9b: [1, 8, 8] trece cu media și cade cu mediana; [4, 4, 20] invers; numărul minim se judecă separat"""
+        la = np.full(3, t.LA0 + .001); lo = t.LO0 + np.array([.001, .002, .003]); g = lambda u, n=3, **k: int(t.grila(la[:n], lo[:n], np.full(n, 30.), np.array(u[:n], float), np.full(n, 16384, np.uint32), **k)[2].sum()); s.assertEqual([g([1, 8, 8], medie=True), g([1, 8, 8]), g([4, 4, 20], medie=True), g([4, 4, 20])], [1, 0, 0, 1]); s.assertEqual([g([1, 1, 1], 2), g([1, 1, 1], 2, minim=1)], [0, 1])
     def test_calitatea(s): L = fasie(1.); q = np.ones(L[0].shape, np.uint8); f = np.full(L[0].shape, 3.); s.assertEqual(t.grila(*L, f, f, np.full(L[0].shape, 16384, np.uint32), q)[2].sum(), 0)
     def test_momentul_publicarii(s):
         """B47-9a: observat 31.07 09:00, publicat 01.08 10:00: se ia din catalog, cu lună cu tot; ce nu se poate dovedi nu se folosește"""
         d = lambda *a: t.dt.datetime(*a, tzinfo=t.UTC); o, p = d(2026, 7, 31, 9, 0, 12), d(2026, 8, 1, 10, 0, 40); C = {"1121": [(o, o, p, "S3A_X", 1.)]}; ob = d(2026, 7, 31, 9); i = {"publicat": "01 10:00"}
-        s.assertEqual(t.momente(i, C, "1121", ob), (o, p, "S3A_X")); s.assertIsNone(t.momente(i, {}, "1121", ob)); s.assertIsNone(t.momente({"publicat": "01 10:01"}, C, "1121", ob)); s.assertIsNone(t.momente(i, {"1121": C["1121"] * 2}, "1121", ob)); s.assertEqual(t.momente({"obs_iso": o.isoformat(), "publicat_iso": p.isoformat(), "id": "z"}, {}, "1121", ob)[1], p); s.assertIsNone(t.momente({"obs_iso": p.isoformat(), "publicat_iso": o.isoformat()}, {}, "1121", ob))
+        s.assertEqual(t.momente(i, C, "1121", ob), (o, p, "S3A_X", o)); s.assertIsNone(t.momente(i, {}, "1121", ob)); s.assertIsNone(t.momente({"publicat": "01 10:01"}, C, "1121", ob)); s.assertIsNone(t.momente(i, {"1121": C["1121"] * 2}, "1121", ob)); s.assertEqual(t.momente({"obs_iso": o.isoformat(), "publicat_iso": p.isoformat(), "id": "z"}, {}, "1121", ob)[1], p); s.assertIsNone(t.momente({"obs_iso": p.isoformat(), "publicat_iso": o.isoformat()}, {}, "1121", ob))
     def test_geolocalizare(s):
         """relief artificial; vaporii scad cu înălțimea; o deplasare de 6 km spre nord trebuie găsită"""
         from scipy.ndimage import gaussian_filter

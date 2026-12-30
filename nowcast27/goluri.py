@@ -36,7 +36,7 @@ def ruleaza(f, ies):
     def load_comp(m, kind=""):
         if m not in KM: return None
         n = KM[m]; r = de(n); r = r if GOL[0] is None else np.where(GOL[0], np.nan, r); return plin(r if not kind else np.where(np.isfinite(r), np.where((C[n] >= 3) & np.isfinite(zv(n)), zv(n), rg.NC_ZZERO), np.nan))
-    rg.NC_STEPS = 36; rg.load_comp = load_comp; z0 = dt.datetime.strptime(min(KM), "%Y%m%d%H%M").replace(tzinfo=UTC) + dt.timedelta(hours=1); zi = z0.date(); g = np.random.default_rng(int(zi.strftime("%Y%m%d"))); ins = rg.INSIDE; T = collections.defaultdict(lambda: np.zeros(5)); nr = collections.Counter()
+    rg.NC_STEPS = 36; rg.load_comp = load_comp; import initiere; z0 = initiere.ancora(f, q["cadre"]) + dt.timedelta(hours=1); zi = z0.date(); g = np.random.default_rng(int(zi.strftime("%Y%m%d"))); ins = rg.INSIDE; T = collections.defaultdict(lambda: np.zeros(5)); nr = collections.Counter()
     def prog(m, n):
         nc = rg.nowcast(m)
         if nc is None or not nc.get("fc"): return None

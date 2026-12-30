@@ -200,7 +200,9 @@ class Retea:
                     if maxim is not None and tot > maxim: raise Plafon("%d octeti, raman %d" % (tot, maxim))
                     ar.spatiu(tot - de); open(eticheta, "w", encoding="utf-8").write(a.get("etag", ""))
                     with open(part, "ab" if reia else "wb") as f:
-                        while b := r.read(BLOC): ar.spatiu(len(b)); f.write(b); s.octeti += len(b); de += len(b)
+                        while b := r.read(BLOC):
+                            if maxim is not None and de + len(b) > maxim: raise Plafon("%d octeti PRIMITI, raman %d" % (de + len(b), maxim))
+                            ar.spatiu(len(b)); f.write(b); s.octeti += len(b); de += len(b)
                         f.flush(); os.fsync(f.fileno())
                 if de == tot: os.remove(eticheta); return a, tot
                 if de > tot: raise Nevalid("mai multi octeti decat a anuntat serverul")
@@ -249,7 +251,11 @@ def unul(ar, R, S, model, cale, idx, nume, st):
     os.makedirs(ar.p("temp"), exist_ok=True); part = ar.p("temp", hashlib.sha256(u.encode()).hexdigest()[:24] + ".part")
     try: a, tot = R.adu(u, part, ar, None if nume is not None else loc_nou(ar, S, model, iso(acum())[:10]))
     except urllib.error.HTTPError: return "disparut"
-    except Plafon: return "peste limita zilei"
+    except (Plafon, Nevalid) as e:                           # raspuns prea mare sau fara marime: refuz controlat, fara urme pe disc
+        for q in (part, part + ".etag"):
+            if os.path.exists(q): os.remove(q)               # numai fisierul nostru temporar, neterminat
+        if isinstance(e, Plafon): return "peste limita zilei"
+        ar.vazut[u] = ar.noteaza(fel="nevalid", url=u, model=model, index=idx, motiv=str(e), incercari=(v.get("incercari", 1) + 1 if v and v["fel"] == "nevalid" and v["index"] == idx else 1)); st["motive"][str(e)] += 1; return "nevalid"
     b = open(part, "rb").read(); h = hashlib.sha256(b).hexdigest(); lm = a.get("last-modified"); c = {"url": u, "model": model, "index": idx, "octeti": tot, "sha256": h, "etag": a.get("etag"), "scris_pe_server": iso(email.utils.parsedate_to_datetime(lm)) if lm else None, "prima_observare": ar.prima[u, idx], "receptie": iso(acum())}
     if h in ar.sha: ar.vazut[u] = ar.noteaza(fel="duplicat", cale=ar.sha[h]["cale"], **c); os.remove(part); return "duplicat"
     try: d = valideaza(b, **(nume or {}))
@@ -322,7 +328,7 @@ def raport(ar, S, zi=None, proba=20):
 
 
 def verifica(ar):
-    baza = lambda m: re.sub(r"refacut_\d+/", "", m["cale"]); rau = {m["cale"] for m in ar.M if m["fel"] == "defect"}; T = [m for m in ar.M if m["fel"] == "arhivat"]; ok = {baza(m) for m in T if m["cale"] not in rau}; A = [m for m in T if m["cale"] not in rau or baza(m) not in ok]      # o versiune stricata, deja refacuta, nu se mai socoteste
+    baza = lambda m: re.sub(r"refacut_\d+/", "", m["cale"]) + ("|" + m["sha256"] if m["url"].startswith("mg_") else ""); rau = {m["cale"] for m in ar.M if m["fel"] == "defect"}; T = [m for m in ar.M if m["fel"] == "arhivat"]; ok = {baza(m) for m in T if m["cale"] not in rau}; A = [m for m in T if m["cale"] not in rau or baza(m) not in ok]      # o versiune stricata, deja refacuta, nu se mai socoteste
     b = [m["cale"] for m in A if not os.path.isfile(ar.p(m["cale"])) or hashlib.sha256(open(ar.p(m["cale"]), "rb").read()).hexdigest() != m["sha256"]]; are = {m["cale"] for m in T}; s = [os.path.relpath(os.path.join(a, f), ar.d).replace("\\", "/") for a, _, F in os.walk(ar.d) for f in F]; s = [x for x in s if "/" in x and x not in are and not x.startswith(("temp/", "rapoarte/"))]; return len(A), b, s
 
 

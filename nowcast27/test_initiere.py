@@ -71,5 +71,13 @@ class T(unittest.TestCase):
         f = s.film({10: [(100, 100, 4, 42)], **{k: [(100, 100, 30, 42)] for k in range(11, 20)}}); s.assertEqual([(x[3], x[4]) for x in c.nasteri(f, 10, True)], [(False, "deplasare neverosimilă")])
     def test_zile_lipite(s):
         z = lambda a, n: {"cadre": np.array(["20260701%04d" % (a + i) for i in range(n)]), **{k: np.arange(a, a + n) for k in ("rate", "cls", "z", "qv")}}; X = c.lipite(z(0, 10), z(6, 60)); s.assertEqual(X["rate"].tolist(), list(range(50))); s.assertEqual(len(c.lipite(z(0, 10), None)["rate"]), 10); s.assertEqual(len(set(X["cadre"])), 50)
+    def test_ancora_din_data(s):
+        """B47-8b: lipsește 05:00, un cadru interior sau capătul zilei: ora de referință nu se mișcă"""
+        o = c.dt.datetime(2026, 7, 1, 5, tzinfo=c.UTC); T = [c.K(o + k * c.D5) for k in range(301)]; f = "/x/r_B_2026-07-01.npz"
+        for C in (T, T[1:], T[13:], T[:50] + T[51:], T[:-1], []): s.assertEqual(c.ancora(f, C), o)
+        s.assertRaises(ValueError, c.ancora, f, [c.K(o - c.D5)] + T); s.assertRaises(ValueError, c.ancora, f, T + ["202607020605"]); s.assertRaises(ValueError, c.ancora, "/x/r_0.npz", T)
+    def test_lipire_dupa_capat_lipsa(s):
+        """ultimul cadru al zilei lipsește, dar există în fișierul zilei următoare: se ia de acolo, la ora lui"""
+        o = c.dt.datetime(2026, 7, 1, 5, tzinfo=c.UTC); z = lambda a, n: {"cadre": np.array([c.K(o + (a + i) * c.D5) for i in range(n)]), **{k: np.arange(a, a + n) for k in ("rate", "cls", "z", "qv")}}; X = c.lipite(z(0, 300), z(288, 60)); s.assertEqual(X["rate"].tolist(), list(range(340))); s.assertEqual(len(set(X["cadre"])), 340); X = c.lipite(z(1, 300), z(288, 60)); s.assertEqual(X["rate"].tolist(), list(range(1, 341)))
     def test_tara(s): la, lo = np.mgrid[0:10, 0:10] + .5; m = c.tara(la, lo, [[(2, 2), (6, 2), (6, 5), (2, 5)]]); s.assertEqual(m.sum(), 12)
 if __name__ == "__main__": unittest.main()
