@@ -1,0 +1,15 @@
+name: 'NOWCAST 2027, CAPE Sharpening, sensibilitatea la distribuția umezelii, fără scor (doar citește)'
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_cape.yml]
+permissions: {contents: read, actions: read}
+env: {GH_TOKEN: "${{ github.token }}"}
+jobs:
+  cape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: pip install -q numpy scipy && gh run download 52745503836 -R $GITHUB_REPOSITORY -n tcwv_decupaj -D d && python -W ignore nowcast27/test_cape_ajustat.py && python -u -W ignore nowcast27/cape_ajustat.py d
