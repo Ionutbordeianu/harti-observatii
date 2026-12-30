@@ -5,7 +5,7 @@ import collections, concurrent.futures as cf, csv, datetime as dt, io, json, os,
 import xml.etree.ElementTree as X
 import numpy as np
 OP = "https://s3.waw3-1.cloudferro.com/openradar-archive/"; B = "https://opendata.geo.meteoromania.ro/data/stations/"; S = lambda *a: print("VA|", *a, flush=True); IES = sys.argv[1]; os.makedirs(IES, exist_ok=True)
-Z0, Z1 = dt.date(2026, 7, 1), dt.date(2026, 8, 31); SAM = 2027
+Z0, Z1 = (dt.date.fromisoformat(x) for x in os.environ.get("PERIOADA", "2026-07-01 2026-08-31").split()); SAM = 2027
 def ia(u):
     for k in range(5):
         try: return U.urlopen(U.Request(u, headers={"User-Agent": "harti-observatii nowcast27 (cercetare)"}), timeout=180).read()
@@ -32,6 +32,9 @@ g = np.random.default_rng(SAM); alege("moderat, la întâmplare", [zile[i] for i
 S("zile cu date", len(zile), "din", (Z1 - Z0).days + 1, "| stații în 100 km de Galați", len(gl)); S("episoade alese:", dict(collections.Counter(A.values())))
 for z in sorted(A): S("  ", z, A[z], "| stații", C[z]["n"], "| ≥ 1 mm %.0f %%" % (100 * C[z]["ro1"]), "| ≥ 20 mm:", C[z]["ro20"], "| Galați ≥ 10 mm:", C[z]["gl10"], "max %.1f mm" % C[z]["gl_max"])
 json.dump({str(z): dict(C[z], fel=A.get(z)) for z in zile}, open(IES + "/episoade.json", "w"), indent=0, ensure_ascii=False)
+if os.environ.get("NUMAI_ZILE"):                      # perioada de verificare a candidatului înghețat: aceleași reguli, numai lista zilelor
+    with open(os.environ["GITHUB_OUTPUT"], "a") as f: f.write("zile=%s\nlocal=%s\n" % (json.dumps([str(z) for z in sorted(A)]), ",".join(str(z) for z in sorted(A) if C[z]["gl10"])))
+    raise SystemExit
 # --- 2. volumele: ziua pluviometrică z acoperă z 06 … z+1 06 UTC
 def zi(z):
     K = [k for k in lista(z.strftime("%Y/%m/%d/RO/")) if "/PVOL/" in P.unquote(k[0])]; M = collections.defaultdict(lambda: collections.defaultdict(set)); G = 0

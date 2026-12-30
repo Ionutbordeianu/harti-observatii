@@ -100,3 +100,10 @@ Fixat înaintea tabelelor noi pe termene și domenii. Rezultatele vechi din `ala
 4. Adevărul: radarul ANM valid și, separat, pluviometrele care nu au intrat în corecție. Varianta A nu este adevăr.
 5. Se repetă în primăvara și vara 2027, pe convecție reală. Până atunci, efectul de vară este necunoscut.
 6. Bancul 0–3 h (`banc_0_3.py`): pers, extrapolarea paginii, S-PROG, ANVIL, LINDA, STEPS; +15 … +180; 0,5, 2 și 5 mm/h; România și Galați; toate, convectiv, slab, fără ecou la emitere. LINDA numai la ore fixe.
+
+## Candidatul 0–3 h înghețat (30.12.2026), scris înaintea oricărui scor din mai–iunie 2026
+
+1. **Principal:** S-PROG numai la pixelii în regim „convectiv” (`regim.py`), extrapolarea paginii în rest. **Secundar:** la fel, cu S-PROG adus la distribuția valorilor din extrapolare (`sprog_cdf`). Nimic nu se mai alege pe aceste zile.
+2. **Zilele:** 01.05–30.06.2026, aceleași reguli de alegere, numai din pluviometre. Perioada nu a fost folosită la dezvoltarea algoritmilor.
+3. **Se dau toate cifrele**, România și Galați, +15 … +180, la 0,5, 2 și 5 mm/h. Candidatul principal trece mai departe numai dacă, în România și la Galați, alarmele false nu depășesc extrapolarea la niciun prag și termen, iar CSI nu scade. Altfel rezultatul este negativ sau neconcludent.
+4. Referința rămâne aproximativă: verificare de dezvoltare, nu admitere. Pragurile din secțiunea 7 nu se schimbă; +10 puncte de POD la +120 și +180 rămân cerute.

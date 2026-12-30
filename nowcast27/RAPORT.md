@@ -268,3 +268,36 @@ La Galați semnul este același: la +60 și 5 mm/h, POD 0,371 → 0,462, alarme 
 **B47-6.** Ablația nouă, cu intrări înghețate (`inghetat.py`): cele 8 combinații citesc aceiași octeți, cu ora recepției și SHA-256. Cumulul orei h este media termenelor h−60 și h−30; media h−30 și h, folosită înainte, era decalată cu o jumătate de oră. Teste cu rampă și cu impuls. Se dau separat valoarea la termen și cumulul, iar fidelitatea față de pagina publicată se măsoară înainte de orice concluzie. Sub 5 zile: numai diagnostic.
 
 **Totalurile zilnice**, numai stații cu 24 din 24 de ore: raport radar / pluviometre la Galați 2,28; 2,34; 1,94; 1,28; 3,52 (01.07, 03.07, 12.07, 22.07, 25.08), aproape egal cu cel anunțat; în România 1,15–2,49 în zilele cu ploaie (fără 22.08: 0,16 mm la pluviometre, raport fără înțeles). Acoperirea: 150–157 din 157–159 de stații. Raportul nu este eroarea absolută a radarului fără polarimetrie.
+
+## 14. Bancul 0–3 h, runda 3, și apariția ploii (30.12.2026)
+
+Rulările 52700287515 și 52705692001: 13 zile din iulie–august 2026, 546 de emiteri, referință aproximativă, numai calibrare. Intervale 95 % pe zile, fără corecție pentru comparații multiple. „Serviciu” = candidatul completat cu extrapolarea unde lipsește. În România, 1–8 % din ploaia observată nu are nicio extrapolare (+15 … +180); la Galați, sub 1 %. În perechea strictă, la +120 rămân în România 81 din 545 de cazuri; tabelele de mai jos sunt deci cele de serviciu.
+
+**S-PROG față de extrapolarea paginii**
+
+|Loc, termen, prag|POD|CSI|Alarme false|
+|---|---|---|---|
+|România +60, 0,5 mm/h|0,556 → 0,579|0,394 → 0,431|−17 % [−20, −11]|
+|România +60, 5 mm/h|0,299 → 0,335|0,179 → 0,211|−13 % [−15, −10]|
+|România +120, 2 mm/h|0,273 → 0,300|0,168 → 0,192|−11 % [−14, −9]|
+|Galați +60, 0,5 mm/h|0,674 → 0,715|0,492 → 0,533|−8 % [−23, −1]|
+|Galați +60, 5 mm/h|0,368 → 0,457 [−0,045, +0,128]|0,219 → 0,278|−6 % [−37, +9]|
+|Galați +120, 2 mm/h|0,415 → 0,474|0,250 → 0,291|−4 % [−19, +3]|
+
+- **Criteriul de la +120 nu este îndeplinit:** câștigul de POD la 2 și 5 mm/h este de 1,3–2,7 puncte în România și de 5,9–6,6 la Galați, față de 10 cerute. Verdict față de secțiunea 7: **negativ**.
+- **Regimul fără nucleu convectiv, România:** S-PROG dă mai multe alarme false: +34 % la 2 mm/h și +108 % la 5 mm/h (+60), +47 % și +242 % la 0,5 și 2 mm/h (+120). În regim slab, extrapolarea nu dă nicio alarmă, S-PROG dă 1 025 de pixeli la +60, fără nicio lovitură. La Galați, regimul moderat scade (−40 % la +60), cel slab are 12 pixeli.
+- **S-PROG cu distribuția extrapolării:** nu rezolvă regimul slab (735 de pixeli), iar la Galați alarmele false cresc până la +12 % (+180, 5 mm/h).
+- **ANVIL:** alarme false +3 … +5 % la 2 și 5 mm/h în România. **Hibridul:** +11 … +29 %. **LINDA** (ore fixe, convectiv): +107 … +111 % la 2 mm/h. **Mediana STEPS:** POD sub jumătate. Niciuna nu respectă condiția alarmelor false.
+
+**Alegerea adaptivă.** În afara zilei judecate, regula a ales mereu același lucru până la +120: S-PROG cu distribuția extrapolării în convectiv, extrapolarea în rest. România: alarme false −2 … −8 % (+30 … +120). Galați: +1 … +2 % la +60, +1 … +9 % la +120, +3 … +10 % la +180, cu intervale care includ zero. **La Galați condiția „fără alarme false în plus” nu este îndeplinită.** Regula învață pe toată țara; diferența față de Galați este tocmai limita ei.
+
+**Apariția ploii unde nu era ecou.** Datele sunt coerente: 94 % din descărcări sunt la cel mult 15 km de un ecou de 35 dBZ. Ca prognoză însă, **rezultat negativ**:
+
+- fulgerele: în regim „fără ecou” prind 0,1–1 % în România la +30 și practic nimic la Galați; ele apar când ecoul există deja;
+- răcirea vârfului norilor: la Galați prinde 5–24 %, dar reușita este de 0,3–1,5 ori rata de bază, adică aproape de întâmplare, cu sute de mii de pixeli de alarme false.
+
+Regula simplă pe pixel nu merge. Rămân de încercat, cu alt protocol: obiecte urmărite pe imaginile FCI de 10 minute și modelele numerice, prospectiv.
+
+**Ablația cu intrări înghețate:** prima pornire (52701751199) a căzut la un import inutil; nu a produs nicio emitere. Repornită în 30.12.2026, 11:34 UTC.
+
+**De adăugat la întrebările pentru ANM, 11 ianuarie:** la 23:55 UTC, fișierele de volum ale radarelor conțin o imagine (obiect IMAGE, 700 × 700, 500 m), nu volumul. Este intenționat? Se poate publica și volumul?

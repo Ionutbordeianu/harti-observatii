@@ -6,9 +6,9 @@
      anvil, linda = pysteps   steps_med = mediana a 12 membri STEPS   hibrid = S-PROG, iar unde el are ≥ 0,5 mm/h maximul cu ANVIL (ales după prima rundă, pe aceleași zile)
    SERVICIU = candidatul completat cu extrapolarea unde lipsește, pe pixelii cu adevăr unde există extrapolare. PERECHE = numai cazurile în care ambele acoperă ≥ 95 % din adevăr.
    ADAPTIV = algoritmul ales pe regim și termen, cu ziua judecată lăsată afară; regula este în alege()."""
-import collections, datetime as dt, glob, pickle, sys, time
+import collections, datetime as dt, glob, os, pickle, sys, time
 import numpy as np
-UTC = dt.timezone.utc; S = lambda *a: print("B3|", *a, flush=True); TER = (15, 30, 60, 90, 120, 150, 180); PR = (.5, 2., 5.); CAND = ("pers", "sprog", "sprog_cdf", "anvil", "hibrid", "steps_med"); D5 = dt.timedelta(minutes=5); K = lambda t: t.strftime("%Y%m%d%H%M")
+UTC = dt.timezone.utc; S = lambda *a: print("B3|", *a, flush=True); TER = (15, 30, 60, 90, 120, 150, 180); PR = (.5, 2., 5.); CAND = ("pers", "sprog", "sprog_cdf", "anvil", "hibrid", "steps_med"); FARA = set(filter(None, os.environ.get("BANC_FARA", "").split(","))); CAND = tuple(v for v in CAND if v not in FARA); LIN = () if "linda" in FARA else ("linda",); D5 = dt.timedelta(minutes=5); K = lambda t: t.strftime("%Y%m%d%H%M")
 def d2(a): H, W = a.shape[0] // 2 * 2, a.shape[1] // 2 * 2; return a[:H, :W].reshape(H // 2, 2, W // 2, 2).mean((1, 3))          # NaN dacă unul dintre cei 4 pixeli lipsește
 
 
@@ -22,7 +22,7 @@ def ruleaza(f, ies):
         if m not in KM: return None
         n = KM[m]; r = de(R[n]); return plin(r if not kind else np.where(np.isfinite(r), np.where((C[n] >= 3) & np.isfinite(zv(n)), zv(n), rg.NC_ZZERO), np.nan))
     rg.NC_STEPS = 36; rg.load_comp = load_comp; la, lo = d2(rg.GLAT[P]), d2(rg.GLON[P]); ro = d2(rg.INSIDE.astype(np.float32)) == 1; DOM = {"Romania": ro, "Galati": ro & (np.hypot((la - 45.43) * 110.57, (lo - 28.05) * 78.2) <= 100)}; sus = rg.GLAT[1, 0] > rg.GLAT[0, 0]
-    E = {(d, v): Evaluare("lag", praguri=PR, scari=(5,)) for d in DOM for v in CAND}; E.update({(d + " ore fixe", v): Evaluare("lag", praguri=PR, scari=(5,)) for d in DOM for v in CAND + ("linda",)}); z0 = dt.datetime.strptime(min(KM), "%Y%m%d%H%M").replace(tzinfo=UTC) + dt.timedelta(hours=1); zi = z0.date(); nr = collections.Counter(); T = collections.Counter(); X0 = {v: dict.fromkeys(TER) for v in ("lag",) + CAND + ("linda",)}
+    E = {(d, v): Evaluare("lag", praguri=PR, scari=(5,)) for d in DOM for v in CAND}; E.update({(d + " ore fixe", v): Evaluare("lag", praguri=PR, scari=(5,)) for d in DOM for v in CAND + LIN}); z0 = dt.datetime.strptime(min(KM), "%Y%m%d%H%M").replace(tzinfo=UTC) + dt.timedelta(hours=1); zi = z0.date(); nr = collections.Counter(); T = collections.Counter(); X0 = {v: dict.fromkeys(TER) for v in ("lag",) + CAND + LIN}
     def adevar(t):
         if t not in KM: return None
         n = KM[t]; return d2(np.where(cal(n), de(R[n]), np.nan))
@@ -44,6 +44,7 @@ def ruleaza(f, ies):
             F = {"anvil": lambda: anvil.forecast(I, V, 36, n_cascade_levels=6, ar_order=2, num_workers=2) if len(I) == 4 else None, "linda": lambda: linda.forecast(I[-3:], V, 36, kmperpixel=2., timestep=5, add_perturbations=False, use_multiprocessing=False, num_workers=2, feature_kwargs={"threshold": 1.5, "min_sigma": 1, "max_sigma": 5}) if e.minute == 0 else None,
                  "steps_med": lambda: 10 ** (steps.forecast(db[-3:], V, 36, n_ens_members=12, n_cascade_levels=6, precip_thr=-10., kmperpixel=2., timestep=5, seed=27, num_workers=4) / 10)}
             for v, fa in F.items():
+                if v in FARA: continue
                 t = time.time()
                 try: y = fa()
                 except Exception as x: nr[v + " eșec: " + repr(x)[:90]] += 1; y = None
@@ -65,12 +66,12 @@ def ruleaza(f, ies):
                     for p in PR: nr["observat ≥ %g %s +%d" % (p, d, L)] += int((o[g] >= p).sum()); nr["… fără extrapolare ≥ %g %s +%d" % (p, d, L)] += int((o[fara] >= p).sum())
                 for v in CAND: E[d, v].adauga(m, zi, L, o, {"lag": X["lag"][L], v: X[v][L]}, D, pixeli=px)
                 if e.minute == 0:
-                    for v in CAND + ("linda",): E[d + " ore fixe", v].adauga(m, zi, L, o, {"lag": X["lag"][L], v: X[v][L]}, D, pixeli=px)
+                    for v in CAND + LIN: E[d + " ore fixe", v].adauga(m, zi, L, o, {"lag": X["lag"][L], v: X[v][L]}, D, pixeli=px)
         if e.minute == 0 and e.hour % 6 == 0: S(m, dict(T))
     pickle.dump({"zi": zi, "E": {d: {k: getattr(x, k) for k in ("T", "F", "Q", "N", "S", "R", "stari", "acop")} for d, x in E.items()}, "nr": nr}, open("%s/banc_%s.pkl" % (ies, zi), "wb")); S(zi, {k: v for k, v in nr.items() if "+" not in k}); S(zi, "secunde", {k: round(v) for k, v in T.items()})
 
 
-LOCAL = ("2026-07-01", "2026-07-03", "2026-07-12", "2026-07-22", "2026-08-25"); REG = ("convectiv", "moderat", "slab", "fara ecou", "necunoscut")
+LOCAL = tuple(filter(None, os.environ.get("BANC_LOCAL", "").split(","))) or ("2026-07-01", "2026-07-03", "2026-07-12", "2026-07-22", "2026-08-25"); REG = ("convectiv", "moderat", "slab", "fara ecou", "necunoscut")
 
 
 def alege(TB, cand):
@@ -94,16 +95,21 @@ def aduna(dos):
         a, b = scor(A.sum(0)), scor(B.sum(0)); i = g.integers(0, len(A), (1000, len(A))); x, y = scor(A[i].sum(1)), scor(B[i].sum(1)); ci = lambda k: "[%+.3f, %+.3f]" % tuple(np.nanpercentile(y[k] - x[k], [2.5, 97.5])) if np.isfinite(y[k] - x[k]).any() else "–"; r = np.nanpercentile(y["FA"] / np.maximum(x["FA"], 1), [2.5, 97.5])
         S(nume, "| zile %d, observați %d" % (len(A), A[:, :2].sum()), "| POD %s→%s %s" % (f3(a["POD"]), f3(b["POD"]), ci("POD")), "| CSI %s→%s %s" % (f3(a["CSI"]), f3(b["CSI"]), ci("CSI")), "| FA %d→%d (%+.0f %% [%+.0f, %+.0f])" % (a["FA"], b["FA"], 100 * (b["FA"] / max(a["FA"], 1) - 1), 100 * (r[0] - 1), 100 * (r[1] - 1)), "| zile cu FA mai mari %d" % (B[:, 2] > A[:, 2]).sum())
     for d in ("Romania", "Galati", "Romania ore fixe", "Galati ore fixe"):
-        cand = CAND + (("linda",) if "ore" in d else ())
+        cand = CAND + (LIN if "ore" in d else ())
         for v in cand: st = sum((p["E"][d, v]["stari"] for p in Pk), collections.Counter()); S("STĂRI", d, v, {"+%d" % L: {s: n for (l, s), n in st.items() if l == L} for L in (60, 120, 180)})
         G = lambda q, v, tab, L, sr, w, p: q["E"][d, v][tab].get((L, sr, w, p), {}).get(q["zi"], nul)
         for nume, Q in (("TOATE", Pk), ("LOCAL", [p for p in Pk if str(p["zi"]) in LOCAL])):
             if not Q: continue
             for L in TER:
-                for v in (cand if "ore" not in d else ("linda", "sprog", "anvil")):
+                for v in (cand if "ore" not in d else LIN + ("sprog", "anvil")):
                     for sr in ("toate",) + REG:
                         for p in PR: linie("SERVICIU %s %s | %s | %s +%d ≥ %g" % (nume, d, sr, v, L, p), [G(q, v, "S", L, sr, "lag", p) for q in Q], [G(q, v, "S", L, sr, v, p) for q in Q])
                     for p in PR: linie("PERECHE %s %s | toate | %s +%d ≥ %g" % (nume, d, v, L, p), [G(q, v, "T", L, "toate", "lag", p) for q in Q], [G(q, v, "T", L, "toate", v, p) for q in Q])
+        for w in ("sprog", "sprog_cdf") if "ore" not in d else ():       # candidații înghețați (PROTOCOL, 30.12.2026): S-PROG numai în regim convectiv, extrapolarea în rest
+            for L in TER:
+                for p in PR:
+                    for nume, Q in (("TOATE", Pk), ("LOCAL", [q for q in Pk if str(q["zi"]) in LOCAL])):
+                        if Q: linie("ÎNGHEȚAT %s %s | %s în convectiv | +%d ≥ %g" % (nume, d, w, L, p), [sum((G(q, w, "S", L, sr, "lag", p) for sr in REG), nul) for q in Q], [sum((G(q, w, "S", L, sr, w if sr == "convectiv" else "lag", p) for sr in REG), nul) for q in Q])
         dl = d.replace("Galati", "Romania")                   # alegerea se învață pe toată țara, din celelalte zile, și se judecă la Galați
         for L in TER:
             A, B, ales = [], [], collections.defaultdict(collections.Counter); Ar, Br = collections.defaultdict(list), collections.defaultdict(list)
