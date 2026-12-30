@@ -106,7 +106,8 @@ def lipite(q, u):
     are = {str(k) for k in X["cadre"]}; n = [i for i, k in enumerate(u["cadre"]) if str(k) not in are and str(k) > max(are)][:40]; return {k: np.concatenate([X[k], u[k][n]]) for k in X} if n else X
 
 
-def ruleaza(f, ies, urm=None):
+def ruleaza(f, ies, urm=None, la_emitere=None):
+    """la_emitere(dict): chemată la fiecare emitere, cu prognoza motorului și cutiile, ca alte evaluări să folosească exact aceeași emitere, aceleași nașteri și același adevăr"""
     import warnings; warnings.simplefilter("ignore"); import radar_galati as rg; from romania_contur import INELE
     q0 = np.load(f); z0 = ancora(f, q0["cadre"]); q = lipite(q0, np.load(urm) if urm and os.path.exists(urm) else None); KM = {str(k): n for n, k in enumerate(q["cadre"])}; R, C, Z, Q = (q[k] for k in ("rate", "cls", "z", "qv")); sh = R.shape[1:]; cal = lambda n: np.unpackbits(Q[n])[:sh[0] * sh[1]].reshape(sh).astype(bool); P = rg.PSL; la, lo = rg.GLAT[P], rg.GLON[P]; y0, x0 = P[0].start or 0, P[1].start or 0; de = lambda n: np.where(R[n] == 65535, np.nan, R[n] / 100.).astype(np.float32); zv = lambda n: np.where(Z[n] > 0, (Z[n].astype(np.float32) - 40) / 2, np.nan)
     gl = np.hypot((la - 45.4353) * 110.57, (lo - 28.0480) * 78.2); ro = tara(la, lo, INELE); DOM = {"400 km": rg.INSIDE, "Galați 100 km": gl <= 100, "Galați 60 km": gl <= 60, "România": ro & rg.INSIDE}
@@ -139,6 +140,7 @@ def ruleaza(f, ies, urm=None):
             q = [masurat(f) for f in range(F[0] - 6, F[-1] + 3)]; Y[a, b] = np.where(np.all(q, 0), 0, 3) if all(x is not None for x in q) else 3
             for o in O:
                 if o["cutie"] >= 0 and o["k"] in F: Y[a, b, o["cutie"]] = 1 if o["sigur"] or Y[a, b, o["cutie"]] == 1 else 2
+        if la_emitere: la_emitere(dict(k=k, a=a, m=t_(k), n=n, nc=nc, pasi=s, rate=r, z=z, KM=KM, R=R, C=C, de=de, zv=zv, cal=cal, load_comp=load_comp, z0=z0, y0=y0, x0=x0, EV=EV, X=X[a], Y=Y[a], tare=Bz[a], pe=pe, DOM=DOM, DC={d: DC[d][DC["400 km"]] for d in DOM}, cadre=cadre))
         del nc, s
     O = [o for o in O if 12 <= o["k"] < 300]; [o.pop("k") for o in O]; ap = {d: [int(sum((np.nan_to_num(zv(KM[t_(k)]), nan=-99.) >= PRAG)[m & cal(KM[t_(k)])].any() for k in range(12, 300) if t_(k) in KM)), round(float(np.mean([(cal(KM[t_(k)]) & np.isfinite(de(KM[t_(k)])))[m].mean() for k in range(12, 300, 12) if t_(k) in KM] or [0])), 3)] for d, m in DOM.items()}; json.dump({"cadre cu ≥ 35 dBZ, acoperire": ap, "cadre": sum(t_(k) in KM for k in range(12, 300)), "cu ziua următoare": len(KM) > 301}, open("%s/zi_%s.json" % (ies, zi), "w")); np.savez_compressed("%s/cutii_%s.npz" % (ies, zi), clasa=X, adevar=Y, deplasare=mers, tare=Bz, emiteri=np.array([t_(k) for k in EM]), lat=la[y9, x9], lon=lo[y9, x9], **{"dom_%d" % i: DC[d][DC["400 km"]] for i, d in enumerate(DOM)}, domenii=np.array(list(DOM)))
     json.dump(O, open("%s/ci_%s.json" % (ies, zi), "w")); S(zi, "nașteri în cercul de 400 km:", len(O), "sigure", sum(o["sigur"] for o in O), "| pe domenii:", {d: sum(d in o["dom"] and o["sigur"] for o in O) for d in DOM}, "| motive:", dict(collections.Counter(o["motiv"] for o in O if not o["sigur"])), "| emiteri", len(EM), "fără deplasare", int((mers == 0).sum()))

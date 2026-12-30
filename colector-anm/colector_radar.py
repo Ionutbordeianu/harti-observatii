@@ -7,13 +7,13 @@ Coduri, de la cel mai grav: 2 dosar, disc sau parametri; 4 spatiu sau buget; 5 d
 8 nimic pastrat inca: nicio emitere sau nicio ora de radar, deci nicio dovada ca merge; 6 emiteri ale prognozei pierdute in ultimele 24 de ore (laptop oprit); 0 bine. 7: alta pornire in curs. Se intoarce codul cel mai grav; raportul le scrie pe toate."""
 import argparse, collections, datetime as dt, hashlib, io, json, os, random, re, shutil, sys, threading, time, urllib.error
 import colector_anm as c
-from colector_anm import UTC, Nevalid, Oprire, acum, iso
+from colector_anm import UTC, Nevalid, Oprire, acum, iso, temporare
 H1 = dt.timedelta(hours=1); RADAR = os.environ.get("COLECTOR_RADAR", "https://opendata.meteoromania.ro/radar/"); PORTAL = os.environ.get("COLECTOR_PORTAL", "https://ionutbordeianu.github.io/harti-observatii/radar/")
 PROD = ("dBZ", "ZDR", "KDP", "RhoHV", "V"); PRIM = ("BAR", "MED"); SEC = ("BUC", "BOB")      # Barnova si Medgidia acopera Galatiul; Bucuresti si Bobohalma, restul cercului de 400 km dinspre tara
 MARIME = {"dBZ": "DBZH", "ZDR": "ZDR", "KDP": "KDP", "RhoHV": "RHOHV", "V": "VRADH"}; SCANARI = ["%02d" % m for m in range(0, 60, 5)]
 GALATI = (45.4353, 28.0480); INCERCARI = 6                  # un fisier nevalid se cere din nou, de cel mult 6 ori
 CALD = lambda t: 4 <= t.month <= 9
-VERSIUNE = "2026-12-30 noaptea (reauditul 8230396098)"
+VERSIUNE = "2026-12-31 (reauditul 8234746144)"
 GRAV = (0, 6, 1, 3, 8, 5, 4, 2)                                 # de la bine la cel mai grav
 def grav(*k): return max(k, key=lambda x: GRAV.index(x) if x in GRAV else len(GRAV))
 def zi_martor(h): return h.toordinal() % 8 == dt.date(2027, 1, 4).toordinal() % 8      # din 8 in 8 zile, de la 4 ianuarie 2027, oricare ar fi vremea: reflectivitatea completa, 24 h, la Barnova si Medgidia
@@ -121,10 +121,25 @@ def pereche(ar, k, M=None, tot=True):
     if set(O) == set(PER):
         b = {u: next((m for m in X if m["url"] == u and m["sha256"] == O[u]["sha256"] and m["cale"] not in rau and intact(ar, m, tot)), None) for u in PER}
         if all(b.values()): return "originala", b
-    for d in sorted(G, reverse=True):
-        if set(G[d]) == set(PER) and all(intact(ar, m, tot) for m in G[d].values()): return "revizie", G[d]
+    for d in sorted(G, key=lambda x: int(x.split("_")[1]), reverse=True):      # aceeasi captura, dovedita de identificatorul comun, nu numai de dosar
+        if set(G[d]) == set(PER) and len({m.get("pereche") for m in G[d].values()}) == 1 and all(m.get("pereche") for m in G[d].values()) and all(intact(ar, m, tot) for m in G[d].values()): return "revizie", G[d]
     return None, {}
 PER = ("mg_index.js", "mg_ultima.dat")
+
+
+def loc_liber(ar, dos, fel, k):
+    """primul numar N pentru care dosarul fel_N nu are nimic al emiterii k, nici pe disc, nici in manifest: o scriere intrerupta nu se continua si nu se rescrie"""
+    n = 1
+    while any(os.path.exists(ar.p(*("%s%s_%d/%s_%s" % (dos, fel, n, k, u)).split("/"))) for u in PER) or any(m["fel"] == "arhivat" and m["cale"].startswith("%s%s_%d/%s_" % (dos, fel, n, k)) for m in ar.M): n += 1
+    return n
+
+
+def intrerupte(ar):
+    """revizii cu un singur fisier sau cu identificatori diferiti (oprire intre cele doua scrieri): nu se folosesc si nu se sterg"""
+    G = collections.defaultdict(dict)
+    for m in ar.M:
+        if m["fel"] == "arhivat" and "/revizie_" in m["cale"]: G[os.path.dirname(m["cale"]) + "/" + os.path.basename(m["cale"])[:12]][m["url"]] = m.get("pereche")
+    return sorted(d for d, x in G.items() if set(x) != set(PER) or len(set(x.values())) != 1 or None in x.values())
 
 
 def prognoza(ar, R):
@@ -138,20 +153,25 @@ def prognoza(ar, R):
         if x == y and b: break
         R.somn(20)
     else: return "nestabila"
-    vechi = [m for m in ar.M if m["fel"] == "arhivat" and os.path.basename(m["cale"]).startswith(k + "_")]; Z = {"mg_index.js": (x, lm), "mg_ultima.dat": (b, lb)}; sh = {u: hashlib.sha256(z[0]).hexdigest() for u, z in Z.items()}; dos = "%s/%s/" % (k[:6], k[6:8])
-    if vechi:
+    vechi = [m for m in ar.M if m["fel"] == "arhivat" and os.path.basename(m["cale"]).startswith(k + "_")]; strain = lambda u: os.path.exists(f := ar.p(k[:6], k[6:8], "%s_%s" % (k, u))) and hashlib.sha256(open(f, "rb").read()).hexdigest() != sh[u]; Z = {"mg_index.js": (x, lm), "mg_ultima.dat": (b, lb)}; sh = {u: hashlib.sha256(z[0]).hexdigest() for u, z in Z.items()}; dos = "%s/%s/" % (k[:6], k[6:8])
+    if vechi or any(strain(u) for u in PER):                 # strain: fisier scris inainte de o oprire, nenotat in manifest, cu alt continut; nu se atinge
         stiut = {m["cale"] for m in ar.M if m["fel"] == "defect"}; O = {}
         for m in vechi:
             if not re.search(r"/(refacut|revizie)_\d+/", m["cale"]): O.setdefault(m["url"], m)
             if not intact(ar, m) and m["cale"] not in stiut: ar.noteaza(fel="defect", url=m["url"], cale=m["cale"], motiv="stricat sau lipsa, gasit la emiterea curenta")
-        n = 1 + sum(m["fel"] == "refacere" and m["cheie"] == k for m in ar.M); ref = [u for u in PER if u in O and O[u]["sha256"] == sh[u] and not any(m["url"] == u and m["sha256"] == sh[u] and intact(ar, m) for m in vechi)]
+        for u in PER:                                        # prima captura, intrerupta intre cele doua scrieri: se incheie numai daca fisierul deja scris are exact octetii de acum
+            if u not in O and set(O) == set(PER) - {u} and all(O[w]["sha256"] == sh[w] for w in O) and not strain(u): scrie(ar, dos + "%s_%s" % (k, u), Z[u][0], url=u, scris_pe_server=Z[u][1]); O[u] = ar.M[-1]; vechi.append(ar.M[-1]); ar.noteaza(fel="intregire", cheie=k, fisier=u, nota="captura intrerupta, incheiata cu acelasi continut")
+        n = loc_liber(ar, dos, "refacut", k); ref = [u for u in PER if u in O and O[u]["sha256"] == sh[u] and not any(m["url"] == u and m["sha256"] == sh[u] and intact(ar, m) for m in vechi)]
         for u in ref: scrie(ar, "%srefacut_%d/%s_%s" % (dos, n, k, u), Z[u][0], url=u, scris_pe_server=Z[u][1])      # aceiasi octeti ca la prima captura, dovedit prin SHA-256
         if ref: ar.noteaza(fel="refacere", cheie=k, fisiere=ref)
         if set(O) == set(PER) and pereche(ar, k)[0] == "originala":
             if are: return "refacuta"
             nou(); return "noua"
-        if fel == "revizie" and all(P[u]["sha256"] == sh[u] for u in PER): return "neschimbata"
-        n = 1 + sum(m["fel"] == "revizie" and m["cheie"] == k for m in ar.M); id_ = "%s_r%d_%s" % (k, n, hashlib.sha256((sh["mg_index.js"] + sh["mg_ultima.dat"]).encode()).hexdigest()[:12])
+        if fel == "revizie" and all(P[u]["sha256"] == sh[u] for u in PER):
+            q = P[PER[0]]["pereche"]; any(m["fel"] == "revizie" and m["pereche"] == q for m in ar.M) or ar.noteaza(fel="revizie", cheie=k, pereche=q, sha_index=sh["mg_index.js"], sha_date=sh["mg_ultima.dat"], captat=None, nota="fisierele intregi, evenimentul lipsea: oprire inainte de notare")
+            if are: return "neschimbata"
+            nou(); return "noua"
+        n = loc_liber(ar, dos, "revizie", k); id_ = "%s_r%d_%s" % (k, n, hashlib.sha256((sh["mg_index.js"] + sh["mg_ultima.dat"]).encode()).hexdigest()[:12])
         for u in PER: scrie(ar, "%srevizie_%d/%s_%s" % (dos, n, k, u), Z[u][0], url=u, scris_pe_server=Z[u][1], pereche=id_)
         ar.noteaza(fel="revizie", cheie=k, pereche=id_, sha_index=sh["mg_index.js"], sha_date=sh["mg_ultima.dat"], captat=iso(acum()), nota="aceeasi cheie, alt continut sau original de neconfirmat; originalul este nerecuperabil")
         if are: return "revizie pastrata, original nerecuperabil"
@@ -319,6 +339,8 @@ def raport(P_, RA, zi=None):
     n = {m["ora"][:8] for m in O}; r = sum(m["octeti"] for m in RA.M if m["fel"] == "arhivat") / max(len(n), 1); L.append("  medie %.2f GB pe zi de date; la acest ritm limita ajunge inca circa %.0f zile" % (r / 1e9, max(RA.buget - RA.folosit, 0) / r if r else 0)); v = sum(m["fel"] == "ora" for m in RA.M); v and L.append("  fise din varianta veche, reexaminate cat timp volumele sunt pe server: %d" % v)
     for nume, ar in (("prognoze", P_), ("radar", RA)):
         F = versiuni(ar.M)[0]; T = random.Random(zi).sample(F, min(20, len(F))); b = [m["cale"] for m in T if not os.path.isfile(ar.p(m["cale"])) or hashlib.sha256(open(ar.p(m["cale"]), "rb").read()).hexdigest() != m["sha256"]]; bun &= not b; L.append("Proba de citire, %s: %d fisiere, %d bune%s" % (nume, len(T), len(T) - len(b), "; STRICATE: " + ", ".join(b) if b else ""))
+    W = intrerupte(P_); W and L.append("Revizii intrerupte de o oprire, nefolosite si nesterse: %d (%s)" % (len(W), ", ".join(W[-4:])))
+    for nume, ar in (("prognoze", P_), ("radar", RA)): L += temporare(ar, nume)
     X = stare(P_, RA) + ([] if bun else [(5, "proba de citire a gasit fisiere stricate")]); k = grav(0, *(c_ for c_, _ in X)); L += ["", "STARE: cod %d%s" % (k, "" if X else ", nimic de semnalat")] + ["  [%d] %s" % x for x in sorted(X, key=lambda x: -GRAV.index(x[0]))]
     return "\n".join(L) + "\n", k
 

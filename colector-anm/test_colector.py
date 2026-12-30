@@ -84,6 +84,15 @@ class Colector(unittest.TestCase):
         def taie(p, h, k):
             if p == q and k == 1: h.send_response(200); h.send_header("Content-Length", str(len(b))); h.send_header("ETag", '"%s"' % hashlib.md5(b).hexdigest()); h.end_headers(); h.wfile.write(b[:2_000_000]); h.wfile.flush(); h.connection.close(); return True
         s.s.strica = taie; a, st, gata = s.ia(); s.assertTrue(gata); r = [x[1] for x in s.s.cereri if x[0] == q]; s.assertEqual(len(r), 2); s.assertTrue(r[1].startswith("bytes=") and int(r[1][6:-1]) > 0); m = [x for x in a.M if x["fel"] == "arhivat" and "icon_0002" in x["cale"]][0]; s.assertEqual(m["sha256"], hashlib.sha256(b).hexdigest())
+    def test_partea_ramasa_se_numara(s):
+        """dupa toate reincercarile, partea adusa si eticheta raman in temp, se numara in spatiul folosit si apar in raport; pornirea urmatoare reia de la ea"""
+        q = "icon2.8km/00/icon_0002_00"; b = g2(R0, 2, 2, 1_500_000); s.pune(q, b); f = lambda a: sum(os.path.getsize(os.path.join(x, y)) for x, _, F in os.walk(a.d) for y in F if y != "lacat")
+        def taie(p, h, k):
+            if p != q: return
+            if h.headers.get("Range"): h.send_response(503); h.send_header("Content-Length", "0"); h.end_headers(); return True
+            h.send_response(200); h.send_header("Content-Length", str(len(b))); h.send_header("ETag", '"%s"' % hashlib.md5(b).hexdigest()); h.end_headers(); h.wfile.write(b[:2_000_000]); h.wfile.flush(); h.connection.close(); return True
+        s.s.strica = taie; a, st, gata = s.ia(); s.assertFalse(gata); T_ = os.listdir(a.p("temp")); s.assertEqual(sorted(x.rsplit(".", 1)[1] for x in T_), ["etag", "part"]); s.assertEqual(a.folosit, f(a) ); s.assertIn("Fisiere temporare: 2", c.raport(a, s.S)[0]); n = len(s.s.cereri); s.s.strica = None
+        a, st, gata = s.ia(); s.assertTrue(gata); s.assertTrue([x for x in s.s.cereri[n:] if x[0] == q][0][1].startswith("bytes=")); s.assertEqual(os.listdir(a.p("temp")), []); s.assertEqual(a.folosit, f(a)); s.assertNotIn("Fisiere temporare", c.raport(a, s.S)[0])
     def test_inlocuit_in_timpul_descarcarii(s):
         """intre intrerupere si reluare serverul primeste rularea noua: nu se lipesc jumatati din doua fisiere"""
         q = "icon2.8km/00/icon_0002_00"; b, n = g2(R0, 2, 2, 1_500_000), g2(R0 + dt.timedelta(days=1), 2, 2, 1_500_000); s.pune(q, b)

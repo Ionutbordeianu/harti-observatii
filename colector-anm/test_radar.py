@@ -171,6 +171,40 @@ class T(unittest.TestCase):
             fel, P = r.pereche(p, K); s.assertEqual(fel, "revizie"); s.assertEqual([open(p.p(*P[u]["cale"].split("/")), "rb").read() for u in r.PER], [idx2, dat2]); s.assertEqual(len({P[u]["pereche"] for u in r.PER}), 1); ev = [m for m in p.M if m["fel"] == "revizie"]; s.assertEqual((len(ev), ev[0]["sha_index"], ev[0]["sha_date"]), (1, P["mg_index.js"]["sha256"], P["mg_ultima.dat"]["sha256"])); s.assertTrue(ev[0]["captat"]); s.assertFalse(os.path.exists(D(p, "refacut_1")))
             s.assertEqual(r.prognoza(s.ar("q"), s.R()), "neschimbata", "revizia nu se dubleaza"); s.assertIn(5, [k for k, _ in r.stare(p, s.ar())]); s.assertEqual(len(r.versiuni(p.M)[2]), 1, "originalul ramane pierdut")
         p = s.ar("q9"); s.S.F.update({"p/mg_index.js": v, "p/mg_ultima.dat": b"ABC"}); r.prognoza(p, s.R()); os.remove(D(p, K + "_mg_ultima.dat")); s.S.F["p/mg_index.js"] = n; s.assertEqual(r.prognoza(p, s.R()), "refacuta", "datele sunt aceiasi octeti: originalul se intregeste, cu indexul LUI"); fel, P = r.pereche(p, K); s.assertEqual((fel, open(p.p(*P["mg_index.js"]["cale"].split("/")), "rb").read()), ("originala", v))
+    def test_oprire_intre_cele_doua_scrieri(s):
+        """reauditul 8234746144: procesul moare in timpul unei revizii sau al primei capturi, inainte sau dupa notarea in manifest; pornirea urmatoare nu se blocheaza si nu amesteca versiunile"""
+        from unittest import mock
+        K = "202701100600"; v = s.idx(K); w = v.replace(b"ICON", b"NOU!"); x = v.replace(b"ICON", b"ALT!"); zero = r.scrie
+        class Moarte(BaseException): pass
+        def taie(la, notat):
+            n = [0]
+            def f(ar, cale, b, **m):
+                n[0] += 1
+                if n[0] == la:
+                    if notat: zero(ar, cale, b, **m)
+                    else: g = ar.p(*cale.split("/")); os.makedirs(os.path.dirname(g), exist_ok=True); open(g, "wb").write(b)      # pe disc, dar nenotat
+                    raise Moarte()
+                zero(ar, cale, b, **m)
+            return f
+        i = 0
+        for revizie in (True, False):
+            for la in (1, 2):
+                for notat in (True, False):
+                    for schimbat in (False, True):
+                        i += 1; nume = "z%d" % i; p = s.ar(nume); D = lambda *a: p.p("202701", "10", *a)
+                        if revizie: s.S.F.update({"p/mg_index.js": v, "p/mg_ultima.dat": b"ABC"}); r.prognoza(p, s.R()); os.remove(D(K + "_mg_ultima.dat")); s.S.F.update({"p/mg_index.js": w, "p/mg_ultima.dat": b"NOI"})
+                        else: s.S.F.update({"p/mg_index.js": w, "p/mg_ultima.dat": b"NOI"})
+                        with mock.patch.object(r, "scrie", taie(la, notat)), s.assertRaises(Moarte): r.prognoza(p, s.R())
+                        inainte = {os.path.join(a, f): open(os.path.join(a, f), "rb").read() for a, _, F in os.walk(p.d) for f in F if "mg_" in f}
+                        if schimbat: s.S.F.update({"p/mg_index.js": x, "p/mg_ultima.dat": b"ALTE"})
+                        p = s.ar(nume); r.prognoza(p, s.R()); fel, P = r.pereche(p, K); caz = (revizie, la, notat, schimbat); s.assertEqual(fel, "revizie" if revizie or schimbat and not (la == 2 and notat) else "originala", caz)
+                        ce = [open(p.p(*P[u]["cale"].split("/")), "rb").read() for u in r.PER]; s.assertIn(ce, ([x, b"ALTE"],) if schimbat and fel == "revizie" else ([w, b"NOI"],), caz); s.assertEqual({f: open(f, "rb").read() for f in inainte}, inainte, "nimic nu se rescrie"); s.assertEqual(r.prognoza(s.ar(nume), s.R()), "neschimbata", caz); s.assertEqual(sum(m["fel"] == "emitere" for m in s.ar(nume).M), 1, caz)
+                        if revizie and la == 1 and notat: s.assertEqual(r.intrerupte(p), ["202701/10/revizie_1/" + K]); s.assertIn("Revizii intrerupte", r.raport(p, s.ar(), "2027-01-10")[0])
+    def test_identificatorul_comun(s):
+        """doua fisiere bune din acelasi dosar, dar din capturi diferite, nu sunt o pereche"""
+        p = s.ar("p"); K = "202701100600"
+        for u, b, q in zip(r.PER, (b"i", b"d"), ("a", "b")): r.scrie(p, "202701/10/revizie_1/%s_%s" % (K, u), b, url=u, pereche=q)
+        s.assertEqual(r.pereche(p, K), (None, {})); s.assertEqual(len(r.intrerupte(p)), 1)
     def test_triajul_nu_este_dovada(s):
         """auditul B47-7c: o emitere si o ora completa fara niciun fisier arhivat nu dau cod 0"""
         p, a = s.ar("p"), s.ar(); p.noteaza(fel="emitere", cheie="202701100600"); a.noteaza(fel="stare", radar="BAR", ora="2027011003", mod="nimic", clasa="fara ecou", motiv=None, stare="complet", lipsa=[], scanari_nemasurate=[]); t = dt.datetime(2027, 1, 10, 6, 20, tzinfo=UTC); x = r.stare(p, a, t); s.assertEqual(sorted(k for k, _ in x), [5, 8, 8]); s.assertTrue(any("1 ore triate, fara fisier de pastrat" in y for _, y in x)); s.assertIn("NICIUNUL PASTRAT", r.rezumat(s.d, p, a, 8))

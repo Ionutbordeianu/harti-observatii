@@ -45,7 +45,7 @@ jobs:
           cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
       - run: |
           z=${{ matrix.z }}; case $z in 2026-05*|2026-06*) gh run download 52744647722 -R $GITHUB_REPOSITORY -n mi_$z -D d;; *) gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_$z -D d;; esac; sha256sum d/r_B_*.npz
-          cp _proba/nowcast27/{banc_0_3,evaluator,regim,initiere}.py T/; mkdir ies; I=$PWD/ies; D=$PWD/d; cd T && BANC_FARA=linda,steps_med,pers,anvil,hibrid OMP_NUM_THREADS=2 python -u -W ignore banc_0_3.py ruleaza $D/r_B_${{ matrix.z }}.npz $I
+          cp _proba/nowcast27/{candidat,banc_0_3,evaluator,regim,initiere}.py T/; mkdir ies; I=$PWD/ies; D=$PWD/d; cd T && BANC_FARA=linda,steps_med,pers,anvil,hibrid OMP_NUM_THREADS=2 python -u -W ignore banc_0_3.py ruleaza $D/r_B_${{ matrix.z }}.npz $I
       - uses: actions/upload-artifact@v4
         with: {name: "comb_${{ matrix.z }}", path: ies, retention-days: 90}
   aduna_iulie_august:

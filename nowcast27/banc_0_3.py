@@ -12,7 +12,7 @@ import collections, datetime as dt, glob, os, pickle, sys, time
 import numpy as np
 from scipy.ndimage import distance_transform_edt
 UTC = dt.timezone.utc; S = lambda *a: print("B3|", *a, flush=True); TER = (15, 30, 60, 90, 120, 150, 180); PR = (.5, 2., 5.); CAND = ("pers", "sprog", "sprog_cdf", "anvil", "hibrid", "steps_med"); FARA = set(filter(None, os.environ.get("BANC_FARA", "").split(","))); CAND = tuple(v for v in CAND if v not in FARA) + ("inghetat", "inghetat_cdf"); LIN = () if "linda" in FARA else ("linda",); D5 = dt.timedelta(minutes=5); K = lambda t: t.strftime("%Y%m%d%H%M")
-def d2(a): H, W = a.shape[0] // 2 * 2, a.shape[1] // 2 * 2; return a[:H, :W].reshape(H // 2, 2, W // 2, 2).mean((1, 3))          # NaN dacă unul dintre cei 4 pixeli lipsește
+import candidat; from candidat import d2
 
 
 def ruleaza(f, ies):
@@ -41,7 +41,7 @@ def ruleaza(f, ies):
             regm = Regim(r0[P], zv(n), cal(n), True);
             Cc = {"rate": r0, "valid": np.isfinite(r0), "cls": plin(C[n], 0).astype(np.uint8), "Z": plin(np.where(np.isfinite(zv(n)), zv(n), -np.inf)), "qvalid": plin(cal(n), 0).astype(bool)}; t = time.time(); nl = rg.nowcast_lag(nc, Cc)["fc"]; T["lag"] += time.time() - t; X["lag"] = {L: d2(nl[L // 5 - 1][P]) for L in TER}; X["sprog"] = {L: d2(nc["fc"][L // 5 - 1][P]) for L in TER}
             V = np.stack([d2(nc["mot"]["u"][P].astype(np.float32)), d2(nc["mot"]["v"][P].astype(np.float32)) * (1 if sus else -1)]) / 12 / 2; B = [d2(load_comp(k)[P]) for k in [K(e - 3 * D5)] * (K(e - 3 * D5) in KM) + ist]; ok = np.isfinite(B[-1]) & np.isfinite(B[-2]) & np.isfinite(B[-3]); I = np.stack([np.nan_to_num(b) for b in B]).astype(float); I[I < .1] = 0; db = np.where(I > 0, 10 * np.log10(np.maximum(I, .1)), -15.)      # filtrele spectrale cer câmp plin; pixelii nemăsurați se scot după aceea, prin origine
-            oyx = {L: tuple(d2(nc["steps"][L // 5 - 1][k][P].astype(np.float32)) - o for k, o in ((0, y0), (1, x0))) for L in TER}
+            oyx = {L: candidat.origine2([nc["steps"][L // 5 - 1][k][P] for k in (0, 1)], y0, x0) for L in TER}
             def origine(L):
                 a, b = (np.where(np.isfinite(w), np.round((np.nan_to_num(w) - .5) / 2), -1).astype(int) for w in oyx[L]); g = (a >= 0) & (a < ok.shape[0]) & (b >= 0) & (b < ok.shape[1]); return g & ok[np.clip(a, 0, ok.shape[0] - 1), np.clip(b, 0, ok.shape[1] - 1)]
             OR = {L: origine(L) for L in TER}
@@ -63,7 +63,7 @@ def ruleaza(f, ies):
                 if g.sum() > 100 and (X["lag"][L][g] > 0).any(): y[g] = cdf(np.where(a[g] < .01, 0., a[g]).astype(float), X["lag"][L][g].astype(float))
                 X["sprog_cdf"][L] = y if g.sum() > 100 else None
                 c0 = reg.la(L, *oyx[L]) == 0; l = X["lag"][L]; fg = regm.la(L, *oyx[L]) == 0; nr["pixeli convectivi"] += int((c0 & ro).sum()); nr["… alt regim dacă fondul Steiner se face numai din măsurat"] += int(((c0 != fg) & ro).sum())
-                for w, y in (("inghetat", X["sprog"][L]), ("inghetat_cdf", X["sprog_cdf"][L])): X[w][L] = l if y is None else np.where(c0 & np.isfinite(y), y, l)
+                for w, y in (("inghetat", X["sprog"][L]), ("inghetat_cdf", X["sprog_cdf"][L])): X[w][L] = candidat.alege2(l, y, c0)
         for L in TER:
             o = adevar(K(e + dt.timedelta(minutes=L))); k = None if reg is None or nc is None else reg.la(L, *oyx[L])
             px = {r: (k == j) if k is not None else np.full(ro.shape, r == "necunoscut") for j, r in enumerate(REGIM)}

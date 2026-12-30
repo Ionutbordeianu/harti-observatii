@@ -57,7 +57,7 @@ def asteapta(t):
 
 
 def ruleaza(var, ies, n):
-    M = Motor(var); rg = M.rg; os.makedirs(ies, exist_ok=True); runs, im = rg.sm_runs, rg.imgw_models; nume = [m[0] for m in rg.SM_MODELS]; Z = Inghetat(os.path.join(os.path.dirname(os.path.abspath(ies)), "inghetat")); U.urlopen = Z.urlopen; rg.sm_cleanup = lambda k: None; assert "ALARO" in nume; urm = None
+    M = Motor(var); rg = M.rg; os.makedirs(ies, exist_ok=True); runs, im = rg.sm_runs, rg.imgw_models; nume = [m[0] for m in rg.SM_MODELS]; Z = Inghetat(os.path.join(os.path.dirname(os.path.abspath(ies)), "inghetat")); U.urlopen = Z.urlopen; rg.sm_cleanup = lambda k: None; assert "ALARO" in nume; urm = None; os.path.exists(ies + "/plan.json") or json.dump({"emiteri": n.split(","), "scris": dt.datetime.now(UTC).isoformat()}, open(ies + "/plan.json", "w"))
     for t in [dt.datetime.fromisoformat(x) for x in n.split(",")]:
         asteapta(t + dt.timedelta(minutes=16)); Z.emitere(K(t)); L = Z.lista(M.lista); M.necitite = []; M.sha = {}; M.la = {}; F = {}; urm = urm or t - 3 * H1; t9 = time.time()
         while urm <= t: q = M.cadru(urm, L); q is None or F.__setitem__("cadru_" + K(urm), u16(q)); urm += D5
@@ -111,19 +111,32 @@ def volume_radar(ra, rb):
     return {"comune": len(A & B), "diferite": sorted(k for k in set(ra) & set(rb) if ra[k] != rb[k]) + sorted(x for x in A & B if not {k for k in ra if v(k) == x} & {k for k in rb if v(k) == x}), "numai_A": sorted(k for k in A - B if not pol(k)), "numai_B": sorted(B - A), "polarimetrice": sum(pol(k) for k in A - B), "alte_seturi": sum(v(k) in B for k in set(ra) - set(rb))}
 
 
-def lant(porniri, pas=120, ore=3, spin=60):
-    """istoricul stării radar (izoterma ținută 3 ore; profilul vertical se adună recursiv, deci fără limită de vârstă cât timp procesul merge). porniri = [[(emitere, rezultatul aceleasi_intrari sau None), …]], câte o listă pe proces (job), în ordine.
-    Grila așteptată este din `pas` în `pas` minute, de la prima la ultima emitere a procesului: o emitere absentă, fără pereche, sau cu ORICE neconcordanță (volume, cadre, liste de momente, intrări de model, intrări stricate) este ruptă și le compromite pe TOATE cele de după ea din același proces.
-    Un proces nou pornește curat, cu `spin` minute de încălzire; sub `ore` ore de istoric comun emiterea este „istoric scurt”: diagnostic, nu validare. → {emitere: None (bună) sau motivul}"""
+FARA_REC = "fără ora recepției radarului: numai diagnostic"
+def lant(porniri, ore=3, spin=60, receptie=None):
+    """istoricul stării radar (izoterma ținută 3 ore; profilul vertical se adună recursiv, deci fără limită de vârstă cât timp procesul merge). porniri = [(planul procesului: lista emiterilor PROGRAMATE sau None, {emitere: rezultatul aceleasi_intrari sau None}), …], câte una pe proces (job).
+    Planul se citește din manifestul sau din jurnalul procesului, niciodată din fișierele existente (B47-6c): altfel absența simultană A + B, chiar prima, dispare. Fără plan nu se validează nimic din acel proces.
+    O emitere programată și absentă, fără pereche, sau cu ORICE neconcordanță (volume, cadre, liste de momente, intrări de model, intrări stricate) este ruptă și le compromite pe TOATE cele de după ea din același proces.
+    Un proces nou pornește curat, cu `spin` minute de încălzire; sub `ore` ore de istoric comun emiterea este „istoric scurt”; fără ora recepției volumelor (receptie = mulțimea emiterilor care o au) este numai diagnostic. → {emitere: None (bună) sau motivul}"""
     T = lambda m: dt.datetime.strptime(m, "%Y%m%d%H%M"); r = {}
-    for P in porniri:
-        X = dict(P); t0, t1 = T(min(X)), T(max(X)); t = t0; rupt = None; M = set()
-        while t <= t1: M.add(t.strftime("%Y%m%d%H%M")); t += dt.timedelta(minutes=pas)
-        for m in sorted(M | set(X)):
-            x = X.get(m); lung = (T(m) - t0).total_seconds() / 60 + spin
-            if x is None or not x["valid"]: mo = "fără pereche sau absentă" if x is None else "intrări neconcordante"; r[m] = mo if rupt is None else mo + "; istoric rupt la " + rupt; rupt = rupt or m
+    for plan, X in porniri:
+        if not plan: r.update({m: "plan necunoscut: nevalidată" for m in X}); continue
+        plan = sorted(plan); rupt = None
+        for m in sorted(set(plan) | set(X)):
+            if m not in plan: r[m] = "în afara planului: nevalidată"; rupt = rupt or m; continue
+            x = X.get(m); lung = (T(m) - T(plan[0])).total_seconds() / 60 + spin
+            if x is None or not x["valid"]: mo = ("absentă sau fără pereche" + (", chiar la începutul procesului" if m == plan[0] else "")) if x is None else "intrări neconcordante"; r[m] = mo if rupt is None else mo + "; istoric rupt la " + rupt; rupt = rupt or m
             elif rupt: r[m] = "istoric rupt la " + rupt
-            else: r[m] = None if lung >= 60 * ore else "istoric scurt: %.0f min din %d" % (lung, 60 * ore)
+            elif lung < 60 * ore: r[m] = "istoric scurt: %.0f min din %d" % (lung, 60 * ore) + ("" if receptie is None or m in receptie else "; " + FARA_REC)
+            else: r[m] = None if receptie is None or m in receptie else FARA_REC
+    return r
+
+
+def planuri(dos):
+    """{dosarul jobului: [emiterile programate]}: plan.json, scris de proces la pornire (PLAN_LOT: {numele dosarului: „t1,t2,…”} citit din jurnalele joburilor unui lot pornit înainte de regula aceasta)"""
+    r = {}; f = os.environ.get("PLAN_LOT")
+    if f:
+        for d, n in json.load(open(f)).items(): r[os.path.join(dos, d)] = [K(dt.datetime.fromisoformat(x)) for x in n.split(",")]
+    for p in glob.glob(dos + "/**/plan.json", recursive=True): r[os.path.dirname(p)] = [K(dt.datetime.fromisoformat(x)) for x in json.load(open(p))["emiteri"]]
     return r
 
 
@@ -156,9 +169,9 @@ def judeca(dos, sfarsit):
             x = M.cadru(q, L)
             if x is not None: Y.setdefault(K(q), u16(x))
         inainte = t
-    S("cadre de adevăr acum", len(Y), "%.0f s" % (time.time() - t9)); st = {k: json.loads(str(z["stare"])) for k, z in N.items()}; I = {m: aceleasi_intrari(st["A", m], st["B", m]) for m in E}; PJ = [[(m, I.get(m)) for m in sorted(v)] for v in JOB.values()]; pas = {(TM(b) - TM(a)).seconds // 60 for q in PJ for (a, _), (b, _) in zip(q, q[1:])}; ist = lant(PJ, pas=min(pas) if pas else 120, spin=int(os.environ.get("INCALZIRE_MIN", "180"))); bun = [m for m in E if ist.get(m, "x") is None]; S("ISTORIC COMUN: validate", len(bun), "din", len(ist), "| motive:", {m: x for m, x in sorted(ist.items()) if x})
-    if os.environ.get("DIAGNOSTIC") and not bun: bun = [m for m in E if I[m] and (ist.get(m) is None or ist[m].startswith("istoric scurt"))]; S("DIAGNOSTIC: intră și emiterile cu istoric scurt; NU este validare", len(bun))
-    rec = [m for m in E if all((st[v, m].get("radar") or {}).get("receptie") for v in "AB")]; S("ora recepției volumelor radar: păstrată la", len(rec), "emiteri din", len(E), "" if len(rec) == len(E) else "| la celelalte, tăierea de mai jos este NUMAI a intrărilor de model; validarea cauzală completă nu se poate susține"); veche = all(x is None for x in I.values())
+    S("cadre de adevăr acum", len(Y), "%.0f s" % (time.time() - t9)); st = {k: json.loads(str(z["stare"])) for k, z in N.items()}; I = {m: aceleasi_intrari(st["A", m], st["B", m]) for m in E}; rec = [m for m in E if all((st[v, m].get("radar") or {}).get("receptie") for v in "AB")]; PL = planuri(dos); S("PLANURI: joburi cu plan cunoscut", len(PL), "| cu fișiere dar fără plan:", sorted(os.path.basename(d) for d in set(JOB) - set(PL))); PJ = [(PL.get(d), {m: I.get(m) for m in JOB.get(d, ())}) for d in sorted(set(JOB) | set(PL))]; ist = lant(PJ, spin=int(os.environ.get("INCALZIRE_MIN", "180")), receptie=set(rec)); bun = [m for m in E if ist.get(m, "x") is None]; S("ISTORIC COMUN: validate", len(bun), "din", len(ist), "| motive:", {m: x for m, x in sorted(ist.items()) if x})
+    if os.environ.get("DIAGNOSTIC") and not bun: bun = [m for m in E if I[m] and (ist.get(m) is None or ist[m].startswith(("istoric scurt", "fără ora")))]; S("DIAGNOSTIC: intră și emiterile cu istoric scurt sau fără ora recepției; NU este validare", len(bun))
+    S("ora recepției volumelor radar: păstrată la", len(rec), "emiteri din", len(E), "" if len(rec) == len(E) else "| la celelalte, tăierea de mai jos este NUMAI a intrărilor de model; validarea cauzală completă nu se poate susține"); veche = all(x is None for x in I.values())
     S("INTRĂRI: emiteri validate", len(bun), "din", len(E), "| volume polarimetrice citite numai de A:", sorted({x.get("volume_polarimetrice_A", 0) for x in I.values() if x}))
     for m, x in I.items():
         if x and not x["valid"]: S("   EXCLUSĂ", m, {k: (v[:4] if isinstance(v, list) else v) for k, v in x.items()})

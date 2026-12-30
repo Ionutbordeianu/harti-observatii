@@ -67,7 +67,7 @@ def cere(mod, zi, ora, la, lo):
     for i in range(0, len(la), 50):
         u = "https://single-runs-api.open-meteo.com/v1/forecast?" + P.urlencode({"latitude": ",".join("%.3f" % x for x in la[i:i + 50]), "longitude": ",".join("%.3f" % x for x in lo[i:i + 50]), "hourly": ",".join(V), "models": mod, "run": zi + "T00:00", "forecast_days": 1, "timezone": "GMT", "elevation": ",".join(["nan"] * len(la[i:i + 50]))})
         for k in range(4):
-            try: j = json.loads(U.urlopen(U.Request(u, headers={"User-Agent": "harti-observatii nowcast27 (cercetare)"}), timeout=180).read()); break
+            try: j = json.loads(U.urlopen(U.Request(u, headers={"User-Agent": "harti-observatii nowcast27 (cercetare)"}), timeout=45).read()); break
             except Exception as e:
                 if getattr(e, "code", 0) == 400 or k == 3: raise RuntimeError("%s %s" % (repr(e)[:80], e.read()[:200] if hasattr(e, "read") else ""))
                 time.sleep(65 if getattr(e, "code", 0) == 429 else 8)

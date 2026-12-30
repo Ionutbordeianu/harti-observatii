@@ -249,14 +249,17 @@ def unul(ar, R, S, model, cale, idx, nume, st):
     if v and v["fel"] == "nevalid" and v["index"] == idx and v.get("incercari", 1) >= 3: return "nevalid"
     if (u, idx) not in ar.prima: ar.prima[u, idx] = ar.noteaza(fel="aparut", url=u, index=idx)["la"]
     os.makedirs(ar.p("temp"), exist_ok=True); part = ar.p("temp", hashlib.sha256(u.encode()).hexdigest()[:24] + ".part")
+    marime = lambda: sum(os.path.getsize(q) for q in (part, part + ".etag") if os.path.exists(q)); de_la = marime()
     try: a, tot = R.adu(u, part, ar, None if nume is not None else loc_nou(ar, S, model, iso(acum())[:10]))
-    except urllib.error.HTTPError: return "disparut"
+    except urllib.error.HTTPError: ar.folosit += marime() - de_la; return "disparut"
+    except ConnectionError: ar.folosit += marime() - de_la; raise      # partea adusa RAMANE in temp, pentru reluare, si se numara in spatiul folosit
     except (Plafon, Nevalid) as e:                           # raspuns prea mare sau fara marime: refuz controlat, fara urme pe disc
         for q in (part, part + ".etag"):
             if os.path.exists(q): os.remove(q)               # numai fisierul nostru temporar, neterminat
+        ar.folosit -= de_la
         if isinstance(e, Plafon): return "peste limita zilei"
         ar.vazut[u] = ar.noteaza(fel="nevalid", url=u, model=model, index=idx, motiv=str(e), incercari=(v.get("incercari", 1) + 1 if v and v["fel"] == "nevalid" and v["index"] == idx else 1)); st["motive"][str(e)] += 1; return "nevalid"
-    b = open(part, "rb").read(); h = hashlib.sha256(b).hexdigest(); lm = a.get("last-modified"); c = {"url": u, "model": model, "index": idx, "octeti": tot, "sha256": h, "etag": a.get("etag"), "scris_pe_server": iso(email.utils.parsedate_to_datetime(lm)) if lm else None, "prima_observare": ar.prima[u, idx], "receptie": iso(acum())}
+    ar.folosit -= de_la; b = open(part, "rb").read(); h = hashlib.sha256(b).hexdigest(); lm = a.get("last-modified"); c = {"url": u, "model": model, "index": idx, "octeti": tot, "sha256": h, "etag": a.get("etag"), "scris_pe_server": iso(email.utils.parsedate_to_datetime(lm)) if lm else None, "prima_observare": ar.prima[u, idx], "receptie": iso(acum())}
     if h in ar.sha: ar.vazut[u] = ar.noteaza(fel="duplicat", cale=ar.sha[h]["cale"], **c); os.remove(part); return "duplicat"
     try: d = valideaza(b, **(nume or {}))
     except Nevalid as e:
@@ -309,6 +312,12 @@ def colecteaza(ar, R, S, P=print, minute=170, ceas=time.monotonic):
     return st, gata
 
 
+def temporare(ar, nume=""):
+    """fisierele neterminate din temp: raman pentru reluare, ocupa loc si nu sunt arhiva"""
+    F = [e for e in os.scandir(ar.p("temp"))] if os.path.isdir(ar.p("temp")) else []; F = [(e.name, e.stat().st_size, e.stat().st_mtime) for e in F if e.is_file()]
+    return ["Fisiere temporare%s: %d, %.1f MB, numarate in spatiul folosit; cel mai vechi din %s. Se reiau la pornirea urmatoare; nu sunt arhivate" % (nume and ", " + nume, len(F), sum(x[1] for x in F) / 1e6, dt.datetime.fromtimestamp(min(x[2] for x in F), UTC).strftime("%Y-%m-%d %H:%M"))] if F else []
+
+
 def raport(ar, S, zi=None, proba=20):
     """raportul zilei (UTC): ce s-a gasit, ce lipseste, intarzierea reala, spatiul, proba de citire"""
     zi = zi or acum().strftime("%Y-%m-%d"); A = [m for m in ar.M if m["fel"] == "arhivat"]; Z = [m for m in A if m["la"][:10] == zi]; L = ["RAPORT COLECTOR ANM, %s (UTC), scris la %s" % (zi, iso(acum())), "Dosar: " + ar.d, ""]; W = [m for m in ar.M if m["fel"] == "pornire" and m["la"][:10] == zi]
@@ -317,6 +326,7 @@ def raport(ar, S, zi=None, proba=20):
     if rau: L.append("  motive: " + "; ".join("%s x%d" % x for x in collections.Counter(m["motiv"] for m in rau).most_common(5)))
     L.append("Folosit: %.2f GB din bugetul de %.0f GB; liber pe disc: %.1f GB, rezerva %.0f GB" % (ar.folosit / 1e9, ar.buget / 1e9, shutil.disk_usage(ar.parinte()).free / 1e9, ar.liber / 1e9)); D = collections.Counter(m["la"][:10] for m in A); G = collections.Counter(); [G.update({m["la"][:10]: m["octeti"]}) for m in A]
     if len(D) >= 2: v = sorted(G)[1:]; r = sum(G[x] for x in v) / len(v); L.append("Consum mediu: %.2f GB pe zi; bugetul ajunge circa %.0f zile" % (r / 1e9, max(ar.buget - ar.folosit, 0) / r if r else 0))
+    L += temporare(ar)
     L += ["", "MODEL / RULARE: termene arhivate, lipsa pana la limita ceruta, intarzierea scrierii pe server"]; K = collections.defaultdict(list); [K[m["model"], m["rulare"]].append(m) for m in A if m["rulare"]]
     for (mo, r), x in sorted(K.items(), key=lambda y: (y[0][0], y[0][1])):
         if r[:10] < (dt.date.fromisoformat(zi) - dt.timedelta(days=3)).isoformat(): continue
