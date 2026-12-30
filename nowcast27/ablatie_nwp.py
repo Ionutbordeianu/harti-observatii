@@ -1,11 +1,14 @@
 """Condițiile auditului 8200259908, punctul 3: efectul modelelor care lipsesc din arhiva verii 2026 (ALARO-4, IMGW), măsurat separat de cel al polarimetriei. 2 × 4 combinații la aceeași emitere:
      radar: A = polarimetrie completă, B = numai dBZ și V      modele: toate | fără IMGW | fără ALARO | fără ALARO și IMGW
-   Funcția operațională seamless este neschimbată; i se ascund numai modelele. Emiterile sunt în timp real, deci intră numai ce era disponibil atunci. Prognoza operațională de pe pagină se păstrează separat, exact cum a fost publicată.
+   Funcția operațională seamless este neschimbată; i se ascund numai modelele. Prognoza operațională de pe pagină se păstrează separat, exact cum a fost publicată.
+   Runda 2 (B47-6): toate cele 8 combinații citesc aceleași intrări înghețate (inghetat.py), cu ora recepției și SHA-256; momentul efectiv al emiterii se notează. Ponderea 1,0 a modelelor de la +180 min NU înseamnă că radarul nu contează: el le aliniază și le calibrează.
+   Cumulul orei h: câmpul de la termenul L acoperă [L, L+30), deci ora (h−60, h] = media termenelor h−60 și h−30, ca cele 12 cadre radar h−60 … h−5. Separat: valoarea la termen față de radarul din L ± 5 min.
    python ablatie_nwp.py ruleaza VARIANTA IESIRE EMITERI | operational IESIRE EMITERI | judeca DOSAR ORA_SFARSIT"""
 import datetime as dt, glob, hashlib, json, os, sys, time, urllib.request as U
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import ablatie_radar as ab
+from inghetat import Inghetat
 S = lambda *a: print("AN|", *a, flush=True); K, H1, D5, UTC = ab.K, ab.H1, ab.D5, dt.timezone.utc; TER = (30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330, 360, 390, 420, 450, 480); FARA = {"toate": (), "fara_IMGW": ("IMGW",), "fara_ALARO": ("ALARO",), "fara_ALARO_IMGW": ("ALARO", "IMGW")}; u16 = lambda G: np.where(np.isfinite(G), np.round(np.clip(G, 0, 600) * 100), 65535).astype(np.uint16)
 
 
@@ -13,7 +16,7 @@ class Motor:
     """aceeași ordine de prelucrare ca radar_galati.main; volumele citite direct de la ANM"""
     def __init__(s, var):
         import radar_galati as rg
-        s.rg, s.var, s.ml, s.vpr, s.gata = rg, var, {}, {}, set(); c0 = rg.read_volume
+        s.rg, s.var, s.ml, s.vpr, s.gata = rg, var, {}, {}, set(); s.necitite = []; c0 = rg.read_volume
         def read_volume(code, ts, prod, names):
             if prod != "Height" and prod not in ab.VAR[var]: raise FileNotFoundError("mărime absentă: " + prod)
             return c0(code, ts, prod, names)
@@ -22,7 +25,7 @@ class Motor:
         rg, m = s.rg, K(t); per = {}; are = [c for c in rg.RCODES if m in L[c]]
         def unu(c):
             try: return c, rg.process_radar(c, L[c][m], t.minute % 30 == 0)
-            except Exception as e: S(s.var, m, c, "necitit:", repr(e)[:100]); return c, None
+            except Exception as e: S(s.var, m, c, "necitit:", repr(e)[:100]); s.necitite.append(m + c); return c, None
         with ThreadPoolExecutor(3) as ex:
             for c, r in ex.map(unu, are):
                 if r is None: continue
@@ -41,18 +44,18 @@ class Motor:
     def lista(s): return {c: {ts[:12]: ts for ts, p in s.rg.listing(c).items() if set(ab.VAR["A"]) <= p} for c in s.rg.RCODES}
 
 
-def emiteri(n):
+def emiteri(n, pas=30):
     a = dt.datetime.now(UTC); t = a.replace(minute=a.minute // 30 * 30, second=0, microsecond=0)
     if a - t > dt.timedelta(minutes=20): t += dt.timedelta(minutes=30)
-    return [t + k * dt.timedelta(minutes=30) for k in range(n)]
+    return [t + k * dt.timedelta(minutes=pas) for k in range(n)]
 def asteapta(t):
     while dt.datetime.now(UTC) < t: time.sleep(10)
 
 
 def ruleaza(var, ies, n):
-    M = Motor(var); rg = M.rg; os.makedirs(ies, exist_ok=True); runs, im = rg.sm_runs, rg.imgw_models; nume = [m[0] for m in rg.SM_MODELS]; rg.sm_cleanup = lambda k: None; assert "ALARO" in nume; urm = None
+    M = Motor(var); rg = M.rg; os.makedirs(ies, exist_ok=True); runs, im = rg.sm_runs, rg.imgw_models; nume = [m[0] for m in rg.SM_MODELS]; import imgw; Z = Inghetat(os.path.join(os.path.dirname(os.path.abspath(ies)), "inghetat")); U.urlopen = Z.urlopen; imgw.urlopen = Z.urlopen; rg.sm_cleanup = lambda k: None; assert "ALARO" in nume; urm = None
     for t in [dt.datetime.fromisoformat(x) for x in n.split(",")]:
-        asteapta(t + dt.timedelta(minutes=16)); L = M.lista(); F = {}; urm = urm or t - H1; t9 = time.time()
+        asteapta(t + dt.timedelta(minutes=16)); Z.emitere(K(t)); L = Z.lista(M.lista); M.necitite = []; F = {}; urm = urm or t - H1; t9 = time.time()
         while urm <= t: q = M.cadru(urm, L); q is None or F.__setitem__("cadru_" + K(urm), u16(q)); urm += D5
         rg._IMGW.clear(); m = K(t); ok = {}; nc = rg.nowcast(m)          # grila IMGW se recitește la fiecare emitere, ca în producție
         for f, fara in FARA.items():
@@ -66,7 +69,7 @@ def ruleaza(var, ies, n):
             if f == "toate":
                 for l in TER:
                     if l in o["E"]: F["p_radar_%03d" % l] = u16(o["E"][l])
-        F["stare"] = np.array(json.dumps(ok, ensure_ascii=False, default=str)); np.savez_compressed("%s/n_%s_%s.npz" % (ies, var, m), **F); S(var, m, "%.0f s" % (time.time() - t9), "gata la", dt.datetime.now(UTC).strftime("%H:%M"), {f: (len(x["modele"].split(", ")), x["imgw"], x["w"]) if x else None for f, x in ok.items()})
+        ok["intrari"] = Z.citit; ok["radar"] = {"cadre": {c: max(x) for c, x in L.items() if x}, "necitite": M.necitite}; ok["emis"] = dt.datetime.now(UTC).isoformat(); F["stare"] = np.array(json.dumps(ok, ensure_ascii=False, default=str)); np.savez_compressed("%s/n_%s_%s.npz" % (ies, var, m), **F); S(var, m, "%.0f s" % (time.time() - t9), "gata la", dt.datetime.now(UTC).strftime("%H:%M"), {f: (len(x["modele"].split(", ")), x["imgw"], x["w"]) if x else None for f, x in ok.items() if f in FARA}, "intrări înghețate", len(Z.citit), "ultima recepție", max((x[1] for x in Z.citit.values()), default="–")[11:19])
 
 
 def operational(ies, n):
@@ -92,52 +95,80 @@ def operational(ies, n):
         S("operațional", m, "păstrate:", sorted(are), "la", dt.datetime.now(UTC).strftime("%H:%M"), er)
 
 
+def cumul_ora(ia_, h):
+    """mm/h medii ai orei (h−60, h], h în minute; ia_(L) = câmpul termenului L sau None. Câmpul de la L acoperă [L, L+30)"""
+    X = [ia_(h - 60), ia_(h - 30)]; return None if any(x is None for x in X) else (X[0] + X[1]) / 2
+
+
+def aceleasi_intrari(a, b):
+    """stările celor două procese la aceeași emitere → (fișiere comune, câte diferă, cadre radar necitite de unul singur)"""
+    if "intrari" not in a or "intrari" not in b: return None
+    c = set(a["intrari"]) & set(b["intrari"]); return len(c), sum(a["intrari"][k][0] != b["intrari"][k][0] for k in c), len(set(a["radar"]["necitite"]) ^ set(b["radar"]["necitite"]))
+
+
+def citeste_mg(b):
+    import gzip, struct
+    x = gzip.decompress(b); n = struct.unpack("<I", x[4:8])[0]; H = json.loads(x[8:8 + n]); a = np.frombuffer(x, "<i2", offset=8 + n).reshape(-1, H["h"], H["w"]); return {f: np.where(q <= -32701, np.nan, q / k).astype(np.float32) for (f, k), q in zip(H["f"], a)}
+
+
 def judeca(dos, sfarsit):
-    """adevărul: radarul A (cadrele de 5 min ale probei, completate din volumele ANM) și, separat, pluviometrele orare"""
+    """adevărul: radarul A (cadrele de 5 min ale probei, completate din volumele ANM) și, separat, pluviometrele orare. Blocul statistic este ziua; sub 5 zile nu se dă niciun interval și niciun verdict"""
     import radar_galati as rg; from dovada import scor
-    la, lo = rg.GLAT[rg.PSL], rg.GLON[rg.PSL]; DOM = {"România": rg.INSIDE, "Galați 100 km": rg.INSIDE & (np.hypot((la - 45.43) * 110.57, (lo - 28.05) * 78.2) <= 100)}; de = lambda a: np.where(a == 65535, np.nan, a / 100.).astype(np.float32); f3 = lambda x: "–" if not np.isfinite(x) else "%.3f" % x
+    la, lo = rg.GLAT[rg.PSL], rg.GLON[rg.PSL]; DOM = {"cercul de 400 km": rg.INSIDE, "Galați 100 km": rg.INSIDE & (np.hypot((la - 45.43) * 110.57, (lo - 28.05) * 78.2) <= 100)}; de = lambda a: np.where(a == 65535, np.nan, a / 100.).astype(np.float32); f3 = lambda x: "–" if not np.isfinite(x) else "%.3f" % x
     N = {}; Y = {}
     for p in sorted(glob.glob(dos + "/**/n_*.npz", recursive=True)):
         z = np.load(p); v, m = os.path.basename(p)[2:-4].split("_"); N[v, m] = z
         if v == "A": Y.update({k[6:]: z[k] for k in z.files if k.startswith("cadru_")})
-    E = sorted(m for v, m in N if v == "A" and ("B", m) in N); fin = min(dt.datetime.strptime(sfarsit, "%Y%m%d%H%M").replace(tzinfo=UTC), dt.datetime.now(UTC) - dt.timedelta(minutes=20)); t = dt.datetime.strptime(E[0], "%Y%m%d%H%M").replace(tzinfo=UTC); lip = []
-    while t <= fin: K(t) in Y or lip.append(t); t += D5
-    S("emiteri", len(E), E[0], "…", E[-1], "| cadre de adevăr", len(Y), "de refăcut", len(lip)); M = Motor("A"); L = M.lista(); t9 = time.time()
-    for t in sorted({x - k * D5 for x in lip[:1] for k in range(1, 13)} | set(lip)):
-        q = M.cadru(t, L)
-        if q is not None: Y.setdefault(K(t), u16(q))
-    S("cadre de adevăr acum", len(Y), "%.0f s" % (time.time() - t9)); O, P = ab.pluvio(); ST = {}
+    E = sorted(m for v, m in N if v == "A" and ("B", m) in N); TM = lambda m: dt.datetime.strptime(m, "%Y%m%d%H%M").replace(tzinfo=UTC); fin = min(TM(sfarsit), dt.datetime.now(UTC) - dt.timedelta(minutes=20)); cer = sorted({TM(m) + k * D5 for m in E for k in range(-1, 98)}); lip = [t for t in cer if t <= fin and K(t) not in Y]
+    S("emiteri", len(E), E[0], "…", E[-1], "| cadre de adevăr", len(Y), "de refăcut", len(lip)); M = Motor("A"); L = M.lista(); t9 = time.time(); inainte = None
+    for t in lip:
+        for q in ([t - k * D5 for k in range(12, 0, -1)] if inainte is None or t - inainte > dt.timedelta(minutes=30) else []) + [t]:      # izoterma și profilul au nevoie de ultima oră
+            x = M.cadru(q, L)
+            if x is not None: Y.setdefault(K(q), u16(x))
+        inainte = t
+    S("cadre de adevăr acum", len(Y), "%.0f s" % (time.time() - t9)); st = {k: json.loads(str(z["stare"])) for k, z in N.items()}; I = {m: aceleasi_intrari(st["A", m], st["B", m]) for m in E}; bun = [m for m in E if I[m] and I[m][1] == I[m][2] == 0]
+    S("INTRĂRI: emiteri cu intrări identice dovedite", len(bun), "din", len(E), "| cu diferențe:", {m: x for m, x in I.items() if x and (x[1] or x[2])}, "| fără înghețare (numai diagnostic):", sum(x is None for x in I.values()))
+    for m in E:                                              # fidelitatea: A „toate” față de ce a publicat pagina la aceeași emitere
+        p = glob.glob(dos + "/**/%s_mg_ultima.dat" % m, recursive=True)
+        if p:
+            G = citeste_mg(open(p[0], "rb").read()); q = []
+            for l in (150, 240, 360, 480):
+                if "f%d" % l in G and "p_toate_%03d" % l in N["A", m].files: a, b = de(N["A", m]["p_toate_%03d" % l]), G["f%d" % l]; w = np.isfinite(a) & np.isfinite(b) & rg.INSIDE; q.append("+%d: pixeli identici %.1f %%, raport %.2f, corelație %.3f" % (l, 100 * (np.abs(a - b)[w] <= .011).mean(), a[w].sum() / max(b[w].sum(), 1e-9), np.corrcoef(a[w], b[w])[0, 1]))
+            S("FIDELITATE", m, "| emis de probă la", str(st["A", m].get("emis"))[11:16], "|", "; ".join(q))
+    O, P = ab.pluvio(); ST = {}
     for s, (a, o) in P.items():
         i, j = int(round((a - la[0, 0]) / (la[1, 0] - la[0, 0]))), int(round((o - lo[0, 0]) / (lo[0, 1] - lo[0, 0])))
         if 0 <= i < la.shape[0] and 0 <= j < la.shape[1] and rg.INSIDE[i, j]: ST[s] = (i, j)
-    C = [(v, f) for v in "AB" for f in FARA]; J, Q, nr = {}, {}, {}
+    C = [(v, f) for v in "AB" for f in FARA]; J, nr = {}, {}
+    def pune(fel, h, d, p, c, zi, o, q): D_ = J.setdefault((fel, h, d, p, c), {}); D_[zi] = D_.get(zi, 0) + np.array([(o & q).sum(), (o & ~q).sum(), (~o & q).sum(), (~o & ~q).sum()], float)
+    def cadre(tt): k = [K(x) for x in tt]; return np.stack([de(Y[x]) for x in k]) if all(x in Y for x in k) else None
     for m in E:
-        t = dt.datetime.strptime(m, "%Y%m%d%H%M").replace(tzinfo=UTC)
-        for h in range(1, 9):
-            a, b = h * 60 - 30, h * 60; kk = [K(t + dt.timedelta(minutes=b - 60 + 5 * i)) for i in range(12)]; nr.setdefault(h, [0, 0]); nr[h][0] += 1
-            X = {c: np.mean([de(N[c[0], m]["p_%s_%03d" % (c[1], l)]) for l in (a, b)], 0) if all("p_%s_%03d" % (c[1], l) in N[c[0], m].files for l in (a, b)) else None for c in C}
-            if any(x is None for x in X.values()) or not all(k in Y for k in kk): continue
-            y = np.stack([de(Y[k]) for k in kk]); y = np.where(np.isfinite(y).sum(0) >= 10, np.nanmean(y, 0), np.nan); nr[h][1] += 1; g = O.get(t + dt.timedelta(minutes=b), {}) if t.minute == 0 else {}
-            for d, D in DOM.items():
-                w = D & np.isfinite(y) & np.logical_and.reduce([np.isfinite(x) for x in X.values()])
-                for c, x in X.items():
-                    for p in (.1, .5, 2.):
-                        o, q = y[w] >= p, x[w] >= p; k = h, d, p, c; J[k] = J.get(k, 0) + np.array([(o & q).sum(), (o & ~q).sum(), (~o & q).sum(), (~o & ~q).sum()], float)
-            for s, r in g.items():
-                if s in ST and all(np.isfinite(x[ST[s]]) for x in X.values()):
+        t = TM(m); zi = m[:8]; F = {c: (lambda l, c=c: de(N[c[0], m]["p_%s_%03d" % (c[1], l)]) if "p_%s_%03d" % (c[1], l) in N[c[0], m].files else None) for c in C}
+        for h in range(3, 9):
+            b = 60 * h; T_ = {"cumul": ({c: cumul_ora(F[c], b) for c in C}, cadre([t + dt.timedelta(minutes=b - 60 + 5 * i) for i in range(12)]), 10), "la termen": ({c: F[c](b) for c in C}, cadre([t + dt.timedelta(minutes=b + i) for i in (-5, 0, 5)]), 2)}
+            for fel, (X, y, nmin) in T_.items():
+                n = nr.setdefault((fel, h), [0, 0, 0]); n[0] += 1; n[1] += any(x is None for x in X.values()); n[2] += y is None
+                if y is None or any(x is None for x in X.values()): continue
+                with np.errstate(all="ignore"): y = np.where(np.isfinite(y).sum(0) >= nmin, np.nansum(y, 0) / np.maximum(np.isfinite(y).sum(0), 1), np.nan)
+                for d, D in DOM.items():
+                    w = D & np.isfinite(y) & np.logical_and.reduce([np.isfinite(x) for x in X.values()])
                     for c, x in X.items():
-                        for p in (.1, .5):
-                            o, q = r >= p, x[ST[s]] >= p; k = h, p, c; Q[k] = Q.get(k, 0) + np.array([o & q, o & ~q, ~o & q, ~o & ~q], float)
-    S("cumulul orei h: media termenelor h−30 și h, față de cumulul radar al orei. Emiterile sunt la 30 min, deci NU sunt independente"); lin = lambda D, k: " | ".join("%s %s: POD %s FAR %s CSI %s FA %d" % (c + (f3(s["POD"]), f3(s["FAR"]), f3(s["CSI"]), s["FA"])) for c in C for s in [scor(D[k + (c,)])])
-    for h in range(1, 9):
-        S("ora +%d: emiteri evaluate %d din %d" % (h, nr[h][1], nr[h][0]))
-        for d in DOM:
-            for p in (.1, .5, 2.):
-                if (h, d, p, C[0]) in J: S("  radar", d, "≥", p, "observați", int(J[h, d, p, C[0]][:2].sum()), "|", lin(J, (h, d, p)))
-        for p in (.1, .5):
-            if (h, p, C[0]) in Q: S("  pluviometre ≥", p, "observate", int(Q[h, p, C[0]][:2].sum()), "din", int(Q[h, p, C[0]].sum()), "|", lin(Q, (h, p)))
+                        for p in (.1, .5, 2.): pune(fel, h, d, p, c, zi, y[w] >= p, x[w] >= p)
+                if fel == "cumul" and t.minute == 0:
+                    g = [(r, ST[s]) for s, r in O.get(t + dt.timedelta(minutes=b), {}).items() if s in ST and all(np.isfinite(x[ST[s]]) for x in X.values())]
+                    for c, x in X.items():
+                        for p in (.1, .5): g and pune("pluviometre", h, "stații", p, c, zi, np.array([r >= p for r, _ in g]), np.array([x[k] >= p for _, k in g]))
+    zile = sorted({m[:8] for m in E}); S("zile", len(zile), zile, "| emiterile aceleiași zile NU sunt independente", "| sub 5 zile: numai diagnostic, fără interval" if len(zile) < 5 else ""); g_ = np.random.default_rng(27)
+    for k, n in sorted(nr.items()): S("cazuri", *k, "| emiteri %d, fără prognoză %d, fără adevăr %d" % tuple(n))
+    for fel, h, d, p in sorted({k[:4] for k in J}, key=str):
+        T_ = {c: J[fel, h, d, p, c] for c in C}; z = sorted(T_[C[0]]); A0 = np.array([T_[C[0]][q] for q in z]); x = []
+        for c in C:
+            B = np.array([T_[c][q] for q in z]); s = scor(B.sum(0)); e = ""
+            if len(z) >= 5 and c != C[0]: i = g_.integers(0, len(z), (1000, len(z))); u, v = scor(A0[i].sum(1)), scor(B[i].sum(1)); e = " ΔCSI [%+.3f, %+.3f]" % tuple(np.nanpercentile(v["CSI"] - u["CSI"], [2.5, 97.5]))
+            x.append("%s %s: POD %s CSI %s FA %d%s" % (*c, f3(s["POD"]), f3(s["CSI"]), s["FA"], e))
+        S(fel, "+%d h" % h, d, "≥", p, "observați", int(A0[:, :2].sum()), "|", " | ".join(x))
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "emiteri": print(",".join(t.isoformat() for t in emiteri(int(sys.argv[2]))))
+    if sys.argv[1] == "emiteri": print(",".join(t.isoformat() for t in emiteri(*map(int, sys.argv[2:]))))
     else: {"ruleaza": ruleaza, "operational": operational, "judeca": judeca}[sys.argv[1]](*sys.argv[2:])
