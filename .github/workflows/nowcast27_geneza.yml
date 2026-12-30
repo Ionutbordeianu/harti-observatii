@@ -1,4 +1,4 @@
-name: NOWCAST 2027, apariția ploii: fulgere și vârfuri de nor (calibrare, doar citește)
+name: 'NOWCAST 2027, apariția ploii, fulgere și vârfuri de nor (calibrare, doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
