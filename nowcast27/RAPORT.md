@@ -529,7 +529,7 @@ Adevărul pierdut prin emiteri excluse se numără de acum pe domeniu, termen ș
 - **B47-8b.** Ancora de 05:00 UTC vine din data fișierului. Un cadru din altă zi este eroare. Toate cele 13 zile de calibrare au primul cadru. Celelalte zile: se verifică la închiderea inventarului; primele 16 au 301 cadre din 301. Lipsurile găsite până acum sunt interioare (25.08, 09:00), deci nu mută emiterile. Inventarul în curs nu se repornește.
 - **B47-7b.** Un fișier se reface numai cu aceiași octeți (SHA-256). Dacă serverul republică aceeași cheie cu alt conținut, perechea nouă se păstrează întreagă, ca revizie separată, cu identificator comun, cele două SHA și momentul capturii. Originalul rămâne neatins și nerecuperabil.
 - **B47-7c.** Codul 0 cere o pereche întreagă pe disc și un volum radar recitit. O oră triată fără fișier de păstrat nu mai este dovadă. Rezumatul dă ultima captură, vechimea și SHA. SHA-256 se recitește la ultimele 48 de emiteri; la cele vechi, mărimea la fiecare pornire și SHA pe rând.
-- **Plafonul modelelor noi** se verifică și pe octeții primiți. Răspuns fără mărime, trunchiat sau prea mare: refuz controlat, fără fișiere temporare rămase.
+- **Plafonul modelelor noi** se verifică și pe octeții primiți. Răspuns fără mărime sau prea mare: refuz controlat, fără fișiere temporare. *Corectat, vezi 20.4: un transfer trunchiat își păstrează partea adusă, pentru reluare.*
 - **B47-9b.** Se tipăresc ambele sensuri, separat pentru medie → mediană și pentru numărul minim de pixeli, plus sfârșitul observării și produsul întreg. Pragul de 6 nu se schimbă. Cifrele noi pe lot nu sunt încă rulate.
 - Windows, 52813962473: 31 + 20 teste. **D reală: tot neverificată.**
 
@@ -554,6 +554,8 @@ Cu incertitudinea satelitului inclusă, semnul CAPE este nesigur în toate punct
 
 ### 19.4 Comparația vizuală (52814596029, 52798633841 pentru inventar)
 
+**RETRASĂ (B47-10, B47-11).** Câmpul nu era candidatul exact, iar inițierea se judeca la alt termen. Rămâne scrisă numai ca urmă. Valabilă este secțiunea 20.1.
+
 Pagina: `nowcast27/pagina_31_12/`. Vara: metoda 0–3 h refăcută și candidatul înghețat, aceleași 13 zile, aceleași emiteri. Iarna: fișierul real al portalului, 37 de emiteri, 29–30.12. Pixeli de 4 km²; unde nu există prognoză, ploaia este ratată.
 
 |Galați 100 km|+60, operațional → candidat|+120, operațional → candidat|
@@ -570,3 +572,75 @@ Pagina: `nowcast27/pagina_31_12/`. Vara: metoda 0–3 h refăcută și candidatu
 - Galați 60 km, ≥ 5 mm/h: alarme false +5 % la +120, +8 % la +180. NEADMIS, neschimbat.
 - **Inițierea fără ecou:** în România, 0 din 50 de celule la +60 și 0 din 35 la +120, la amândouă (≥ 2 mm/h la cel mult 10 km). La celulele de lângă o furtună existentă, +60: 8 din 38 la metoda actuală, 3 din 38 la candidat.
 - **Portalul real, iarna:** la ≥ 0,5 mm/h în România, 929 lovite, 2 561 ratate și 1 588 false la +30; de la +180 înainte, aproape nicio lovitură și de 2,9–3,8 ori mai multă cantitate decât radarul. Aproape uscat: nu se generalizează. Pentru 4–8 h nu există candidat.
+
+## 20. Răspuns la reauditul 8234746144 (31.12.2026)
+
+### 20.1 Comparația exactă (52845289817 și 52859541135)
+
+**B47-10.** O singură definiție a candidatului, `candidat.py`, folosită și de banc, și de hărți. Contraexemplul auditorului este test: acum dă 1, nu 5 mm/h. Dovada pe date: lovitele, ratatele, falsele și corectele sunt **identice cu runda 5 în 1 404 tabele din 1 404** (13 zile × 3 domenii × 6 termene × 2 variante × 3 praguri). Prima trecere avea 1 296: lipsea o emitere din 25.08 fără cadru la 09:00, care trebuie numărată la ratate. Structura folosește același câmp desfășurat la 1 km; media lui pe 2 km este câmpul înghețat.
+
+Pagina: `nowcast27/pagina/`, construită în rulare numai din fișierele publicate, și ca fișier de sine stătător. Are radarul la emitere, radarul la valabilitate și ambele prognoze; „nemăsurat” și „fără prognoză” sunt separate de „uscat”.
+
+Celule = arii de ≥ 10 km² cu ≥ 5 mm/h, la 1 km; pereche = aceeași oră, centre la ≤ 20 km (distanță euclidiană), arii comparabile (≥ 0,25), unu la unu:
+
+|România|Radar|Metoda paginii|Candidat|
+|---|---|---|---|
+|Celule la +60|12 069|11 731|2 811|
+|… cu pereche||4 504|1 302|
+|Celule la +120|11 963|11 258|1 917|
+|… cu pereche||2 555|450|
+|Maximul celulei față de radar, +60||1,03|0,60|
+|Se despart / se contopesc, % pe 5 min|18,1 / 17,7|16,8 / 16,8|6,6 / 7,9|
+|Apar / dispar, % pe 5 min|12,7 / 13,9|2,8 / 3,4|2,2 / 11,0|
+
+|Galați 100 km|+60, pagină → candidat|+120, pagină → candidat|
+|---|---|---|
+|POD ≥ 5 mm/h|0,368 → 0,456|0,229 → 0,295|
+|Alarme false ≥ 5 mm/h|46 198 → 43 418|56 877 → 55 748|
+|Celule cu pereche|594 → 171 din 1 590|438 → 71 din 1 628|
+|FSS la 1 km / 41 km|0,538 / 0,879 → 0,591 / 0,865|0,394 / 0,721 → 0,447 / 0,696|
+
+- **Verdict: NEADMIS, iar netezirea este acum motiv de sine stătător.** Candidatul pierde trei din patru celule la +60. La scara de 41 km este mai slab decât pagina, cu intervalul pe zile sub zero în toate trei domeniile la +60.
+- Galați 60 km, ≥ 5 mm/h: alarme false +5,4 % la +120 și +8,4 % la +180.
+- Deplasarea perechilor nu are abatere sistematică mare la niciuna (sub 1,4 km la +60 și +120, Galați 100 km și România). Perechile sunt însă numai celulele regăsite.
+- „fin” este energia abaterii log-ratei de la media pe 21 km, relativă la radar, fără marginile măștii: nu este „procent de structură”.
+- Percentila 99 se dă numai pe emiterile comune; separat, emiterile cu ploaie observată unde prognoza nu are nicio ploaie.
+- S-PROG nu se mai reglează pe aceste 13 zile.
+
+**B47-11.** Fiecare naștere se judecă la timpul efectiv emitere → naștere, din 5 în 5 minute; clasa se calculează pentru același termen și aceeași origine. Emiterile fără deplasare sau fără prognoză rămân la ratate, numărate separat. În România, clasa „nouă”: 247 de perechi emitere–naștere, **0 prinse** de amândouă, la ≥ 2 și ≥ 5 mm/h. Cutii negative măsurate în aceeași clasă: 652 572; dintre ele au primit ≥ 2 mm/h 74 (pagina) și 29 (candidatul). Clasa „adusă”, +120: 10 din 56 pagina, 6 din 56 candidatul; cu ≥ 2 mm/h în 25 715, respectiv 11 558 din 62 039 de cutii fără naștere. Raza de 10 km este numai toleranță de loc, nu performanță.
+
+### 20.2 Ablația (B47-6c, 52846561932)
+
+Planul se citește din manifestul procesului (`plan.json`, de acum înainte) sau, pentru lotul în curs, din jurnalul fiecărui job; niciodată din fișierele existente. Absența simultană A și B se vede la mijloc, la început și la sfârșit. Plan necunoscut: nimic validat. Ora recepției lipsă: numai diagnostic.
+
+**Consecință: lotul înghețat trece de la 2 validate din 3 la 0 din 3** (una cu istoric scurt, toate fără ora recepției radarului). Lotul nu se repornește și nu va putea da o validare cauzală, oricâte zile strânge.
+
+### 20.3 Inventarul nașterilor, 62 de zile (52798633841, închis)
+
+**B47-8b, controlul final:** 57 de zile au 301 cadre din 301. Lipsesc: 29.07 09:15; 13.08 20:30; 24.08 21:55; 25.08 09:00; 07.08, 102 cadre de la 13:15. Niciunul nu este cadrul de la 05:00, deci nicio zi nu se reface.
+
+|Nașteri sigure|Total|Zile|Zile cu clasa „nouă”, +60 / +120 / +180|
+|---|---|---|---|
+|România|362|41|34 / 27 / 26|
+|Galați 100 km|32|17|8 / 6 / 6|
+|Galați 60 km|14|11|5 / 2 / 2|
+
+**La Galați sunt sub 10 zile: NECONCLUDENT acolo, oricare ar fi scorul CI-Guard.** În România se poate face prima probă.
+
+### 20.4 Colectorul local
+
+- Oprire între cele două scrieri ale unei revizii: numărul se alege liber pe disc și în manifest; perechea cere același identificator; prima captură întreruptă se încheie numai cu aceiași octeți; reviziile întrerupte apar separat în raport și nu se șterg. Test cu procesul oprit în 16 situații.
+- **Corecție la 19.1:** la epuizarea reîncercărilor, fișierele `.part` și `.etag` rămân, pentru reluare. Se numără acum în spațiul folosit și apar în raport.
+- Windows, 52845370390: 33 + 21 de teste. Amprente `5b23f37d`, `9534a1dc`. **D reală: tot neverificată.**
+
+### 20.5 CAPE Sharpening
+
+**52815323058 s-a oprit la limita jobului de 120 de minute**, nu din cauza datelor: cereri Open-Meteo cu așteptare de 180 s, repetate la înjumătățirea punctelor din afara domeniului. Trecuseră 9 din cele 12 treceri; celelalte 3 au fost rulate separat (52845289784), cu același calcul și aceleași criterii.
+
+ALADIN, acum complet, 23 de treceri: semnul CAPE depinde de distribuția umezelii în 577 din 657 de puncte (88 %) și, cu incertitudinea satelitului, în 614 din 614; CIN în 228 din 606 (38 %), respectiv 297 din 468 (63 %). **Verdict neschimbat: NECONCLUDENT.**
+
+TCWV, ambele sensuri (52851770730): medie → mediană pierde 63 și câștigă 2 468 de celule; minimul de 3 pixeli pierde 249; total utilizabil 785 294. Pragul de 6 nu se schimbă. Galați 100 km, utilizabil ≥ 50 %: 0 din 25 de zile la 10 UTC, 13 la 11 UTC, 14 la 12 UTC.
+
+### 20.6 CI-Guard, prima probă
+
+Protocolul (PROTOCOL_CI, secțiunea 10) este înghețat în `bc63934`, înaintea oricărui scor. Predictorii se adună pentru toate cele 62 de zile (52848644878 și 52856045419): vârfurile norilor, masca, indicii de instabilitate, fulgerele și ECMWF 0,25°, fiecare numai dacă era publicat la emitere. **Niciun rezultat încă.**

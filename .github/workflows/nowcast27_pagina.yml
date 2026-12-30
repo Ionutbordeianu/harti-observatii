@@ -1,0 +1,18 @@
+name: 'NOWCAST 2027, pagina de sine stătătoare, din datele rulărilor (doar citește)'
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_pagina.yml]
+permissions: {contents: read, actions: read}
+env: {GH_TOKEN: "${{ github.token }}", RULAREA: '52859541135'}
+jobs:
+  pagina:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: |
+          for n in date_vara date_iarna; do gh run download $RULAREA -R $GITHUB_REPOSITORY -n $n -D d; done; sha256sum d/*
+          python nowcast27/pagina/construieste.py d/date_vara.json d/date_iarna.json ies $(gh api repos/$GITHUB_REPOSITORY/actions/runs/$RULAREA --jq .head_sha) $RULAREA
+      - uses: actions/upload-artifact@v4
+        with: {name: nowcasting-comparat, path: ies, retention-days: 90}
