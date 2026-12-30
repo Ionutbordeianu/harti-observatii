@@ -233,7 +233,7 @@ La Galați semnul este același: la +60 și 5 mm/h, POD 0,371 → 0,462, alarme 
 - **LINDA nu a rulat** (lipsea o bibliotecă). Cifrele ei din rularea 52626452141, ca și cele ale S-PROG la +150 și +180, vin numai din emiterile fără deplasare și **nu se folosesc**.
 - **Celule noi, fără ecou la 20 km la emitere:** la +30 min toate prind sub 3 %, în afară de STEPS (7 %, cu alarme false foarte multe). Extrapolarea nu rezolvă inițierea; aici trebuie altă sursă (satelit MTG, modele).
 
-A doua rundă compară pereche, cu intervale pe zile și cu cele cinci zile de la Galați separat, și adaugă S-PROG până la +180, LINDA, mediana STEPS și un hibrid S-PROG + ANVIL. Hibridul a fost gândit după prima rundă, pe aceleași zile: se poate judeca numai prospectiv.
+**[Runda 2 a fost oprită, vezi secțiunea 13.]** A doua rundă compară pereche, cu intervale pe zile și cu cele cinci zile de la Galați separat, și adaugă S-PROG până la +180, LINDA, mediana STEPS și un hibrid S-PROG + ANVIL. Hibridul a fost gândit după prima rundă, pe aceleași zile: se poate judeca numai prospectiv.
 
 ## 12. Ce urmează
 
@@ -245,3 +245,26 @@ A doua rundă compară pereche, cu intervale pe zile și cu cele cinci zile de l
 6. ALARO-4 ANM: păstrarea zilnică a decupajului de 400 km, cu ora reală a scrierii; aportul în referință, prin scoatere.
 
 **De adăugat la întrebările pentru ANM, 11 ianuarie:** există o arhivă istorică de volume radar cu dublă polarizare (ZDR, KDP, RhoHV) pentru vara 2026 și în ce condiții de acces? Este altă întrebare decât arhiva de prognoze numerice, pe care ANM a spus că nu o publică.
+
+## 13. Răspuns la reauditul 8211205200 (30.12.2026)
+
+**Constatare lipsă din rezumatul rundei 1.** În precipitații slabe, S-PROG dă MAI MULTE alarme false decât extrapolarea paginii, la 0,5 mm/h: Galați +60: 208 → 643 (+209 %), POD 0,138 → 0,135; +120: 227 → 878 (+287 %), POD 0,064 → 0,061; România +60: 5 813 → 7 907. S-PROG este deci candidat numai pentru ecouri intense, nu înlocuitor general. La +120 câștigul național de POD este de 1,3 puncte, mult sub cele 10 cerute.
+
+**B47-7, colectorul de pe D.** Ora nu mai este „finală” cât timp îi lipsește ceva: stările sunt *complet*, *incomplet* (se cer din nou numai lipsurile) și *incomplet definitiv* (sursa a expirat). Se așteaptă 12 × 5 fișiere, inclusiv momentele absente; mărimea și momentul se verifică în fișier; fără h5py radarul se oprește și spune de ce. Fișele vechi se reexaminează cât timp volumele mai sunt pe server.
+
+- *Triajul pe 00 și 30 față de toate cele 12 scanări*, circa 3 zile de iarnă, 4 radare (rularea 52693981621): la ≥ 20 dBZ pe 500 km² ratează 2 ore din 12 la Barnova, 3 din 10 la Medgidia, 1 din 10 la București, 0 din 6 la Bobohalma. Cost: 160–200 MB pe zi și radar, descărcați, nu păstrați. S-au ales toate cele 12. În aceste zile nu a fost convecție la Barnova și Medgidia: recuperarea celulelor rapide de vară nu este măsurată.
+- Praguri noi, înainte de sezon: „celulă mică” = 10 km² cu ≥ 40 dBZ oriunde sau 4 km² la 100 km de Galați. „Fără ecou” este numai o clasă a măsurătorii.
+- Eșantion martor: o oră pe zi la un radar, aleasă după dată, independent de ecou. Istoric: 2 ore înaintea episodului, complet; reflectivitatea de la −3 la +8 ore.
+- **Găsit acum:** la 23:55 ANM pune, sub numele volumului, o imagine de 700 × 700 la 500 m. Așa este în fiecare dintre zilele verificate, la toate cele 4 radare. Volumul de la 23:55 nu există la sursă. Este notat separat, nu ține ora incompletă. De întrebat la ANM.
+
+**B47-4.** Bancul, runda 3: domeniul întreg, fără tăiere după extrapolare; varianta absentă este `None`; adevărul cere și `qvalid`; ieșirile pysteps își păstrează NaN; fiecare candidat este comparat separat cu extrapolarea, pe aceiași pixeli. Runda 2 (52686699999) a fost oprită și nu se folosește.
+
+**B47-5.** `regim.py`: regimul pixelului țintă ține de termen și de deplasare (10 km + 18 km/h × termen), cere 90 % acoperire validă, altfel „necunoscut”; ecoul slab este separat. Convectiv = criteriul Steiner (1995), nu maximul țării. „Moderat” ține loc de stratiform numai prin excludere.
+
+**Alegerea adaptivă.** Pe regim și termen, cu ziua judecată lăsată afară: un algoritm înlocuiește extrapolarea numai dacă pe celelalte zile nu dă mai multe alarme false la niciunul dintre praguri și nu pierde POD. Altfel rămâne extrapolarea. Regula este în `alege()`, scrisă înaintea scorurilor.
+
+**Inițierea fără ecou.** `geneza.py`: fulgerele LI și răcirea vârfului norilor (FCI), numai ce era publicat la emitere, pe cele 13 zile. Modelele nu au câmpuri arhivate pentru vara 2026 în afara punctelor de la Galați: aportul lor se poate măsura numai prospectiv, din colectarea pe D.
+
+**B47-6.** Ablația nouă, cu intrări înghețate (`inghetat.py`): cele 8 combinații citesc aceiași octeți, cu ora recepției și SHA-256. Cumulul orei h este media termenelor h−60 și h−30; media h−30 și h, folosită înainte, era decalată cu o jumătate de oră. Teste cu rampă și cu impuls. Se dau separat valoarea la termen și cumulul, iar fidelitatea față de pagina publicată se măsoară înainte de orice concluzie. Sub 5 zile: numai diagnostic.
+
+**Totalurile zilnice**, numai stații cu 24 din 24 de ore: raport radar / pluviometre la Galați 2,28; 2,34; 1,94; 1,28; 3,52 (01.07, 03.07, 12.07, 22.07, 25.08), aproape egal cu cel anunțat; în România 1,15–2,49 în zilele cu ploaie (fără 22.08: 0,16 mm la pluviometre, raport fără înțeles). Acoperirea: 150–157 din 157–159 de stații. Raportul nu este eroarea absolută a radarului fără polarimetrie.
