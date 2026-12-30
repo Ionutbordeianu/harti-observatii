@@ -474,3 +474,49 @@ La Galați 60 km: o singură cutie cu naștere în clasa „nouă” la +30 și 
 - Protocolul cere cel puțin 10 zile cu nașteri din clasa „nouă” în domeniu. La Galați sunt cel mult 3, în România 8 la +120 și 6 la +180. **Pe aceste 13 zile, detectorul CI-1 sau CI-2 ar fi neconcludent la +120 și +180 oriunde.** Nu l-am antrenat.
 - Pasul următor: același inventar pe toate zilele din iulie și august care au date radar, inclusiv cele uscate, înaintea antrenării. Mai–iunie rămâne neatins.
 - Vântul modelului ca deplasare de rezervă nu este încercat. Emiterile fără deplasare din clasa „nouă” sunt cel mult una la fiecare termen.
+
+## 18. Răspuns la reauditul 8227615205 (30.12.2026, seara)
+
+### 18.1 Colectorul (P1)
+
+- Arhiva goală dă acum codul 8, „nimic păstrat încă”, nu 0. O emitere stricată se reface alături cât timp este publicată; originalul rămâne neatins. După aceea este marcată nerecuperabilă.
+- Incidentele trecătoare se tipăresc separat de starea finală și rămân în manifest. Codurile 2 și 4 nu se mai pot pierde pe drum.
+- Plafonul modelelor noi (400 MB pe zi și model, 8 GB în total) se judecă după mărimea reală anunțată la descărcare, înaintea primului octet. Testat cu mărime lipsă și subestimată în index.
+- `VEZI_RAPORT.cmd` se termină cu un rezumat pentru poză: versiunea și amprentele programului, spațiul liber, starea celor două sarcini Windows, prima și ultima emitere, ultima oră radar completă, prognozele ANM, defectele, codul.
+- Proba pe Windows 52798470741: 29 + 19 teste. **Partiția D reală nu este verificată:** laptopul nu este legat la această sesiune. B47-7a rămâne deschis.
+- Zilele martor nu refac adevărul polarimetric complet al României: păstrează numai DBZH la Barnova și Medgidia.
+
+### 18.2 Nașterile (B47-8a)
+
+Acoperirea de după naștere se măsoară în jurul urmașului, în fiecare cadru. Contraexemplul auditorului (4 × 4 pixeli, 6 km pe cadru, 52 % măsurat) dă acum „nesigură”. Teste noi: contopire când câștigă celula nouă, despărțire, salt al centrului, margine, zile lipite. „Fără naștere” cere tot istoricul măsurat pe cutie și pe 15 km în jur; altfel cutia este nemăsurată.
+
+Inventarul pe toate cele 62 de zile, cu ziua următoare lipită: 52798633841, în curs. Până la el, cifrele din 17.8 sunt numai ale etichetatorului vechi. Detectorul nu este antrenat.
+
+### 18.3 TCWV (B47-9a)
+
+Momentul publicării se ia din catalog, întreg, după produsul exact. Toate trecerile din lot au moment dovedit, deci eroarea nu a atins acest lot. Pragul de 6 kg/m² folosește acum mediana, cu cel puțin 3 pixeli: 63 de celule din 782 889 nu mai sunt utilizabile. Rularea 52798633709. Rezultatul la Galați 100 km nu se schimbă: la 12 UTC, ≥ 50 % utilizabil în 14 din cele 25 de zile ale eșantionului, median 63 %; la 10 UTC în niciuna. Eșantionul nu este o frecvență anuală. `qi` lipsește din decupajele vechi.
+
+### 18.4 Testul controlat al golurilor (52798633709)
+
+256 de teste în 13 zile. Același gol de 30 km, în câmpuri întregi. Regula a fost scrisă înaintea rezultatelor (`8dfe486`).
+
+|≥ 2 mm/h, distanța de la gol|S-PROG, ploaia totală|Net POD la +60|Net POD la +120|
+|---|---|---|---|
+|0–10 km|× 0,55–0,57|−0,005 [−0,012; +0,003]|+0,005 [−0,007; +0,017]|
+|10–20 km|× 0,86–0,90|−0,004 [−0,009; +0,001]|−0,005 [−0,018; +0,005]|
+|20–40 km|× 0,98–0,99|−0,003 [−0,005; −0,001]|−0,006 [−0,009; −0,003]|
+|40–160 km|× 1,00–1,01|sub 0,001|sub 0,001|
+
+Golul chiar slăbește ploaia S-PROG în primii 10–20 km, dar nicio fâșie nu ajunge la pierderea cerută de 0,03. La 5 mm/h, cea mai mare pierdere netă este −0,013 la +120 (10–20 km). **După regula preînregistrată nu există candidat nou.** Scăderea POD din 17.7 nu este explicată de umplerea cu zero; probabil ține de locul golurilor și de ploaia de acolo, ceea ce nu este demonstrat. Ipoteza se închide.
+
+### 18.5 Ablația (B47-6a)
+
+Validarea cere reuniunea volumelor radar; numai ZDR, KDP și RhoHV pot fi citite doar de A. O emitere cu volume diferite scoate și emiterile din următoarele 3 ore, fiindcă izoterma și profilul au memorie. Se tipărește termenul efectiv de la prognoza gata. Rularea 52775312102 **nu s-a repornit**: datele ei păstrează deja amprentele, iar judecata se reface cu programul nou. Rularea veche 52619240056, numai diagnostic, a fost oprită ca să rămână loc fluxului radar.
+
+### 18.6 CAPE și CIN
+
+Programul raportează acum și CIN, interpolează între ore și este comparat cu MetPy pe 57 de profile construite: raportul CAPE 1,020, corelație 0,9998; CIN diferență medie −0,1 J/kg, eroare medie pătratică 6,2 J/kg, corelație 0,999. Trei profile din 60 au fost excluse, fiindcă MetPy sau noi nu găsim convecție liberă. Ora publicării ALADIN din vară nu este dovedită. Proba pe treceri reale: 52798470957, în curs. **NECONCLUDENT.** Prima rulare, 52777766363, a fost oprită: nu raporta CIN.
+
+### 18.7 Evaluatorul
+
+Adevărul pierdut prin emiteri excluse se numără de acum pe domeniu, termen și prag. În runda 5 au fost excluse la +120: 1 emitere din 546 pe iulie–august și 15 din 672 pe mai–iunie, în fiecare dintre cele trei domenii. Masa de ploaie pierdută nu s-a păstrat în acele rezultate. Zilele complet uscate se tipăresc cu 0→0. Intervalul relativ al alarmelor este nedefinit când referința reeșantionată are zero.
