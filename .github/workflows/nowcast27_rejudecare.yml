@@ -1,4 +1,4 @@
-name: 'NOWCAST 2027, rejudecarea ablației cu validatorul nou, fără repornire, lotul înghețat, prima parte, cu planul real al fiecărui job, B47-6c, a doua (doar citește)'
+name: 'NOWCAST 2027, rejudecarea ablației cu validatorul nou, fără repornire, lotul înghețat, prima parte, cu planul real al fiecărui job, B47-6c, a treia (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
@@ -48,7 +48,7 @@ jobs:
           import json, os, re, subprocess as s
           R = "repos/" + os.environ["GITHUB_REPOSITORY"]; P = {}
           def g(u):
-              r = s.run(["gh", "api", u], capture_output=True); print("AN| gh", u[-40:], r.returncode, len(r.stdout), r.stderr.decode("utf-8", "replace")[:300]); return r.stdout.decode("utf-8", "replace")
+              r = s.run(["gh", "api", "--allow-escape-sequences", u], capture_output=True); print("AN| gh", u[-40:], r.returncode, len(r.stdout), r.stderr.decode("utf-8", "replace")[:300]); return r.stdout.decode("utf-8", "replace")
           for x in json.loads(g("%s/actions/runs/%s/jobs?per_page=100" % (R, os.environ["LOT"])))["jobs"]:
               m = re.search(r"Z AN\| emiteri (\S+)", g("%s/actions/jobs/%s/logs" % (R, x["id"]))) if x["status"] == "completed" else None
               if m: P["inghetata_" + x["name"][1:]] = P["ablatie_nwp_" + x["name"][1:]] = m[1]
