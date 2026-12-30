@@ -70,7 +70,7 @@ def compozite(var, z, ies, C, FLH):
 
 
 def verifica(z, ies):
-    """totalul 06–06 UTC față de pluviometrele oficiale ANM (qc = 0); cel puțin 20 din 24 de ore valide la pixel. Descriere a datelor, nu scor de prognoză"""
+    """totalul 06–06 UTC față de pluviometrele oficiale ANM (qc = 0). Perechile cu toate cele 24 de ore se dau separat de estimările din 20–23 de ore. Raportul NU este eroarea absolută a radarului fără polarimetrie: intră și poziția, fasciculul, pluviometrul. Descriere a datelor, nu scor de prognoză"""
     import radar_galati as rg; la, lo = rg.GLAT[rg.PSL], rg.GLON[rg.PSL]; ST = {str(f.get("id") or f["properties"].get("id")): (f["properties"]["lat"], f["properties"]["lon"]) for f in json.loads(ia(B_ + "stations.geojson"))["features"]}; R = list(csv.DictReader(io.StringIO(ia(B_ + "by_year/2026.csv").decode("utf8", "replace")))); idc = next(k for k in R[0] if k in ("wsi", "id", "station_id", "station", "wigos_id", "code")); G = {r[idc]: float(r["r"]) for r in R if r["date"][:10] == str(z) and r["qc"].strip() == "0" and r["r"] not in ("", "-999", "-999.0") and r[idc] in ST}
     for var in "B":
         q = np.load("%s/r_%s_%s.npz" % (ies, var, z)); KM = [str(x) for x in q["cadre"]]; t0 = dt.datetime(z.year, z.month, z.day, 6, tzinfo=UTC); N = {k: n for n, k in enumerate(KM)}; T = np.zeros(la.shape, np.float32); O = np.zeros(la.shape, np.uint8); mx = 0
@@ -81,13 +81,19 @@ def verifica(z, ies):
         X_ = []
         for s, g in G.items():
             a, o = ST[s]; i, j = int(round((a - la[0, 0]) / (la[1, 0] - la[0, 0]))), int(round((o - lo[0, 0]) / (lo[0, 1] - lo[0, 0])))
-            if 0 <= i < la.shape[0] and 0 <= j < la.shape[1]: X_.append((g, T[i, j] * 24. / max(O[i, j], 1) if O[i, j] >= 20 else np.nan, np.hypot((a - 45.43) * 110.57, (o - 28.05) * 78.2) <= 100))
+            if 0 <= i < la.shape[0] and 0 <= j < la.shape[1]: X_.append((g, T[i, j] * 24. / max(O[i, j], 1) if O[i, j] >= 20 else np.nan, O[i, j], np.hypot((a - 45.43) * 110.57, (o - 28.05) * 78.2) <= 100))
         X_ = np.array(X_, float)
-        for d, f in (("România", X_[:, 2] >= 0), ("Galați 100 km", X_[:, 2] == 1)):
-            Y = X_[f]; ok = np.isfinite(Y[:, 1]); Y = Y[ok]; r = lambda p: "%d/%d/%d" % (((Y[:, 0] >= p) & (Y[:, 1] >= p)).sum(), ((Y[:, 0] >= p) & (Y[:, 1] < p)).sum(), ((Y[:, 0] < p) & (Y[:, 1] >= p)).sum()); S("ZI", z, var, d, "stații", len(ok), "valide", int(ok.sum()), "| pluviometre %.2f mm, radar %.2f mm%s" % (Y[:, 0].mean(), Y[:, 1].mean(), ", raport %.2f" % (Y[:, 1].sum() / Y[:, 0].sum()) if Y[:, 0].sum() > 5 else ""), "| MAE %.2f" % np.abs(Y[:, 1] - Y[:, 0]).mean(), "| corelație", "%.2f" % np.corrcoef(Y[:, 0], Y[:, 1])[0, 1] if Y[:, 0].std() and Y[:, 1].std() else "–", "| lovite/ratate/false la 1, 10, 20 mm:", r(1), r(10), r(20), "| maximul orar pe hartă %.0f mm" % mx)
+        for d, f in (("România", X_[:, 3] >= 0), ("Galați 100 km", X_[:, 3] == 1)):
+          for fel, cond in (("24 din 24 de ore", X_[:, 2] == 24), ("20–23 de ore, scalat la 24 (estimare)", (X_[:, 2] >= 20) & (X_[:, 2] < 24))):
+            Y = X_[f]; ok = cond[f] & np.isfinite(Y[:, 1])
+            if ok.sum() < 3: S("ZI", z, var, d, fel, "stații", len(ok), "în această grupă", int(ok.sum())); continue
+            Y = Y[ok]; r = lambda p: "%d/%d/%d" % (((Y[:, 0] >= p) & (Y[:, 1] >= p)).sum(), ((Y[:, 0] >= p) & (Y[:, 1] < p)).sum(), ((Y[:, 0] < p) & (Y[:, 1] >= p)).sum()); S("ZI", z, var, d, fel, "stații", len(ok), "în această grupă", int(ok.sum()), "| pluviometre %.2f mm, radar %.2f mm%s" % (Y[:, 0].mean(), Y[:, 1].mean(), ", raport %.2f" % (Y[:, 1].sum() / Y[:, 0].sum()) if Y[:, 0].sum() > 5 else ""), "| MAE %.2f" % np.abs(Y[:, 1] - Y[:, 0]).mean(), "| corelație", "%.2f" % np.corrcoef(Y[:, 0], Y[:, 1])[0, 1] if Y[:, 0].std() and Y[:, 1].std() else "–", "| lovite/ratate/false la 1, 10, 20 mm:", r(1), r(10), r(20), "| maximul orar pe hartă %.0f mm" % mx)
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and sys.argv[1] == "verifica":
+    import glob
+    for x in sorted(glob.glob(sys.argv[2] + "/r_B_*.npz")): verifica(dt.date.fromisoformat(x[-14:-4]), sys.argv[2])
+elif __name__ == "__main__":
     z = dt.date.fromisoformat(sys.argv[1]); ies = os.path.abspath(sys.argv[2]); os.makedirs(ies, exist_ok=True); C = descarca(z, ies + "/nativ")
     import subprocess, pickle, glob, radar_galati as rg
     FLH = izoterma(z, rg); pickle.dump((C, FLH), open(ies + "/i.pkl", "wb")); [os.remove(f) for f in glob.glob("radar_cache/clutter_*") + glob.glob("radar_cache/comp*")]; PR = []
