@@ -63,20 +63,21 @@ def ruleaza(f, ies):
     def cadre(k):
         if k not in memo: m = t_(k); memo[k] = (np.where(cal(KM[m]), zv(KM[m]), np.nan), np.isfinite(de(KM[m])) & cal(KM[m])) if m in KM else None; [memo.pop(j) for j in list(memo) if j < k - 12]
         return memo[k]
-    EV = [(k,) + e for k in range(12, 25 * 12 - 1) for e in nasteri(cadre, k)]; st = {}; O = []
+    EV = [(k,) + e for k in range(12, 25 * 12 - 1) for e in nasteri(cadre, k)]; O = []; cer = collections.defaultdict(list)
     for k, i, j, km2, sigur in EV:
         t0 = z0 + k * D5; D = [d for d, m in DOM.items() if m[i, j]]
         if not D: continue
-        cl = {}
+        o = {"t": K(t0), "lat": round(float(la[i, j]), 3), "lon": round(float(lo[i, j]), 3), "km2": km2, "sigur": bool(sigur), "dom": D, "clasa": {}}; O.append(o)
         for L in TER:                                         # emiterea :00/:30 pentru care nașterea cade în ultimele 30 de minute ale termenului
-            e = t0 - dt.timedelta(minutes=L - 30); e -= dt.timedelta(minutes=e.minute % 30 or 30); m = K(e)
-            if m not in st:
-                try: nc = rg.nowcast(m)
-                except Exception: nc = None
-                st[m] = None if nc is None or not nc.get("mot") else (nc.get("steps") or rg.sl_steps(nc["mot"], 36))
-            if st[m] is None or m not in KM: cl[L] = "fara deplasare"; continue
-            l = int((t0 - e).total_seconds() // 60); s = st[m][max(l // 5, 1) - 1]; n = KM[m]; cl[L] = clasa(np.where(cal(n), de(n), np.nan), np.where(cal(n), zv(n), np.nan), l, float(s[0][P][i, j]) - y0, float(s[1][P][i, j]) - x0)
-        O.append({"t": K(t0), "lat": round(float(la[i, j]), 3), "lon": round(float(lo[i, j]), 3), "km2": km2, "sigur": bool(sigur), "dom": D, "clasa": cl})
+            e = t0 - dt.timedelta(minutes=L - 30); e -= dt.timedelta(minutes=e.minute % 30 or 30); cer[K(e)].append((o, L, int((t0 - e).total_seconds() // 60), i, j))
+    for m, X in sorted(cer.items()):                          # pe rând: pașii deplasării unei emiteri au sute de MB
+        try: nc = rg.nowcast(m) if m in KM else None
+        except Exception: nc = None
+        s = None if nc is None or not nc.get("mot") else (nc.get("steps") or rg.sl_steps(nc["mot"], 36))
+        if s is None: [o["clasa"].__setitem__(L, "fara deplasare") for o, L, *_ in X]; continue
+        n = KM[m]; r, z = np.where(cal(n), de(n), np.nan), np.where(cal(n), zv(n), np.nan)
+        for o, L, l, i, j in X: q = s[max(l // 5, 1) - 1]; o["clasa"][L] = clasa(r, z, l, float(q[0][P][i, j]) - y0, float(q[1][P][i, j]) - x0)
+        del nc, s
     json.dump(O, open("%s/ci_%s.json" % (ies, zi), "w")); S(zi, "nașteri în cercul de 400 km:", len(O), "sigure", sum(o["sigur"] for o in O), "| pe domenii:", {d: sum(d in o["dom"] and o["sigur"] for o in O) for d in DOM})
 
 
