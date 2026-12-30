@@ -1,4 +1,4 @@
-name: NOWCAST 2027, ablația 0–8 h cu intrări înghețate (doar citește)
+name: NOWCAST 2027, ablația 0–8 h cu intrări înghețate, a doua pornire (doar citește)
 on:
   push:
     branches: [nowcast-2027-research]
