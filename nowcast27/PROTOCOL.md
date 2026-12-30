@@ -107,3 +107,5 @@ Fixat înaintea tabelelor noi pe termene și domenii. Rezultatele vechi din `ala
 2. **Zilele:** 01.05–30.06.2026, aceleași reguli de alegere, numai din pluviometre. Perioada nu a fost folosită la dezvoltarea algoritmilor.
 3. **Se dau toate cifrele**, România și Galați, +15 … +180, la 0,5, 2 și 5 mm/h. Candidatul principal trece mai departe numai dacă, în România și la Galați, alarmele false nu depășesc extrapolarea la niciun prag și termen, iar CSI nu scade. Altfel rezultatul este negativ sau neconcludent.
 4. Referința rămâne aproximativă: verificare de dezvoltare, nu admitere. Pragurile din secțiunea 7 nu se schimbă; +10 puncte de POD la +120 și +180 rămân cerute.
+
+**Precizare, 30.12.2026, 14:10, tot înaintea oricărui scor din mai–iunie** (prima pornire, 52741648102, a fost oprită înaintea bancului): regimul folosește `qvalid`, iar acoperirea și căutarea au același disc. Domenii: cercul de 400 km, România, Galați 100 km, Galați 60 km. Condiția de la punctul 3 se verifică în România și la Galați 100 km; Galați 60 km se raportează.

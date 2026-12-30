@@ -1,4 +1,4 @@
-name: NOWCAST 2027, bancul 0–3 h, runda 3 (calibrare, doar citește)
+name: 'NOWCAST 2027, bancul 0–3 h, runda 4, qvalid și patru domenii (calibrare, doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
@@ -45,7 +45,7 @@ jobs:
           cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
       - run: |
           gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_${{ matrix.z }} -D d; sha256sum d/r_B_*.npz
-          cp _proba/nowcast27/{banc_0_3,evaluator,regim}.py T/; mkdir ies; I=$PWD/ies; D=$PWD/d; cd T && python -u -W ignore banc_0_3.py ruleaza $D/r_B_${{ matrix.z }}.npz $I
+          cp _proba/nowcast27/{banc_0_3,evaluator,regim,initiere}.py T/; mkdir ies; I=$PWD/ies; D=$PWD/d; cd T && BANC_FARA=linda,steps_med OMP_NUM_THREADS=2 python -u -W ignore banc_0_3.py ruleaza $D/r_B_${{ matrix.z }}.npz $I
       - uses: actions/upload-artifact@v4
         with: {name: "banc_${{ matrix.z }}", path: ies, retention-days: 90}
   aduna:
@@ -57,4 +57,4 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/download-artifact@v4
         with: {pattern: banc_*, path: d}
-      - run: pip install -q numpy scipy && cd nowcast27 && python -u banc_0_3.py aduna ../d
+      - run: pip install -q numpy scipy && cd nowcast27 && BANC_FARA=linda,steps_med OMP_NUM_THREADS=2 python -u banc_0_3.py aduna ../d

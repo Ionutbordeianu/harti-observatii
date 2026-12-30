@@ -80,12 +80,23 @@ class T(unittest.TestCase):
         s.assertEqual(len([m for m in a.M if m["fel"] == "nevalid"]), 18, "cel mult 6 incercari"); s.S.F[s.nume("BAR", "202701100320", "V")]; s.assertEqual(s.fis(a, "BAR", "03"), 57)
     def test_imaginea_de_la_23_55(s):
         """ANM: la 23:55 fisierul are obiectul IMAGE. Nu se cere la nesfarsit, nu trece drept volum si ora nu ramane vesnic incompleta"""
-        s.ora("BAR", "2027011003", 45)
+        s.ora("BAR", "2027010923", 45)
         for p in r.PROD:
-            b = io.BytesIO(vol(None, prod=p, moment="202701100355"))
+            b = io.BytesIO(vol(None, prod=p, moment="202701092355"))
             with h5py.File(b, "r+") as f: f["what"].attrs["object"] = np.bytes_("IMAGE"); del f["where"]
-            s.S.F[s.nume("BAR", "202701100355", p)] = b.getvalue()
-        a = s.ar(); s.fa(a); m = s.st(a)["BAR", "03"]; s.assertEqual((m["stare"], m["fara_volum_la_sursa"], m["lipsa"], m["scanari_nemasurate"], s.fis(a, "BAR", "03")), ("complet", ["55"], [], [], 60)); s.assertEqual(sum(bool(x.get("imagine")) for x in a.M), 5); s.S.cereri.clear(); s.fa(s.ar()); s.assertFalse([x for x in s.S.cereri if x.endswith(".hdf")])
+            s.S.F[s.nume("BAR", "202701092355", p)] = b.getvalue()
+        a = s.ar(); s.fa(a); m = [m for m in a.M if m["fel"] == "stare" and m["ora"] == "2027010923"][-1]; s.assertEqual((m["stare"], m["fara_volum_la_sursa"], m["lipsa"], m["scanari_nemasurate"], sum(x["fel"] == "arhivat" and "10923" in x["url"] for x in a.M)), ("complet", ["55"], [], [], 60)); s.assertEqual(sum(bool(x.get("imagine")) for x in a.M), 5); s.S.cereri.clear(); s.fa(s.ar()); s.assertFalse([x for x in s.S.cereri if x.endswith(".hdf")])
+    def test_imagine_la_alta_ora(s):
+        """exceptia este numai pentru 23:55; in rest imaginea este fisier nevalid si se cere din nou"""
+        s.ora("BAR", "2027011003", 45); n = s.nume("BAR", "202701100325", "KDP"); bun = s.S.F[n]; b = io.BytesIO(bun)
+        with h5py.File(b, "r+") as f: f["what"].attrs["object"] = np.bytes_("IMAGE")
+        s.S.F[n] = b.getvalue(); a = s.ar(); s.fa(a); s.assertEqual((s.st(a)["BAR", "03"]["lipsa"], s.st(a)["BAR", "03"]["stare"]), (["25KDP"], "incomplet")); s.S.F[n] = bun; a = s.ar(); s.fa(a); s.assertEqual(s.st(a)["BAR", "03"]["stare"], "complet")
+    def test_manifestul_nu_ajunge(s):
+        """un fisier sters si unul stricat pe disc se gasesc si se refac; cel stricat ramane neatins, alaturi"""
+        s.ora("BAR", "2027011003", 45); a = s.ar(); s.fa(a); M = [m for m in a.M if m["fel"] == "arhivat"]; p, q = a.p(M[0]["cale"]), a.p(M[1]["cale"]); os.remove(p); b = open(q, "rb").read(); open(q, "wb").write(b[:-1] + b"?")
+        os.remove(a.p("verificare.json")) if os.path.exists(a.p("verificare.json")) else None; a = s.ar(); s.fa(a); D = [m for m in a.M if m["fel"] == "defect"]; s.assertEqual({m["motiv"] for m in D}, {"lipseste de pe disc", "alt continut pe disc"}); a = s.ar(); s.assertEqual(len(r.integritate(a)), 60); s.assertTrue(open(q, "rb").read().endswith(b"?")); s.assertEqual(s.st(a)["BAR", "03"]["stare"], "complet"); n = len(a.M); s.fa(a); s.assertEqual(len(a.M), n)
+    def test_defect_dupa_expirare(s):
+        s.ora("BAR", "2027011003", 45); s.ora("BAR", "2027011004", None); a = s.ar(); s.fa(a); m = next(m for m in a.M if m["fel"] == "arhivat" and "11003" in m["url"]); os.remove(a.p(m["cale"])); [s.S.F.pop(k) for k in list(s.S.F) if "BAR_2027011003" in k]; a = s.ar(); st, gata = s.fa(a); s.assertFalse(gata); s.assertEqual(st["fisiere defecte pe disc, inca nerefacute"], 1); s.assertEqual(s.st(a)["BAR", "03"]["stare"], "incomplet definitiv"); t, _ = r.raport(s.ar("p"), a, "2027-01-10"); s.assertIn("pierdute 1", t)
     def test_fara_h5py(s):
         from unittest import mock
         s.ora("BAR", "2027011003", 45); a = s.ar()

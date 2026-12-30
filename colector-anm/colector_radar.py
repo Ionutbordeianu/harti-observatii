@@ -54,7 +54,7 @@ def volum(b, prod, moment=None):
         with h5py.File(io.BytesIO(b), "r") as f:
             w = f["what"].attrs; t = tx(w["date"]) + tx(w["time"])[:4]
             if moment and t != moment: raise Nevalid("momentul din fisier este %s, nu %s" % (t, moment))
-            if tx(w.get("object", "")) == "IMAGE": raise Imagine("imagine, nu volum")
+            if tx(w.get("object", "")) == "IMAGE": raise (Imagine if t[8:] == "2355" else Nevalid)("imagine, nu volum")
             loc = (float(f["where"].attrs["lat"]), float(f["where"].attrs["lon"])); D = [x for x in f if x.startswith("dataset")]
             if len(D) < 3: raise Nevalid("numai %d elevatii" % len(D))
             for x in D:
@@ -110,11 +110,33 @@ def prognoza(ar, R):
     d = "%s/%s/%s_" % (k[:6], k[6:8], k); em = dt.datetime.strptime(k, "%Y%m%d%H%M").replace(tzinfo=UTC); scrie(ar, d + "mg_index.js", x, url="mg_index.js", scris_pe_server=lm); scrie(ar, d + "mg_ultima.dat", b, url="mg_ultima.dat", scris_pe_server=lb); ar.noteaza(fel="emitere", cheie=k, intarziere_min=round((acum() - em).total_seconds() / 60, 1), rulari=index_mg(x).get("run")); return "noua"
 
 
+def integritate(ar, mb=300, t=None):
+    """manifestul nu dovedeste ca fisierul mai este pe disc. La fiecare pornire: existenta si marimea tuturor; SHA-256, pe rand, pentru cel mult mb megaocteti necontrolati de 7 zile.
+    Intoarce {url: intrarea buna}; un fisier disparut sau stricat este notat "defect", nu se atinge si se cere din nou, cat timp mai este pe server"""
+    t = t or acum(); f = ar.p("verificare.json"); ult = {m["url"]: m for m in ar.M if m["fel"] == "arhivat"}; stiut = {m["cale"] for m in ar.M if m["fel"] == "defect"}
+    try: V = json.load(open(f))
+    except (OSError, ValueError): V = {}
+    bune, n = {}, 0
+    for u, m in sorted(ult.items(), key=lambda x: V.get(x[1]["cale"], "")):
+        p = ar.p(*m["cale"].split("/")); er = None
+        if m["cale"] in stiut: continue
+        if not os.path.isfile(p): er = "lipseste de pe disc"
+        elif os.path.getsize(p) != m["octeti"]: er = "alta marime pe disc"
+        elif n < mb * 1e6 and V.get(m["cale"], "") < (t - dt.timedelta(days=7)).isoformat():
+            n += m["octeti"]
+            if hashlib.sha256(open(p, "rb").read()).hexdigest() != m["sha256"]: er = "alt continut pe disc"
+            else: V[m["cale"]] = t.isoformat()
+        if er: ar.noteaza(fel="defect", url=u, cale=m["cale"], motiv=er)
+        else: bune[u] = m
+    if n: g = f + ".tmp"; json.dump(V, open(g, "w")); os.replace(g, f)
+    return bune
+
+
 def ore_radar(ar, R, P=print, minute=20, ceas=time.monotonic, t=None):
     """(1) masoara fiecare scanare, o singura data; (2) hotaraste ce fisiere se asteapta din fiecare ora; (3) aduce numai ce lipseste. Starea se reface din manifest si din lista serverului, la fiecare pornire"""
     try: import h5py, numpy  # noqa: F401
     except Exception: P("RADAR OPRIT: lipseste h5py, deci volumele nu se pot verifica. Sterge dosarul mediu din dosarul programului si porneste din nou PORNESTE_RADAR.cmd."); return collections.Counter({"oprit, lipseste h5py": 1}), False
-    T0 = ceas(); T = T0 + 60 * minute; t = t or acum(); st = collections.Counter(); gata = True; are = {m["url"] for m in ar.M if m["fel"] == "arhivat"}; rau = collections.Counter(m["url"] for m in ar.M if m["fel"] == "nevalid"); tri = collections.defaultdict(dict); ult = {}; tampon = {}; img = set()
+    T0 = ceas(); T = T0 + 60 * minute; t = t or acum(); st = collections.Counter(); gata = True; are = set(integritate(ar)); defecte = {m["url"] for m in ar.M if m["fel"] == "defect"}; rau = collections.Counter(m["url"] for m in ar.M if m["fel"] == "nevalid"); tri = collections.defaultdict(dict); ult = {}; tampon = {}; img = set()
     for m in ar.M:
         if m["fel"] == "triaj": tri[m["radar"], m["ora"]].update(m["scanari"])
         elif m["fel"] == "stare": ult[m["radar"], m["ora"]] = m
@@ -161,7 +183,7 @@ def ore_radar(ar, R, P=print, minute=20, ceas=time.monotonic, t=None):
             for q in (-2, -1): c2 == cod and tot.setdefault((c2, plus(h, q)), "istoricul episodului")      # intrarile de dinainte
             for q in range(-3, 9): ctx.setdefault((c2, plus(h, q)), "contextul episodului, -3 ... +8 h")    # adevarul radar pana la +8 h
     # 3. fisierele
-    lucru = {(h, i, cod) for h, i, cod in ore} | {(h, (PRIM + SEC).index(cod), cod) for (cod, h), m in ult.items() if m["stare"] == "incomplet"}
+    lucru = {(h, i, cod) for h, i, cod in ore} | {(h, (PRIM + SEC).index(cod), cod) for (cod, h), m in ult.items() if m["stare"] == "incomplet"} | {(u[4:14], (PRIM + SEC).index(u[:3]), u[:3]) for u in defecte - are}
     for h, _, cod in sorted(lucru):
         k = cod, h; X = tri.get(k, {}); mod = "tot" if k in tot else "reflectivitate" if k in ctx else "nimic"; cer = [(m, p) for m in SCANARI for p in (PROD if mod == "tot" else PROD[:1] if mod != "nimic" else ())]; lip = []; nou = 0
         for m, p in cer:
@@ -173,11 +195,14 @@ def ore_radar(ar, R, P=print, minute=20, ceas=time.monotonic, t=None):
             try: y = adu(cod, h + m, p)
             except (ConnectionError, urllib.error.URLError) as e: lip.append(m + p); st["fisiere neaduse"] += 1; gata = False; P("  ", n, str(e)[:100]); continue
             if y is None: lip.append(m + p); continue
-            scrie(ar, "%s/%s/%s/%s" % (h[:6], h[6:8], cod, n), y[0][0], url=n, scris_pe_server=y[0][1], **({"imagine": True} if n in img else {})); are.add(n); nou += 1
+            scrie(ar, "%s/%s/%s/%s%s" % (h[:6], h[6:8], cod, "refacut_%d/" % sum(x["fel"] == "defect" and x["url"] == n for x in ar.M) if n in defecte else "", n), y[0][0], url=n, scris_pe_server=y[0][1], **({"imagine": True} if n in img else {})); are.add(n); nou += 1
         im = [m for m in SCANARI if F[cod].get((h + m, "dBZ")) in img or m not in X and any(u.startswith("%s_%s%s" % (cod, h, m)) for u in img)]; nem = [m for m in SCANARI if m not in X and m not in im]; expirat = capat[cod] is not None and h < capat[cod][:10]; intreg = not lip and not nem
         s = {"clasa": cl.get(k, "netriat"), "mod": mod, "motiv": tot.get(k) or ctx.get(k), "stare": "complet" if intreg else "incomplet definitiv" if expirat else "incomplet", "asteptate": len(cer), "lipsa": lip, "scanari_nemasurate": nem, "fara_volum_la_sursa": im, "maxime": [max(x[i] for x in X.values()) for i in range(5)] if X else None}
         st["fisiere noi"] += nou; v = ult.get(k)
         if v is None or any(v.get(a) != s[a] for a in s): ult[k] = ar.noteaza(fel="stare", radar=cod, ora=h, **s); st["ore " + s["stare"]] += 1
+    d = defecte - are
+    if d: st["fisiere defecte pe disc, inca nerefacute"] = len(d)
+    if any(m["stare"] == "incomplet" for m in ult.values()): gata = False      # cod 1 cat timp mai este ceva de recuperat
     return st, gata
 
 
@@ -194,6 +219,8 @@ def raport(P_, RA, zi=None):
             x = [m for m in O if m["ora"][:8] == d and m["radar"] == cod]; n_ = collections.Counter(m["stare"] for m in x)
             if x: L.append("  %s %s: ore %d (complete %d, incomplete %d, incomplete definitiv %d); pastrate tot %d, numai reflectivitatea %d; %s; fisiere lipsa %d, scanari nemasurate %d" % (d, cod, len(x), n_["complet"], n_["incomplet"], n_["incomplet definitiv"], sum(m["mod"] == "tot" for m in x), sum(m["mod"] == "reflectivitate" for m in x), ", ".join("%s %d" % y for y in sorted(collections.Counter(m["clasa"] for m in x).items())), sum(len(m["lipsa"]) for m in x), sum(len(m["scanari_nemasurate"]) for m in x)))
     q = [m for m in O if m["lipsa"] or m["scanari_nemasurate"]]; q and L.append("  ore cu lipsuri: " + "; ".join("%s %s %s" % (m["radar"], m["ora"], ",".join(m["lipsa"][:4] + ["masurare " + y for y in m["scanari_nemasurate"][:3]])) for m in sorted(q, key=lambda m: m["ora"])[-12:]))
+    b = {m["url"] for m in RA.M if m["fel"] == "arhivat" and m["cale"] not in {x["cale"] for x in RA.M if x["fel"] == "defect"}}; q = {m["url"]: m for m in RA.M if m["fel"] == "defect"}
+    L.append("  integritate: %d fisiere in manifest, defecte gasite %d, refacute %d, pierdute %d%s" % (len({m["url"] for m in RA.M if m["fel"] == "arhivat"}), len(q), len(set(q) & b), len(set(q) - b), "; " + "; ".join("%s: %s" % (u, m["motiv"]) for u, m in list(q.items())[:5] if u not in b) if set(q) - b else ""))
     q = sum(len(m.get("fara_volum_la_sursa", [])) for m in O); q and L.append("  scanari fara volum la sursa (ANM pune o imagine, la 23:55): %d; orele lor sunt complete in rest" % q)
     n = {m["ora"][:8] for m in O}; r = sum(m["octeti"] for m in RA.M if m["fel"] == "arhivat") / max(len(n), 1); L.append("  medie %.2f GB pe zi de date; la acest ritm limita ajunge inca circa %.0f zile" % (r / 1e9, max(RA.buget - RA.folosit, 0) / r if r else 0)); v = sum(m["fel"] == "ora" for m in RA.M); v and L.append("  fise din varianta veche, reexaminate cat timp volumele sunt pe server: %d" % v)
     for nume, ar in (("prognoze", P_), ("radar", RA)):

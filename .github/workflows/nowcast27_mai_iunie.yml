@@ -1,4 +1,4 @@
-name: 'NOWCAST 2027, candidatul 0–3 h înghețat, mai–iunie 2026 (dezvoltare, doar citește)'
+name: 'NOWCAST 2027, candidatul 0–3 h înghețat, mai–iunie 2026, regim cu qvalid (dezvoltare, doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
@@ -100,7 +100,7 @@ jobs:
           cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
       - uses: actions/download-artifact@v4
         with: {name: "mi_${{ matrix.z }}", path: d}
-      - run: cp _proba/nowcast27/{banc_0_3,evaluator,regim}.py T/; mkdir ies; I=$PWD/ies; D=$PWD/d; cd T && BANC_FARA=linda,steps_med,pers OMP_NUM_THREADS=2 python -u -W ignore banc_0_3.py ruleaza $D/r_B_${{ matrix.z }}.npz $I
+      - run: cp _proba/nowcast27/{banc_0_3,evaluator,regim,initiere}.py T/; mkdir ies; I=$PWD/ies; D=$PWD/d; cd T && BANC_FARA=linda,steps_med,pers OMP_NUM_THREADS=2 python -u -W ignore banc_0_3.py ruleaza $D/r_B_${{ matrix.z }}.npz $I
       - uses: actions/upload-artifact@v4
         with: {name: "bancmi_${{ matrix.z }}", path: ies, retention-days: 90}
   aduna:

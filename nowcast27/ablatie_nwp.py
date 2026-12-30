@@ -101,9 +101,11 @@ def cumul_ora(ia_, h):
 
 
 def aceleasi_intrari(a, b):
-    """stările celor două procese la aceeași emitere → (fișiere comune, câte diferă, cadre radar necitite de unul singur)"""
+    """stările celor două procese la aceeași emitere. Se cere reuniunea cheilor, nu numai intersecția: o intrare citită de un singur proces este permisă numai dacă este un volum polarimetric (ZDR, KDP, RhoHV), citit numai de A: aceasta este ablația.
+    Întoarce None (fără înghețare) sau {"comune", "diferite", "numai_A", "numai_B", "intentionate", "cadre", "valid"}"""
     if "intrari" not in a or "intrari" not in b: return None
-    c = set(a["intrari"]) & set(b["intrari"]); return len(c), sum(a["intrari"][k][0] != b["intrari"][k][0] for k in c), len(set(a["radar"]["necitite"]) ^ set(b["radar"]["necitite"]))
+    A, B = a["intrari"], b["intrari"]; pol = lambda k: any(k.split("?")[0].endswith(x + ".hdf") for x in ("ZDR", "KDP", "RhoHV")); c = set(A) & set(B); dif = [k for k in c if A[k][0] != B[k][0]]; na, nb = [k for k in set(A) - set(B) if not pol(k)], sorted(set(B) - set(A)); cadre = sorted(set(a["radar"]["necitite"]) ^ set(b["radar"]["necitite"]))
+    return {"comune": len(c), "diferite": dif, "numai_A": sorted(na), "numai_B": nb, "intentionate": sum(pol(k) for k in set(A) - set(B)), "cadre": cadre, "valid": bool(c) and not (dif or na or nb or cadre) and a["radar"]["cadre"] == b["radar"]["cadre"]}
 
 
 def citeste_mg(b):
@@ -126,8 +128,13 @@ def judeca(dos, sfarsit):
             x = M.cadru(q, L)
             if x is not None: Y.setdefault(K(q), u16(x))
         inainte = t
-    S("cadre de adevăr acum", len(Y), "%.0f s" % (time.time() - t9)); st = {k: json.loads(str(z["stare"])) for k, z in N.items()}; I = {m: aceleasi_intrari(st["A", m], st["B", m]) for m in E}; bun = [m for m in E if I[m] and I[m][1] == I[m][2] == 0]
-    S("INTRĂRI: emiteri cu intrări identice dovedite", len(bun), "din", len(E), "| cu diferențe:", {m: x for m, x in I.items() if x and (x[1] or x[2])}, "| fără înghețare (numai diagnostic):", sum(x is None for x in I.values()))
+    S("cadre de adevăr acum", len(Y), "%.0f s" % (time.time() - t9)); st = {k: json.loads(str(z["stare"])) for k, z in N.items()}; I = {m: aceleasi_intrari(st["A", m], st["B", m]) for m in E}; bun = [m for m in E if I[m] and I[m]["valid"]]; veche = all(x is None for x in I.values())
+    S("INTRĂRI: emiteri validate", len(bun), "din", len(E), "| volume polarimetrice citite numai de A:", sorted({x["intentionate"] for x in I.values() if x}))
+    for m, x in I.items():
+        if x and not x["valid"]: S("   EXCLUSĂ", m, {k: (v[:4] if isinstance(v, list) else v) for k, v in x.items()})
+    if veche: S("PROBĂ FĂRĂ ÎNGHEȚARE: numai diagnostic, nicio comparație A–B nu este validată")
+    elif not bun: S("nicio emitere validată: fără scoruri"); return
+    else: E = bun                                             # cele nevalidate nu intră în niciun scor
     for m in E:                                              # fidelitatea: A „toate” față de ce a publicat pagina la aceeași emitere
         p = glob.glob(dos + "/**/%s_mg_ultima.dat" % m, recursive=True)
         if p:

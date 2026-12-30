@@ -54,14 +54,14 @@ def tara(la, lo, inele):
 
 def ruleaza(f, ies):
     import warnings; warnings.simplefilter("ignore"); import radar_galati as rg; from romania_contur import INELE
-    q = np.load(f); KM = {str(k): n for n, k in enumerate(q["cadre"])}; R, C, Z = (q[k] for k in ("rate", "cls", "z")); P = rg.PSL; la, lo = rg.GLAT[P], rg.GLON[P]; y0, x0 = P[0].start or 0, P[1].start or 0; de = lambda n: np.where(R[n] == 65535, np.nan, R[n] / 100.).astype(np.float32); zv = lambda n: np.where(Z[n] > 0, (Z[n].astype(np.float32) - 40) / 2, np.nan)
+    q = np.load(f); KM = {str(k): n for n, k in enumerate(q["cadre"])}; R, C, Z, Q = (q[k] for k in ("rate", "cls", "z", "qv")); sh = R.shape[1:]; cal = lambda n: np.unpackbits(Q[n])[:sh[0] * sh[1]].reshape(sh).astype(bool); P = rg.PSL; la, lo = rg.GLAT[P], rg.GLON[P]; y0, x0 = P[0].start or 0, P[1].start or 0; de = lambda n: np.where(R[n] == 65535, np.nan, R[n] / 100.).astype(np.float32); zv = lambda n: np.where(Z[n] > 0, (Z[n].astype(np.float32) - 40) / 2, np.nan)
     gl = np.hypot((la - 45.4353) * 110.57, (lo - 28.0480) * 78.2); ro = tara(la, lo, INELE); DOM = {"400 km": rg.INSIDE, "Galați 100 km": gl <= 100, "Galați 60 km": gl <= 60, "România": ro & rg.INSIDE}
     def load_comp(m, kind=""):
         if m not in KM: return None
         n = KM[m]; r = de(n); x = np.full((rg.GH, rg.GW), np.nan, np.float32); x[P] = r if not kind else np.where(np.isfinite(r), np.where((C[n] >= 3) & np.isfinite(zv(n)), zv(n), rg.NC_ZZERO), np.nan); return x
     rg.NC_STEPS = 36; rg.load_comp = load_comp; z0 = dt.datetime.strptime(min(KM), "%Y%m%d%H%M").replace(tzinfo=UTC); zi = (z0 + dt.timedelta(hours=1)).date(); t_ = lambda k: K(z0 + k * D5); memo = {}
     def cadre(k):
-        if k not in memo: m = t_(k); memo[k] = (zv(KM[m]), np.isfinite(de(KM[m]))) if m in KM else None; [memo.pop(j) for j in list(memo) if j < k - 12]
+        if k not in memo: m = t_(k); memo[k] = (np.where(cal(KM[m]), zv(KM[m]), np.nan), np.isfinite(de(KM[m])) & cal(KM[m])) if m in KM else None; [memo.pop(j) for j in list(memo) if j < k - 12]
         return memo[k]
     EV = [(k,) + e for k in range(12, 25 * 12 - 1) for e in nasteri(cadre, k)]; st = {}; O = []
     for k, i, j, km2, sigur in EV:
@@ -75,7 +75,7 @@ def ruleaza(f, ies):
                 except Exception: nc = None
                 st[m] = None if nc is None or not nc.get("mot") else (nc.get("steps") or rg.sl_steps(nc["mot"], 36))
             if st[m] is None or m not in KM: cl[L] = "fara deplasare"; continue
-            l = int((t0 - e).total_seconds() // 60); s = st[m][max(l // 5, 1) - 1]; n = KM[m]; cl[L] = clasa(de(n), zv(n), l, float(s[0][P][i, j]) - y0, float(s[1][P][i, j]) - x0)
+            l = int((t0 - e).total_seconds() // 60); s = st[m][max(l // 5, 1) - 1]; n = KM[m]; cl[L] = clasa(np.where(cal(n), de(n), np.nan), np.where(cal(n), zv(n), np.nan), l, float(s[0][P][i, j]) - y0, float(s[1][P][i, j]) - x0)
         O.append({"t": K(t0), "lat": round(float(la[i, j]), 3), "lon": round(float(lo[i, j]), 3), "km2": km2, "sigur": bool(sigur), "dom": D, "clasa": cl})
     json.dump(O, open("%s/ci_%s.json" % (ies, zi), "w")); S(zi, "nașteri în cercul de 400 km:", len(O), "sigure", sum(o["sigur"] for o in O), "| pe domenii:", {d: sum(d in o["dom"] and o["sigur"] for o in O) for d in DOM})
 

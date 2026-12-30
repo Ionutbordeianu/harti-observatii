@@ -30,5 +30,15 @@ class Ora(unittest.TestCase):
                 for h in range(180, 481, 60):
                     y = r[(minut + h - 60) // 5:][:12].mean(); x = an.cumul_ora(model, h); s.assertAlmostEqual(x, y, delta=1e-9 if minut == 0 else .26)
         r = np.zeros(200); r[59] = 12; model = lambda L: r[L // 60 * 12:][:12].mean(); s.assertEqual([an.cumul_ora(model, h) for h in (240, 300, 360)], [0, 1, 0]); s.assertIsNone(an.cumul_ora(lambda L: None, 240))
-    def test_intrari(s): import ablatie_nwp as an; a = {"intrari": {"u": ["1"], "v": ["2"]}, "radar": {"necitite": []}}; b = {"intrari": {"u": ["1"], "v": ["3"]}, "radar": {"necitite": ["x"]}}; s.assertEqual(an.aceleasi_intrari(a, b), (2, 1, 1)); s.assertIsNone(an.aceleasi_intrari({}, a))
+    def test_functia_operationala(s):
+        """cumulul orei față de sm_rate, funcția neschimbată a motorului, cu ore cunoscute: 1, 2, 3 … mm/h; emitere la fix și la jumătate"""
+        import datetime as dt, radar_galati as rg, ablatie_nwp as an
+        b = dt.datetime(2026, 7, 1, tzinfo=dt.timezone.utc); k = (0, "proba", ""); meta = {"grid": None, "pint": [(h - 1, h) for h in range(1, 25)], "hours": list(range(1, 25))}; rg._SMR[k] = {"meta": meta, "base": b, "h": {h: np.full((1, 1), float(h)) for h in range(1, 25)}}
+        try:
+            for t0, h, asteptat in ((3, 240, 7.), (3, 300, 8.), (3.5, 240, 7.5), (3.5, 480, 11.5)): t = b + dt.timedelta(hours=t0); s.assertAlmostEqual(float(an.cumul_ora(lambda L: rg.sm_rate(k, t + dt.timedelta(minutes=L)), h)[0, 0]), asteptat)
+        finally: rg._SMR.pop(k)
+    def test_intrari(s):
+        import ablatie_nwp as an; R = {"necitite": [], "cadre": {"BAR": "1"}}; a = {"intrari": {"u": ["1"], "v": ["2"], "x/BAR_1ZDR.hdf": ["9"]}, "radar": R}; b = {"intrari": {"u": ["1"], "v": ["2"]}, "radar": R}; f = an.aceleasi_intrari; x = f(a, b); s.assertTrue(x["valid"]); s.assertEqual((x["comune"], x["intentionate"]), (2, 1)); s.assertIsNone(f({}, a))
+        I = lambda q, **k: {"intrari": {**q["intrari"], **k}, "radar": R}
+        for p, q in ((I(a, v=["3"]), b), (I(a, w=["3"]), b), (a, I(b, w=["3"])), (a, {**b, "radar": {**R, "necitite": ["1BAR"]}}), (a, {**b, "radar": {**R, "cadre": {"BAR": "2"}}}), (b, a), ({"intrari": {}, "radar": R}, {"intrari": {}, "radar": R})): s.assertFalse(f(p, q)["valid"])
 if __name__ == "__main__": unittest.main()
