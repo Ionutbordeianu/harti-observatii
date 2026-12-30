@@ -89,3 +89,17 @@ POD cu cel puțin 10 puncte mai mare la +120 și +180, limita inferioară a inte
 6. Totul se îngheață prin commit înaintea primului scor de verificare.
 
 În clasa „nouă” extrapolarea nu anunță aproape nimic, deci are aproape zero alarme. Cifra din această clasă se dă oricum ar ieși.
+
+## 10. Prima probă a detectorului: predictorii și judecata, înghețate înaintea scorurilor (31.12.2026)
+
+Scris înainte ca vreun predictor să fie alăturat vreunei nașteri. Codul: `ci_arhiva.py` (predictorii), `ci_antrenare.py` (judecata).
+
+1. **Lotul:** toate cele 62 de zile din iulie–august 2026. Numai cutiile din clasa „nouă”, fără ≥ 35 dBZ în cutie. Adevărul „nesigur” sau „nemăsurat” nu se învață și nu se judecă; se numără.
+2. **Locul din care se citește satelitul:** cutia, mutată înapoi cu vântul mediu 700–500 hPa al modelului, pe durata de la emitere la mijlocul ferestrei. Radarul nu are ce urmări în clasa „nouă”.
+3. **CI-0:** ora (sinus și cosinus). **CI-1:** CI-0 și ECMWF 0,25° la ora valabilității: √MUCAPE, apa precipitabilă, ploaia modelului, deficitul de saturație la 2 m, T850 − T500, umezeala la 700 și 500 hPa, forfecarea 925–500, divergența la 925, mișcarea verticală la 700. **CI-2:** CI-0 și satelitul pe 3 × 3 celule de 10 km: fracția norilor sub 0 °C și sub −20 °C, creșterea primei în 30 de minute, fracția acoperită după mască, fulgerele din 30 de minute pe 30 km și pe 70 km, K și LI din GII. **CI-3:** toate.
+4. Un predictor lipsă primește media zilelor de învățare și un indicator de lipsă. O celulă cu nori după mască, dar fără temperatură în CTTH, este necunoscută, nu caldă.
+5. **Metoda:** regresie logistică cu penalizare L2, C = 1, câte una pe termen. Apoi, numai pentru comparație, gradient boosting cu parametri ficși. O zi lăsată afară pe rând.
+6. **Pragul probabilității:** cel cu CSI maxim pe zilele de învățare. Se dă și POD la un număr de alarme egal cu numărul nașterilor.
+7. **Se raportează**, pe România, Galați 100 km și Galați 60 km: zile cu nașteri, H, M, FA, TN, scorul Brier față de CI-0, aria sub curba precizie–detectare, calibrarea; intervale prin tragerea zilelor.
+8. **Continuarea** spre câmpul de intensitate (secțiunea 9, punctul 3) numai dacă CI-3 bate CI-0 la Brier, cu limita inferioară peste zero, la +60 și la +120, în România. Altfel: neconcludent sau negativ, scris ca atare. Sub 10 zile cu nașteri într-un domeniu: neconcludent acolo.
+9. Orice schimbare a predictorilor după primul scor este o variantă nouă, cu alt nume, și nu înlocuiește rezultatul de aici.
