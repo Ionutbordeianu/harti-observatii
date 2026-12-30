@@ -1,4 +1,4 @@
-name: NOWCAST 2027, costul și recuperarea triajului radar (doar citește)
+name: NOWCAST 2027, volumele refuzate la triajul radar (doar citește)
 on:
   push:
     branches: [nowcast-2027-research]
