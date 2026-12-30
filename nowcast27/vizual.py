@@ -118,6 +118,7 @@ def aduna(dos):
     CZ = []; lua = lambda n, m, w: CZ.append((n, m, w)) if m and all(x[1][:8] != m[:8] for x in CZ) else None
     for n, L in (("favorabil", sorted(X, key=lambda x: -x[1])), ("nefavorabil", sorted(X, key=lambda x: x[1])), ("alarme în plus", sorted(X, key=lambda x: -x[2]))):
         for x in L:
+            if {"favorabil": x[1] <= 0, "nefavorabil": x[1] >= 0, "alarme în plus": x[2] <= 0}[n]: break      # dacă nu există un astfel de caz, nu se numește altul așa
             k = len(CZ); lua(n, x[0], "ΔCSI mediu la +60/+120, ≥ 2 mm/h, Galați 100 km: %+.3f; Δ alarme false ≥ 5 mm/h: %+d pixeli" % x[1:])
             if len(CZ) > k: break
     for dom, n in (("România", "inițiere în țară"), ("Galați 100 km", "inițiere la Galați")):
