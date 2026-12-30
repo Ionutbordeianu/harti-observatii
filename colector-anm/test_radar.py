@@ -78,6 +78,14 @@ class T(unittest.TestCase):
         s.ora("BAR", "2027011003", 45); s.S.F[s.nume("BAR", "202701100305", "V")] = vol(45, prod="ZDR", moment="202701100305"); s.S.F[s.nume("BAR", "202701100310", "V")] = vol(45, prod="V", moment="202701100300"); s.S.F[s.nume("BAR", "202701100315", "V")] = vol(45, True, "V", "202701100315"); a = s.ar(); s.fa(a); s.assertEqual(s.st(a)["BAR", "03"]["lipsa"], ["05V", "10V", "15V"]); s.assertEqual(len([m for m in a.M if m["fel"] == "nevalid"]), 3)
         for _ in range(8): s.fa(a)
         s.assertEqual(len([m for m in a.M if m["fel"] == "nevalid"]), 18, "cel mult 6 incercari"); s.S.F[s.nume("BAR", "202701100320", "V")]; s.assertEqual(s.fis(a, "BAR", "03"), 57)
+    def test_imaginea_de_la_23_55(s):
+        """ANM: la 23:55 fisierul are obiectul IMAGE. Nu se cere la nesfarsit, nu trece drept volum si ora nu ramane vesnic incompleta"""
+        s.ora("BAR", "2027011003", 45)
+        for p in r.PROD:
+            b = io.BytesIO(vol(None, prod=p, moment="202701100355"))
+            with h5py.File(b, "r+") as f: f["what"].attrs["object"] = np.bytes_("IMAGE"); del f["where"]
+            s.S.F[s.nume("BAR", "202701100355", p)] = b.getvalue()
+        a = s.ar(); s.fa(a); m = s.st(a)["BAR", "03"]; s.assertEqual((m["stare"], m["fara_volum_la_sursa"], m["lipsa"], m["scanari_nemasurate"], s.fis(a, "BAR", "03")), ("complet", ["55"], [], [], 60)); s.assertEqual(sum(bool(x.get("imagine")) for x in a.M), 5); s.S.cereri.clear(); s.fa(s.ar()); s.assertFalse([x for x in s.S.cereri if x.endswith(".hdf")])
     def test_fara_h5py(s):
         from unittest import mock
         s.ora("BAR", "2027011003", 45); a = s.ar()

@@ -40,6 +40,10 @@ def hotarare(clasa, cod, h):
     return "martor" if martor(h) == (cod, h.hour) else None
 
 
+class Imagine(Nevalid):
+    """ANM publica la 23:55, sub numele volumului, o imagine 700 x 700 la 500 m, nu volumul cu 12 elevatii (vazut in fiecare zi, la toate cele 4 radare). Volumul acela nu exista la sursa"""
+
+
 def volum(b, prod, moment=None):
     """verifica un volum ODIM: marimea fizica si momentul din fisier trebuie sa fie cele din nume. Intoarce {elevatie: (valori, latimea portii in km, (lat, lon))}. Cere h5py"""
     import h5py, numpy as np
@@ -50,6 +54,7 @@ def volum(b, prod, moment=None):
         with h5py.File(io.BytesIO(b), "r") as f:
             w = f["what"].attrs; t = tx(w["date"]) + tx(w["time"])[:4]
             if moment and t != moment: raise Nevalid("momentul din fisier este %s, nu %s" % (t, moment))
+            if tx(w.get("object", "")) == "IMAGE": raise Imagine("imagine, nu volum")
             loc = (float(f["where"].attrs["lat"]), float(f["where"].attrs["lon"])); D = [x for x in f if x.startswith("dataset")]
             if len(D) < 3: raise Nevalid("numai %d elevatii" % len(D))
             for x in D:
@@ -109,10 +114,11 @@ def ore_radar(ar, R, P=print, minute=20, ceas=time.monotonic, t=None):
     """(1) masoara fiecare scanare, o singura data; (2) hotaraste ce fisiere se asteapta din fiecare ora; (3) aduce numai ce lipseste. Starea se reface din manifest si din lista serverului, la fiecare pornire"""
     try: import h5py, numpy  # noqa: F401
     except Exception: P("RADAR OPRIT: lipseste h5py, deci volumele nu se pot verifica. Sterge dosarul mediu din dosarul programului si porneste din nou PORNESTE_RADAR.cmd."); return collections.Counter({"oprit, lipseste h5py": 1}), False
-    T0 = ceas(); T = T0 + 60 * minute; t = t or acum(); st = collections.Counter(); gata = True; are = {m["url"] for m in ar.M if m["fel"] == "arhivat"}; rau = collections.Counter(m["url"] for m in ar.M if m["fel"] == "nevalid"); tri = collections.defaultdict(dict); ult = {}; tampon = {}
+    T0 = ceas(); T = T0 + 60 * minute; t = t or acum(); st = collections.Counter(); gata = True; are = {m["url"] for m in ar.M if m["fel"] == "arhivat"}; rau = collections.Counter(m["url"] for m in ar.M if m["fel"] == "nevalid"); tri = collections.defaultdict(dict); ult = {}; tampon = {}; img = set()
     for m in ar.M:
         if m["fel"] == "triaj": tri[m["radar"], m["ora"]].update(m["scanari"])
         elif m["fel"] == "stare": ult[m["radar"], m["ora"]] = m
+        elif m["fel"] == "imagine": img.add(m["url"])
     F = {}; capat = {}; ora = lambda h: dt.datetime.strptime(h, "%Y%m%d%H").replace(tzinfo=UTC); plus = lambda h, k: (ora(h) + k * H1).strftime("%Y%m%d%H")
     for cod in PRIM + SEC:
         N = {}
@@ -125,6 +131,7 @@ def ore_radar(ar, R, P=print, minute=20, ceas=time.monotonic, t=None):
         if n in tampon: return tampon.pop(n)
         x = ia(R, RADAR + cod + "/" + n)
         try: V = volum(x[0], p, k)
+        except Imagine as e: img.add(n); ar.noteaza(fel="imagine", url=n, motiv=str(e)); return x, None
         except Nevalid as e: rau[n] += 1; ar.noteaza(fel="nevalid", url=n, motiv=str(e), incercari=rau[n]); st["fisiere nevalide"] += 1; return None
         return x, V
     # 1. triajul: toate scanarile orelor incheiate, de la cea mai veche; cel mult 60 % din timp, ca sa ramana si pentru fisiere
@@ -139,10 +146,10 @@ def ore_radar(ar, R, P=print, minute=20, ceas=time.monotonic, t=None):
         try:
             for m in SCANARI:
                 n = F[cod].get((h + m, "dBZ"))
-                if n is None or m in tri[cod, h] or rau[n] >= INCERCARI: continue
+                if n is None or m in tri[cod, h] or n in img or rau[n] >= INCERCARI: continue
                 if ceas() > T0 + 36 * minute: st["scanari de masurat data viitoare"] += 1; gata = False; continue
                 y = adu(cod, h + m, "dBZ")
-                if y:
+                if y and y[1]:
                     X[m] = arii(y[1])
                     if sum(len(b[0][0]) for b in tampon.values()) < 150e6: tampon[n] = (y[0], None)
         except (ConnectionError, urllib.error.URLError) as e: st["scanari neaduse"] += 1; gata = False; P("  ", cod, h, "triaj:", str(e)[:100])
@@ -166,9 +173,9 @@ def ore_radar(ar, R, P=print, minute=20, ceas=time.monotonic, t=None):
             try: y = adu(cod, h + m, p)
             except (ConnectionError, urllib.error.URLError) as e: lip.append(m + p); st["fisiere neaduse"] += 1; gata = False; P("  ", n, str(e)[:100]); continue
             if y is None: lip.append(m + p); continue
-            scrie(ar, "%s/%s/%s/%s" % (h[:6], h[6:8], cod, n), y[0][0], url=n, scris_pe_server=y[0][1]); are.add(n); nou += 1
-        nem = [m for m in SCANARI if m not in X]; expirat = capat[cod] is not None and h < capat[cod][:10]; intreg = not lip and not nem
-        s = {"clasa": cl.get(k, "netriat"), "mod": mod, "motiv": tot.get(k) or ctx.get(k), "stare": "complet" if intreg else "incomplet definitiv" if expirat else "incomplet", "asteptate": len(cer), "lipsa": lip, "scanari_nemasurate": nem, "maxime": [max(x[i] for x in X.values()) for i in range(5)] if X else None}
+            scrie(ar, "%s/%s/%s/%s" % (h[:6], h[6:8], cod, n), y[0][0], url=n, scris_pe_server=y[0][1], **({"imagine": True} if n in img else {})); are.add(n); nou += 1
+        im = [m for m in SCANARI if F[cod].get((h + m, "dBZ")) in img or m not in X and any(u.startswith("%s_%s%s" % (cod, h, m)) for u in img)]; nem = [m for m in SCANARI if m not in X and m not in im]; expirat = capat[cod] is not None and h < capat[cod][:10]; intreg = not lip and not nem
+        s = {"clasa": cl.get(k, "netriat"), "mod": mod, "motiv": tot.get(k) or ctx.get(k), "stare": "complet" if intreg else "incomplet definitiv" if expirat else "incomplet", "asteptate": len(cer), "lipsa": lip, "scanari_nemasurate": nem, "fara_volum_la_sursa": im, "maxime": [max(x[i] for x in X.values()) for i in range(5)] if X else None}
         st["fisiere noi"] += nou; v = ult.get(k)
         if v is None or any(v.get(a) != s[a] for a in s): ult[k] = ar.noteaza(fel="stare", radar=cod, ora=h, **s); st["ore " + s["stare"]] += 1
     return st, gata
@@ -187,6 +194,7 @@ def raport(P_, RA, zi=None):
             x = [m for m in O if m["ora"][:8] == d and m["radar"] == cod]; n_ = collections.Counter(m["stare"] for m in x)
             if x: L.append("  %s %s: ore %d (complete %d, incomplete %d, incomplete definitiv %d); pastrate tot %d, numai reflectivitatea %d; %s; fisiere lipsa %d, scanari nemasurate %d" % (d, cod, len(x), n_["complet"], n_["incomplet"], n_["incomplet definitiv"], sum(m["mod"] == "tot" for m in x), sum(m["mod"] == "reflectivitate" for m in x), ", ".join("%s %d" % y for y in sorted(collections.Counter(m["clasa"] for m in x).items())), sum(len(m["lipsa"]) for m in x), sum(len(m["scanari_nemasurate"]) for m in x)))
     q = [m for m in O if m["lipsa"] or m["scanari_nemasurate"]]; q and L.append("  ore cu lipsuri: " + "; ".join("%s %s %s" % (m["radar"], m["ora"], ",".join(m["lipsa"][:4] + ["masurare " + y for y in m["scanari_nemasurate"][:3]])) for m in sorted(q, key=lambda m: m["ora"])[-12:]))
+    q = sum(len(m.get("fara_volum_la_sursa", [])) for m in O); q and L.append("  scanari fara volum la sursa (ANM pune o imagine, la 23:55): %d; orele lor sunt complete in rest" % q)
     n = {m["ora"][:8] for m in O}; r = sum(m["octeti"] for m in RA.M if m["fel"] == "arhivat") / max(len(n), 1); L.append("  medie %.2f GB pe zi de date; la acest ritm limita ajunge inca circa %.0f zile" % (r / 1e9, max(RA.buget - RA.folosit, 0) / r if r else 0)); v = sum(m["fel"] == "ora" for m in RA.M); v and L.append("  fise din varianta veche, reexaminate cat timp volumele sunt pe server: %d" % v)
     for nume, ar in (("prognoze", P_), ("radar", RA)):
         F = [m for m in ar.M if m["fel"] == "arhivat"]; T = random.Random(zi).sample(F, min(20, len(F))); b = [m["cale"] for m in T if not os.path.isfile(ar.p(m["cale"])) or hashlib.sha256(open(ar.p(m["cale"]), "rb").read()).hexdigest() != m["sha256"]]; bun &= not b; L.append("Proba de citire, %s: %d fisiere, %d bune%s" % (nume, len(T), len(T) - len(b), "; STRICATE: " + ", ".join(b) if b else ""))
@@ -206,7 +214,7 @@ def main(a=None):
                 for ar in (PR, RA): n, b, s = c.verifica(ar); print("%s: %d fisiere, %d bune, %d stricate sau lipsa, %d straine" % (ar.d, n, n - len(b), len(b), len(s))); cod |= bool(b)
                 n = b = 0
                 for m in RA.M:
-                    if m["fel"] == "arhivat":
+                    if m["fel"] == "arhivat" and not m.get("imagine"):
                         n += 1; q = re.fullmatch(r"[A-Z]{3}_(\d{12})\d{4}(\w+)\.hdf", m["url"])
                         try: volum(open(RA.p(m["cale"]), "rb").read(), q[2], q[1])
                         except (Nevalid, OSError) as e: b += 1; print("  NEVALID:", m["cale"], e)

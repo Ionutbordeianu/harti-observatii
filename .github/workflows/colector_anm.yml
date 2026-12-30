@@ -25,7 +25,7 @@ jobs:
           call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 9999
           echo CA^| fara loc, cod %errorlevel%
           set COLECTOR_PROBA=1
-          call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --minute 45
+          call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --minute 25
           echo CA^| prima pornire, cod %errorlevel%
           call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --minute 5
           echo CA^| a doua pornire, cod %errorlevel%
