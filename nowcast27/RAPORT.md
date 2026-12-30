@@ -587,7 +587,7 @@ Celule = arii de ≥ 10 km² cu ≥ 5 mm/h, la 1 km; pereche = aceeași oră, ce
 |---|---|---|---|
 |Celule la +60|12 069|11 731|2 811|
 |… cu pereche||4 504|1 302|
-|Celule la +120|11 963|11 258|1 917|
+|Celule la +120|11 966|11 258|1 917|
 |… cu pereche||2 555|450|
 |Maximul celulei față de radar, +60||1,03|0,60|
 |Se despart / se contopesc, % pe 5 min|18,1 / 17,7|16,8 / 16,8|6,6 / 7,9|
