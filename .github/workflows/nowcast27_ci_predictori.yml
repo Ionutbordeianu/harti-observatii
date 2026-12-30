@@ -1,0 +1,28 @@
+name: 'NOWCAST 2027, CI-Guard, predictorii din satelit, fulgere și ECMWF, iulie–august 2026, fără scor (doar citește)'
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_ci_predictori.yml]
+permissions: {contents: read}
+jobs:
+  nwp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: pip install -q numpy eccodes && python nowcast27/test_ci_arhiva.py && for k in $(seq 0 61); do z=$(date -d "2026-07-01 + $k day" +%F); python -u -W ignore nowcast27/ci_arhiva.py nwp $z ies || echo "CP| $z nwp eșuat"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ci_nwp, path: ies, retention-days: 90}
+  satelit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy: {fail-fast: false, max-parallel: 3, matrix: {z: ['2026-07-22', '2026-07-01', '2026-07-03', '2026-07-09', '2026-07-12', '2026-07-19', '2026-07-27', '2026-08-04', '2026-08-06', '2026-08-20', '2026-08-22', '2026-08-25', '2026-08-27', '2026-07-02', '2026-07-04', '2026-07-05', '2026-07-06', '2026-07-07', '2026-07-08', '2026-07-10', '2026-07-11', '2026-07-13', '2026-07-14', '2026-07-15', '2026-07-16', '2026-07-17', '2026-07-18', '2026-07-20', '2026-07-21', '2026-07-23', '2026-07-24', '2026-07-25', '2026-07-26', '2026-07-28', '2026-07-29', '2026-07-30', '2026-07-31', '2026-08-01', '2026-08-02', '2026-08-03', '2026-08-05', '2026-08-07', '2026-08-08', '2026-08-09', '2026-08-10', '2026-08-11', '2026-08-12', '2026-08-13', '2026-08-14', '2026-08-15', '2026-08-16', '2026-08-17', '2026-08-18', '2026-08-19', '2026-08-21', '2026-08-23', '2026-08-24', '2026-08-26', '2026-08-28', '2026-08-29', '2026-08-30', '2026-08-31']}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: pip install -q numpy h5py && python -u -W ignore nowcast27/ci_arhiva.py satelit ${{ matrix.z }} ies
+        env: {EUMETSAT_KEY: "${{ secrets.EUMETSAT_KEY }}", EUMETSAT_SECRET: "${{ secrets.EUMETSAT_SECRET }}"}
+      - uses: actions/upload-artifact@v4
+        with: {name: "ci_sat_${{ matrix.z }}", path: ies, retention-days: 90}
