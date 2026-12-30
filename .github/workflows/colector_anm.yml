@@ -1,4 +1,4 @@
-name: Colectorul local ANM, probe pe Windows, integritatea pe disc, coduri explicite și modele noi (B47-7a), a patra probă, cercetare
+name: Colectorul local ANM, probe pe Windows, revizii întrerupte și fișiere temporare, reauditul 8234746144, cercetare
 on:
   push:
     branches: [nowcast-2027-research]
