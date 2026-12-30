@@ -9,7 +9,7 @@ jobs:
   gol:
     runs-on: ubuntu-latest
     timeout-minutes: 345
-    strategy: {fail-fast: false, max-parallel: 5, matrix: {z: ['2026-07-22', '2026-07-01', '2026-07-03', '2026-07-12', '2026-08-25', '2026-07-09', '2026-07-19', '2026-07-27', '2026-08-04', '2026-08-06', '2026-08-20', '2026-08-22', '2026-08-27']}}
+    strategy: {fail-fast: false, max-parallel: 4, matrix: {z: ['2026-07-22', '2026-07-01', '2026-07-03', '2026-07-12', '2026-08-25', '2026-07-09', '2026-07-19', '2026-07-27', '2026-08-04', '2026-08-06', '2026-08-20', '2026-08-22', '2026-08-27']}}
     steps:
       - uses: actions/checkout@v4
         with: {path: _proba, persist-credentials: false}
