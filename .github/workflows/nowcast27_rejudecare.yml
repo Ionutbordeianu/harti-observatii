@@ -1,4 +1,4 @@
-name: 'NOWCAST 2027, rejudecarea ablației cu validatorul nou, fără repornire (doar citește)'
+name: 'NOWCAST 2027, rejudecarea ablației cu validatorul nou, fără repornire, a doua (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
@@ -19,4 +19,4 @@ jobs:
       - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs eccodes
       - run: |
           for i in $(seq -w 0 25); do for n in inghetata_$i ablatie_nwp_$i; do gh run download $LOT -R $GITHUB_REPOSITORY -n $n -D d/$n 2>/dev/null && echo "adus $n"; done; done
-          D=$PWD/d; cp _proba/nowcast27/{ablatie_nwp,ablatie_radar,inghetat,dovada}.py T/; cd T; INCALZIRE_MIN=60 DIAGNOSTIC=1 python -u -W ignore ablatie_nwp.py judeca $D $SFARSIT
+          D=$PWD/d; cp _proba/nowcast27/{ablatie_nwp,ablatie_radar,inghetat,dovada}.py T/; cd T; mkdir -p radar_cache; FARA_REFACERE=1 INCALZIRE_MIN=60 DIAGNOSTIC=1 python -u -W ignore ablatie_nwp.py judeca $D $SFARSIT
