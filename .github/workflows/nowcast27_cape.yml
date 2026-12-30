@@ -1,4 +1,4 @@
-name: 'NOWCAST 2027, CAPE Sharpening, sensibilitatea CAPE și CIN la distribuția umezelii, față de MetPy, completarea ALADIN, fără scor (doar citește)'
+name: 'NOWCAST 2027, CAPE Sharpening, sensibilitatea CAPE și CIN la distribuția umezelii, față de MetPy, completarea ALADIN, cele 3 treceri oprite de limita jobului, fără scor (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
@@ -8,8 +8,8 @@ env: {GH_TOKEN: "${{ github.token }}"}
 jobs:
   cape:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - run: pip install -q numpy scipy metpy && gh run download 52745503836 -R $GITHUB_REPOSITORY -n tcwv_decupaj -D d && python -W ignore nowcast27/test_cape_ajustat.py && CAPE_MODELE=chmi_aladin_central_europe_2km CAPE_ZILE=2026-07-01,2026-07-03,2026-07-08,2026-07-12,2026-07-15,2026-07-19,2026-07-27,2026-08-04,2026-08-05,2026-08-12,2026-09-16 python -u -W ignore nowcast27/cape_ajustat.py d
+      - run: pip install -q numpy scipy metpy && gh run download 52745503836 -R $GITHUB_REPOSITORY -n tcwv_decupaj -D d && python -W ignore nowcast27/test_cape_ajustat.py && CAPE_MODELE=chmi_aladin_central_europe_2km CAPE_ZILE=2026-08-05,2026-08-12,2026-09-16 python -u -W ignore nowcast27/cape_ajustat.py d
