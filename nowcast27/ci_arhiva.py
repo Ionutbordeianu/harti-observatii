@@ -26,7 +26,7 @@ def decupaj(f):
 
 def satelit(zi, ies):
     import h5py, mtg; from geneza import descarcari
-    z = dt.datetime.fromisoformat(zi).replace(tzinfo=UTC); EM = [z + dt.timedelta(hours=5, minutes=30) + k * D30 for k in range(49)]; a, b = EM[0] - dt.timedelta(minutes=60), EM[-1] + dt.timedelta(minutes=10); L = {}; nr = collections.Counter(); R = collections.defaultdict(list); ST = []; vaz = set()
+    z = dt.datetime.fromisoformat(zi).replace(tzinfo=UTC); EM = [z + dt.timedelta(hours=5, minutes=30) + k * D30 for k in range(int(os.environ.get("EMITERI", "49")))]; a, b = EM[0] - dt.timedelta(minutes=60), EM[-1] + dt.timedelta(minutes=10); L = {}; nr = collections.Counter(); R = collections.defaultdict(list); ST = []; vaz = set()
     for c in ("0681", "0678", "0683", "0691"): L[c] = mtg.cauta("EO:EUM:DAT:" + c, a, b); q = sorted((x[1] - x[0]).total_seconds() / 60 for x in L[c]); S(zi, c, "produse", len(L[c]), "publicare după sfârșitul scanării, minute: median %.1f, max %.1f" % (q[len(q) // 2], q[-1]) if q else "")
     def deschide(c, p):
         if p is None: nr[c + " fără produs publicat"] += 1; return None
@@ -38,14 +38,14 @@ def satelit(zi, ies):
         f = deschide("0681", p["0681"])
         if f is not None:
             q, la, lo = decupaj(f); v = f["cloud_top_temperature"][q].astype(float); v[v == 65535] = np.nan; T = v * .01; g = lambda n: np.where((w := f[n][q].astype(float)) == -127, 0, w) * .01; dl = p["0681"][0], g("delta_latitude"), g("delta_longitude"); c = celula(la + dl[1], lo + dl[2]); tot = np.ones(c.shape, bool)
-            if "0681" not in vaz: vaz.add("0681"); S("0681 mărimi:", {n: (str(o.dtype), {a_: str(o.attrs[a_])[:200] for a_ in o.attrs if a_ in ("long_name", "units", "flag_meanings", "flag_values", "scale_factor", "_FillValue")}) for n, o in f.items() if o.ndim == 2})
+            if "0681" not in vaz: vaz.add("0681"); S("0681 mărimi:", {n: (str(o.dtype), {a_: str(o.attrs[a_])[:200] for a_ in o.attrs if a_ in ("long_name", "units", "flag_meanings", "flag_values", "scale_factor", "_FillValue")}) for n, o in f.items() if getattr(o, "ndim", 0) == 2})
             u.update(ctt_min=extrem(c, T, tot), ctt_med=medie(c, T, tot), n_pix=numar(c, tot), n_nor=numar(c, np.isfinite(T)), **{"n_sub_%d" % k: numar(c, np.nan_to_num(T, nan=999) <= k) for k in (273, 253, 233)}); f.close()
         f = deschide("0678", p["0678"])
         if f is not None:
             q, la, lo = decupaj(f); x = f["cloud_state"][q]; y = f["quality_overall_processing"][q]
             if dl is not None and dl[0] == p["0678"][0] and dl[1].shape == la.shape: la, lo = la + dl[1], lo + dl[2]      # aceeași scanare, aceeași grilă: paralaxa vârfului; un pixel fără nor are deplasarea 0
             else: nr["masca fără paralaxă"] += 1
-            if "0678" not in vaz: vaz.add("0678"); S("0678:", {n: {a_: str(f[n].attrs[a_])[:400] for a_ in f[n].attrs} for n in ("cloud_state", "quality_overall_processing", "quality_illumination")}, "| tip:", str(f["cloud_state"].id.get_type().get_class()), "| valori în cutie:", dict(collections.Counter(x.ravel().tolist())), dict(collections.Counter(y.ravel().tolist())))
+            if "0678" not in vaz: vaz.add("0678"); S("0678:", {n: {a_: str(f[n].attrs[a_])[:400] for a_ in f[n].attrs} for n in ("cloud_state", "quality_overall_processing", "quality_illumination")}, "| enumerare:", h5py.check_enum_dtype(f["cloud_state"].dtype), h5py.check_enum_dtype(f["quality_overall_processing"].dtype), "| valori în cutie:", dict(collections.Counter(x.ravel().tolist())), dict(collections.Counter(y.ravel().tolist())))
             c = celula(la, lo); u["m_pix"] = numar(c, np.ones(c.shape, bool)); u.update({"m_stare_%d" % k: numar(c, x == k) for k in range(8)}); u.update({"m_calit_%d" % k: numar(c, y == k) for k in range(4)}); f.close()
         f = deschide("0683", p["0683"])
         if f is not None:
