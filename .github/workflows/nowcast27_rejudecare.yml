@@ -1,10 +1,10 @@
-name: 'NOWCAST 2027, rejudecarea ablației cu validatorul nou, fără repornire, a treia (doar citește)'
+name: 'NOWCAST 2027, rejudecarea ablației cu validatorul nou, fără repornire, lotul înghețat, prima parte (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_rejudecare.yml]
 permissions: {contents: read, actions: read}
-env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, GH_TOKEN: "${{ github.token }}", LOT: '52619240056', SFARSIT: '202612301730'}
+env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, GH_TOKEN: "${{ github.token }}", LOT: '52775312102', SFARSIT: '202612302030'}
 jobs:
   judeca:
     runs-on: ubuntu-latest
