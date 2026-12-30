@@ -11,5 +11,5 @@
     "cosmo7km":    {"fisier": "(?P<ciclu>\\d{2})/cosmo_7km_(?P<zi>\\d{2})(?P<ora>\\d{2})_\\d{2}", "ordine": 4, "pana_la": 30},
     "wrf7km":      {"fisier": "wrf_7km_(?P<zi>\\d{2})_(?P<ora>\\d{2})\\.nc", "ordine": 5, "pana_la": 36}
   },
-  "necunoscute": {"esantion_fisiere": 3, "esantion_mb": 200}
+  "necunoscute": {"mb_pe_zi_si_model": 400, "gb_in_total": 8}
 }

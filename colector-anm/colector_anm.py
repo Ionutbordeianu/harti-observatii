@@ -270,11 +270,16 @@ def colecteaza(ar, R, S, P=print, minute=170, ceas=time.monotonic):
             if g is None: c["nume necunoscut"] += 1; continue
             if g["ore"] > q["pana_la"] or g["rulare"] and q.get("zile_inapoi") and t - g["rulare"] > dt.timedelta(days=q["zile_inapoi"]): c["in afara selectiei"] += 1; continue
             lucru.append((q["ordine"], g["ore"], m, x, i, g))
-    for m, L in N.items():                                   # model nou, inca neverificat: numai un esantion si inventarul
-        c = st["modele"].setdefault(m + " (NOU)", collections.Counter()); mb = 0; c["fisiere pe server"] = len(L)
-        for x, i in [y for y in L if y[0]][:S["necunoscute"]["esantion_fisiere"]]:
+    if N: P("PRODUSE NOI ANM, arhivate automat, in limita lor:", ", ".join("%s (%d fisiere)" % (m, len(L)) for m, L in sorted(N.items())))
+    azi = iso(t)[:10]; nat = lambda x: [int(q) if q.isdigit() else q for q in re.split(r"(\d+)", x or "")]; nou_tot = sum(y["octeti"] for y in ar.M if y["fel"] == "arhivat" and y["model"] not in S["modele"]) / 1e6
+    for m, L in N.items():                                   # model nou, cu nume inca necunoscute: fisierele intregi, in ordinea naturala a numelor (rularea si termenele mici intai), cel mult q MB pe zi si model; restul se numara
+        c = st["modele"].setdefault(m + " (NOU)", collections.Counter()); c["fisiere pe server"] = len(L); mb = sum(y["octeti"] for y in ar.M if y["fel"] == "arhivat" and y["model"] == m and y["la"][:10] == azi) / 1e6; ar.noteaza(fel="inventar", model=m, fisiere=[[x, i] for x, i in L][:400]) if not any(y["fel"] == "inventar" and y["model"] == m and y["la"][:10] == azi for y in ar.M) else None
+        for x, i in sorted((y for y in L if y[0]), key=lambda y: nat(y[0])):
             k = re.search(r"([\d.]+)([KMG]?)$", i); v = float(k[1]) * {"": 1e-6, "K": 1e-3, "M": 1, "G": 1e3}[k[2]] if k else 0
-            if mb + v <= S["necunoscute"]["esantion_mb"]: mb += v; lucru.append((9, 0, m, x, i, None))
+            z = ar.vazut.get(S["radacina"] + m + "/" + x)
+            if z and z["index"] == i and z["fel"] != "nevalid": continue
+            if mb + v <= S["necunoscute"]["mb_pe_zi_si_model"] and nou_tot + v <= 1000 * S["necunoscute"]["gb_in_total"]: mb += v; nou_tot += v; lucru.append((9, len(lucru), m, x, i, None))
+            else: c["peste limita zilei"] += 1
     try:
         for _, _, m, x, i, g in sorted(lucru, key=lambda y: (y[0], y[1], y[2], y[3])):
             c = st["modele"][m if g is not None else m + " (NOU)"]
@@ -301,7 +306,7 @@ def raport(ar, S, zi=None, proba=20):
         if r[:10] < (dt.date.fromisoformat(zi) - dt.timedelta(days=3)).isoformat(): continue
         H = sorted({m["termen_h"] for m in x}); q = S["modele"].get(mo); f = [h for h in range(int(min(q["pana_la"], max(H))) + 1) if h not in H] if q else []; i = [(dt.datetime.fromisoformat(m["scris_pe_server"].replace("Z", "+00:00")) - dt.datetime.fromisoformat(r.replace("Z", "+00:00"))).total_seconds() / 3600 for m in x if m["scris_pe_server"]]
         L.append("  %-11s %s: %d termene, +%g ... +%g h; lipsesc %s; scris la +%.1f ... +%.1f h; verificat cu %s" % (mo, r[:13], len(H), H[0], H[-1], ", ".join(map(str, f[:12])) + (" ..." if len(f) > 12 else "") if f else "niciunul", min(i, default=0), max(i, default=0), "/".join(sorted({m["verificat_cu"] for m in x}))))
-    E = sorted({m["model"] for m in A if m["model"] not in S["modele"]}); E and L.append("\nMODELE NOI, numai esantion: " + ", ".join(E) + ". Anunta-l pe Claude.")
+    E = sorted({m["model"] for m in A if m["model"] not in S["modele"]}); E and L.append("\nMODELE NOI, arhivate in limita a 400 MB pe zi fiecare: " + ", ".join(E) + ". Anunta-l pe Claude.")
     T = random.Random(zi).sample(A, min(proba, len(A))); b = [m for m in T if not os.path.isfile(ar.p(m["cale"])) or hashlib.sha256(open(ar.p(m["cale"]), "rb").read()).hexdigest() != m["sha256"]]; L += ["", "Proba de citire: %d fisiere alese la intamplare, %d bune%s" % (len(T), len(T) - len(b), "" if not b else "; STRICATE: " + ", ".join(m["cale"] for m in b))]
     return "\n".join(L) + "\n", not b
 

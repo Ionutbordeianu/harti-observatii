@@ -95,7 +95,13 @@ class Colector(unittest.TestCase):
         s.s.strica = f; a, st, gata = s.ia(); s.assertFalse(gata); s.assertEqual(st["modele"]["icon2.8km"]["index necitit"], 1); s.assertEqual(s.nr(st, "nou"), 12, "celelalte modele merg mai departe")
     def test_model_nou(s):
         for k in range(9): s.pune("arome1km/00/arome_%02d" % k, g2(R0, k, 3)) 
-        s.pune("arome1km/citeste.txt", b"text"); a, st, _ = s.ia(); s.assertEqual(st["modele"]["arome1km (NOU)"]["fisiere pe server"], 10); s.assertEqual(st["modele"]["arome1km (NOU)"]["nou"], 3); s.assertIn("MODELE NOI, numai esantion: arome1km", c.raport(a, s.S)[0])
+        s.pune("arome1km/citeste.txt", b"text"); a, st, _ = s.ia(); s.assertEqual(st["modele"]["arome1km (NOU)"]["fisiere pe server"], 10); s.assertEqual(st["modele"]["arome1km (NOU)"]["nou"], 10); s.assertIn("MODELE NOI, arhivate in limita a 400 MB pe zi fiecare: arome1km", c.raport(a, s.S)[0]); s.assertEqual([len(m["fisiere"]) for m in a.M if m["fel"] == "inventar"], [10])
+        a, st, _ = s.ia(); s.assertEqual(st["modele"]["arome1km (NOU)"]["nou"], 0); s.assertEqual(sum(m["fel"] == "inventar" for m in a.M), 1, "inventarul, o data pe zi")
+    def test_model_nou_peste_limita(s):
+        """limita pe zi si model se tine; termenele mici intra intai, restul se numara; a doua pornire a zilei nu o depaseste"""
+        for k in (0, 1, 2, 10): s.pune("arome1km/00/arome_%d" % k, g2(R0, k, 3))
+        n = len(g2(R0, 1, 3)); s.S["necunoscute"] = {"mb_pe_zi_si_model": 2.5 * max(n, 1024) / 1e6, "gb_in_total": 8}
+        for _ in range(2): a, st, _ = s.ia(); s.assertEqual(sorted(m["url"].rsplit("_", 1)[1] for m in a.M if m["fel"] == "arhivat" and m["model"] == "arome1km"), ["0", "1"]); s.assertEqual(st["modele"]["arome1km (NOU)"]["peste limita zilei"], 2)
     def test_model_disparut(s): [s.s.F.pop(k) for k in list(s.s.F) if k.startswith("wrf1km")]; a, st, gata = s.ia(); s.assertTrue(gata); s.assertEqual(s.nr(st, "nou"), 14)
     def test_buget_si_rezerva(s):
         n = len(s.s.F); a = s.ar(buget=40000)
