@@ -1,4 +1,4 @@
-name: 'NOWCAST 2027, CI-Guard, inventarul surselor și nașterile de celule (doar citește)'
+name: 'NOWCAST 2027, CI-Guard, nașteri de celule, TCWV și profiluri (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
@@ -45,15 +45,24 @@ jobs:
       - run: |
           for z in 2026-07-22 2026-07-01 2026-07-03 2026-07-12 2026-08-25 2026-07-09 2026-07-19 2026-07-27 2026-08-04 2026-08-06 2026-08-20 2026-08-22 2026-08-27; do gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_$z -D d; done
           cp _proba/nowcast27/{initiere,regim}.py T/; mkdir ies; I=$PWD/ies; D=$PWD/d; cd T
-          ls $D/r_B_*.npz | xargs -P 4 -I{} python -u -W ignore initiere.py ruleaza {} $I; python -u initiere.py aduna $I
+          ls $D/r_B_*.npz | xargs -P 2 -I{} python -u -W ignore initiere.py ruleaza {} $I; python -u initiere.py aduna $I
       - uses: actions/upload-artifact@v4
         with: {name: ci_nasteri, path: ies, retention-days: 90}
-  surse:
+  tcwv:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy: {fail-fast: false, matrix: {s: [sateliti, ecmwf]}}
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - run: pip install -q numpy h5py && cd nowcast27 && python -u ci_surse.py ${{ matrix.s }}
+      - run: pip install -q numpy scipy h5py && cd nowcast27 && python -u -W ignore tcwv.py ../ies
         env: {EUMETSAT_KEY: "${{ secrets.EUMETSAT_KEY }}", EUMETSAT_SECRET: "${{ secrets.EUMETSAT_SECRET }}"}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: tcwv_decupaj, path: ies, retention-days: 90}
+  profiluri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: pip install -q numpy h5py eccodes && python -u nowcast27/profiluri.py
