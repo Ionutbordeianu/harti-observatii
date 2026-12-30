@@ -37,7 +37,7 @@ def citeste(b, arata=False):
         for a, k in zip(M, K):
             h = (q & k) != 0; st[a] = round(100 * float(h.mean()), 1)
             if any(x in a.lower() for x in RAU): rau |= h
-        O = {"lat": v("lat", w), "lon": v("lon", w), "tcwv": v("tcwv", w), "unc": v("unc", w), "prior": v("tcwv_prior", w), "steaguri": q}; O["bun"] = np.isfinite(O["tcwv"]) & ~rau; O["st"] = st; return O
+        O = {"lat": v("lat", w), "lon": v("lon", w), "tcwv": v("tcwv", w), "unc": v("unc", w), "prior": v("tcwv_prior", w), "steaguri": q, "qi": g["qi"][w] if "qi" in g else None}; O["bun"] = np.isfinite(O["tcwv"]) & ~rau; O["st"] = st; return O
 
 
 def gii(t):
@@ -63,7 +63,7 @@ def main(ies):
             try: F = mtg.adu(col, i); k, B = next((k, v) for k, v in F.items() if k.lower().endswith("tcwv.nc")); oct_ += len(B); O = citeste(B, n == 0)
             except Exception as e: S(i, "eroare", repr(e)[:160]); continue
             if O is None: S(i, "nu atinge cercul de 400 km"); continue
-            r = np.hypot((O["lat"] - 45.43) * 110.57, (O["lon"] - 28.05) * 78.2); pas = np.nanmedian(np.hypot(np.diff(O["lat"], axis=0) * 110.57, np.diff(O["lon"], axis=0) * 78.2)) * np.nanmedian(np.hypot(np.diff(O["lat"], axis=1) * 110.57, np.diff(O["lon"], axis=1) * 78.2)); x = {"zi": str(a.date()), "calibrare": str(a.date()) in CAL, "obs": a.strftime("%H:%M"), "procesat": re.findall(r"T(\d{4})\d\d", i)[2], "publicat": p.strftime("%d %H:%M"), "MB": round(len(B) / 1e6), "s": round(time.time() - t)}
+            r = np.hypot((O["lat"] - 45.43) * 110.57, (O["lon"] - 28.05) * 78.2); pas = np.nanmedian(np.hypot(np.diff(O["lat"], axis=0) * 110.57, np.diff(O["lon"], axis=0) * 78.2)) * np.nanmedian(np.hypot(np.diff(O["lat"], axis=1) * 110.57, np.diff(O["lon"], axis=1) * 78.2)); x = {"zi": str(a.date()), "calibrare": str(a.date()) in CAL, "obs": a.strftime("%H:%M"), "procesat": re.findall(r"T(\d{4})\d\d", i)[2], "publicat": p.strftime("%d %H:%M"), "id": i, "obs_iso": a.isoformat(), "publicat_iso": p.isoformat(), "MB": round(len(B) / 1e6), "s": round(time.time() - t)}
             for nume, R in (("100 km", 100), ("400 km", 400)):
                 m = r <= R; v = m & O["bun"]; x[nume] = {"văzut %": round(100 * m.sum() * pas / (np.pi * R * R)), "fără nor %": round(100 * v.sum() * pas / (np.pi * R * R)), **({"tcwv p10/50/90": [round(float(q), 1) for q in np.percentile(O["tcwv"][v], (10, 50, 90))], "incert.": round(float(np.median(O["unc"][v])), 2), "minus a priori": round(float(np.median((O["tcwv"] - O["prior"])[v])), 2)} if v.sum() > 50 else {})}
             try:
@@ -72,7 +72,7 @@ def main(ies):
                     m = np.isfinite(G[2]) & (G[3] >= 80) & (np.hypot((G[0] - 45.43) * 110.57, (G[1] - 28.05) * 78.2) <= 400); w = O["bun"] & (r <= 400); T = cKDTree(np.stack([G[0][m] * 1.42, G[1][m]], 1)); q = np.where(w); s = slice(None, None, max(len(q[0]) // 40000, 1)); e, j = T.query(np.stack([O["lat"][q][s] * 1.42, O["lon"][q][s]], 1), distance_upper_bound=.08); h = np.isfinite(e); dd = O["tcwv"][q][s][h] - G[2][m][j[h]]; x["minus GII"] = {"n": int(h.sum()), "median": round(float(np.median(dd)), 2), "abatere": round(float(dd.std()), 2), "corelație": round(float(np.corrcoef(O["tcwv"][q][s][h], G[2][m][j[h]])[0, 1]), 3)} if h.sum() > 100 else {"n": int(h.sum())}
             except Exception as e: x["minus GII"] = "eroare " + repr(e)[:80]
             if n == 0: S("   steaguri, % din decupaj:", O["st"], "| latura pixelului %.2f km" % np.sqrt(pas))
-            S(i[:4] + col[-4:], x); f = "%s/tcwv_%s_%s.npz" % (ies, col[-4:], a.strftime("%Y%m%d%H%M")); np.savez_compressed(f, lat=O["lat"].astype(np.float32), lon=O["lon"].astype(np.float32), tcwv=np.where(O["bun"], O["tcwv"], np.nan).astype(np.float16), unc=O["unc"].astype(np.float16), prior=O["prior"].astype(np.float16), steaguri=O["steaguri"].astype(np.uint16), info=np.array(json.dumps(x, ensure_ascii=False)))
+            S(i[:4] + col[-4:], x); f = "%s/tcwv_%s_%s.npz" % (ies, col[-4:], a.strftime("%Y%m%d%H%M")); np.savez_compressed(f, lat=O["lat"].astype(np.float32), lon=O["lon"].astype(np.float32), tcwv=np.where(O["bun"], O["tcwv"], np.nan).astype(np.float16), unc=O["unc"].astype(np.float16), prior=O["prior"].astype(np.float16), steaguri=O["steaguri"].astype(np.uint16), **({} if O["qi"] is None else {"qi": O["qi"].astype(np.uint8)}), info=np.array(json.dumps(x, ensure_ascii=False)))
     m = sum(os.path.getsize(ies + "/" + f) for f in os.listdir(ies)); S("descărcat %.1f GB, păstrat %.0f MB în %d fișiere, %.0f min" % (oct_ / 1e9, m / 1e6, len(os.listdir(ies)), (time.time() - T0) / 60))
 
 

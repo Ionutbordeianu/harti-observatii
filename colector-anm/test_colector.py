@@ -108,6 +108,15 @@ class Colector(unittest.TestCase):
         for k in (0, 1, 2, 10): s.pune("arome1km/00/arome_%d" % k, g2(R0, k, 3))
         n = len(g2(R0, 1, 3)); s.S["necunoscute"] = {"mb_pe_zi_si_model": 2.5 * max(n, 1024) / 1e6, "gb_in_total": 8}
         for _ in range(2): a, st, _ = s.ia(); s.assertEqual(sorted(m["url"].rsplit("_", 1)[1] for m in a.M if m["fel"] == "arhivat" and m["model"] == "arome1km"), ["0", "1"]); s.assertEqual(st["modele"]["arome1km (NOU)"]["peste limita zilei"], 2)
+    def test_plafonul_tine_si_cu_marime_lipsa(s):
+        """reauditul 8227615205: indexul nu da marimea ori o da prea mica; plafonul se judeca dupa marimea reala anuntata la descarcare"""
+        for k in range(4): s.pune("arome1km/00/arome_%d" % k, g2(R0, k, 3))
+        n = len(g2(R0, 1, 3)); lista = c.Retea.lista
+        for fals in ("-", "1"):
+            s.S["necunoscute"] = {"mb_pe_zi_si_model": 2.5 * n / 1e6, "gb_in_total": 8}
+            with mock.patch.object(c.Retea, "lista", lambda q, u: [(x, i if "arome" not in x or x.endswith("/") else "10-Jan-2027 10:00 " + fals) for x, i in lista(q, u)]): a, st, _ = s.ia()
+            A = [m for m in a.M if m["fel"] == "arhivat" and m["model"] == "arome1km"]; s.assertEqual(len(A), 2); s.assertLessEqual(sum(m["octeti"] for m in A), 2.5 * n); s.assertGreaterEqual(st["modele"]["arome1km (NOU)"]["peste limita zilei"], 2)
+        s.S["necunoscute"] = {"mb_pe_zi_si_model": 400, "gb_in_total": 3.5 * n / 1e9}; a, st, _ = s.ia(); q = sum(m["octeti"] for m in a.M if m["fel"] == "arhivat" and m["model"] == "arome1km"); s.assertTrue(2 * n - 9 <= q <= 3.5 * n, "limita tuturor modelelor noi")
     def test_model_disparut(s): [s.s.F.pop(k) for k in list(s.s.F) if k.startswith("wrf1km")]; a, st, gata = s.ia(); s.assertTrue(gata); s.assertEqual(s.nr(st, "nou"), 14)
     def test_buget_si_rezerva(s):
         n = len(s.s.F); a = s.ar(buget=40000)

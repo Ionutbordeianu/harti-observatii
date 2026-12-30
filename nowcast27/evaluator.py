@@ -75,7 +75,7 @@ class Evaluare:
     OB = ("lovite", "ratate", "false", "divizate", "unite")
 
     def __init__(s, referinta, praguri=(.1, .5, 2., 5.), scari=(1, 5, 11, 21), ob=None):
-        s.ref, s.praguri, s.scari, s.ob = referinta, praguri, scari, ob; s.T, s.F, s.Q, s.O, s.B, s.S, s.N, s.R, s.C = ({} for _ in range(9)); s.stari = collections.Counter(); s.cazuri = collections.defaultdict(set); s.acop = []
+        s.ref, s.praguri, s.scari, s.ob = referinta, praguri, scari, ob; s.T, s.F, s.Q, s.O, s.B, s.S, s.N, s.R, s.C, s.X = ({} for _ in range(10)); s.stari = collections.Counter(); s.cazuri = collections.defaultdict(set); s.acop = []
 
     @staticmethod
     def _p(D, k, zi, x):
@@ -85,7 +85,8 @@ class Evaluare:
         """prob: {variantă: {prag: probabilitatea 0…1}}. Întoarce starea cazului"""
         if s.ref not in variante: raise KeyError("lipsește referința")
         M, st, A = masca(obs, variante, domeniu, s.praguri); s.stari[L, st] += 1; s.acop.append({"emitere": emitere, "zi": zi, "termen": L, "stare": st, "acoperire": A})
-        if st == FARA_ADEVAR: return st
+        if st == FARA_ADEVAR:                                # emiterea nu intră în niciun scor: se numără ce adevăr se pierde, pe termen (reauditul 8227615205)
+            m = np.zeros(domeniu.shape, bool) if obs is None else domeniu & np.isfinite(obs); s._p(s.X, (L, "cazuri"), zi, 1); s._p(s.X, (L, "pixeli măsurați pierduți"), zi, int(m.sum())); [s._p(s.X, (L, "observat ≥ %g pierdut" % p), zi, 0 if obs is None else int((np.nan_to_num(obs, nan=-1.)[m] >= p).sum())) for p in s.praguri]; return st
         N = domeniu & np.isfinite(obs); sb = lambda K, sr: K & pixeli[sr] if pixeli and sr in pixeli else K; r = variante[s.ref]
         for sr in list(straturi) + list(pixeli or {}):
             s._p(s.N, (L, sr), zi, int(sb(N, sr).sum()))                                                     # nominal: adevăr valid, cu sau fără prognoză

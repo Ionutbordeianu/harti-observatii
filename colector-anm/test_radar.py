@@ -130,7 +130,7 @@ class T(unittest.TestCase):
         s.S.F.update({"p/mg_index.js": s.idx("202701100600"), "p/mg_ultima.dat": b"A"})
         def cade(*x, **k): raise RuntimeError("proba")
         with mock.patch.object(r, "ore_radar", cade), mock.patch.dict(os.environ, COLECTOR_PROBA="1"), mock.patch("builtins.print"): cod = r.main(["--radacina", s.d, "--liber-gb", "0.001"])
-        s.assertEqual(cod, 1); s.assertTrue(os.path.isfile(os.path.join(s.d, "Prognoze_Operationale_2027", "202701", "10", "202701100600_mg_ultima.dat")))
+        s.assertEqual(cod, 8, "nicio ora de radar: nu exista dovada"); s.assertTrue(os.path.isfile(os.path.join(s.d, "Prognoze_Operationale_2027", "202701", "10", "202701100600_mg_ultima.dat")))
 
     def test_refacut_nu_mai_este_defect(s):
         """auditul B47-7a: dupa refacere, versiunea veche se trece la istoric, iar raportul si verificarea nu o mai socotesc"""
@@ -150,11 +150,35 @@ class T(unittest.TestCase):
     def test_prognoza_stricata_si_emiteri_pierdute(s):
         p = s.ar("p"); s.S.F.update({"p/mg_ultima.dat": b"A"})
         for k in ("202701100300", "202701100600"): s.S.F["p/mg_index.js"] = s.idx(k); r.prognoza(p, s.R())
-        t = dt.datetime(2027, 1, 10, 6, 20, tzinfo=UTC); s.assertEqual(r.emiteri_pierdute(p, t), ["202701100330", "202701100400", "202701100430", "202701100500", "202701100530"]); s.assertEqual([x for x, _ in r.stare(p, s.ar(), t)], [6])
-        os.remove(p.p("202701", "10", "202701100300_mg_ultima.dat")); r.integritate(p, cheie="cale"); s.assertEqual(sorted(x for x, _ in r.stare(p, s.ar(), t)), [5, 6]); s.assertEqual(len(r.versiuni(p.M)[2]), 1)
+        t = dt.datetime(2027, 1, 10, 6, 20, tzinfo=UTC); s.assertEqual(r.emiteri_pierdute(p, t), ["202701100330", "202701100400", "202701100430", "202701100500", "202701100530"]); s.assertEqual([x for x, _ in r.stare(p, s.ar(), t)], [8, 6])
+        os.remove(p.p("202701", "10", "202701100300_mg_ultima.dat")); r.integritate(p, cheie="cale"); s.assertEqual(sorted(x for x, _ in r.stare(p, s.ar(), t)), [5, 6, 8]); s.assertEqual(len(r.versiuni(p.M)[2]), 1)
     def test_zi_martor(s):
         """din 8 in 8 zile, fara ecou: reflectivitatea celor 24 de ore ramane"""
         s.assertEqual([d for d in range(4, 32) if r.zi_martor(dt.date(2027, 1, d))], [4, 12, 20, 28]); s.t = dt.datetime(2027, 1, 12, 6, 10, tzinfo=UTC); s.ora("BAR", "2027011203", None); a = s.ar(); s.fa(a); m = next(m for m in a.M if m["fel"] == "stare" and m["ora"] == "2027011203"); s.assertEqual((m["mod"], m["motiv"], m["stare"]), ("reflectivitate", "zi martor, oricare ar fi vremea", "complet"))
+
+    def test_arhiva_goala_nu_este_bine(s):
+        """reauditul 8227615205: fara nicio emitere si fara nicio ora de radar nu exista dovada ca merge"""
+        t, k = r.raport(s.ar("p"), s.ar(), "2027-01-10"); s.assertEqual(k, 8); s.assertIn("nicio emitere pastrata inca", t); s.assertIn("NIMIC PASTRAT", r.rezumat(s.d, s.ar("p"), s.ar(), k))
+    def test_emiterea_stricata_se_reface_cat_este_publicata(s):
+        p = s.ar("p"); s.S.F.update({"p/mg_index.js": s.idx("202701100600"), "p/mg_ultima.dat": b"ABC"}); s.assertEqual(r.prognoza(p, s.R()), "noua"); f = p.p("202701", "10", "202701100600_mg_ultima.dat"); open(f, "wb").write(b"AXC")
+        s.assertEqual(r.prognoza(p, s.R()), "refacuta"); s.assertEqual(open(f, "rb").read(), b"AXC", "originalul ramane"); s.assertEqual(open(p.p("202701", "10", "refacut_1", "202701100600_mg_ultima.dat"), "rb").read(), b"ABC"); a, v, n = r.versiuni(p.M); s.assertEqual((len(a), len(v), len(n)), (2, 1, 0)); s.assertEqual(r.prognoza(s.ar("p"), s.R()), "neschimbata"); s.assertEqual(sum(m["fel"] == "emitere" for m in p.M), 1); s.assertEqual(c.verifica(p)[1:], ([], []))
+        os.remove(p.p("202701", "10", "refacut_1", "202701100600_mg_ultima.dat")); s.S.F["p/mg_index.js"] = s.idx("202701100630"); p = s.ar("p"); s.assertEqual(r.prognoza(p, s.R()), "noua"); r.integritate(p, cheie="cale"); s.assertEqual([k for k, _ in r.stare(p, s.ar()) if k == 5], [5]); s.assertEqual(len(r.versiuni(p.M)[2]), 1)
+    def test_incident_trecator_se_raporteaza(s):
+        """un incident grav urmat de o citire buna ramane in jurnal si in manifest"""
+        from unittest import mock
+        class F:
+            n = 0
+            def __init__(s, target, daemon): s.t = target
+            def start(s): s.t()
+            def join(s, x): pass
+            def is_alive(s): F.n += 1; return F.n < 2
+        x = iter([ConnectionError("cazut"), "neschimbata"])
+        def pr(*a):
+            y = next(x)
+            if isinstance(y, Exception): raise y
+            return y
+        with mock.patch.object(r.threading, "Thread", F), mock.patch.object(r, "ore_radar", lambda *a, **k: ({}, True)), mock.patch.object(r, "prognoza", pr), mock.patch.dict(os.environ, COLECTOR_PROBA="1"), mock.patch("builtins.print") as w: k = r.main(["--radacina", s.d, "--liber-gb", "0.001"])
+        s.assertEqual(k, 8); s.assertTrue(any("INCIDENTE" in str(q) for q in w.call_args_list)); a = c.Arhiva(os.path.join(s.d, "Prognoze_Operationale_2027"), 1e9, 1e6); s.assertEqual([y[1] for m in a.M if m["fel"] == "incidente" for y in m["lista"]], [3])
 
 
 if __name__ == "__main__": unittest.main()

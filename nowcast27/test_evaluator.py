@@ -31,6 +31,8 @@ class Evaluator(unittest.TestCase):
         n = np.nan; O = Z(); O[0, 0] = O[59, 0] = O[59, 1] = 5; r = Z(); r[30:] = n; F = np.full((60, 60), n); F[59, 0] = 5; F[40, 40] = 5; E = e.Evaluare("ref", praguri=(2.,)); E.adauga("a", "z", 60, O, {"ref": r, "nou": F}, D)
         x = lambda v: E.C[60, "toate", v, 2.]["z"].tolist(); s.assertEqual(x("ref"), [0, 3, 0, 3597, 2, 1798]); s.assertEqual(x("nou"), [1, 2, 1, 3596, 1, 1797]); s.assertEqual(E.S[60, "toate", "nou", 2.]["z"].tolist(), [0, 1, 0, 1799], "vechea socoteală nu vedea alarma")
         E = e.Evaluare("ref", praguri=(2.,)); E.adauga("a", "z", 60, O, {"ref": None, "nou": None}, D); s.assertEqual(E.C[60, "toate", "nou", 2.]["z"].tolist(), [0, 3, 0, 3597, 3, 3597], "nicio prognoză: toată ploaia este ratată"); O[5] = n; E = e.Evaluare("ref", praguri=(2.,)); E.adauga("a", "z", 60, O, {"ref": r, "nou": r}, D); s.assertEqual(E.C[60, "toate", "nou", 2.]["z"][:4].sum(), 3540)
+    def test_adevarul_pierdut_se_numara(s):
+        O = Z(); O[:] = np.nan; O[:10] = 5; E = e.Evaluare("ref", praguri=(2.,)); s.assertEqual(E.adauga("a", "z", 60, O, {"ref": Z()}, D), e.FARA_ADEVAR); s.assertEqual({k[1]: int(v["z"]) for k, v in E.X.items()}, {"cazuri": 1, "pixeli măsurați pierduți": 600, "observat ≥ 2 pierdut": 600}); s.assertEqual(E.C, {})
     def test_poarta_locala(s):
         """câștigul din țară nu compensează o alarmă în plus la Galați, la niciun prag"""
         import banc_0_3 as b; T = {"lag": [[10, 90, 50, 900]] * 3, "v": [[40, 60, 20, 930]] * 3}; f = lambda *x: [np.array(q, float) for q in x]; T = {k: f(*v) for k, v in T.items()}; bun = {"lag": f(*[[5, 5, 5, 85]] * 3), "v": f(*[[6, 4, 5, 85]] * 3)}; rau = {"lag": bun["lag"], "v": f([6, 4, 5, 85], [6, 4, 5, 85], [6, 4, 6, 84])}

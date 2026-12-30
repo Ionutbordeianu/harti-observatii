@@ -158,6 +158,9 @@ class Lacat:
 
 
 # ---------------- reteaua: o singura legatura, pauza intre cereri, asteptare dupa erori
+class Plafon(Exception): """fisierul ar trece de limita modelelor noi, dupa marimea REALA anuntata de server; nu s-a descarcat"""
+
+
 class Retea:
     def __init__(s, pauza=.4, incercari=4, somn=time.sleep, termen=60): s.pauza, s.n, s.somn, s.t = pauza, incercari, somn, termen; s.cereri = s.octeti = s.erori = s.rand = 0
     def deschide(s, u, **h):
@@ -181,7 +184,7 @@ class Retea:
         if "<h1>Index of" not in t or "</html>" not in t: raise ConnectionError("indexul este incomplet")
         return [(a, " ".join(c.split())) for a, c in re.findall(r'<a href="([^"?/][^"]*)">[^<]*</a>([^\n<]*)', t) if not a.startswith("..")]
 
-    def adu(s, u, part, ar):
+    def adu(s, u, part, ar, maxim=None):
         """descarca in `part`, cu reluare numai daca fisierul de pe server este acelasi (If-Range cu ETag). Intoarce antetele. Marimea trebuie sa fie exact cea anuntata"""
         eticheta = part + ".etag"
         for k in range(s.n):
@@ -194,13 +197,14 @@ class Retea:
                 with r:
                     a = dict((x.lower(), y) for x, y in r.headers.items()); reia = r.status == 206 and h; tot = int(a["content-range"].split("/")[1]) if reia else int(a.get("content-length", -1)); de = de if reia else 0
                     if tot < 0: raise Nevalid("serverul nu anunta marimea")
+                    if maxim is not None and tot > maxim: raise Plafon("%d octeti, raman %d" % (tot, maxim))
                     ar.spatiu(tot - de); open(eticheta, "w", encoding="utf-8").write(a.get("etag", ""))
                     with open(part, "ab" if reia else "wb") as f:
                         while b := r.read(BLOC): ar.spatiu(len(b)); f.write(b); s.octeti += len(b); de += len(b)
                         f.flush(); os.fsync(f.fileno())
                 if de == tot: os.remove(eticheta); return a, tot
                 if de > tot: raise Nevalid("mai multi octeti decat a anuntat serverul")
-            except (Nevalid, Oprire): raise
+            except (Nevalid, Oprire, Plafon): raise
             except Exception: pass
             s.erori += 1; s.somn(5 * 3 ** k)
         raise ConnectionError("descarcare intrerupta")
@@ -231,6 +235,11 @@ def din_nume(q, c):
 def curata_cale(x): return re.sub(r"[^A-Za-z0-9._-]", "_", x).strip(". ") or "_"
 
 
+def loc_nou(ar, S, model, azi):
+    """octetii care mai incap pentru un model nou: limita zilei si limita tuturor modelelor noi, dupa marimile reale din manifest"""
+    A = [m for m in ar.M if m["fel"] == "arhivat" and m["model"] not in S["modele"]]; return int(min(S["necunoscute"]["mb_pe_zi_si_model"] * 1e6 - sum(m["octeti"] for m in A if m["model"] == model and m["la"][:10] == azi), S["necunoscute"]["gb_in_total"] * 1e9 - sum(m["octeti"] for m in A)))
+
+
 def unul(ar, R, S, model, cale, idx, nume, st):
     """un fisier: 'nou', 'duplicat', 'nevalid', 'neschimbat', 'disparut'"""
     u = S["radacina"] + model + "/" + cale; v = ar.vazut.get(u)
@@ -238,8 +247,9 @@ def unul(ar, R, S, model, cale, idx, nume, st):
     if v and v["fel"] == "nevalid" and v["index"] == idx and v.get("incercari", 1) >= 3: return "nevalid"
     if (u, idx) not in ar.prima: ar.prima[u, idx] = ar.noteaza(fel="aparut", url=u, index=idx)["la"]
     os.makedirs(ar.p("temp"), exist_ok=True); part = ar.p("temp", hashlib.sha256(u.encode()).hexdigest()[:24] + ".part")
-    try: a, tot = R.adu(u, part, ar)
+    try: a, tot = R.adu(u, part, ar, None if nume is not None else loc_nou(ar, S, model, iso(acum())[:10]))
     except urllib.error.HTTPError: return "disparut"
+    except Plafon: return "peste limita zilei"
     b = open(part, "rb").read(); h = hashlib.sha256(b).hexdigest(); lm = a.get("last-modified"); c = {"url": u, "model": model, "index": idx, "octeti": tot, "sha256": h, "etag": a.get("etag"), "scris_pe_server": iso(email.utils.parsedate_to_datetime(lm)) if lm else None, "prima_observare": ar.prima[u, idx], "receptie": iso(acum())}
     if h in ar.sha: ar.vazut[u] = ar.noteaza(fel="duplicat", cale=ar.sha[h]["cale"], **c); os.remove(part); return "duplicat"
     try: d = valideaza(b, **(nume or {}))

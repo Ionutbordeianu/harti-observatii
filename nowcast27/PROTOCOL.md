@@ -118,3 +118,14 @@ Fixat înaintea tabelelor noi pe termene și domenii. Rezultatele vechi din `ala
 4. Verdictul cere ambele loturi: o creștere într-unul dintre ele înseamnă că regula nu este îndeplinită. Lotul favorabil nu îl șterge pe celălalt.
 5. Alegerea adaptivă are aceeași poartă, pe zilele de învățare, în toate cele trei domenii.
 6. Se dau separat pixelii cu originea la cel mult 20 km de un gol de măsurare, unde filtrele spectrale primesc zero, și câți pixeli își schimbă regimul dacă fondul Steiner se face numai din pixeli măsurați. Sunt probe de sensibilitate; nu schimbă candidatul.
+
+## Testul controlat al golurilor (30.12.2026, după reauditul 8227615205), scris înaintea oricărui rezultat
+
+Observația din runda 5, că S-PROG pierde detectări lângă goluri, nu dovedește cauza. `goluri.py` pune același gol de 30 km în câmpuri întregi, numai pe cele 13 zile din iulie–august, și compară prognoza cu gol cu prognoza întreagă, pe aceiași pixeli. Locul golului se alege din datele emiterii, cu sămânță fixă.
+
+1. „Net” = schimbarea POD la S-PROG minus schimbarea POD la extrapolare, când apare golul.
+2. O fâșie de distanță este **afectată** dacă, la ≥ 2 mm/h, net ≤ −0,03 și limita de sus a intervalului pe zile este sub zero, la +60 sau la +120.
+3. Distanța de rezervă a unui candidat nou = marginea din afară a fâșiilor afectate, luate neîntrerupt de la gol. Dacă prima fâșie nu este afectată, nu există candidat nou și cauza rămâne nedemonstrată. Cei 20 km folosiți până acum nu se reglează după scoruri.
+4. Alarmele false se tipăresc, dar nu aleg distanța.
+5. Candidatul nou, dacă apare: S-PROG în regim convectiv, extrapolare la origini mai aproape de un gol decât distanța de rezervă. Gol = lipsă de măsurare sau de `qvalid` în oricare dintre cadrele de intrare. Se îngheață separat și se judecă **numai prospectiv, în 2027**, cu poarta locală pe Galați 60 km, 100 km și România. Mai–iunie nu se redeschide.
+6. S-PROG înghețat, varianta CDF și alegerea adaptivă sunt respinse și nu se mai optimizează.

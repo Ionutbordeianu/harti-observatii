@@ -17,4 +17,12 @@ class T(unittest.TestCase):
         C, I = c.cape_cin(*sondaj()); s.assertTrue(500 < C[0] < 4000); s.assertGreaterEqual(I[0], 0); s.assertGreater(c.cape_cin(*sondaj(td=295.))[0][0], C[0]); X = c.cape_cin(*sondaj(td=268., t2=285., rh=(10,) * 8)); s.assertEqual(X[0][0], 0); s.assertTrue(np.isnan(X[1][0]))
     def test_locul_umezelii_conteaza(s): p, T, q = sondaj(); w = c.tcwv(p, q); a, b = (c.cape_cin(p, T, c.ajusteaza(p, T, q, w + 4, x))[0][0] for x in ("jos", "sus")); s.assertGreater(a, b + 200)
     def test_nivel_lipsa(s): p, T, q = c.profil(np.array([1010.]), np.array([300.]), np.array([290.]), NIV, np.full((1, 8), np.nan), np.full((1, 8), 50.)); s.assertTrue(np.isnan(c.cape_cin(p, T, q)[0]).all())
+    def test_fata_de_metpy(s):
+        """referință independentă: MetPy, parcela amestecată pe 50 hPa, 60 de profile construite"""
+        try: import metpy.calc as m; from metpy.units import units as u
+        except ImportError: s.skipTest("fără MetPy")
+        g = np.random.default_rng(5); B = np.array([301, 295, 289, 279, 271, 260, 245, 228.]); D = []
+        for _ in range(60):
+            T = B + g.normal(0, 1.5, 8) + g.normal(0, 3); rh = np.clip(np.array([65, 65, 60, 50, 40, 35, 30, 30]) + g.normal(0, 15, 8), 5, 98); t2 = T[0] + 1.5; l = np.log(c.es(t2) * np.clip(rh[0] + g.normal(0, 8), 20, 98) / 100 / 6.112); td = min(243.5 * l / (17.67 - l) + 273.15, t2 - .5); p, To, q = c.profil(np.array([1008.]), np.array([t2]), np.array([td]), NIV, T[None], rh[None]); C, I = c.cape_cin(p, To, q); k = np.r_[0, 1 + np.where(np.diff(p[0]) < 0)[0]]; P = p[0][k] * u.hPa; a, b = m.mixed_layer_cape_cin(P, To[0][k] * u.K, m.dewpoint_from_specific_humidity(P, q[0][k] * u("kg/kg")), depth=50 * u.hPa); D.append((C[0], a.m, I[0], -b.m))
+        D = np.array(D); w = (D[:, 1] > 50) & np.isfinite(D[:, 2]); x = D[w]; print("MetPy: n %d, CAPE raport %.3f, corelație %.4f, eroare medie pătratică %.0f; CIN diferență medie %.1f, eroare medie pătratică %.1f, corelație %.3f; excluse %d" % (len(x), x[:, 0].sum() / x[:, 1].sum(), np.corrcoef(x[:, 0], x[:, 1])[0, 1], ((x[:, 0] - x[:, 1]) ** 2).mean() ** .5, (x[:, 2] - x[:, 3]).mean(), ((x[:, 2] - x[:, 3]) ** 2).mean() ** .5, np.corrcoef(x[:, 2], x[:, 3])[0, 1], (~w).sum())); s.assertGreater(len(x), 50); s.assertTrue(.95 < x[:, 0].sum() / x[:, 1].sum() < 1.05); s.assertGreater(np.corrcoef(x[:, 0], x[:, 1])[0, 1], .98); s.assertGreater(np.corrcoef(x[:, 2], x[:, 3])[0, 1], .97)
 if __name__ == "__main__": unittest.main()

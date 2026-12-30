@@ -9,7 +9,7 @@ if errorlevel 1 goto gata
 "%PY%" "%~dp0colector_radar.py" %*
 set "COD=%errorlevel%"
 echo.
-echo Cod: %COD%   (0 = bine, 1 = au ramas fisiere, 2 = disc sau dosar, 3 = un server nu raspunde, 4 = spatiu sau buget, 5 = date pierdute sau stricate, 6 = emiteri pierdute azi)
+echo Cod: %COD%   (0 = bine, 1 = au ramas fisiere, 2 = disc sau dosar, 3 = un server nu raspunde, 4 = spatiu sau buget, 5 = date pierdute sau stricate, 6 = emiteri pierdute azi, 8 = nimic pastrat inca)
 if not defined COLECTOR_FARA_PAUZA pause
 exit /b %COD%
 :incomplet

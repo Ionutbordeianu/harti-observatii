@@ -4,7 +4,7 @@ ANM tine volumele circa 3 zile, deci orele pierdute cu laptopul oprit se recuper
 Tot setul (7 radare) are circa 5,8 GB pe zi; de aceea fiecare ora de radar este intai triata, pe toate cele 12 scanari. Masuratorile si hotararea raman in manifest, deci o ora nepastrata nu inseamna "fara ploaie".
 O ora este "completa" numai cand toate fisierele asteptate sunt pe disc si verificate; altfel lipsurile, si numai ele, se cer din nou pana cand dispar de pe server.
 Coduri, de la cel mai grav: 2 dosar, disc sau parametri; 4 spatiu sau buget; 5 date pierdute sau stricate, nerefacute (inclusiv ore incomplete definitiv); 3 un server nu raspunde; 1 a ramas ceva de adus;
-6 emiteri ale prognozei pierdute in ultimele 24 de ore (laptop oprit); 0 bine. 7: alta pornire in curs. Se intoarce codul cel mai grav; raportul le scrie pe toate."""
+8 nimic pastrat inca: nicio emitere sau nicio ora de radar, deci nicio dovada ca merge; 6 emiteri ale prognozei pierdute in ultimele 24 de ore (laptop oprit); 0 bine. 7: alta pornire in curs. Se intoarce codul cel mai grav; raportul le scrie pe toate."""
 import argparse, collections, datetime as dt, hashlib, io, json, os, random, re, shutil, sys, threading, time, urllib.error
 import colector_anm as c
 from colector_anm import UTC, Nevalid, Oprire, acum, iso
@@ -13,13 +13,14 @@ PROD = ("dBZ", "ZDR", "KDP", "RhoHV", "V"); PRIM = ("BAR", "MED"); SEC = ("BUC",
 MARIME = {"dBZ": "DBZH", "ZDR": "ZDR", "KDP": "KDP", "RhoHV": "RHOHV", "V": "VRADH"}; SCANARI = ["%02d" % m for m in range(0, 60, 5)]
 GALATI = (45.4353, 28.0480); INCERCARI = 6                  # un fisier nevalid se cere din nou, de cel mult 6 ori
 CALD = lambda t: 4 <= t.month <= 9
-GRAV = (0, 6, 1, 3, 5, 4, 2)                                 # de la bine la cel mai grav
+VERSIUNE = "2026-12-30 seara (reauditul 8227615205)"
+GRAV = (0, 6, 1, 3, 8, 5, 4, 2)                                 # de la bine la cel mai grav
 def grav(*k): return max(k, key=lambda x: GRAV.index(x) if x in GRAV else len(GRAV))
 def zi_martor(h): return h.toordinal() % 8 == dt.date(2027, 1, 4).toordinal() % 8      # din 8 in 8 zile, de la 4 ianuarie 2027, oricare ar fi vremea: reflectivitatea completa, 24 h, la Barnova si Medgidia
 def versiuni(M):
     """(active, istorice, nerefacute): versiunea activa a fiecarui fisier; versiunile vechi stricate, inlocuite deja; cele stricate fara inlocuitor. Un fisier refacut are aceeasi cale, sub refacut_N/"""
     baza = lambda m: re.sub(r"refacut_\d+/", "", m["cale"]); rau = {m["cale"] for m in M if m["fel"] == "defect"}; A = {m["cale"]: m for m in M if m["fel"] == "arhivat"}; ok = [m for k, m in A.items() if k not in rau]; are = {baza(m) for m in ok}; D = [m for k, m in A.items() if k in rau]
-    return ok, [m for m in D if baza(m) in are], [m for m in D if baza(m) not in are]
+    return ok, [m for m in D if baza(m) in are], list({baza(m): m for m in D if baza(m) not in are}.values())
 def buget_radar(t): return 15e9 if t < dt.datetime(2027, 5, 1, tzinfo=UTC) else 45e9       # 30 GB raman pentru sezonul convectiv
 
 
@@ -110,11 +111,21 @@ def prognoza(ar, R):
     ora = lambda: "?t=%d" % time.time()
     for _ in range(3):
         x, lm = ia(R, PORTAL + "mg_index.js" + ora()); k = index_mg(x)["key"]
-        if any(m["fel"] == "emitere" and m["cheie"] == k for m in ar.M): return "neschimbata"
+        vechi = [m for m in ar.M if m["fel"] == "arhivat" and os.path.basename(m["cale"]).startswith(k + "_")]; bune = {m["url"] for m in vechi if os.path.isfile(ar.p(*m["cale"].split("/"))) and hashlib.sha256(open(ar.p(*m["cale"].split("/")), "rb").read()).hexdigest() == m["sha256"]}; are = any(m["fel"] == "emitere" and m["cheie"] == k for m in ar.M)
+        if are and {"mg_index.js", "mg_ultima.dat"} <= bune: return "neschimbata"
         b, lb = ia(R, PORTAL + "mg_ultima.dat" + ora()); y, _ = ia(R, PORTAL + "mg_index.js" + ora())
         if x == y and b: break
         R.somn(20)
     else: return "nestabila"
+    if vechi:                                                # emitere pastrata, dar un fisier al ei s-a stricat ori lipseste: cat timp este publicata, se aduce alaturi; cel vechi ramane neatins
+        stiut = {m["cale"] for m in ar.M if m["fel"] == "defect"}; n = 1 + sum(m["fel"] == "refacere" and m["cheie"] == k for m in ar.M)
+        for m in vechi:
+            if m["url"] not in bune and m["cale"] not in stiut: ar.noteaza(fel="defect", url=m["url"], cale=m["cale"], motiv="stricat sau lipsa, gasit la emiterea curenta")
+        for u, z, l in (("mg_index.js", x, lm), ("mg_ultima.dat", b, lb)):
+            if u not in bune: scrie(ar, "%s/%s/refacut_%d/%s_%s" % (k[:6], k[6:8], n, k, u), z, url=u, scris_pe_server=l)
+        ar.noteaza(fel="refacere", cheie=k)
+        if are: return "refacuta"
+        ar.noteaza(fel="emitere", cheie=k, intarziere_min=round((acum() - dt.datetime.strptime(k, "%Y%m%d%H%M").replace(tzinfo=UTC)).total_seconds() / 60, 1), rulari=index_mg(x).get("run")); return "noua"
     d = "%s/%s/%s_" % (k[:6], k[6:8], k); em = dt.datetime.strptime(k, "%Y%m%d%H%M").replace(tzinfo=UTC); scrie(ar, d + "mg_index.js", x, url="mg_index.js", scris_pe_server=lm); scrie(ar, d + "mg_ultima.dat", b, url="mg_ultima.dat", scris_pe_server=lb); ar.noteaza(fel="emitere", cheie=k, intarziere_min=round((acum() - em).total_seconds() / 60, 1), rulari=index_mg(x).get("run")); return "noua"
 
 
@@ -227,7 +238,9 @@ def stare(P_, RA, t=None):
     L = []; O = {(m["radar"], m["ora"]): m for m in RA.M if m["fel"] == "stare"}.values()
     for nume, ar in (("prognoze", P_), ("radar", RA)):
         A, _, N = versiuni(ar.M); N = [m["cale"] for m in N]; lip = [m["cale"] for m in A if not os.path.isfile(ar.p(*m["cale"].split("/"))) or os.path.getsize(ar.p(*m["cale"].split("/"))) != m["octeti"]]
-        if N or lip: L.append((5, "%s: %d fisiere disparute sau stricate, nerefacute: %s" % (nume, len(N) + len(lip), ", ".join((N + lip)[:4]))))
+        if N or lip: L.append((5, "%s: %d fisiere disparute sau stricate, nerefacute%s: %s" % (nume, len(N) + len(lip), " (nerecuperabile daca emiterea nu mai este cea publicata)" if ar is P_ else "", ", ".join((N + lip)[:4]))))
+    if not any(m["fel"] == "emitere" for m in P_.M): L.append((8, "prognoza: nicio emitere pastrata inca; nu exista dovada ca arhivarea merge"))
+    if not O: L.append((8, "radar: nicio ora judecata inca; nu exista dovada ca arhivarea merge"))
     d = [m for m in O if m["stare"] == "incomplet definitiv"]; i = [m for m in O if m["stare"] == "incomplet"]
     if d: L.append((5, "radar: %d ore incomplete definitiv (fisierele nu mai sunt pe server): %s" % (len(d), ", ".join("%s %s" % (m["radar"], m["ora"]) for m in sorted(d, key=lambda m: m["ora"])[-6:]))))
     if i: L.append((1, "radar: %d ore inca incomplete, se reiau" % len(i)))
@@ -263,6 +276,30 @@ def raport(P_, RA, zi=None):
     return "\n".join(L) + "\n", k
 
 
+def sarcini():
+    """starea celor doua sarcini Windows, numai citita"""
+    if os.name != "nt": return ["sarcini programate: numai pe Windows"]
+    import subprocess; L = []
+    for n in ("Colector ANM Open Data", "Colector radar si prognoze"):
+        try: x = subprocess.run(["powershell", "-NoProfile", "-Command", "$t=Get-ScheduledTask -TaskName '%s' -ErrorAction Stop; $i=$t|Get-ScheduledTaskInfo; '{0}; ultima pornire {1:yyyy-MM-dd HH:mm}, rezultat {2}; urmatoarea {3:yyyy-MM-dd HH:mm}' -f $t.State,$i.LastRunTime,$i.LastTaskResult,$i.NextRunTime" % n], capture_output=True, text=True, timeout=60); L.append("%s: %s" % (n, x.stdout.strip() if x.returncode == 0 and x.stdout.strip() else "NU ESTE PROGRAMATA"))
+        except Exception as e: L.append("%s: necitita (%s)" % (n, type(e).__name__))
+    return L
+
+
+def rezumat(rad, P_, RA, cod):
+    """cele cateva randuri pentru poza. Manifestul ANM se citeste direct, fara lacat si fara nicio scriere"""
+    E = sorted(m["cheie"] for m in P_.M if m["fel"] == "emitere"); O = {(m["radar"], m["ora"]): m for m in RA.M if m["fel"] == "stare"}.values(); C = sorted(m["ora"] for m in O if m["stare"] == "complet"); n = collections.Counter(m["stare"] for m in O); ani = []; f = os.path.join(rad, "ANM_OpenData_2027", "manifest.jsonl")
+    if os.path.isfile(f):
+        for x in open(f, "rb"):
+            try: m = json.loads(x)
+            except ValueError: continue
+            if m.get("fel") == "arhivat": ani.append(m)
+    v = lambda k: "%s-%s-%s %s:%s UTC" % (k[:4], k[4:6], k[6:8], k[8:10], k[10:12] or "00"); sh = lambda p: hashlib.sha256(open(os.path.join(c.AICI, p), "rb").read().replace(b"\r\n", b"\n")).hexdigest()[:8]; pierdute = len(emiteri_pierdute(P_))
+    L = ["", "=============== REZUMAT PENTRU POZA ===============", "versiunea: %s; amprente %s %s" % (VERSIUNE, sh("colector_radar.py"), sh("colector_anm.py")), "scris la: %s; dosar %s" % (iso(acum()), rad), "liber pe disc: %.1f GB; rezerva %.0f GB" % (shutil.disk_usage(P_.parinte()).free / 1e9, P_.liber / 1e9)] + sarcini()
+    L.append("prognoza 0-8 h: %s; pierdute in 24 h: %d" % ("%d emiteri, prima %s, ultima %s" % (len(E), v(E[0]), v(E[-1])) if E else "NIMIC PASTRAT", pierdute)); L.append("radar: %s; complete %d, incomplete %d, definitiv incomplete %d; %.2f GB" % ("ultima ora completa " + v(C[-1]) if C else "NICIO ORA COMPLETA", n["complet"], n["incomplet"], n["incomplet definitiv"], RA.folosit / 1e9))
+    L.append("prognoze ANM: %s" % ("%d fisiere, %.2f GB, ultimul la %s" % (len(ani), sum(m["octeti"] for m in ani) / 1e9, ani[-1]["la"]) if ani else "NIMIC PASTRAT: porneste PORNESTE_COLECTOR.cmd")); L.append("fisiere stricate sau disparute, nerefacute: prognoze %d, radar %d" % tuple(len(versiuni(x.M)[2]) for x in (P_, RA))); L.append("STAREA FINALA: cod %d" % cod); return "\n".join(L + ["===================================================", ""])
+
+
 def main(a=None):
     q = argparse.ArgumentParser(); q.add_argument("--radacina", default=r"D:\Meteo_Arhiva"); q.add_argument("--liber-gb", type=float, default=50); q.add_argument("--minute", type=float, default=20); q.add_argument("--raport", action="store_true"); q.add_argument("--verifica", action="store_true"); q.add_argument("--jurnal", action="store_true"); a = q.parse_args(a)
     try:
@@ -283,7 +320,7 @@ def main(a=None):
                 print("Radar, marimea si momentul din fisier: %d citite, %d nepotrivite" % (n, b)); cod = grav(cod, 5 if b else 0, *(k for k, _ in stare(PR, RA)))
                 print("Cod:", cod); return cod
             if not a.raport:
-                rez = {}; integritate(PR, cheie="cale")
+                rez = {}; inc = []; integritate(PR, cheie="cale")
                 def radar():
                     try: st, gata = ore_radar(RA, c.Retea(pauza=.05), minute=a.minute); rez.update(text="Ore de radar: " + (", ".join("%s %d" % x for x in sorted(st.items())) or "nimic nou"), cod=int(not gata))
                     except (ConnectionError, urllib.error.URLError) as e: rez.update(text="Radar: serverul ANM nu raspunde (%s)" % str(e)[:100], cod=3)
@@ -294,11 +331,14 @@ def main(a=None):
                     try: s = prognoza(PR, c.Retea()); cod = int(s == "nestabila")
                     except (ConnectionError, urllib.error.URLError, ValueError, KeyError) as e: s = "necitita acum (%s)" % str(e)[:100]; cod = 3
                     except Oprire as e: PR.noteaza(fel="oprire", cod=e.cod, motiv=str(e)); s = str(e); cod = e.cod
+                    if cod and (not inc or inc[-1][1:] != [cod, s]): inc.append([iso(acum()), cod, s])
                     if s != s0: print("Prognoza operationala:", s, flush=True); s0 = s
                     f.join(300)
                     if not f.is_alive() or time.monotonic() > lim: break
-                print(rez.get("text", "Radar: nu a terminat la timp; reia la pornirea urmatoare")); cod = grav(cod, rez.get("cod", 1)); RA = c.Arhiva(dr, buget_radar(acum()), a.liber_gb * 1e9)
-            t, bun = raport(PR, RA); f = PR.p("rapoarte", "RAPORT_RADAR_%s.txt" % acum().strftime("%Y%m%d")); open(f, "w", encoding="utf-8").write(t); a.raport and print(t); cod = grav(cod, bun); print("Raport:", f, "| Cod:", cod); return cod
+                print(rez.get("text", "Radar: nu a terminat la timp; reia la pornirea urmatoare")); cod = grav(cod, rez.get("cod", 1), *(k for _, k, _ in inc if k in (2, 4)));
+                if inc: PR.noteaza(fel="incidente", lista=inc[-20:]); print("INCIDENTE in aceasta pornire, chiar daca au trecut: " + "; ".join("%s cod %d %s" % tuple(x) for x in inc[-6:]))
+                RA = c.Arhiva(dr, buget_radar(acum()), a.liber_gb * 1e9)
+            t, bun = raport(PR, RA); f = PR.p("rapoarte", "RAPORT_RADAR_%s.txt" % acum().strftime("%Y%m%d")); open(f, "w", encoding="utf-8").write(t); a.raport and print(t + rezumat(a.radacina, PR, RA, bun)); cod = grav(cod, bun); print("Raport:", f, "| Cod:", cod); return cod
     except Oprire as e: print(e); return e.cod
 
 

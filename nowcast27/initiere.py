@@ -1,15 +1,17 @@
 """CI-Guard: definiția obiectivă a unei celule convective noi, pe compozitele de 5 minute (1 km), și tabelul ei pe cutii. PROTOCOL_CI.md, secțiunile 3 și 4; scris înaintea oricărui scor.
-   python initiere.py ruleaza FISIER_r_B.npz IESIRE | aduna DOSAR
+   python initiere.py ruleaza FISIER_r_B.npz IESIRE [FISIERUL_ZILEI_URMATOARE] | aduna DOSAR
    NAȘTERE la momentul t0: (1) o arie de cel puțin 10 km² cu ≥ 35 dBZ; (2) niciun pixel ≥ 35 dBZ la cel mult 15 km în cele 10 minute dinainte și la cel mult 5 km în cele 30 de minute dinainte; (3) ACEEAȘI celulă persistă în următoarele două cadre:
-   urmașul ei (arie ≥ 10 km², marginile la cel mult 6 km = 72 km/h în 5 minute) se alege unu la unu, față de toate celulele cadrului; dacă urmașul aparține altei celule, este o contopire. Pragul și (2) urmează Colbert și colab. (2019); aria și (3) sunt alegerea noastră.
-   SIGURĂ numai dacă în fiecare din cele 6 cadre dinainte este măsurat ≥ 90 % atât din vecinătatea de 15 km, cât și din cea de 5 km a ÎNTREGII celule (nu a centrului), iar în cele două de după ≥ 90 % din vecinătatea de 10 km. Ce iese din grilă este nemăsurat. Altfel „nesigură”, cu motivul.
+   urmașul ei (arie ≥ 10 km², marginile la cel mult 6 km într-un cadru) se alege unu la unu, față de toate celulele cadrului; dacă și altă celulă ajunge în același urmaș și nu are altul al ei, este contopire, oricare ar fi cea aleasă. O despărțire se urmărește
+   pe partea cu suprapunerea cea mai mare. Distanța dintre margini nu este viteza celulei: dacă centrul sare peste 10 km într-un cadru (120 km/h), asocierea este „deplasare neverosimilă”, deci nesigură. Pragul și (2) urmează Colbert și colab. (2019); aria și (3) sunt alegerea noastră.
+   SIGURĂ numai dacă în fiecare din cele 6 cadre dinainte este măsurat ≥ 90 % atât din vecinătatea de 15 km, cât și din cea de 5 km a ÎNTREGII celule (nu a centrului), iar în cele două de după ≥ 90 % din vecinătatea de 10 km a URMAȘULUI din cadrul acela, nu a celulei inițiale (B47-8a); fără urmaș, a ultimei celule urmărite. Ce iese din grilă este nemăsurat. Altfel „nesigură”, cu motivul.
    CLASA se dă fiecărei cutii de 20 × 20 km, la fiecare emitere și termen, numai din datele emiterii și din termenul nominal (mijlocul ferestrei, L − 15), niciodată din locul sau ora nașterii. În jurul locului de unde vine aerul (raza 10 km + 18 km/h × L):
      adusa        exista deja ≥ 35 dBZ         intensificare   exista ecou ≥ 0,1 mm/h, dar sub 35 dBZ         noua   niciun ecou ≥ 0,1 mm/h         necunoscut   sub 90 % măsurat
+   ADEVĂRUL „fără naștere” al unei cutii cere, pentru toate cadrele ferestrei, istoricul de 6 cadre și cele 2 de după, măsurate ≥ 90 % pe cutie și pe 15 km în jurul ei; altfel „nemăsurat”, nu negativ.
    Emiterile fără deplasare rămân în tabel, socotite pe loc și numărate separat: ele sunt mai ales zilele fără ecou."""
 import collections, datetime as dt, glob, json, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from scipy.ndimage import distance_transform_edt, label
+from scipy.ndimage import distance_transform_edt, label, uniform_filter
 from scipy.signal import fftconvolve
 UTC = dt.timezone.utc; S = lambda *a: print("CI|", *a, flush=True); K = lambda t: t.strftime("%Y%m%d%H%M"); D5 = dt.timedelta(minutes=5); TER = (30, 60, 90, 120, 150, 180); CLASE = ("noua", "intensificare", "adusa", "necunoscut"); PRAG, ARIE = 35., 10; raza = lambda L: 10. + 18. * L / 60
 def disc(r): y, x = np.ogrid[-r:r + 1, -r:r + 1]; return y * y + x * x <= r * r
@@ -30,7 +32,7 @@ def urmasi(A, B, dmax=6.):
         for b in kb:
             d = float(db[b][m].min())
             if d <= dmax: P.append((-int((m & (Lb == b)).sum()), d, a, b)); C[a].append(b)
-    r = {}
+    r = {}                                                   # la egalitate decid distanța, apoi numărul de ordine; ambiguitatea o marchează nasteri()
     for _, _, a, b in sorted(P):
         if a not in r and b not in r.values(): r[a] = b
     return r, C
@@ -47,6 +49,8 @@ def nasteri(cadre, k, motive=False):
     A = {0: A0, **{j: arii(tare(j)) for j in (1, 2) if C[j] is not None}}; U = {j: urmasi(A[j], A[j + 1]) for j in (0, 1) if j in A and j + 1 in A}
     for b in N:
         y, x = np.where(L == b); e = 16; y0, x0 = y.min() - e, x.min() - e; h, l = y.max() + e + 1 - y0, x.max() + e + 1 - x0
+        def acop_ob(j, ob, r):                               # acoperirea în jurul oricărui obiect al grilei, cu ce iese din grilă nemăsurat
+            y1, x1 = np.where(ob); g = int(r) + 1; a0, b0 = y1.min() - g, x1.min() - g; H_, W_ = y1.max() + g + 1 - a0, x1.max() + g + 1 - b0; Q = np.zeros((H_, W_), bool); Q[y1 - a0, x1 - b0] = True; D_ = departe(Q); v = np.zeros((H_, W_), bool); a_, b_ = np.arange(a0, a0 + H_), np.arange(b0, b0 + W_); p, q_ = (a_ >= 0) & (a_ < ob.shape[0]), (b_ >= 0) & (b_ < ob.shape[1]); v[np.ix_(p, q_)] = C[j][1][np.ix_(a_[p], b_[q_])]; return v[D_ <= r].mean()
         M = np.zeros((h, l), bool); M[y - y0, x - x0] = True; D = departe(M); ys, xs = np.arange(y0, y0 + h), np.arange(x0, x0 + l); iy, ix = (ys >= 0) & (ys < L.shape[0]), (xs >= 0) & (xs < L.shape[1])
         def acop(j, r): v = np.zeros((h, l), bool); v[np.ix_(iy, ix)] = C[j][1][np.ix_(ys[iy], xs[ix])]; return v[D <= r].mean()
         mo = []; q = b
@@ -55,10 +59,12 @@ def nasteri(cadre, k, motive=False):
         cade = False
         for j in (1, 2):
             if j not in A: mo.append("cadru lipsă după"); break
-            masurat = acop(j, 10) >= .9
+            r, cd = U[j - 1]; ob = A[j - 1][0] == q; masurat = acop_ob(j, A[j][0] == r[q] if q in r else ob, 10) >= .9
             if not masurat: mo.append("nemăsurat după")
-            r, cd = U[j - 1]
-            if q in r: q = r[q]; continue
+            if q in r:
+                if any(r[q] in cd[x] and x not in r for x in cd if x != q): mo.append("contopire")
+                if np.hypot(*(np.mean(np.where(A[j][0] == r[q]), 1) - np.mean(np.where(ob), 1))) > 10: mo.append("deplasare neverosimilă")
+                q = r[q]; continue
             if cd[q]: mo.append("contopire")
             elif masurat: cade = True
             break
@@ -84,9 +90,16 @@ def tara(la, lo, inele):
     return m
 
 
-def ruleaza(f, ies):
+def lipite(q, u):
+    """cadrele zilei, urmate de cele ale zilei următoare care lipsesc din ea: ferestrele de la capătul zilei au astfel adevăr"""
+    X = {k: q[k] for k in ("cadre", "rate", "cls", "z", "qv")}
+    if u is None: return X
+    are = {str(k) for k in X["cadre"]}; n = [i for i, k in enumerate(u["cadre"]) if str(k) not in are and str(k) > max(are)][:40]; return {k: np.concatenate([X[k], u[k][n]]) for k in X} if n else X
+
+
+def ruleaza(f, ies, urm=None):
     import warnings; warnings.simplefilter("ignore"); import radar_galati as rg; from romania_contur import INELE
-    q = np.load(f); KM = {str(k): n for n, k in enumerate(q["cadre"])}; R, C, Z, Q = (q[k] for k in ("rate", "cls", "z", "qv")); sh = R.shape[1:]; cal = lambda n: np.unpackbits(Q[n])[:sh[0] * sh[1]].reshape(sh).astype(bool); P = rg.PSL; la, lo = rg.GLAT[P], rg.GLON[P]; y0, x0 = P[0].start or 0, P[1].start or 0; de = lambda n: np.where(R[n] == 65535, np.nan, R[n] / 100.).astype(np.float32); zv = lambda n: np.where(Z[n] > 0, (Z[n].astype(np.float32) - 40) / 2, np.nan)
+    q = lipite(np.load(f), np.load(urm) if urm and os.path.exists(urm) else None); KM = {str(k): n for n, k in enumerate(q["cadre"])}; R, C, Z, Q = (q[k] for k in ("rate", "cls", "z", "qv")); sh = R.shape[1:]; cal = lambda n: np.unpackbits(Q[n])[:sh[0] * sh[1]].reshape(sh).astype(bool); P = rg.PSL; la, lo = rg.GLAT[P], rg.GLON[P]; y0, x0 = P[0].start or 0, P[1].start or 0; de = lambda n: np.where(R[n] == 65535, np.nan, R[n] / 100.).astype(np.float32); zv = lambda n: np.where(Z[n] > 0, (Z[n].astype(np.float32) - 40) / 2, np.nan)
     gl = np.hypot((la - 45.4353) * 110.57, (lo - 28.0480) * 78.2); ro = tara(la, lo, INELE); DOM = {"400 km": rg.INSIDE, "Galați 100 km": gl <= 100, "Galați 60 km": gl <= 60, "România": ro & rg.INSIDE}
     def load_comp(m, kind=""):
         if m not in KM: return None
@@ -95,14 +108,16 @@ def ruleaza(f, ies):
     def cadre(k):
         if k not in memo: m = t_(k); memo[k] = (np.where(cal(KM[m]), zv(KM[m]), np.nan), np.isfinite(de(KM[m])) & cal(KM[m])) if m in KM else None; [memo.pop(j) for j in list(memo) if j < k - 12]
         return memo[k]
-    EV = [(k,) + e for k in range(12, 25 * 12 - 1) for e in nasteri(cadre, k, True)]; O = []; C20 = 20; ny, nx = sh[0] // C20, sh[1] // C20; cy, cx = (np.mgrid[:ny, :nx] * C20 + C20 // 2).reshape(2, -1); DC = {d: m[cy, cx] for d, m in DOM.items()}; foc = cy[DC["400 km"]] // C20 * nx + cx[DC["400 km"]] // C20; nc_ = len(foc); poz = np.full(ny * nx, -1); poz[foc] = np.arange(nc_)
+    EV = [(k,) + e for k in range(12, 300 + 37) for e in nasteri(cadre, k, True)]; O = []; C20 = 20; ny, nx = sh[0] // C20, sh[1] // C20; cy, cx = (np.mgrid[:ny, :nx] * C20 + C20 // 2).reshape(2, -1); DC = {d: m[cy, cx] for d, m in DOM.items()}; foc = cy[DC["400 km"]] // C20 * nx + cx[DC["400 km"]] // C20; nc_ = len(foc); poz = np.full(ny * nx, -1); poz[foc] = np.arange(nc_)
     for k, i, j, km2, sigur, mo in EV:
         D = [d for d, m in DOM.items() if m[i, j]]
         if D: O.append({"k": k, "t": K(z0 + k * D5), "lat": round(float(la[i, j]), 3), "lon": round(float(lo[i, j]), 3), "km2": km2, "sigur": bool(sigur), "motiv": mo, "dom": D, "cutie": int(poz[i // C20 * nx + j // C20]) if i // C20 < ny and j // C20 < nx else -1})
     # tabelul: emitere × termen × cutie. Intrările vin numai din emitere; nașterile se pun după aceea, ca adevăr
-    EM = [k for k in range(0, 25 * 12, 6) if t_(k) in KM]; X = np.full((len(EM), len(TER), nc_), 3, np.uint8); Y = np.full(X.shape, 3, np.uint8); mers = np.zeros(len(EM), np.uint8); Bz = np.zeros((len(EM), nc_), bool); y9, x9 = cy[foc], cx[foc]; pe = lambda A: A[:ny * C20, :nx * C20].reshape(ny, C20, nx, C20).transpose(0, 2, 1, 3).reshape(ny * nx, -1)[foc]; mas = {}
+    EM = [k for k in range(12, 25 * 12, 6) if t_(k) in KM]; X = np.full((len(EM), len(TER), nc_), 3, np.uint8); Y = np.full(X.shape, 3, np.uint8); mers = np.zeros(len(EM), np.uint8); Bz = np.zeros((len(EM), nc_), bool); y9, x9 = cy[foc], cx[foc]; pe = lambda A: A[:ny * C20, :nx * C20].reshape(ny, C20, nx, C20).transpose(0, 2, 1, 3).reshape(ny * nx, -1)[foc]; mas = {}
     def masurat(k):
-        if k not in mas: m = t_(k); mas[k] = pe(cal(KM[m]) & np.isfinite(de(KM[m]))).mean(1) >= .9 if m in KM else None
+        if k not in mas:                                     # cutia și 15 km în jurul ei; în afara grilei = nemăsurat
+            m = t_(k); V = (cal(KM[m]) & np.isfinite(de(KM[m]))).astype(np.float32) if m in KM else None
+            mas[k] = None if V is None else (pe(V).mean(1) >= .9) & ((uniform_filter(V, 51, mode="constant")[y9, x9]) >= .9)
         return mas[k]
     for a, k in enumerate(EM):
         n = KM[t_(k)]; r, z = np.where(cal(n), de(n), np.nan), np.where(cal(n), zv(n), np.nan); Bz[a] = (np.nan_to_num(pe(z), nan=-99.) >= PRAG).any(1)
@@ -112,20 +127,20 @@ def ruleaza(f, ies):
         for b, L in enumerate(TER):
             l = (L - 15) // 5; o = (y9, x9) if s is None else tuple(np.asarray(s[l - 1][c])[P][y9, x9].astype(float) - (y0, x0)[c] for c in (0, 1)); X[a, b] = clase(r, z, L, *o)
             F = range(k + L // 5 - 5, k + L // 5 + 1)
-            if F[0] < 12 or F[-1] >= 25 * 12 - 1: continue
-            q = [masurat(f) for f in F]; Y[a, b] = np.where(np.all(q, 0), 0, 3) if all(x is not None for x in q) else 3
+            q = [masurat(f) for f in range(F[0] - 6, F[-1] + 3)]; Y[a, b] = np.where(np.all(q, 0), 0, 3) if all(x is not None for x in q) else 3
             for o in O:
                 if o["cutie"] >= 0 and o["k"] in F: Y[a, b, o["cutie"]] = 1 if o["sigur"] or Y[a, b, o["cutie"]] == 1 else 2
         del nc, s
-    [o.pop("k") for o in O]; np.savez_compressed("%s/cutii_%s.npz" % (ies, zi), clasa=X, adevar=Y, deplasare=mers, tare=Bz, emiteri=np.array([t_(k) for k in EM]), lat=la[y9, x9], lon=lo[y9, x9], **{"dom_%d" % i: DC[d][DC["400 km"]] for i, d in enumerate(DOM)}, domenii=np.array(list(DOM)))
+    O = [o for o in O if 12 <= o["k"] < 300]; [o.pop("k") for o in O]; ap = {d: [int(sum((np.nan_to_num(zv(KM[t_(k)]), nan=-99.) >= PRAG)[m & cal(KM[t_(k)])].any() for k in range(12, 300) if t_(k) in KM)), round(float(np.mean([(cal(KM[t_(k)]) & np.isfinite(de(KM[t_(k)])))[m].mean() for k in range(12, 300, 12) if t_(k) in KM] or [0])), 3)] for d, m in DOM.items()}; json.dump({"cadre cu ≥ 35 dBZ, acoperire": ap, "cadre": sum(t_(k) in KM for k in range(12, 300)), "cu ziua următoare": len(KM) > 301}, open("%s/zi_%s.json" % (ies, zi), "w")); np.savez_compressed("%s/cutii_%s.npz" % (ies, zi), clasa=X, adevar=Y, deplasare=mers, tare=Bz, emiteri=np.array([t_(k) for k in EM]), lat=la[y9, x9], lon=lo[y9, x9], **{"dom_%d" % i: DC[d][DC["400 km"]] for i, d in enumerate(DOM)}, domenii=np.array(list(DOM)))
     json.dump(O, open("%s/ci_%s.json" % (ies, zi), "w")); S(zi, "nașteri în cercul de 400 km:", len(O), "sigure", sum(o["sigur"] for o in O), "| pe domenii:", {d: sum(d in o["dom"] and o["sigur"] for o in O) for d in DOM}, "| motive:", dict(collections.Counter(o["motiv"] for o in O if not o["sigur"])), "| emiteri", len(EM), "fără deplasare", int((mers == 0).sum()))
 
 
 def aduna(dos):
-    P = {os.path.basename(p)[3:-5]: json.load(open(p)) for p in sorted(glob.glob(dos + "/**/ci_*.json", recursive=True))}; T = {os.path.basename(p)[6:-4]: np.load(p) for p in sorted(glob.glob(dos + "/**/cutii_*.npz", recursive=True))}; S("zile", len(P), "tabele", len(T)); D = ("400 km", "România", "Galați 100 km", "Galați 60 km")
+    P = {os.path.basename(p)[3:-5]: json.load(open(p)) for p in sorted(glob.glob(dos + "/**/ci_*.json", recursive=True))}; T = {os.path.basename(p)[6:-4]: np.load(p) for p in sorted(glob.glob(dos + "/**/cutii_*.npz", recursive=True))}; ZZ = {os.path.basename(p)[3:-5]: json.load(open(p)) for p in sorted(glob.glob(dos + "/**/zi_*.json", recursive=True))}; S("zile", len(P), "tabele", len(T), "| fără ziua următoare lipită:", [z for z, v in ZZ.items() if not v["cu ziua următoare"]], "| cadre lipsă:", {z: 288 - v["cadre"] for z, v in ZZ.items() if v["cadre"] < 288}); D = ("400 km", "România", "Galați 100 km", "Galați 60 km")
     for d in D:
         X = {z: [o for o in v if d in o["dom"]] for z, v in P.items()}; S("=====", d, "nașteri sigure", sum(o["sigur"] for v in X.values() for o in v), "nesigure", sum(not o["sigur"] for v in X.values() for o in v), dict(collections.Counter(o["motiv"] for v in X.values() for o in v if not o["sigur"])), "| zile cu cel puțin una:", sum(any(o["sigur"] for o in v) for v in X.values()))
-        S("   pe zile:", {z: sum(o["sigur"] for o in v) for z, v in X.items()})
+        S("   pe zile:", {z: sum(o["sigur"] for o in v) for z, v in X.items()}); A = {z: v["cadre cu ≥ 35 dBZ, acoperire"][d] for z, v in ZZ.items()}
+        S("   zile fără niciun ecou ≥ 35 dBZ:", sum(a[0] == 0 for a in A.values()), "| zile cu acoperire sub 90 %:", [z for z, a in A.items() if a[1] < .9], "| acoperirea medie", round(float(np.mean([a[1] for a in A.values()])), 3) if A else "–")
         for b, L in enumerate(TER):
             c = collections.Counter(); zile = set(); fd = 0
             for z, q in T.items():

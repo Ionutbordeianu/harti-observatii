@@ -50,5 +50,26 @@ class T(unittest.TestCase):
         g = np.random.default_rng(3); r = np.where(g.random((N, N)) < .001, 1., 0.); z = np.where(g.random((N, N)) < .0002, 40., np.nan); r[:, 150:] = np.nan; y, x = np.mgrid[:N, :N]; O = [(a, b) for a in range(5, N, 20) for b in range(5, N, 20)]; q = c.clase(r, z, 60, *zip(*O))
         for (a, b), k in zip(O, q):
             d = (y - a) ** 2 + (x - b) ** 2 <= c.raza(60) ** 2; plin = sum(1 for i in range(-28, 29) for j in range(-28, 29) if i * i + j * j <= 28 * 28); v = 3 if (d & np.isfinite(r)).sum() < .9 * plin else 2 if (np.nan_to_num(z[d], nan=-99) >= 35).any() else 1 if (np.nan_to_num(r[d]) >= .1).any() else 0; s.assertEqual(k, v)
+    def test_acoperirea_urmasului(s):
+        """B47-8a, contraexemplul reauditului 8227615205: 4 × 4 pixeli, 6 km pe cadru; la t+10 este măsurat în jurul locului inițial, dar numai 52 % în jurul celulei ajunse acolo"""
+        def film(gaura):
+            F = []
+            for k in range(20):
+                z = np.full((100, 100), np.nan); v = np.ones((100, 100), bool); j = 30 + 6 * (k - 10)
+                if k >= 10: z[48:52, j:j + 4] = 40
+                if gaura and k == 12: v[:, 44:] = False; v[48:52, j:j + 4] = True
+                F.append((z, v))
+            return lambda k: F[k]
+        s.assertEqual([(x[3], x[4]) for x in c.nasteri(film(True), 10, True)], [(False, "nemăsurat după")]); s.assertEqual([x[3] for x in c.nasteri(film(False), 10, True)], [True])
+    def test_contopire_si_cand_noua_castiga(s):
+        """două celule ajung în aceeași arie; oricare ar fi aleasă, nașterea nu este sigură"""
+        f = s.film({**{k: [(100, 60, 4, 45)] for k in range(0, 11)}, 10: [(100, 60, 4, 45), (100, 80, 14, 45)], **{k: [(100, 62, 32, 45)] for k in range(11, 20)}}); s.assertEqual([(x[3], "contopire" in x[4]) for x in c.nasteri(f, 10, True)], [(False, True)])
+    def test_despartire(s):
+        """celula nouă se desparte în două: rămâne aceeași celulă, o singură naștere"""
+        f = s.film({10: [(100, 100, 12, 42)], **{k: [(100, 100, 5, 42), (100, 108, 4, 42)] for k in range(11, 20)}}); s.assertEqual([(x[0], x[4]) for x in s.toate(f)], [(10, True)])
+    def test_salt_al_centrului(s):
+        f = s.film({10: [(100, 100, 4, 42)], **{k: [(100, 100, 30, 42)] for k in range(11, 20)}}); s.assertEqual([(x[3], x[4]) for x in c.nasteri(f, 10, True)], [(False, "deplasare neverosimilă")])
+    def test_zile_lipite(s):
+        z = lambda a, n: {"cadre": np.array(["20260701%04d" % (a + i) for i in range(n)]), **{k: np.arange(a, a + n) for k in ("rate", "cls", "z", "qv")}}; X = c.lipite(z(0, 10), z(6, 60)); s.assertEqual(X["rate"].tolist(), list(range(50))); s.assertEqual(len(c.lipite(z(0, 10), None)["rate"]), 10); s.assertEqual(len(set(X["cadre"])), 50)
     def test_tara(s): la, lo = np.mgrid[0:10, 0:10] + .5; m = c.tara(la, lo, [[(2, 2), (6, 2), (6, 5), (2, 5)]]); s.assertEqual(m.sum(), 12)
 if __name__ == "__main__": unittest.main()

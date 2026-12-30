@@ -2,9 +2,10 @@
    Vechea acoperire înmulțea numărul pixelilor cu aria mediană a unuia; pixelii OLCI se suprapun spre marginea fâșiei, de aceea ieșea până la 129 %. Aici o celulă se numără o dată:
      văzută       are cel puțin un pixel geolocalizat și valid ca măsurătoare (fără „invalid”, „cosmetic”)
      fără nor     cel puțin jumătate din pixelii ei trec toate măștile
-     utilizabilă  fără nor, iar mediana pixelilor buni are convergență ȘI incertitudine ≤ 6 kg/m² (pragul: fixat aici, înaintea oricărui scor; fără convergență, incertitudinile sar la 12–21)
+     utilizabilă  fără nor, iar cel puțin jumătate din pixelii ei, și cel puțin 3, au convergență, iar MEDIANA incertitudinii lor este ≤ 6 kg/m² (B47-9a: până la 30.12.2026 seara se calcula media, deși textul spunea mediana). 6 este o ipoteză de calibrare, fixată
+                  înaintea oricărui scor, nu un prag meteorologic validat. Este incertitudinea tipică a unui pixel, NU a mediei celulei: erorile vecinilor sunt corelate. qi nu este în decupajele vechi; unde există, se cere 2 (calitate mai bună)
    Geolocalizarea: câmpul de abateri locale al vaporilor se compară cu relieful, la deplasări de −9 … +9 km; dacă geolocalizarea este bună, anticorelația cea mai puternică este la 0 … 3 km.
-   Disponibilitatea: ora REALĂ a publicării din catalog, pentru fiecare trecere; la fiecare emitere intră numai ce era deja publicat. Percentila întârzierii nu se folosește la acceptare."""
+   Disponibilitatea: ora REALĂ a publicării, ca moment UTC întreg, luată din catalog după produsul exact; niciodată refăcută din „ziua și ora”. Fără ea, sau dacă ar fi înaintea observării, trecerea iese din orice validare cauzală; la fiecare emitere intră numai ce era deja publicat. Percentila întârzierii nu se folosește la acceptare."""
 import collections, datetime as dt, glob, json, os, sys
 import numpy as np
 from scipy.ndimage import uniform_filter
@@ -13,12 +14,27 @@ STEAG = {"invalid": 8, "cosmetic": 16, "total_clouds": 32, "cloud_ambiguous": 64
 def km(la, lo): return (la - LA0) * KY, (lo - LO0) * 111.32 * np.cos(np.radians(la))      # proiecție sinusoidală: celulele au aceeași arie
 
 
-def grila(la, lo, tcwv, unc, steag):
-    """(văzut, fără nor, utilizabil: bool N × N; tcwv mediu, incertitudinea mediană aproximată prin medie). Un pixel fără coordonate nu există"""
+def mediana_celula(k, w, n):
+    """mediana exactă a lui w pe fiecare celulă k (0 … n−1); NaN unde nu este niciun pixel"""
+    o = np.lexsort((w, k)); k, w = k[o], w[o]; c = np.bincount(k, minlength=n); s = np.r_[0, np.cumsum(c)[:-1]]; r = np.full(n, np.nan); g = c > 0; r[g] = (w[s[g] + (c[g] - 1) // 2] + w[s[g] + c[g] // 2]) / 2; return r
+
+
+def momente(info, catalog, col, obs):
+    """(observat, publicat, produs) ca momente UTC întregi; None dacă nu se pot dovedi. info = ce a păstrat tcwv.py; catalog = [(început, sfârșit, publicat, id, MB)]"""
+    if info.get("publicat_iso") and info.get("obs_iso"): r = dt.datetime.fromisoformat(info["obs_iso"]), dt.datetime.fromisoformat(info["publicat_iso"]), info.get("id")
+    else:
+        L = [x for x in catalog.get(col, ()) if x[0].replace(second=0, microsecond=0) == obs and x[2].strftime("%d %H:%M") == info.get("publicat")]
+        if len(L) != 1: return None                          # lipsă sau ambiguu: nu se ghicește
+        r = L[0][0], L[0][2], L[0][3]
+    return r if r[1] > r[0] else None
+
+
+def grila(la, lo, tcwv, unc, steag, qi=None, medie=False):
+    """(văzut, fără nor, utilizabil: bool N × N; tcwv mediu, incertitudinea mediană a pixelilor cu convergență, tcwv mediu al lor). medie=True: socoteala veche, numai pentru comparație. Un pixel fără coordonate nu există"""
     y, x = km(la, lo); g = np.isfinite(y) & np.isfinite(x); i, j = np.full(la.shape, -1), np.full(la.shape, -1); i[g] = np.floor((y[g] + R0) / PAS); j[g] = np.floor((x[g] + R0) / PAS); m = g & (i >= 0) & (i < N) & (j >= 0) & (j < N) & ((steag & (STEAG["invalid"] | STEAG["cosmetic"])) == 0); k = i * N + j
-    f = lambda q, w=None: np.bincount(k[q], None if w is None else w[q], N * N).reshape(N, N); n = f(m); bun = m & np.isfinite(tcwv); nb = f(bun); c = bun & ((steag & STEAG["convergence"]) != 0) & np.isfinite(unc); nc = f(c)
-    with np.errstate(all="ignore"): T = f(bun, np.nan_to_num(tcwv).astype(float)) / nb; U = f(c, np.nan_to_num(unc).astype(float)) / nc; Tc = f(c, np.nan_to_num(tcwv).astype(float)) / nc
-    v = n > 0; s = v & (nb * 2 >= n) & (nb > 0); u = s & (nc * 2 >= n) & (np.nan_to_num(U, nan=99.) <= UNC); return v, s, u, T, U, Tc
+    f = lambda q, w=None: np.bincount(k[q], None if w is None else w[q], N * N).reshape(N, N); n = f(m); bun = m & np.isfinite(tcwv); nb = f(bun); c = bun & ((steag & STEAG["convergence"]) != 0) & np.isfinite(unc) & (True if qi is None else qi == 2); nc = f(c)
+    with np.errstate(all="ignore"): T = f(bun, np.nan_to_num(tcwv).astype(float)) / nb; U = f(c, np.nan_to_num(unc).astype(float)) / nc if medie else mediana_celula(k[c], unc[c].astype(float), N * N).reshape(N, N); Tc = f(c, np.nan_to_num(tcwv).astype(float)) / nc
+    v = n > 0; s = v & (nb * 2 >= n) & (nb > 0); u = s & (nc * 2 >= n) & (nc >= 3) & (np.nan_to_num(U, nan=99.) <= UNC); return v, s, u, T, U, Tc
 Y, X = np.mgrid[:N, :N] * PAS + PAS / 2 - R0; D = np.hypot(Y, X); LA = LA0 + Y / KY; LO = LO0 + X / (111.32 * np.cos(np.radians(LA)))
 
 
@@ -38,16 +54,19 @@ def main(dos):
     F = sorted(glob.glob(dos + "/**/tcwv_*.npz", recursive=True)); S("decupaje", len(F)); H = None
     try: import radar_galati as rg; H = rg.relief_at(LA, LO).astype(float)
     except Exception as e: S("relief indisponibil:", repr(e)[:150])
-    Z = collections.defaultdict(list); P = []; vechi = []
+    Z = collections.defaultdict(list); P = []; vechi = []; CAT = {}; fara = []; dif = [0, 0]
+    try: import tcwv as tw; CAT = {c: tw.treceri("EO:EUM:DAT:" + c, dt.datetime(2026, 7, 1, tzinfo=UTC), dt.datetime(2026, 10, 2, tzinfo=UTC)) for c in ("1121", "1122")}
+    except Exception as e: S("catalogul necitit:", repr(e)[:150])
     for f in F:
-        q = np.load(f); info = json.loads(str(q["info"])); v, s, u, T, U, Tc = grila(q["lat"].astype(float), q["lon"].astype(float), q["tcwv"].astype(float), q["unc"].astype(float), q["steaguri"].astype(np.uint32)); obs = dt.datetime.strptime(os.path.basename(f)[10:22], "%Y%m%d%H%M").replace(tzinfo=UTC); d, h = info["publicat"].split(); pub = obs.replace(day=int(d), hour=int(h[:2]), minute=int(h[3:])); pub += dt.timedelta(days=0 if pub >= obs else 28)
+        q = np.load(f); info = json.loads(str(q["info"])); X_ = [q[x].astype(float) for x in ("lat", "lon", "tcwv", "unc")] + [q["steaguri"].astype(np.uint32), q["qi"] if "qi" in q.files else None]; v, s, u, T, U, Tc = grila(*X_); u0 = grila(*X_, medie=True)[2]; dif[0] += int((u0 & ~u).sum()); dif[1] += int(u0.sum()); obs = dt.datetime.strptime(os.path.basename(f)[10:22], "%Y%m%d%H%M").replace(tzinfo=UTC); mo = momente(info, CAT, os.path.basename(f)[5:9], obs); pub = mo[1] if mo else None; mo or fara.append(os.path.basename(f))
         A = {}
         for nume, R in (("60 km", 60), ("100 km", 100), ("400 km", 400)): m = D <= R; A[nume] = [round(100 * float((a & m).sum()) / m.sum(), 1) for a in (v, s, u)]
         assert max(max(a) for a in A.values()) <= 100
         g = geolocalizare(T, u, H) if H is not None else None; m = u & (D <= 400); vechi.append(info.get("400 km", {}).get("văzut %", 0)); fam = os.path.basename(f)[5:9]
-        S(fam, obs.strftime("%Y-%m-%d %H:%M"), "publicat", pub.strftime("%H:%M"), "(%.1f h)" % ((pub - obs).total_seconds() / 3600), "| văzut / fără nor / utilizabil %:", A, "| înainte, 400 km văzut %:", vechi[-1], "| incertitudine medie", round(float(np.nanmean(U[m])), 1) if m.any() else "–", "| geolocalizare", g); Z[str(obs.date())].append((fam, obs, pub, A, u)); g and P.append(g)
+        S(fam, obs.strftime("%Y-%m-%d %H:%M"), "publicat", "%s (%.1f h), %s" % (pub.isoformat()[:16], (pub - obs).total_seconds() / 3600, mo[2][:40]) if pub else "NEDOVEDIT: fără validare cauzală", "| văzut / fără nor / utilizabil %:", A, "| înainte, 400 km văzut %:", vechi[-1], "| incertitudine medie", round(float(np.nanmean(U[m])), 1) if m.any() else "–", "| geolocalizare", g); Z[str(obs.date())].append((fam, obs, pub, A, u)); g and P.append(g)
     S("acoperirea veche cea mai mare:", max(vechi), "% ; cea nouă nu trece de 100 % prin construcție"); r = collections.Counter(np.hypot(*p[1]) <= 3.01 for p in P); S("geolocalizare: treceri judecate", len(P), "| optimul la cel mult 3 km:", r[True], "| corelația la 0, mediana:", round(float(np.median([p[0] for p in P])), 3) if P else "–")
-    ZI = {z: [x for x in v if x[0] == "1121"] for z, v in Z.items()}; ZI = {z: v for z, v in ZI.items() if v}; S("zile", len(ZI))
+    TINTA = sorted({"2026-07-01", "2026-07-03", "2026-07-09", "2026-07-12", "2026-07-19", "2026-07-22", "2026-07-27", "2026-08-04", "2026-08-06", "2026-08-20", "2026-08-22", "2026-08-25", "2026-08-27"} | {str(dt.date(2026, 7, 1) + dt.timedelta(days=k)) for k in range(0, 92, 7)})
+    ZI = {z: [x for x in Z.get(z, []) if x[0] == "1121" and x[2] is not None] for z in TINTA}; S("eșantion: zile țintă", len(TINTA), "| zile fără niciun decupaj utilizabil cauzal, numărate cu 0:", [z for z, v in ZI.items() if not v], "| treceri fără moment dovedit:", fara); S("celule care erau „utilizabile” cu media și nu mai sunt cu mediana și minimum 3 pixeli: %d din %d" % tuple(dif))
     for R, nume in ((60, "60 km"), (100, "100 km"), (400, "400 km")):
         m = D <= R; L = {}
         for ora in (9, 10, 11, 12, 13, 15, 18):

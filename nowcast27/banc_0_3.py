@@ -77,7 +77,7 @@ def ruleaza(f, ies):
                 if e.minute == 0 and LIN:
                     for v in CAND + LIN: E[d + " ore fixe", v].adauga(m, zi, L, o, {"lag": X["lag"][L], v: X[v][L]}, D, pixeli=px)
         if e.minute == 0 and e.hour % 6 == 0: S(m, dict(T))
-    pickle.dump({"zi": zi, "E": {d: {k: getattr(x, k) for k in ("T", "F", "Q", "N", "S", "R", "C", "stari", "acop")} for d, x in E.items()}, "nr": nr}, open("%s/banc_%s.pkl" % (ies, zi), "wb")); S(zi, {k: v for k, v in nr.items() if "+" not in k}); S(zi, "secunde", {k: round(v) for k, v in T.items()})
+    pickle.dump({"zi": zi, "E": {d: {k: getattr(x, k) for k in ("T", "F", "Q", "N", "S", "R", "C", "X", "stari", "acop")} for d, x in E.items()}, "nr": nr}, open("%s/banc_%s.pkl" % (ies, zi), "wb")); S(zi, {k: v for k, v in nr.items() if "+" not in k}); S(zi, "secunde", {k: round(v) for k, v in T.items()})
 
 
 DOMENII = ("400 km", "Romania", "Galati", "Galati 60 km"); LOCAL = tuple(filter(None, os.environ.get("BANC_LOCAL", "").split(","))) or ("2026-07-01", "2026-07-03", "2026-07-12", "2026-07-22", "2026-08-25"); REG = ("convectiv", "moderat", "slab", "fara ecou", "necunoscut")
@@ -85,7 +85,7 @@ DOMENII = ("400 km", "Romania", "Galati", "Galati 60 km"); LOCAL = tuple(filter(
 
 def schimbare(a, b, r):
     """variația alarmelor false; din zero nu se dă procent: 0 → 0 nu este o reducere"""
-    return "nicio alarmă" if a == b == 0 else "%+d, fără procent: referința are 0" % b if a == 0 else "%+.0f %% [%+.0f, %+.0f]" % (100 * (b / a - 1), 100 * (r[0] - 1), 100 * (r[1] - 1))
+    return "nicio alarmă" if a == b == 0 else "%+.0f %%, interval nedefinit: unele reeșantionări au 0 alarme la referință" % (100 * (b / a - 1)) if a and not np.isfinite(r).all() else "%+d, fără procent: referința are 0" % b if a == 0 else "%+.0f %% [%+.0f, %+.0f]" % (100 * (b / a - 1), 100 * (r[0] - 1), 100 * (r[1] - 1))
 
 
 def alege(TB, cand, porti=()):
@@ -106,9 +106,9 @@ def aduna(dos):
     for d in DOMENII: S("ACOPERIRE", d, "| observat fără nicio extrapolare, % din observat:", "; ".join("+%d: %s" % (L, " / ".join("%.0f" % (100 * nr["… fără extrapolare ≥ %g %s +%d" % (p, d, L)] / max(nr["observat ≥ %g %s +%d" % (p, d, L)], 1)) for p in PR)) for L in TER))
     def linie(nume, A, B):
         A, B = np.array(A, float), np.array(B, float); assert np.array_equal(A.sum(1), B.sum(1)) and np.array_equal(A[:, 0] + A[:, 1], B[:, 0] + B[:, 1]), nume + ": alți pixeli"
-        if A[:, :3].sum() + B[:, 2].sum() == 0: return
+        if A[:, :3].sum() + B[:, 2].sum() == 0: A.sum() and nume.startswith("COMBINAT") and S(nume, "| zile %d, nimic observat, nimic prognozat: FA 0→0, corecte uscate %d" % (len(A), A[:, 3].sum())); return
         rar = A[:, :2].sum() < 100 or A[:, 2].sum() + B[:, 2].sum() < 100       # se tipărește, dar nu se judecă
-        a, b = scor(A.sum(0)), scor(B.sum(0)); i = g.integers(0, len(A), (1000, len(A))); x, y = scor(A[i].sum(1)), scor(B[i].sum(1)); ci = lambda k: "[%+.3f, %+.3f]" % tuple(np.nanpercentile(y[k] - x[k], [2.5, 97.5])) if np.isfinite(y[k] - x[k]).any() else "–"; r = np.nanpercentile(y["FA"] / np.maximum(x["FA"], 1), [2.5, 97.5])
+        a, b = scor(A.sum(0)), scor(B.sum(0)); i = g.integers(0, len(A), (1000, len(A))); x, y = scor(A[i].sum(1)), scor(B[i].sum(1)); ci = lambda k: "[%+.3f, %+.3f]" % tuple(np.nanpercentile(y[k] - x[k], [2.5, 97.5])) if np.isfinite(y[k] - x[k]).any() else "–"; r = np.percentile(y["FA"] / x["FA"], [2.5, 97.5]) if (x["FA"] > 0).all() else np.full(2, np.nan)
         S(nume, "| zile %d, observați %d" % (len(A), A[:, :2].sum()), "| POD %s→%s %s" % (f3(a["POD"]), f3(b["POD"]), ci("POD")), "| CSI %s→%s %s" % (f3(a["CSI"]), f3(b["CSI"]), ci("CSI")), "| FA %d→%d (%s)" % (a["FA"], b["FA"], schimbare(a["FA"], b["FA"], r)), "ΔFA %+d [%+.0f, %+.0f]" % (b["FA"] - a["FA"], *np.percentile(y["FA"] - x["FA"], [2.5, 97.5])), "| zile cu FA mai mari %d" % (B[:, 2] > A[:, 2]).sum(), "| NECONCLUDENT, prea rar" if rar else "")
     verd = []
     for d in DOMENII + (tuple(d + " ore fixe" for d in DOMENII) if LIN else ()):

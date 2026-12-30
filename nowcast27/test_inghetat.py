@@ -43,6 +43,12 @@ class Ora(unittest.TestCase):
                 for h in range(180, 481, 60):
                     y = r[(minut + h - 60) // 5:][:12].mean(); x = an.cumul_ora(model, h); s.assertAlmostEqual(x, y, delta=1e-9 if minut == 0 else .26)
         r = np.zeros(200); r[59] = 12; model = lambda L: r[L // 60 * 12:][:12].mean(); s.assertEqual([an.cumul_ora(model, h) for h in (240, 300, 360)], [0, 1, 0]); s.assertIsNone(an.cumul_ora(lambda L: None, 240))
+    def test_reuniunea_volumelor(s):
+        """reauditul 8227615205: un volum dBZ sau V văzut numai de A nu mai trece; numai polarimetria este ablația"""
+        import ablatie_nwp as an; f = an.volume_radar; c = {"BAR_1dBZ|d1,d2": "7", "BAR_1V|d1": "8"}; x = f({**c, "BAR_1ZDR|d1": "1", "BAR_1RhoHV|d1": "2", "BAR_1dBZ|d1": "5"}, c); s.assertEqual((x["comune"], x["polarimetrice"], x["alte_seturi"], x["numai_A"], x["numai_B"], x["diferite"]), (2, 2, 1, [], [], []))
+        M = {"u": ["1"]}; g = lambda ra, rb: an.aceleasi_intrari({"intrari": M, "radar": {"necitite": [], "cadre": {}, "sha": ra}}, {"intrari": M, "radar": {"necitite": [], "cadre": {}, "sha": rb}})["valid"]; s.assertTrue(g({**c, "BAR_1KDP|d": "1"}, c))
+        for ra, rb in (({**c, "BAR_2dBZ|d1": "9"}, c), ({**c, "BAR_2V|d1": "9"}, c), (c, {**c, "BAR_2dBZ|d1": "9"}), (c, {**c, "BAR_1ZDR|d1": "9"}), ({**c, "BAR_1V|d1": "x"}, c), ({"BAR_1dBZ|d1": "1"}, {"BAR_1dBZ|d2": "1"})): s.assertFalse(g(ra, rb))
+        b = {"volume_diferite": ["x"], "cadre": []}; o = {"volume_diferite": [], "cadre": []}; s.assertEqual(an.istoric({"202612301600": o, "202612301800": b, "202612302000": o, "202612302200": o}), {"202612302000": "202612301800"})
     def test_functia_operationala(s):
         """cumulul orei față de sm_rate, funcția neschimbată a motorului, cu ore cunoscute: 1, 2, 3 … mm/h; emitere la fix și la jumătate"""
         import datetime as dt, radar_galati as rg, ablatie_nwp as an

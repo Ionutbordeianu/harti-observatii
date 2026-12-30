@@ -1,4 +1,4 @@
-name: Colectorul local ANM, probe pe Windows, integritatea pe disc, coduri explicite și modele noi (B47-7a), a doua probă, cercetare
+name: Colectorul local ANM, probe pe Windows, integritatea pe disc, coduri explicite și modele noi (B47-7a), a treia probă, cercetare
 on:
   push:
     branches: [nowcast-2027-research]
@@ -46,6 +46,7 @@ jobs:
           ping -n 170 127.0.0.1 >nul
           type "D:\Meteo_Arhiva\sarcina_radar\Prognoze_Operationale_2027\rapoarte\jurnal_*.txt"
           type "D:\Meteo_Arhiva\sarcina\rapoarte\jurnal_*.txt"
+          "D:\proba colector\mediu\Scripts\python.exe" "D:\proba colector\colector_radar.py" --raport --liber-gb 1
           call "D:\proba colector\OPRESTE.cmd"
           schtasks /Query /TN "Colector radar si prognoze"
           echo CA^| sarcina scoasa, cod %errorlevel%
