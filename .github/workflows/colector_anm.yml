@@ -25,14 +25,14 @@ jobs:
           call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 9999
           echo CA^| fara loc, cod %errorlevel%
           set COLECTOR_PROBA=1
-          call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --minute 40
+          call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --minute 45
           echo CA^| prima pornire, cod %errorlevel%
           call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --minute 5
           echo CA^| a doua pornire, cod %errorlevel%
           call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --verifica
           echo CA^| verificarea, cod %errorlevel%
           call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --raport
-          python -c "import json;L=[json.loads(x) for x in open(r'D:\Meteo_Arhiva\Radar_Polarimetric_2027\manifest.jsonl',encoding='utf-8')];[print('TR|',m['radar'],m['ora'],m['clasa'],m['km2_20dBZ'],m['km2_40dBZ'],m['pastrata'],m['fisiere'],m['lipsa']) for m in L if m['fel']=='ora']"
+          python -c "import json;L=[json.loads(x) for x in open(r'D:\Meteo_Arhiva\Radar_Polarimetric_2027\manifest.jsonl',encoding='utf-8')];S={(m['radar'],m['ora']):m for m in L if m['fel']=='stare'};[print('TR|',*k,m['clasa'],m['mod'],m['motiv'],m['stare'],len(m['lipsa']),len(m['scanari_nemasurate']),m['maxime']) for k,m in sorted(S.items())]"
           exit /b 0
       - name: Sarcinile programate
         shell: cmd

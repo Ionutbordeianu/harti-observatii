@@ -5,14 +5,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import colector_
 UTC = dt.timezone.utc
 
 
-def vol(z, taiat=False):
-    """12 elevatii; z = valoarea in dBZ intre portile 80-120 (20-30 km) pe toate azimuturile, sau None"""
+def vol(z, taiat=False, prod="dBZ", moment="202701100000", porti=(80, 120), az=360):
+    """12 elevatii la Barnova; z = valoarea in dBZ intre portile date (20-30 km) pe primele az azimuturi, sau None"""
     f = io.BytesIO()
     with h5py.File(f, "w") as h:
+        h.create_group("what").attrs.update(date=np.bytes_(moment[:8]), time=np.bytes_(moment[8:] + "00"), object=np.bytes_("PVOL")); h.create_group("where").attrs.update(lat=47.012, lon=27.583)
         for k in range(12):
-            v = np.zeros((360, 400), np.uint8)
-            if z is not None: v[:, 80:120] = int((z + 32) * 2)
-            g = h.create_group("dataset%d" % (k + 1)); g.create_group("where").attrs.update(elangle=.5 + k, rscale=250.); d = g.create_group("data1"); d.create_dataset("data", data=v); d.create_group("what").attrs.update(gain=.5, offset=-32., nodata=255, undetect=0)
+            v = np.zeros((360, 1000), np.uint8)
+            if z is not None: v[:az, porti[0]:porti[1]] = int((z + 32) * 2)
+            g = h.create_group("dataset%d" % (k + 1)); g.create_group("where").attrs.update(elangle=.5 + k, rscale=250.); d = g.create_group("data1"); d.create_dataset("data", data=v, compression=1); d.create_group("what").attrs.update(gain=.5, offset=-32., nodata=255, undetect=0, quantity=np.bytes_(r.MARIME[prod]))
     b = f.getvalue(); return b[:len(b) // 2] if taiat else b
 
 
@@ -32,21 +33,68 @@ class T(unittest.TestCase):
         s.d = tempfile.mkdtemp(); s.S = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Srv); s.S.F, s.S.cereri, s.S.inainte = {}, [], None; threading.Thread(target=s.S.serve_forever, daemon=True).start(); u = "http://127.0.0.1:%d/" % s.S.server_port; r.RADAR, r.PORTAL = u + "radar/", u + "p/"; s.R = lambda: c.Retea(pauza=0, somn=lambda x: None, incercari=2); s.t = dt.datetime(2027, 1, 10, 6, 30, tzinfo=UTC)
     def tearDown(s): s.S.shutdown(); s.S.server_close(); shutil.rmtree(s.d)
     def ar(s, n="r", b=1e9): return c.Arhiva(os.path.join(s.d, n), b, 1e6)
-    def ora(s, cod, h, z, minute=range(0, 60, 5), prod=r.PROD):
+    def nume(s, cod, k, p): return "radar/%s/%s_%s0000%s.hdf" % (cod, cod, k, p)
+    def ora(s, cod, h, z, minute=range(0, 60, 5), prod=r.PROD, **k):
         for m in minute:
-            for p in prod: s.S.F["radar/%s/%s_%s%02d0000%s.hdf" % (cod, cod, h, m, p)] = vol(z)
+            for p in prod: s.S.F[s.nume(cod, "%s%02d" % (h, m), p)] = vol(z, prod=p, moment="%s%02d" % (h, m), **k)
     def fa(s, a, **k): return r.ore_radar(a, s.R(), P=lambda *x: None, t=s.t, **k)
+    def st(s, a): return {(m["radar"], m["ora"][-2:]): m for m in a.M if m["fel"] == "stare" and m["ora"][:8] == "20270110"}
+    def fis(s, a, cod, h): return sum(m["fel"] == "arhivat" and m["url"].startswith("%s_20270110%s" % (cod, h)) for m in a.M)
+    def tot(s, z=None, ore=range(0, 6), **k):
+        for cod in r.PRIM + r.SEC:
+            for h in ore: s.ora(cod, "20270110%02d" % h, z, **k)
     def test_triere(s):
-        """puternic: toate radarele; ploaie: Barnova si Medgidia, iarna o ora din trei; uscat: numai ora 12, dar masurat"""
-        for cod in r.PRIM + r.SEC: s.ora(cod, "2027011002", 45); s.ora(cod, "2027011003", 25); s.ora(cod, "2027011004", 25); s.ora(cod, "2027011001", None)
-        a = s.ar(); st, gata = s.fa(a); self = {(m["radar"], m["ora"][-2:]): (m["clasa"], m["pastrata"], m["fisiere"]) for m in a.M if m["fel"] == "ora"}; s.assertTrue(gata); s.assertEqual(self["BOB", "02"], ("puternic", True, 60)); s.assertEqual(self["MED", "03"], ("ploaie", True, 60)); s.assertEqual(self["MED", "04"], ("ploaie", False, 0)); s.assertEqual(self["BUC", "03"], ("ploaie", False, 0)); s.assertEqual(self["BAR", "01"], ("uscat", False, 0)); s.assertEqual(len(self), 16)
-        n = len(s.S.cereri); s.fa(s.ar()); s.assertEqual(len(s.S.cereri) - n, 4, "a doua oara, numai listele"); s.assertFalse(c.verifica(s.ar())[1]); s.assertTrue(r.hotarare("ploaie", "MED", dt.datetime(2027, 7, 1, 4))); s.assertTrue(r.hotarare("uscat", "BAR", dt.datetime(2027, 7, 1, 12))); s.assertFalse(r.hotarare("uscat", "BUC", dt.datetime(2027, 7, 1, 12)))
-    def test_ora_neincheiata(s): s.ora("BAR", "2027011005", 45); s.ora("BAR", "2027011006", 45, range(0, 30, 5)); s.t = dt.datetime(2027, 1, 10, 6, 10, tzinfo=UTC); a = s.ar(); s.fa(a); s.assertEqual([m for m in a.M if m["fel"] == "ora"], []); s.t += dt.timedelta(minutes=10); s.fa(a); s.assertEqual([m["ora"] for m in a.M if m["fel"] == "ora"], ["2027011005"])
-    def test_lipsa_se_noteaza(s): s.ora("BAR", "2027011002", 45, prod=("dBZ", "V", "ZDR")); s.S.F["radar/BAR/BAR_2027011002050000V.hdf"] = vol(1, True); a = s.ar(); s.fa(a); m = [m for m in a.M if m["fel"] == "ora"][0]; s.assertEqual((m["fisiere"], m["lipsa"]), (35, 25)); s.assertEqual(sum(m["fel"] == "nevalid" for m in a.M), 1)
+        """puternic: toate radarele; ploaie: Barnova si Medgidia, iarna o ora din trei; istoricul si contextul episodului"""
+        s.tot()
+        for cod in r.PRIM + r.SEC: s.ora(cod, "2027011003", 45); s.ora(cod, "2027011000", 25)
+        a = s.ar(); st, gata = s.fa(a); x = s.st(a); s.assertTrue(gata); s.assertEqual({m["stare"] for m in x.values()}, {"complet"}); s.assertEqual([x[k, "03"]["mod"] for k in r.PRIM + r.SEC], ["tot"] * 4); s.assertEqual([x[k, "00"]["mod"] for k in r.PRIM + r.SEC], ["tot", "tot", "reflectivitate", "reflectivitate"]); s.assertEqual([x["BAR", h]["mod"] for h in ("01", "02", "04", "05")], ["tot", "tot", "reflectivitate", "reflectivitate"]); s.assertEqual((s.fis(a, "BOB", "03"), s.fis(a, "BAR", "04")), (60, 12))
+        n = len(s.S.cereri); s.fa(s.ar()); s.assertEqual(len(s.S.cereri) - n, 4, "a doua oara, numai listele"); s.assertFalse(c.verifica(s.ar())[1])
+    def test_kdp_intarziat(s):
+        """auditul B47-7: KDP 12:25 apare dupa prima trecere si trebuie adus, singur"""
+        s.ora("BAR", "2027011003", 45); n = s.nume("BAR", "202701100325", "KDP"); b = s.S.F.pop(n); a = s.ar(); s.fa(a); m = s.st(a)["BAR", "03"]; s.assertEqual((m["stare"], m["lipsa"], s.fis(a, "BAR", "03")), ("incomplet", ["25KDP"], 59))
+        s.S.F[n] = b; s.S.cereri.clear(); s.fa(s.ar()); s.assertEqual([x for x in s.S.cereri if x.endswith(".hdf")], [n]); a = s.ar(); s.assertEqual((s.st(a)["BAR", "03"]["stare"], s.fis(a, "BAR", "03")), ("complet", 60))
+    def test_moment_intreg_lipsa_si_expirare(s):
+        s.ora("BAR", "2027011003", 45, [m for m in range(0, 60, 5) if m != 25]); s.ora("BAR", "2027011004", None); a = s.ar(); s.fa(a); m = s.st(a)["BAR", "03"]; s.assertEqual((m["stare"], len(m["lipsa"]), m["scanari_nemasurate"], m["asteptate"]), ("incomplet", 5, ["25"], 60))
+        for k in [k for k in s.S.F if "BAR_2027011003" in k]: del s.S.F[k]
+        s.fa(a); m = s.st(s.ar())["BAR", "03"]; s.assertEqual((m["stare"], len(m["lipsa"])), ("incomplet definitiv", 5)); n = len(a.M); s.fa(a); s.assertEqual(len(a.M), n)
+    def test_ora_fara_niciun_fisier(s): s.ora("BAR", "2027011002", None); s.ora("BAR", "2027011004", None); a = s.ar(); s.fa(a); m = s.st(a)["BAR", "03"]; s.assertEqual((m["stare"], m["clasa"], len(m["scanari_nemasurate"])), ("incomplet", "netriat", 12))
+    def test_fisa_veche_se_reexamineaza(s): s.ora("BAR", "2027011003", 45); a = s.ar(); a.noteaza(fel="ora", radar="BAR", ora="2027011003", clasa="puternic", pastrata=True, momente=12, fisiere=59, lipsa=1, km2_20dBZ=1, km2_40dBZ=1); s.fa(a); s.assertEqual(s.fis(a, "BAR", "03"), 60)
+    def test_celula_rapida(s): s.ora("BAR", "2027011003", None); s.ora("BAR", "2027011003", 45, [15]); a = s.ar(); s.fa(a); m = s.st(a)["BAR", "03"]; s.assertEqual((m["clasa"], m["mod"]), ("puternic", "tot"))
+    def test_celula_mica_la_galati(s):
+        """5 km2 la 182 km sud-sud-est de Barnova, langa Galati, se pastreaza; aceeasi celula spre nord, nu"""
+        s.ora("BAR", "2027011003", None); s.ora("BAR", "2027011004", None)
+        for h, a0 in (("03", 168), ("04", 348)):
+            for m in (20,):
+                b = io.BytesIO(vol(None, moment="20270110%s20" % h))
+                with h5py.File(b, "r+") as f:
+                    for x in range(12): f["dataset%d/data1/data" % (x + 1)][a0:a0 + 2, 700:704] = 160
+                s.S.F[s.nume("BAR", "20270110%s20" % h, "dBZ")] = b.getvalue()
+        a = s.ar(); s.fa(a); x = s.st(a); s.assertEqual((x["BAR", "03"]["clasa"], x["BAR", "04"]["clasa"]), ("celula mica", "fara ecou")); s.assertGreaterEqual(x["BAR", "03"]["maxime"][4], 4)
+    def test_martor(s):
+        """esantionul fix nu depinde de ecou: o ora pe zi, la un radar, raspandit pe toate orele"""
+        Z = [dt.datetime(2027, 1, 1, tzinfo=UTC) + dt.timedelta(days=k) for k in range(365)]; M = [r.martor(z) for z in Z]; s.assertEqual(len({h for _, h in M}), 24); s.assertGreater(min(sum(m[0] == k for m in M) for k in r.PRIM), 150); cod, h = M[9]; s.t = dt.datetime(2027, 1, 11, 6, tzinfo=UTC); s.ora(cod, "20270110%02d" % h, None); a = s.ar(); s.fa(a); m = s.st(a)[cod, "%02d" % h]; s.assertEqual((m["mod"], m["motiv"], m["clasa"]), ("tot", "martor", "fara ecou"))
+        for cl in ("puternic", "ploaie", "ecou slab", "fara ecou", "netriat", "celula mica"): s.assertTrue(r.hotarare(cl, cod, Z[9].replace(hour=h)))
+    def test_marimea_si_momentul(s):
+        s.ora("BAR", "2027011003", 45); s.S.F[s.nume("BAR", "202701100305", "V")] = vol(45, prod="ZDR", moment="202701100305"); s.S.F[s.nume("BAR", "202701100310", "V")] = vol(45, prod="V", moment="202701100300"); s.S.F[s.nume("BAR", "202701100315", "V")] = vol(45, True, "V", "202701100315"); a = s.ar(); s.fa(a); s.assertEqual(s.st(a)["BAR", "03"]["lipsa"], ["05V", "10V", "15V"]); s.assertEqual(len([m for m in a.M if m["fel"] == "nevalid"]), 3)
+        for _ in range(8): s.fa(a)
+        s.assertEqual(len([m for m in a.M if m["fel"] == "nevalid"]), 18, "cel mult 6 incercari"); s.S.F[s.nume("BAR", "202701100320", "V")]; s.assertEqual(s.fis(a, "BAR", "03"), 57)
+    def test_fara_h5py(s):
+        from unittest import mock
+        s.ora("BAR", "2027011003", 45); a = s.ar()
+        with mock.patch.dict(sys.modules, {"h5py": None}): st, gata = s.fa(a)
+        s.assertFalse(gata); s.assertIn("oprit, lipseste h5py", st); s.assertEqual(a.M, [])
+    def test_ora_neincheiata(s): s.ora("BAR", "2027011004", 45); s.ora("BAR", "2027011005", 45); s.t = dt.datetime(2027, 1, 10, 6, 5, tzinfo=UTC); a = s.ar(); s.fa(a); s.assertEqual([k[1] for k in s.st(a)], ["04"]); s.t += dt.timedelta(minutes=5); s.fa(a); s.assertIn(("BAR", "05"), s.st(a))
+    def test_timp_putin(s):
+        """fara timp nu se pierde nimic: ora ramane incompleta si se reia"""
+        s.ora("BAR", "2027011003", 45); a = s.ar(); T = [0.]
+        def ceas(): T[0] += 1; return T[0]
+        s.t = dt.datetime(2027, 1, 10, 4, 30, tzinfo=UTC); n = 0
+        while s.fa(a, minute=.5, ceas=ceas) and s.st(a).get(("BAR", "03"), {}).get("stare") != "complet": n += 1; s.assertLess(n, 30)
+        s.assertGreater(n, 1); s.assertEqual(s.fis(a, "BAR", "03"), 60)
     def test_buget(s):
-        s.ora("BAR", "2027011002", 45); a = s.ar(b=100e3)
+        s.ora("BAR", "2027011003", 45); a = s.ar(b=100e3)
         with s.assertRaises(c.Oprire) as e: s.fa(a)
-        s.assertEqual(e.exception.cod, 4); s.assertLess(a.folosit, 110e3); s.assertFalse([m for m in a.M if m["fel"] == "ora"], "ora nu este declarata incheiata"); b = s.ar(); s.fa(b); m = [m for m in b.M if m["fel"] == "ora"][0]; s.assertEqual(m["fisiere"], 60); s.assertFalse(c.verifica(b)[1]); s.assertEqual((r.buget_radar(s.t), r.buget_radar(dt.datetime(2027, 5, 1, tzinfo=UTC))), (15e9, 45e9))
+        s.assertEqual(e.exception.cod, 4); s.assertLess(a.folosit, 110e3); s.assertFalse([m for m in a.M if m["fel"] == "stare"], "ora nu este declarata incheiata"); b = s.ar(); s.fa(b); s.assertEqual((s.fis(b, "BAR", "03"), s.st(b)["BAR", "03"]["stare"]), (60, "complet")); s.assertFalse(c.verifica(b)[1]); s.assertEqual((r.buget_radar(s.t), r.buget_radar(dt.datetime(2027, 5, 1, tzinfo=UTC))), (15e9, 45e9))
     def idx(s, k): return ('window.MERGE={"key": "%s", "run": "ICON"};\n' % k).encode()
     def test_prognoza(s):
         s.S.F.update({"p/mg_index.js": s.idx("202701100600"), "p/mg_ultima.dat": b"A" * 500}); a = s.ar("p"); s.assertEqual(r.prognoza(a, s.R()), "noua"); s.assertEqual(r.prognoza(s.ar("p"), s.R()), "neschimbata"); s.assertEqual(open(a.p("202701", "10", "202701100600_mg_ultima.dat"), "rb").read(), b"A" * 500)
@@ -56,7 +104,14 @@ class T(unittest.TestCase):
         def inainte(p):
             if p == "p/mg_ultima.dat" and not f[0]: f[0] = 1; s.S.F.update({"p/mg_index.js": s.idx("202701100630"), "p/mg_ultima.dat": b"B"})
         s.S.inainte = inainte; a = s.ar("p"); s.assertEqual(r.prognoza(a, s.R()), "noua"); s.assertEqual([m["cheie"] for m in a.M if m["fel"] == "emitere"], ["202701100630"]); s.assertEqual(open(a.p("202701", "10", "202701100630_mg_ultima.dat"), "rb").read(), b"B")
-    def test_raport(s): s.ora("BAR", "2027011002", 45); a, p = s.ar(), s.ar("p"); s.fa(a); s.S.F.update({"p/mg_index.js": s.idx("202701100600"), "p/mg_ultima.dat": b"A"}); r.prognoza(p, s.R()); t, bun = r.raport(p, a, "2027-01-10"); s.assertTrue(bun); s.assertIn("BAR: ore masurate 1, pastrate 1", t); open(p.p("202701", "10", "202701100600_mg_ultima.dat"), "wb").write(b"X"); s.assertFalse(r.raport(p, a, "2027-01-10")[1])
+    def test_raport(s): s.ora("BAR", "2027011003", 45); s.S.F.pop(s.nume("BAR", "202701100325", "KDP")); a, p = s.ar(), s.ar("p"); s.fa(a); s.S.F.update({"p/mg_index.js": s.idx("202701100600"), "p/mg_ultima.dat": b"A"}); r.prognoza(p, s.R()); t, bun = r.raport(p, a, "2027-01-10"); s.assertTrue(bun); s.assertIn("BAR: ore 3 (complete 0, incomplete 3", t); s.assertIn("BAR 2027011003 25KDP", t); s.assertIn("liber pe disc", t); open(p.p("202701", "10", "202701100600_mg_ultima.dat"), "wb").write(b"X"); s.assertFalse(r.raport(p, a, "2027-01-10")[1])
+    def test_radarul_blocat_nu_opreste_prognoza(s):
+        """radarul picat: prognoza se pastreaza, iar raportul se scrie"""
+        from unittest import mock
+        s.S.F.update({"p/mg_index.js": s.idx("202701100600"), "p/mg_ultima.dat": b"A"})
+        def cade(*x, **k): raise RuntimeError("proba")
+        with mock.patch.object(r, "ore_radar", cade), mock.patch.dict(os.environ, COLECTOR_PROBA="1"), mock.patch("builtins.print"): cod = r.main(["--radacina", s.d, "--liber-gb", "0.001"])
+        s.assertEqual(cod, 1); s.assertTrue(os.path.isfile(os.path.join(s.d, "Prognoze_Operationale_2027", "202701", "10", "202701100600_mg_ultima.dat")))
 
 
 if __name__ == "__main__": unittest.main()
