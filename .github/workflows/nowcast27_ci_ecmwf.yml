@@ -1,4 +1,4 @@
-name: 'NOWCAST 2027, CI-Guard, predictorii ECMWF 0,25°, trei oglinzi, fără scor (doar citește)'
+name: 'NOWCAST 2027, CI-Guard, predictorii ECMWF 0,25°, trei oglinzi, fără scor , toate rulările (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]

@@ -84,7 +84,7 @@ def nwp(zi, ies):
                 time.sleep(1 + 2 * (n // 3) ** 2)
     for R in (z - dt.timedelta(hours=6), *(z + dt.timedelta(hours=h) for h in (0, 6, 12, 18))):
         for s in (6, 9, 12, 15, 18):
-            for fl in ("oper",) if R.hour in (0, 12) else ("scda",):
+            for fl in ("oper", "scda")[:1 if R.hour in (0, 12) else 2]:
                 b = "%s/%02dz/ifs/0p25/%s/%s0000-%dh-%s-fc." % (R.strftime("%Y%m%d"), R.hour, fl, R.strftime("%Y%m%d%H"), s, fl)
                 try: M = [json.loads(x) for x in ia(b + "index")[0].decode().splitlines()]; break
                 except Exception as e: M = None; er = repr(e)[:80]
