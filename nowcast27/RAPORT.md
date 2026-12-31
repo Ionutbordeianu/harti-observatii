@@ -802,6 +802,8 @@ Masca Brier comună, nașterile și cutiile fără naștere până la +180, zile
 
 Formularea cronologică este corectată în `PROTOCOL_AI.md`. MetNet: trei întârzieri fixate dinainte (60, 90, 120 de minute), emiteri comune, sistemul complet cu revenire la portal, grila nativă de 0,05° cu mediere conservativă. Accesul la colecție **nu** este obținut.
 
-### 23.4 ICON-IL
+### 23.4 ICON-IL: cheia primită nu deschide modelul
 
-Proprietarul a primit o cheie de la serviciul meteorologic israelian, dar documentația trimisă descrie observațiile stațiilor, nu fișierele GRIB. Accesul la ICON-IL rămâne neconfirmat. Pagina de produse anunță numai ultima lună, deci vara 2026 nu ar fi disponibilă fără o cerere separată.
+Rularea 52949106139, numai citire, cheia numai în antet. Cheia este bună, dar pentru API-ul de observații: 196 de stații, 175 active, între 29,55–33,24° N și 34,39–35,80° E, adică numai Israelul. Date la 10 minute și la un minut: ploaie, temperatură, umezeală, vânt, radiație, la câteva stații presiune. Niciun GRIB, niciun punct din România.
+
+Pagina publică a produselor (52949420340) listează fișierele ICON-IL, 2,8 km, 90 de ore, dar nu dă nicio adresă de descărcare; accesul se dă după semnarea condițiilor, la cerere, iar datele acoperă numai ultima lună. Rămâne ca proprietarul să ceară explicit accesul la fișierele de model. Dacă îl primește, arhivarea trebuie pornită imediat; vara 2026 nu se poate recupera de acolo.

@@ -1,18 +1,20 @@
-name: 'NOWCAST 2027, judecata IRENE pe 13 zile, goluri și indisponibile separat, etapa 1, două zile odată (doar citește)'
+name: 'NOWCAST 2027, judecata IRENE și DGMR pe 13 zile, versiunea 2, cu garda producției (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_ai_judeca.yml]
 permissions: {contents: read, actions: read}
-env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '4', GH_TOKEN: "${{ github.token }}", IRENE: '52921522901'}
+env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '4', GH_TOKEN: "${{ github.token }}", IRENE: '52921522901', DGMR: '52923255409'}
 jobs:
   zi:
     runs-on: ubuntu-latest
     timeout-minutes: 345
-    strategy: {fail-fast: false, max-parallel: 2, matrix: {z: ['2026-08-27', '2026-07-19', '2026-07-22', '2026-08-06', '2026-07-03', '2026-07-01', '2026-08-04', '2026-07-12', '2026-07-09', '2026-07-27', '2026-08-20', '2026-08-22', '2026-08-25']}}
+    strategy: {fail-fast: false, max-parallel: 4, matrix: {z: ['2026-08-27', '2026-07-19', '2026-07-22', '2026-08-06', '2026-07-03', '2026-07-01', '2026-08-04', '2026-07-12', '2026-07-09', '2026-07-27', '2026-08-20', '2026-08-22', '2026-08-25']}}
     steps:
       - uses: actions/checkout@v4
         with: {path: _proba, persist-credentials: false}
+      - name: Garda producției
+        run: python3 _proba/nowcast27/garda.py garda 12
       - uses: actions/checkout@v4
         with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
       - uses: actions/setup-python@v5
@@ -45,7 +47,7 @@ jobs:
           cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
       - run: |
           gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_${{ matrix.z }} -D d; gh run download 52909020098 -R $GITHUB_REPOSITORY -n viz_${{ matrix.z }} -D viz
-          gh run download $IRENE -R $GITHUB_REPOSITORY -n irene_${{ matrix.z }} -D ai
+          gh run download $IRENE -R $GITHUB_REPOSITORY -n irene_${{ matrix.z }} -D ai; gh run download $DGMR -R $GITHUB_REPOSITORY -n dgmr_${{ matrix.z }} -D ai
           cp _proba/nowcast27/{candidat,vizual,evaluator,initiere,regim,dovada,vara_referinta}.py T/; cp -r _proba/nowcast27/ai T/ai; mkdir ies; I=$PWD/ies; D=$PWD/d; A=$PWD/ai; V=$PWD/viz; cd T; python -u -W ignore ai/judeca.py zi $D/r_B_${{ matrix.z }}.npz $A $V $I
       - uses: actions/upload-artifact@v4
         with: {name: "ai_${{ matrix.z }}", path: ies, retention-days: 90}
