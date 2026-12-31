@@ -700,3 +700,80 @@ Catalogul spune ce există acum, nu cât se păstrează.
 ### 21.6 Ce rămâne deschis
 
 Raportul real de pe D:; IRS nivel 2; aportul fiecărui model de înaltă rezoluție (fără arhivă de vară pentru IMGW, ALARO-4 și ARPEGE 0,05°); 4–8 h: lotul continuă în PR #45, fără candidat; CAPE Sharpening: NECONCLUDENT; candidatul 0–3 h: NEADMIS.
+
+## 22. Modele AI preantrenate pe radarul ANM; reauditul din 31.12.2026, 09:04 și 09:39
+
+### 22.1 Ce rulează, demonstrat
+
+|Model|Ponderi|Intrare → ieșire|Resurse măsurate, GitHub, 4 procesoare|
+|---|---|---|---|
+|IRENE (FBK, BSD-2)|HF 6a37e54c, SHA-256 58df5c2d…|6 cadre → +60 min, 10 membri|28–67 s pe emitere, 3,2 GB|
+|DGMR (DeepMind, cod Météo-France, Apache-2.0)|1536×1280, SHA-256 f08e1548…|4 cadre → +90 min, z = 0|54–104 s pe emitere, 12,5 GB; fără memorie de schimb cade (52920926901)|
+|RainNet v1.0 (MIT)|Zenodo 3630429, SHA-256 0a511fbf…|4 cadre → +60 min, determinist|54 s pe emitere|
+
+Fără placă grafică, fără reantrenare, fără servicii cu plată. DGMR cu mai mulți membri nu încape în timpul unei emiteri din 5 în 5 minute pe aceste mașini; nu este propunere operațională.
+
+### 22.2 Primul caz: 27.08.2026, 16:00 UTC (rularea 52926131495, cod fe98dff)
+
+Un singur caz, ales înaintea scorurilor dintre cele cinci emiteri fixe ale paginii. **Nu este verdict.** +60 min, ≥ 2 mm/h, pixeli de 2 km:
+
+|Produs|România POD|FA|CSI|Galați 100 km POD|FA|CSI|
+|---|---|---|---|---|---|---|
+|metoda portalului|0,463|2.068|0,286|0,628|1.280|0,358|
+|candidatul înghețat|0,472|1.829|0,305|0,738|1.525|0,389|
+|IRENE, media|0,582|1.266|0,421|0,649|567|0,487|
+|IRENE, PMM|0,500|1.011|0,383|0,534|394|0,434|
+|IRENE, un membru|0,353|603|0,298|0,601|439|0,477|
+|DGMR|0,755|3.921|0,346|0,858|1.575|0,445|
+|RainNet|0,493|1.308|0,354|0,721|902|0,471|
+
+Contra: la ≥ 5 mm/h, +60, România, media IRENE are POD 0,212 față de 0,253 la portal; percentila 99 este 12 mm/h față de 103 măsurat; cantitatea este 43 % din cea măsurată; din 29 de celule observate prognozează 5, iar portalul 33. DGMR umple golul dintre benzi cu ploaie care nu a existat. Singura naștere nouă din România la +60 nu a fost prinsă de niciun produs. IRENE și RainNet se opresc la +60, DGMR la +90: **niciunul nu poate îndeplini singur criteriul de la +120 și +180**.
+
+### 22.3 Golurile de măsurare și prognozele indisponibile
+
+Proba golului (52927310589): un disc de 60 km cu ploaie măsurată se șterge din intrare. În disc, la +60 și ≥ 0,5 mm/h:
+
+|Model|Cazuri|POD|FA|În inelul 0–30 km, FA|
+|---|---|---|---|---|
+|IRENE, un membru|9|0,524 → 0,017|4.609 → 27|−4 %|
+|DGMR|4|0,826 → 0,167|5.541 → 282|−23 %|
+|RainNet|7|0,659 → 0,000|3.828 → 0|−30 %|
+
+**Observația auditului este confirmată:** un gol nemarcat arată ca o scădere falsă de 95–100 % a alarmelor false, iar la DGMR și RainNet efectul iese și în afara lui. Dincolo de 60 km este mic, cu excepții la ≥ 5 mm/h, unde cazurile sunt puține. Regula, scrisă înaintea scorurilor pe 13 zile: fără măsurătoare în ultima imagine = fără prognoză, nu „fără ploaie”. Judecătorul raportează separat *toate emiterile planificate*, *comun*, *departe de goluri* (peste 50 km), *lângă goluri* și *necomun*, cu pixelii fără prognoză și ploaia de sub ei.
+
+În primul caz, la +60 în România: 281 de pixeli necomuni, 122 fără prognoză la portal, niciunul cu ploaie; cifrele de mai sus sunt practic aceleași pe masca comună. Departe de goluri, ≥ 2 mm/h: portal POD 0,459, FA 1.928; media IRENE POD 0,604, FA 1.160. Lângă goluri: 0,471 și 140, față de 0,542 și 106. Primul caz a fost judecat înaintea regulii, deci golurile din intrare erau încă zerouri.
+
+### 22.4 B47-15 … B47-19
+
+- **B47-15, B47-16:** `nori.py` rescris: lipsă, invalid, senin măsurat, nor măsurat; fiecare nor vechi se mută cu numele lui. 16 teste. Niciun scor N2.
+- **B47-17:** numărătorile folosesc condiția de alegere. La +120 în România: 73.458 nemăsurate pe loc + 41.396 nemăsurate la locul mutat = **114.854**, exact rezerva CI-1; scanări lipsă 0; 15 dintre ele sunt nașteri.
+- **B47-18:** abaterea este scrisă în `PROTOCOL_CI_NEXT.md`; rezultatul original rămâne; varianta corectată ar fi N1b și nu s-a rulat.
+- **B47-19:** diagnosticul limitează alarmele în total. La +120 în România, sistemul întreg: 0 nașteri din 62 de alarme.
+- Rularea repetată (52922040278) dă scoruri identice pe toate cele 314 rânduri; s-au schimbat numai numărătorile și diagnosticul.
+
+CI-Guard la +120, ≥ pragul învățat, România:
+
+|Judecata|Nimerite|Nașteri|Alarme false|
+|---|---|---|---|
+|mască comună, CI-3, blocuri|2|47|513|
+|sistemul întreg, blocuri|**4**|62|**1.608**|
+|sistemul întreg, cronologic|**0**|29|**479**|
+
+CI-Guard rămâne respins. Cele 310 înregistrări ECMWF = 249 de inițializări distincte.
+
+### 22.5 Soluțiile externe
+
+|Soluție|Cod|Ponderi|Produs peste România|Ce o blochează|
+|---|---|---|---|---|
+|Global MetNet|da|**nu**|**da**: prognoze refăcute din 2020, din 3 în 3 ore, și în timp real din 30 în 30 de minute; 5 km, 15 min, 12 ore; `projects/global-precipitation-nowcast/assets/metnet_nowcast`|contul Earth Engine și formularul de condiții, ale proprietarului|
+|NWC SAF GEO v2025.2 (GEO-CI 3.0, RDT-CW 6.0)|da, după licență|nu este rețea|se rulează local din FCI L1c; are mod de reprocesare|licența semnată; mașini testate cu 32 GB RAM; circa 75 GB la instalare și cel puțin 500 GB recomandați la operare|
+|DDMS|da, MIT|da, 349 MB|nu; învățat pe FY-4A, 4 km, 15 min|recalibrarea canalelor FCI; netestat|
+|FMI-PPN|da, MIT|nu are|nu|aduce pysteps, pe care îl avem deja|
+|SINFONY, KONRAD3D (DWD)|nu am găsit cod public|nu|numai grila germană|fără România|
+|MEANDER (Ungaria)|nu am găsit|nu|date deschise, grila pornește la 48,8°N, 15,7°E și are 220 × 355 puncte la circa 2 km|acoperă cel mult vestul țării; Galațiul nu|
+|INCA-CE|proiect încheiat în 2013|nu|România nu a fost între țările partenere|numai metoda|
+|INCA-PL, SCENE (Polonia)|nu am găsit|nu|sistem național polonez, până la 8 ore; nicio acoperire a României găsită|–|
+
+### 22.6 Producția, afectată de cercetare
+
+Între 07:57 și 08:27 UTC, prea multe rulări de cercetare simultane au ocupat mașinile GitHub. Lucrările radar au așteptat până la 13 minute, 4 rulări au fost înlocuite de următoarele, iar două actualizări reușite au stat la 16 minute una de alta în loc de 5. Am oprit RainNet pe 13 zile și judecata abia pornită; rularea de la 08:31 a pornit în 6 secunde. Limita este de acum **12 lucrări de cercetare simultane**.
