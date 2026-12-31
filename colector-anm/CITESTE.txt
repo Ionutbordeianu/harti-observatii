@@ -27,7 +27,7 @@ Radarul se masoara la fiecare 5 minute, apoi se hotaraste pe ore:
   ploaia, iarna, o ora din trei, iar din aprilie toata; ecoul slab, un esantion; in plus o ora pe zi, aleasa dupa data, oricare ar fi vremea;
   din 8 in 8 zile, de la 4 ianuarie, reflectivitatea intregii zile la Barnova si Medgidia, si cand nu ploua: fara zile uscate nu se pot masura alarmele false.
 O ora este declarata completa numai cand are toate cele 60 de fisiere. Ce lipseste se cere din nou pana dispare de pe server; orele nepastrate raman masurate in manifest.
-ACTUALIZARE: dezarhiveaza peste dosarul vechi si alege inlocuirea fisierelor. Datele si sarcinile programate raman; nu trebuie repornit nimic.
+ACTUALIZARE: dezarhiveaza oriunde si dublu clic pe ACTUALIZEAZA.cmd; gaseste singur dosarul vechi si il pastreaza. Datele si sarcinile programate raman; nu trebuie repornit nimic.
 Oprire: OPRESTE.cmd. Raport oricand: VEZI_RAPORT.cmd.
 Datele ANM: licenta CC BY 4.0, conform catalogului ANM pentru ALARO-4; pentru modelele noi licenta se verifica la publicarea oficiala.
 AVERTIZARI: la 70, 85 si 95 % din fiecare limita, o fereastra pe ecran si ALERTA.txt in dosarul rapoarte.
