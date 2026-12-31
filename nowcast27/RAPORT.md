@@ -845,3 +845,24 @@ Plafonul a fost depășit 382 de minute din 24 de ore, cu vârful de 20. Suprapu
 Inventarul complet: `nowcast27/ai/INVENTAR_INTERNATIONAL.md`. Probele minimale (STEPS cu ICON-EU, NowcastNet, EF4INCA, citirea codului MW-Nowcast, validarea intrărilor) stau pe rând într-o singură lucrare și **nu au pornit**: plafonul de 12 era plin. Nu s-a oprit nimic ca să li se facă loc.
 
 ICON-IL rămâne indisponibil. Raportul colectorului real de pe D: lipsește încă.
+
+## 25. Reauditurile independente 8252131797 și 8252443225 (31.12.2026)
+
+Toate defectele au fost reproduse și corectate înainte de a porni vreo probă nouă. Fiecare contraexemplu al auditului este acum un test.
+
+|Defect|Corectură|Test|
+|---|---|---|
+|NaN → 0 și infinit → 600 mm/h la NowcastNet; aceeași scriere era și la DGMR, IRENE, RainNet|`codare.py`: emiterea devine nevalidă|`test_codare.py`|
+|12 mm/h dădea 11 mm la pas de 10 minute; se acceptau 10 din 12 pași|`prima_ora`: pașii proprii, toți prezenți|`test_rata_constanta_da_ploaia_orei`|
+|golul la t−60 nu se vedea la NowcastNet|istoric pe model, straturi comune și native|proba pe câmpuri construite|
+|13 zile cu una străină treceau drept complet|manifest fix de zile, produse, emiteri|`test_zi_straina_nu_tine_locul`|
+|garda poate lăsa 13 din 13 la liste incomplete|grup de concurență „cercetare”: un singur flux nou, cel mult 2 lucrări; garda este a doua barieră și se închide dacă nu se găsește pe ea însăși|`test_contraexemplul_auditului`|
+|așteptare 0 la suprapunere|„nesigură”, cu timpul brut separat|`test_peste_alta_nu_se_poate_desparti`|
+|modelul lipsă devenea ploaie sau uscat; interpolarea muta ploaia|NaN păstrat, mască 2D, rată constantă pe oră|trei teste în `test_steps_model.py`|
+|probabilități −1, zi fără nicio prognoză, ponderi nefixate treceau|respinse; amprenta ponderilor este obligatorie|`test_valideaza.py`|
+
+**Ce rămâne nesigur.** Prognozele DGMR pe 13 zile au fost scrise cu vechea codare. Jurnalele au numărat valorile NaN la 78 din 624 de emiteri și au găsit 0; la celelalte 546 nu s-a numărat. La IRENE, 0 la probă; pe 13 zile nu s-a numărat. O valoare infinită ar apărea ca 60000 și validatorul o caută; un NaN deja scris ca 0 nu mai poate fi recuperat.
+
+**Formulări corectate.** „0 din 428, 31 din 156” se referă la **toate** lucrările fluxului radar, nu numai la cele numite „radar”, și arată o asociere, nu o cauză dovedită. Golurile de 56, 39 și 33 de minute sunt **estimate** din punerile GitHub Pages, nu măsurate prin cereri la `frames.js`.
+
+**Diagnosticul de iarnă al auditului** (26.12, 07:00 UTC, produsul portalului, ≥ 0,5 mm/h): Galați 60 km, +120: 15 lovite, 348 ratate, 94 false. Este măsurătoarea auditului, nu a noastră; confirmă că +120 este slab și în producție, pe un singur caz.

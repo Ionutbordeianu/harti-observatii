@@ -97,3 +97,13 @@ Colecția `projects/global-precipitation-nowcast/assets/metnet_nowcast` nu este 
 - Între pașii de 10 minute nu se interpolează: +15 și +45 nu au scor; la nașteri ține ultima imagine.
 - Criteriul: +120 și +180, POD +10 puncte, fără mai multe alarme false, în fiecare din cele trei domenii; inițierea separat; pluviometrele separat.
 - **Amestecul pe scări cu modele numerice (varianta belgiană, STEPS):** se deosebește de S-PROG, respins, prin adăugarea unui model numeric cu ponderi pe fiecare scară. Pe vara 2026 singurul model numeric arhivat cu ora publicării este ECMWF 0,25°; ALARO-4 ANM și IMGW nu au arhivă de vară. Deci nu se judecă acum pe vară cu ele; se pregătește pentru datele strânse din 2027.
+
+## Corecturi înaintea oricărei probe NowcastNet sau STEPS (reauditurile 8252131797 și 8252443225, 31.12.2026)
+
+- **Valori nevalide.** NaN, infinit sau peste 600 mm/h în ieșirea unei rețele = emiterea este nevalidă, se declară în `nevalide` și se judecă ratată. Nu se repară. Codul unic: `codare.py`; 65535 = fără prognoză.
+- **Ploaia orei**, la pluviometre: suma pașilor proprii ai modelului, fiecare cu durata lui. Un pas lipsă = cumul lipsă. Regula este aceeași pentru portal; înainte se acceptau 10 pași din 12.
+- **Golurile.** Straturile comune folosesc reuniunea istoriilor tuturor modelelor, deci și t−80 pentru NowcastNet. În plus, fiecare rețea are straturile ei native, cu portalul judecat pe aceiași pixeli.
+- **Manifestul** se fixează înainte: cele 13 zile, produsele și cele 48 de emiteri. Fără manifest nu există „complet”. O zi străină se scoate.
+- **STEPS cu model.** Rata este constantă pe ora modelului și păstrează exact ploaia ei; alegerea este făcută înaintea scorurilor. În afara domeniului ICON-EU și la ore lipsă nu există prognoză. Ora publicării este regula nominală, rulare + 4,5 h: **cronologie aproximată retrospectiv**. Sensibilitatea: +60 și +120 de minute.
+- **EF4INCA:** numai exemplul autorilor. Radarul pus de două ori nu ține loc de INCA.
+- **Cazul de iarnă 26.12, 07:00 UTC** este diagnostic. Nu schimbă nimic la candidați.
