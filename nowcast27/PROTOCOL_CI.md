@@ -103,3 +103,16 @@ Scris înainte ca vreun predictor să fie alăturat vreunei nașteri. Codul: `ci
 7. **Se raportează**, pe România, Galați 100 km și Galați 60 km: zile cu nașteri, H, M, FA, TN, scorul Brier față de CI-0, aria sub curba precizie–detectare, calibrarea; intervale prin tragerea zilelor.
 8. **Continuarea** spre câmpul de intensitate (secțiunea 9, punctul 3) numai dacă CI-3 bate CI-0 la Brier, cu limita inferioară peste zero, la +60 și la +120, în România. Altfel: neconcludent sau negativ, scris ca atare. Sub 10 zile cu nașteri într-un domeniu: neconcludent acolo.
 9. Orice schimbare a predictorilor după primul scor este o variantă nouă, cu alt nume, și nu înlocuiește rezultatul de aici.
+
+## 11. Versiunea 2 a primei probe, după reauditul 8244878610 (31.12.2026), înaintea oricărui scor
+
+Secțiunea 10 nu a produs niciun scor. Predictorii variantelor CI-1 și CI-3 rămân cei de acolo; se schimbă numai ce urmează.
+
+1. **Modelul (B47-12):** `ci_ecmwf.py`. O rulare intră numai dacă are toate câmpurile la toate cele 5 termene, verificate mesaj cu mesaj, și ora publicării cunoscută. Ora este Last-Modified: un proxy retrospectiv, nu un jurnal de recepție. De aceea întreaga probă este **diagnostic de dezvoltare**, chiar dacă scorul ar fi bun.
+2. **Eșantionul (B47-13):** nicio oportunitate nu se scoate fiindcă lipsește o sursă. Se dau două scoruri, separat: **masca comună** (cutiile unde există și model, și satelit; toate variantele pe aceleași cutii) și **sistemul întreg** (toate cutiile), cu rezerva fixată aici: CI-3 → CI-1, dacă lipsește satelitul → CI-2F, dacă lipsește modelul → CI-0. Se numără, pe termen și domeniu: planificate, cu naștere, fără, nesigure, nemăsurate, fără model, fără satelit, fără deplasare.
+3. **CI-2 nu era independentă de model**, fiindcă își muta locul cu vântul lui. Se numește acum CI-2V. Varianta numai din satelit este **CI-2F**: aceiași predictori, citiți pe cutie, fără mutare.
+4. **Învățarea (B47-14):** blocuri de 3 zile calendaristice lăsate afară, fără ziua dinainte și fără cea de după bloc. Zilele de după bloc intră în învățare, deci rezultatul este retrospectiv. Se dă separat și varianta **cronologică**: se învață numai din trecut, de la 1 august încolo.
+5. Pentru învățare se păstrează toate nașterile și o cutie negativă din 20, aleasă fără legătură cu datele, cu ponderea 20. Judecata folosește toate cutiile.
+6. **Pragul operațional** se alege numai din zilele de învățare (CSI maxim). „POD la un număr de alarme egal cu numărul nașterilor” folosește adevărul zilelor judecate: este **oracol, numai diagnostic**, și se tipărește ca atare.
+7. Intervalele: trageri pe blocurile de 3 zile. Se dau Brier, precizie–detectare, calibrare, H, M, FA, TN, POD.
+8. Mai–iunie 2026 rămâne neatins, pentru o singură verificare cu varianta înghețată. Decide numai 2027, prospectiv. Poarta Brier este una de cercetare; secțiunea 9 rămâne neschimbată pentru sistemul întreg, fără compensare între domenii, termene sau praguri. Sub 10 zile cu nașteri: niciun verdict.
