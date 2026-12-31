@@ -15,7 +15,7 @@ def zi(f, dai, dviz, ies):
     ro = d2(IN.astype(np.float32)) == 1; gk = np.hypot((d2(la) - 45.43) * 110.57, (d2(lo) - 28.05) * 78.2); D2 = {"România": ro & (d2(tr.astype(np.float32)) >= .5), "Galați 100 km": ro & (gk <= 100), "Galați 60 km": ro & (gk <= 60)}; NR5 = {"România": "Romania", "Galați 100 km": "Galati", "Galați 60 km": "Galati 60 km"}
     AI = {}; META = {}
     for p in sorted(glob.glob(dai + "/**/*_%s.npz" % zz, recursive=True)): n = os.path.basename(p)[:-15]; AI[n] = np.load(p); META[n] = json.loads(str(AI[n]["meta"])); S(zz, n, META[n])
-    par = lambda a: a[:a.shape[0] // 2 * 2, :a.shape[1] // 2 * 2]; ext = lambda a: np.pad(a, ((0, la.shape[0] - a.shape[0]), (0, la.shape[1] - a.shape[1])), constant_values=np.nan); C, IND = (collections.defaultdict(lambda: np.zeros(4, np.int64)) for _ in range(2)); STR, CEL, NA, CT, PB, HR = [], [], [], [], [], {}; M2 = {}; nr = collections.Counter(); GA = {}; ctx = {}
+    par = lambda a: a[:a.shape[0] // 2 * 2, :a.shape[1] // 2 * 2]; ext = lambda a: np.pad(a, ((0, la.shape[0] - a.shape[0]), (0, la.shape[1] - a.shape[1])), constant_values=np.nan); C, IND = (collections.defaultdict(lambda: np.zeros(4, np.int64)) for _ in range(2)); STR, CEL, NA, CT, PB, HR = [], [], [], [], [], {}; M2, FS = {}, {}; nr = collections.Counter(); GA = {}; ctx = {}
     def produse(m, q=None):
         """{nume: funcția pas → câmp la 1 km, sau None dacă modelul nu ajunge acolo}"""
         X = {}
@@ -51,6 +51,7 @@ def zi(f, dai, dviz, ies):
                 for d, M in D2.items():
                     if not ok[d]: continue
                     w = M & np.isfinite(o)
+                    if m in FIX and L in LS: FS["%s|%d|%s|%s" % (m, L, n, d)] = [[int(x) for x in ((w & a & b).sum(), (w & ~a & b).sum(), (w & a & ~b).sum())] for p in PR for a, b in ((f0(f2) >= p, f0(o) >= p),)]
                     for s, q_ in PS.items():
                         z = w & q_; IND[d, L, n, s] += [z.sum(), (z & ~np.isfinite(f2)).sum(), (z & ~np.isfinite(f2) & (f0(o) >= .5)).sum(), n not in X and s == "necomun"]
                         for p in PR: a, b = f0(f2) >= p, f0(o) >= p; C[d, L, n, p, s] += [(z & a & b).sum(), (z & ~a & b).sum(), (z & a & ~b).sum(), (z & ~a & ~b).sum()]
@@ -102,7 +103,7 @@ def zi(f, dai, dviz, ies):
         CT_ = collections.defaultdict(lambda: np.zeros(4, np.int64)); [CT_.__setitem__(k[:4], CT_[k[:4]] + x) for k, x in C.items()]
         for (d, L, n, pr), x in CT_.items():
             if n in ("pagina", "candidat") and L in v.TOATE: idt[1] += 1; idt[0] += J["%s|%d|%s|%g" % (NR5[d], L, {"pagina": "lag", "candidat": "inghetat"}[n], pr)] == x.tolist()
-    json.dump({"zi": zz, "C": [[*k, *map(int, x)] for k, x in C.items()], "IND": [[*k, *map(int, x)] for k, x in IND.items()], "STR": STR, "CEL": CEL, "NA": NA, "CT": [[*k, *map(int, x)] for k, x in c2.items()], "PB": PB, "pluvio": pl, "nr": nr, "meta": META, "identitate": idt, "sha": hashlib.sha256(open(f, "rb").read()).hexdigest()}, open("%s/ai_%s.json" % (ies, zz), "w")); np.savez_compressed("%s/harti_%s.npz" % (ies, zz), **HR); __import__("shutil").rmtree(tmp); S(zz, "GATA", dict(nr), "| identice cu runda 5: %d din %d" % tuple(idt), "| nașteri", len(NA), "| stații", len(pl))
+    json.dump({"zi": zz, "C": [[*k, *map(int, x)] for k, x in C.items()], "IND": [[*k, *map(int, x)] for k, x in IND.items()], "FS": FS, "STR": STR, "CEL": CEL, "NA": NA, "CT": [[*k, *map(int, x)] for k, x in c2.items()], "PB": PB, "pluvio": pl, "nr": nr, "meta": META, "identitate": idt, "sha": hashlib.sha256(open(f, "rb").read()).hexdigest()}, open("%s/ai_%s.json" % (ies, zz), "w")); np.savez_compressed("%s/harti_%s.npz" % (ies, zz), **HR); __import__("shutil").rmtree(tmp); S(zz, "GATA", dict(nr), "| identice cu runda 5: %d din %d" % tuple(idt), "| nașteri", len(NA), "| stații", len(pl))
 
 
 def pluvio(z0, GA, la, lo, D1):
@@ -135,7 +136,7 @@ def aduna(dos):
     for k, x in sorted(IN_.items()): S("INDISPONIBIL [pixeli judecați, fără prognoză, din ei cu ploaie ≥ 0,5, emiteri fără prognoză]", k, x.tolist())
     G = collections.defaultdict(list); [G[d, L, n].append(r) for j in J for m, L, n, d, r in j["STR"]]; ST = {}
     for (d, L, n), r in G.items(): com = [x["p99"] for x in r if None not in x["p99"]]; q = v.rand(v.aduna_d(r)); ST["%s|%d|%s" % (d, L, n)] = {"fss": q["fss"], "fin": q["fin"], "cantitate": q["cantitate"], "p99": [round(float(np.median(x)), 1) for x in zip(*com)] if com else None, "n99": len(com), "dispare": sum(x["p99"][0] is None for x in r if x["p99"][1] is not None), "cu_ploaie": sum(x["p99"][1] is not None for x in r)}
-    G = collections.defaultdict(lambda: np.zeros(9)); [G.__setitem__((d, L, n), G[d, L, n] + r) for j in J for m, L, n, d, r in j["CEL"]]; CE = {"%s|%d|%s" % k: {"observate": int(r[0]), "prognozate": int(r[1]), "perechi": int(r[2]), "distanta_km": round(r[5] / max(r[2], 1), 1), "maxim": round(2 ** (r[7] / max(r[2], 1)), 2), "arie": round(2 ** (r[6] / max(r[2], 1)), 2)} for k, r in G.items()}
+    G = collections.defaultdict(lambda: np.zeros(9)); [G.__setitem__((d, L, n), G[d, L, n] + r) for j in J for m, L, n, d, r in j["CEL"]]; CE = {"%s|%d|%s" % k: {"observate": int(r[0]), "prognozate": int(r[1]), "perechi": int(r[2]), "distanta_km": round(float(r[5] / max(r[2], 1)), 1), "maxim": round(float(2 ** (r[7] / max(r[2], 1))), 2), "arie": round(float(2 ** (r[6] / max(r[2], 1))), 2)} for k, r in G.items()}
     NAS = {}
     for d in DOM:
         for c in ("noua", "intensificare", "adusa"):
@@ -155,5 +156,5 @@ def aduna(dos):
     for k, x in sorted(CT.items()): S("CUTII FĂRĂ NAȘTERE", k, x.tolist())
     H = {}
     for p in glob.glob(dos + "/**/harti_*.npz", recursive=True): z = np.load(p); H.update({k: v.png(z[k]) for k in z.files})
-    v.pune("ai", {"zile": Z, "tabele": TS, "indisponibil": {k: x.tolist() for k, x in IN_.items()}, "structura": ST, "celule": CE, "nasteri": NAS, "cutii": {k: x.tolist() for k, x in CT.items()}, "prob": PB, "pluvio": PL, "harti": H, "nr": nr, "meta": J[0]["meta"], "identitate": [sum(j["identitate"][i] for j in J) for i in (0, 1)]})
+    v.pune("ai", {"zile": Z, "tabele": TS, "indisponibil": {k: x.tolist() for k, x in IN_.items()}, "structura": ST, "celule": CE, "nasteri": NAS, "cutii": {k: x.tolist() for k, x in CT.items()}, "prob": PB, "pluvio": PL, "harti": H, "caz_scor": {k: x for j in J for k, x in j.get("FS", {}).items()}, "nr": nr, "meta": J[0]["meta"], "identitate": [sum(j["identitate"][i] for j in J) for i in (0, 1)]})
 if __name__ == "__main__": {"zi": zi, "aduna": aduna}[sys.argv[1]](*sys.argv[2:])
