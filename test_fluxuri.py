@@ -15,7 +15,7 @@ class Fluxuri(unittest.TestCase):
     def setUp(self):
         t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup)
         self.d = Path(t.name)
-        for f in ("cloud_obs.py", "schimb.py"):
+        for f in ("cloud_obs.py", "schimb.py", "publicare.py"):
             shutil.copy(HERE / f, self.d)
         self.put("cloud_patch.py", "")
         self.put("_stare_ok.txt", "1"); self.put("radar/cod.js", "cod"); self.put("radar/galati.js", "vechi")
@@ -35,7 +35,7 @@ class Fluxuri(unittest.TestCase):
         p = self.d / p; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(t, encoding="utf-8")
 
     def go(self, mode):
-        env = dict(os.environ, GITHUB_REPOSITORY="t/t", GH_TOKEN="x")
+        env = dict(os.environ, GITHUB_REPOSITORY="t/t", GH_TOKEN="x", GITHUB_ACTIONS="false")
         return subprocess.run([sys.executable, "cloud_obs.py", mode], cwd=self.d, env=env, capture_output=True, text=True)
 
     def test_predare(self):

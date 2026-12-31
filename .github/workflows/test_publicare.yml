@@ -1,0 +1,22 @@
+name: Publicarea atomică și numai din main, teste (fără secrete, fără scriere)
+on:
+  pull_request:
+    paths: [cloud_obs.py, publicare.py, obs_harti.py, radar_galati.py, imgw.py, 'test_publicare*.py', test_fluxuri.py, .github/workflows/actualizare.yml, .github/workflows/test_publicare.yml]
+permissions: {contents: read}
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with: {persist-credentials: false}
+      - run: python3 -u -W ignore test_publicare_atomica.py -v
+      - run: python3 test_publicare.py && python3 test_fluxuri.py
+      - name: Codul de producție, pornit chiar din această ramură, trebuie să se oprească singur
+        env: {GH_TOKEN: jeton-fals-fara-drepturi}
+        run: |
+          echo "ramura: $GITHUB_REF"
+          opreste() { if "$@" > /tmp/o 2>&1; then echo "A PORNIT: $*"; exit 1; fi; grep "Publicare oprită: ramura $GITHUB_REF" /tmp/o || { tail -5 /tmp/o; echo "s-a oprit din alt motiv: $*"; exit 1; }; }
+          for m in radar drumuri produse; do opreste python3 cloud_obs.py $m; test ! -e github.txt; done
+          pip install -q numpy==2.3.5 eccodes==2.50.1
+          MODEL=page opreste python3 -c "import imgw; imgw.commit_pages([], 'x')"

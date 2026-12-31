@@ -213,6 +213,9 @@ def publish(model):
 
 
 def commit_pages(entries, message):
+    # numai ramura main publică (aceeași regulă ca publicare.verifica_sursa; aici fluxul descarcă doar imgw.py)
+    if os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('GITHUB_REF') != 'refs/heads/main':
+        raise RuntimeError('Publicare oprită: ramura %s nu este main' % os.environ.get('GITHUB_REF'))
     for attempt in range(5):
         old = github('/git/ref/heads/gh-pages')['object']['sha']
         base = github('/git/commits/'+old)['tree']['sha']

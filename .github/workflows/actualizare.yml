@@ -16,6 +16,7 @@ env:
 
 jobs:
   radar:
+    if: github.ref == 'refs/heads/main'      # o pornire pe altă ramură nu calculează și nu publică nimic
     concurrency:
       group: publicare
       cancel-in-progress: false
@@ -87,9 +88,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh cache list --key stare- --sort created_at --order desc --limit 100 --json id --jq '.[3:][].id' \
+          gh cache list --key stare- --ref refs/heads/main --sort created_at --order desc --limit 100 --json id --jq '.[3:][].id' \
             | xargs -r -n1 gh cache delete || true
   produse:
+    if: github.ref == 'refs/heads/main'      # o pornire pe altă ramură nu calculează și nu publică nimic
     concurrency:
       group: produse-anm
       cancel-in-progress: false
@@ -164,4 +166,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh cache list --key produse-v2- --sort created_at --order desc --limit 100 --json id --jq '.[3:][].id'             | xargs -r -n1 gh cache delete || true
+          gh cache list --key produse-v2- --ref refs/heads/main --sort created_at --order desc --limit 100 --json id --jq '.[3:][].id'             | xargs -r -n1 gh cache delete || true
