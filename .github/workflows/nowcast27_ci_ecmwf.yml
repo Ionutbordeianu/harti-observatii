@@ -1,0 +1,18 @@
+name: 'NOWCAST 2027, CI-Guard, predictorii ECMWF 0,25°, trei oglinzi, fără scor (doar citește)'
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_ci_ecmwf.yml]
+permissions: {contents: read}
+jobs:
+  nwp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: {fail-fast: false, matrix: {p: [0, 1, 2, 3, 4, 5]}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: pip install -q numpy eccodes && for k in $(seq ${{ matrix.p }} 6 61); do z=$(date -d "2026-07-01 + $k day" +%F); python -u -W ignore nowcast27/ci_arhiva.py nwp $z ies || echo "CP| $z nwp eșuat"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "ci_nwp_${{ matrix.p }}", path: ies, retention-days: 90}
