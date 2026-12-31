@@ -58,9 +58,21 @@ def citeste(b, harta=None, raza=RAZA):
         O["valide"] = {k: int(np.isfinite(O[k]).all(0).sum() if O[k].ndim == 2 else np.isfinite(O[k]).sum()) for k in ("T", "q", "mucape", "mlcape", "cin") if k in O}; return O
 
 
+def este_irs(titlu, rezumat=""):
+    """(este IRS de pe MTG-S, este de nivel 2). Titlul hotărăște; HIRS și IASI nu sunt IRS"""
+    import re; x = titlu + " " + rezumat[:600]; irs = bool(re.search(r"\bIRS\b|infra-?\s?red sounder", titlu, re.I)) and not re.search(r"\bHIRS|\bIASI", titlu) and bool(re.search(r"\bMTG|Third Generation|Meteosat|\bIRS\b", x)); return irs, irs and bool(re.search(r"level[ -]?2|state vector|\bSVP\b|profile", titlu, re.I))
+
+
 def catalog():
-    """a apărut IRS nivel 2? Numai citire. Codul de ieșire: 0 = încă nu, 10 = există o colecție de nivel 2"""
-    import mtg, urllib.request as U; h = {"User-Agent": mtg.UA}; h.update({"Authorization": "Bearer " + mtg.token()} if mtg.versiune() == "2" else {}); j = json.loads(U.urlopen(U.Request(mtg.adresa("colectii") + "?format=json", headers=h), timeout=60).read()); T = [(x.get("title", ""), __import__("urllib.parse").parse.unquote(x.get("href", "").split("/")[-1].split("?")[0])) for x in j.get("links", [])]; I = [x for x in T if any(k in x[0].upper() for k in ("IRS", "INFRARED SOUNDER", "INFRA-RED SOUNDER"))]; L2 = [x for x in I if any(k in x[0].lower() for k in ("level 2", "state vector", "svp", "profile"))]; S("API", mtg.versiune(), "| colecții în catalog", len(T), "| IRS:", I, "| nivel 2:", L2 or "încă nu"); return 10 if L2 else 0
+    """a apărut IRS nivel 2? Numai citire. Lista colecțiilor dă numai codurile, deci titlul se cere pentru fiecare. Codul de ieșire: 0 = încă nu, 10 = există o colecție de nivel 2, 3 = catalogul nu s-a citit întreg, deci nu se poate spune"""
+    import mtg, urllib.parse as P, urllib.request as U; from concurrent.futures import ThreadPoolExecutor as Ex; h = {"User-Agent": mtg.UA}; h.update({"Authorization": "Bearer " + mtg.token()} if mtg.versiune() == "2" else {}); ia = lambda u: json.loads(U.urlopen(U.Request(u + "?format=json", headers=h), timeout=60).read()); C = [P.unquote(x.get("href", "").split("/")[-1].split("?")[0]) for x in ia(mtg.adresa("colectii")).get("links", [])]
+    def unul(c):
+        for n in range(3):
+            try: p = (ia(mtg.adresa("colectie", c)).get("collection") or {}).get("properties") or {}; return c, p.get("title") or "", p.get("abstract") or ""
+            except Exception as e: er = repr(e)[:60]
+        return c, None, er
+    with Ex(6) as x: T = list(x.map(unul, C))
+    rau = [c for c, t, _ in T if t is None]; gol = [c for c, t, _ in T if t == ""]; I = [(c, t) for c, t, a in T if t and este_irs(t, a)[0]]; L2 = [(c, t) for c, t, a in T if t and este_irs(t, a)[1]]; S("API", mtg.versiune(), "| colecții", len(C), "| fără titlu citit:", len(rau), "titlu gol:", len(gol), "| exemplu:", T[0][:2], "| IRS:", I, "| nivel 2:", L2 or "încă nu"); return 10 if L2 else 3 if rau or gol else 0
 
 
 def latenta(col, ore=24):

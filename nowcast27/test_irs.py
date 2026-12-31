@@ -27,6 +27,8 @@ class T(unittest.TestCase):
             with mock.patch.dict(os.environ, MTG_API=v): s.assertTrue(mtg.adresa("cauta").endswith(a)); s.assertTrue(mtg.adresa("tailor", "info").endswith(b)); s.assertIn("/%s.0.0/collections/EO%%3AEUM%%3ADAT%%3A0681/products/x" % v, mtg.adresa("descarca", "EO:EUM:DAT:0681", "x"))
         with mock.patch.dict(os.environ, {"EUMDAC_USER": "x"}, clear=True): s.assertEqual(mtg.versiune(), "2")
         with mock.patch.dict(os.environ, {}, clear=True): s.assertEqual(mtg.versiune(), "1")
+    def test_recunoasterea_colectiei(s):
+        for t, r in (("HIRS Level 1B - Metop - Global", (False, False)), ("IASI Level 2 - Metop", (False, False)), ("IRS Level 1c Radiances - MTG - 0 degree", (True, False)), ("Infrared Sounder State Vector Product - MTG", (True, True)), ("FCI Level 2 Cloud Mask - MTG", (False, False)), ("IRS Level 2 SVP - MTG - 0 degree", (True, True))): s.assertEqual(irs.este_irs(t), r, t)
     def test_nicio_adresa_veche_in_cod(s):
         """numai mtg.py poate scrie adresa API-ului"""
         d = os.path.dirname(os.path.abspath(__file__)); s.assertEqual([f for f in os.listdir(d) if f.endswith(".py") and f not in ("mtg.py", "test_irs.py") and "api.eumetsat.int" in open(os.path.join(d, f), encoding="utf-8").read()], [])
