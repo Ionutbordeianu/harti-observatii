@@ -37,8 +37,12 @@ class T(unittest.TestCase):
         S = {"modele": {"alaro4": {"pana_la": 2}}}; M = [{"fel": "arhivat", "model": "alaro4", "rulare": "2027-01-%02dT00:00:00Z" % d, "termen_h": h} for d, n in ((4, 3), (6, 2)) for h in range(n)]; L = "\n".join(u.modele_asteptate(M, S, H(2027, 1, 7, 10)))
         s.assertIn("2027-01-04T00: asteptate 3, arhivate 3, lipsa 0", L); s.assertIn("2027-01-05T00: asteptate 3, arhivate 0, lipsa 3 INCOMPLETA", L, "o zi intreaga lipsa se vede"); s.assertIn("2027-01-06T00: asteptate 3, arhivate 2, lipsa 1 INCOMPLETA", L); s.assertIn("lipsa 3 (inca in termen", L)
     def test_radar(s):
-        b = {"fel": "stare", "radar": "BAR", "mod": "tot", "asteptate": 60, "lipsa": ["05V"], "scanari_nemasurate": ["10"], "fara_volum_la_sursa": ["55"]}; L = u.radar_asteptat([{**b, "ora": "2027010500"}, {"fel": "ora", "radar": "MED", "ora": "2027010500"}], H(2027, 1, 5, 2, 30)); x = [y for y in L if "BAR" in y][0]
-        s.assertIn("2, 1 | 24, 10, 1, 13 | 1 | 60, 59, 1", x, "ora neexaminata inseamna 12 scanari nemasurate"); s.assertIn("NUMAI de versiunea veche (doua scanari pe ora) si neverificate de cea noua: 1", L[-1]); s.assertTrue(any("MED    NICIO ORA" in y for y in L))
+        b = {"fel": "stare", "radar": "BAR", "mod": "tot", "stare": "incomplet", "asteptate": 60, "lipsa": ["05V", "15dBZ!"], "scanari_nemasurate": ["10"], "fara_volum_la_sursa": ["55"]}; N = {**b, "mod": "nimic", "stare": "incomplet definitiv", "asteptate": 0, "lipsa": []}
+        L = u.radar_asteptat([{**b, "ora": "2027010501"}, {**N, "ora": "2027010502"}, {"fel": "ora", "radar": "MED", "ora": "2027010500"}], H(2027, 1, 5, 4, 30)); x = [y for y in L if "  BAR " in y][0]
+        # 4 ore = 48: ora 00 dinaintea primei examinate (12 iesite); 01: 8 arhivate, 1 ceruta nepastrata, 1 de luat, 1 imagine... ; 02: omise; 03: neexaminata inca
+        s.assertIn("| 48 | 20 | 9 | 10 | 1 | 2 | 13 | 13 | 60, 58", x); s.assertIn("NUMAI de versiunea veche", L[-1])
+        for r in L: 
+            if " BAR " in r or "TOTAL" in r: q = [int(k) for k in r.split("|")[1:9]]; s.assertEqual(q[0], sum(q[2:])); s.assertEqual(q[1], sum(q[2:5]))
     def copie(s, *a):
         with redirect_stdout(io.StringIO()) as f: k = copie.main([s.x, "--radacina", s.r, *a])
         return k, f.getvalue()
@@ -60,6 +64,39 @@ class T(unittest.TestCase):
         s.arhiva()
         with redirect_stdout(io.StringIO()) as f: s.assertEqual(u.main(["--radacina", s.r]), 0)
         s.assertIn("versiunea noua nu a pornit", f.getvalue()); s.assertIn("NU EXISTA. T2-7", f.getvalue()); import zipfile; s.assertIn("ANM_OpenData_2027/manifest.jsonl", zipfile.ZipFile(os.path.join(s.r, "DOVEZI_AUDIT.zip")).namelist())
+
+    def linie(s, k, h="0" * 64, o=1): return json.dumps({"fel": "arhivat", "cale": k, "sha256": h, "octeti": o}).encode() + b"\n"
+    def test_manifest_ostil(s):
+        for k in ("../x", "/etc/x", "C:/x", "a\\b", "a//b", "a/./b", "a/nul.txt", "a/b.", "a:flux", ""): F, r = copie.citeste_manifest(s.linie(k)); s.assertEqual((F, len(r)), ({}, 1), k)
+        for A, m in ((s.linie("a/B") + s.linie("A/b"), "acelasi fisier"), (s.linie("\u0219") + s.linie("s\u0326"), "acelasi fisier"), (s.linie("a") + s.linie("a", "1" * 64), "doua inregistrari"), (s.linie("a", "xyz"), "nevalida"), (b"{taiat\n", "nu se citeste")): s.assertTrue(any(m in x for x in copie.citeste_manifest(A)[1]), m)
+        s.assertEqual(copie.citeste_manifest(s.linie("a") * 2)[1], [], "aceeasi inregistrare de doua ori nu este conflict")
+    def test_marimi_nume_si_un_bit(s):
+        a = s.ar(); z = bytes(9_000_001); s.fis(a, "d \u0219\u021b/gol", b"", url="1", model="x"); s.fis(a, "d \u0219\u021b/mare fisier", z, url="2", model="x"); k, t = s.copie(); s.assertEqual(k, 0, t); s.assertIn("SHA-256 bune 2", t); q = os.path.join(s.x, "Meteo_Arhiva_COPIE/ANM_OpenData_2027/d \u0219\u021b/mare fisier"); y = bytearray(z); y[8_999_999] ^= 1; open(q, "wb").write(y); s.assertIn("pastrate sub alt nume 1", s.copie()[1])
+        m = u.jsonl(os.path.join(s.r, "copie.jsonl"))[-1]; s.assertEqual((m["fisiere"], m["verificate"]), (2, 2)); s.assertEqual(len(m["manifeste"]["ANM_OpenData_2027"]), 64); s.assertIn("2 din 2 fisiere au SHA-256", u.dovezi(s.r)); s.assertEqual([x for r, _, N in os.walk(s.x) for x in N if x.endswith(".part")], [])
+    def test_eroare_la_un_fisier_nu_opreste_restul(s):
+        s.arhiva(); v = copie.pune
+        def f(a, b, h):
+            if b.endswith("f1"): raise OSError(1117, "I/O")
+            return v(a, b, h)
+        with mock.patch.object(copie, "pune", f): k, t = s.copie("--fara-restaurare")
+        s.assertEqual(k, 5); s.assertIn("f1: nu s-a putut citi", t); s.assertIn("copiate si recitite 5", t); k, t = s.copie(); s.assertEqual(k, 0); s.assertIn("copiate si recitite 1", t)
+    def test_dosarele_vechi(s):
+        s.arhiva(); d = os.path.join(s.t, "ArhivaRadar"); os.makedirs(d); [open(os.path.join(d, n), "wb").write(n.encode()) for n in ("a.hdf", ".env", "x.key")]; k, t = s.copie(); s.assertEqual(k, 0, t); s.assertIn("SHA-256 bune 7", t); s.assertEqual(sorted(os.listdir(os.path.join(s.x, "Meteo_Arhiva_COPIE/Altele/ArhivaRadar"))), ["_amprente.jsonl", "a.hdf"])
+        open(os.path.join(d, "a.hdf"), "wb").write(b"alta"); k, t = s.copie(); s.assertEqual(k, 0, t); s.assertIn("variante vechi, pastrate 1", t)
+    def test_automat(s):
+        a, _ = s.arhiva(); k, t = s.copie0("--automat"); s.assertEqual(k, 2); s.assertIn("porneste intai", t); s.copie(); s.fis(a, "alaro4/g", b"nou", url="g", model="x")
+        with mock.patch.dict(os.environ, COLECTOR_DISCURI=s.x): k, t = s.copie0("--automat"); s.assertEqual(k, 0, t); s.assertIn("copiate si recitite 1", t); s.assertIn("pornita: automat", u.dovezi(s.r))
+        with mock.patch.dict(os.environ, COLECTOR_DISCURI=os.path.join(s.t, "nimic")):
+            k, t = s.copie0("--automat"); s.assertEqual(k, 3); s.assertNotIn("AVERTIZARE", t)
+            with mock.patch.object(copie, "acum", lambda: c.acum() + dt.timedelta(days=3)): k, t = s.copie0("--automat"); s.assertIn("AVERTIZARE", t); s.assertNotIn("AVERTIZARE", s.copie0("--automat")[1], "o data pe zi")
+    def copie0(s, *a):
+        with redirect_stdout(io.StringIO()) as f: k = copie.main(["--radacina", s.r, *a])
+        return k, f.getvalue()
+    def test_actualizarea_nu_atinge_arhiva(s):
+        import verifica_actualizarea as v; a, _ = s.arhiva(); I = v.inainte(s.r); s.fis(a, "alaro4/n", b"venit intre timp", url="n"); r, rau = v.dupa(s.r, I); s.assertEqual((r["fisiere"], rau), (7, []))
+        open(a.p("alaro4/2026123100/f0"), "wb").write(b"z" * 1000); s.assertIn("alt SHA-256", v.dupa(s.r, I)[1][0]); b = open(a.man, "rb").read(); open(a.man, "wb").write(b.replace(b"f1", b"f9", 1)); s.assertTrue(any("istoricul manifestului" in x for x in v.dupa(s.r, I)[1]))
+    def test_versiunea(s):
+        n = json.load(open(os.path.join(c.AICI, "versiuni.json"), encoding="utf-8")); s.assertIn(u.amprenta(), n, "programul s-a schimbat: scrie amprenta noua in versiuni.json"); a = s.ar(); u.inceput(a, "anm"); s.assertEqual(a.M[-1]["versiune"], u.amprenta()); s.assertIn("%s de 1 ori" % u.amprenta(), u.dovezi(s.r))
 
 
 if __name__ == "__main__": unittest.main()
