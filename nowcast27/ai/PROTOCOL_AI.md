@@ -28,3 +28,10 @@ Compozitul B, mm/h, 590 × 877 pixeli de circa 1 km (grilă regulată în latitu
 - Controlul comparației: metoda paginii și candidatul trebuie să dea aceleași tabele ca runda 5.
 
 Pragul de acceptare rămâne neschimbat: POD +10 puncte la +120 și +180, fără mai multe alarme false, separat pe domenii. IRENE și DGMR nu ajung la +120 din proiectare, deci **nu îl pot îndeplini singure**; pot fi cel mult o componentă pentru 0–90 de minute.
+
+## Completare, înaintea oricărui scor (31.12.2026, 09:26)
+
+- DGMR rulează pe instantaneul 1536×1280, cel folosit de Météo-France, numai cu memorie de schimb: 102–104 s pe emitere, 12,5 GB. Cei 6 membri ar cere circa 8 ore pe zi de date, deci se judecă **numai z = 0** (un membru).
+- Instantaneul 256×256 merge (1,4 s, 3 GB), dar ar cere lipirea bucăților; nu se folosește la scoruri.
+- IRENE: 1 membru, media, PMM și probabilitatea din 10 membri.
+- Referința „persistență” = ultima imagine, nemișcată.

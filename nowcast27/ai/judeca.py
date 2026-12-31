@@ -14,7 +14,7 @@ def zi(f, dai, dviz, ies):
     ro = d2(IN.astype(np.float32)) == 1; gk = np.hypot((d2(la) - 45.43) * 110.57, (d2(lo) - 28.05) * 78.2); D2 = {"România": ro & (d2(tr.astype(np.float32)) >= .5), "Galați 100 km": ro & (gk <= 100), "Galați 60 km": ro & (gk <= 60)}; NR5 = {"România": "Romania", "Galați 100 km": "Galati", "Galați 60 km": "Galati 60 km"}
     AI = {}; META = {}
     for p in sorted(glob.glob(dai + "/**/*_%s.npz" % zz, recursive=True)): n = os.path.basename(p)[:-15]; AI[n] = np.load(p); META[n] = json.loads(str(AI[n]["meta"])); S(zz, n, META[n])
-    par = lambda a: a[:a.shape[0] // 2 * 2, :a.shape[1] // 2 * 2]; ext = lambda a: np.pad(a, ((0, la.shape[0] - a.shape[0]), (0, la.shape[1] - a.shape[1])), constant_values=np.nan); C = collections.defaultdict(lambda: np.zeros(4, np.int64)); STR, CEL, NA, CT, PB, HR = [], [], [], [], [], {}; nr = collections.Counter(); GA = {}; ctx = {}
+    par = lambda a: a[:a.shape[0] // 2 * 2, :a.shape[1] // 2 * 2]; ext = lambda a: np.pad(a, ((0, la.shape[0] - a.shape[0]), (0, la.shape[1] - a.shape[1])), constant_values=np.nan); C = collections.defaultdict(lambda: np.zeros(4, np.int64)); STR, CEL, NA, CT, PB, HR = [], [], [], [], [], {}; M2 = {}; nr = collections.Counter(); GA = {}; ctx = {}
     def produse(m, q=None):
         """{nume: funcția pas → câmp la 1 km, sau None dacă modelul nu ajunge acolo}"""
         X = {}
@@ -23,7 +23,7 @@ def zi(f, dai, dviz, ies):
             if nc and nc.get("fc") and ist:
                 r0 = q["load_comp"](m); full = lambda a, gol: (lambda x: (x.__setitem__(P, a), x)[1])(np.full((rg.GH, rg.GW), gol, np.float32)); Cc = {"rate": r0, "valid": np.isfinite(r0), "cls": full(q["C"][n], 0).astype(np.uint8), "Z": full(np.where(np.isfinite(zv(n)), zv(n), -np.inf), np.nan), "qvalid": full(cal(n), 0).astype(bool)}; nl = rg.nowcast_lag(nc, Cc)["fc"]; reg = Regim(r0[P], zv(n), cal(n)); X["pagina"] = lambda j: nl[j - 1][P]; mem = {}
                 def pro(j):
-                    if j not in mem: _, a = inghetat2(nl[j - 1][P], nc["fc"][j - 1][P], reg, 5 * j, origine2([nc["steps"][j - 1][c][P] for c in (0, 1)], q["y0"], q["x0"])); mem[j] = ext(inghetat1(nl[j - 1][P], nc["fc"][j - 1][P], a))
+                    if j not in mem: M2[m, j], a = inghetat2(nl[j - 1][P], nc["fc"][j - 1][P], reg, 5 * j, origine2([nc["steps"][j - 1][c][P] for c in (0, 1)], q["y0"], q["x0"])); mem[j] = ext(inghetat1(nl[j - 1][P], nc["fc"][j - 1][P], a))
                     return mem[j]
                 X["candidat"] = pro
         for n, Z in AI.items():
@@ -41,7 +41,7 @@ def zi(f, dai, dviz, ies):
             o = d2(o1); j = L // 5; ok = {d: np.isfinite(o)[M].mean() >= .5 for d, M in D2.items()}
             for n in TOT:
                 if j > maxp(n): continue
-                f1 = X[n](j) if n in X else gol; f2 = d2(f1); cod = v.cod(f2)
+                f1 = X[n](j) if n in X else gol; f2 = M2.pop((m, j)) if n == "candidat" and (m, j) in M2 else d2(f1); cod = v.cod(f2)
                 if m in FIX and L in LS: HR["%s_%s_%d" % (m, n, L)] = cod
                 for d, M in D2.items():
                     if not ok[d]: continue
@@ -85,7 +85,9 @@ def zi(f, dai, dviz, ies):
     for h in range(42):
         m = K(z0 + dt.timedelta(hours=1, minutes=30 * h))
         if m not in fac: nr["fără cadru la emitere"] += 1; scor(m, {})
-    pl = pluvio(z0, GA, la, lo, D1); c2 = collections.defaultdict(lambda: np.zeros(2, np.int64)); [c2.__setitem__(tuple(x[:4]), c2[tuple(x[:4])] + x[4:]) for x in CT]; idt = [0, 0]; p = glob.glob(dviz + "/**/car_%s.json" % zz, recursive=True)
+    try: pl = pluvio(z0, GA, la, lo, D1)
+    except Exception as x: pl = []; nr["PLUVIOMETRE NEPRELUATE"] += 1; S(zz, "pluviometre nepreluate:", repr(x)[:200])
+    c2 = collections.defaultdict(lambda: np.zeros(2, np.int64)); [c2.__setitem__(tuple(x[:4]), c2[tuple(x[:4])] + x[4:]) for x in CT]; idt = [0, 0]; p = glob.glob(dviz + "/**/car_%s.json" % zz, recursive=True)
     if p:                                                    # controlul: metoda paginii și candidatul, față de tabelele rundei 5
         J = json.load(open(p[0]))["ID"]
         for (d, L, n, pr), x in C.items():
