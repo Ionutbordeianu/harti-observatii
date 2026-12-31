@@ -73,7 +73,7 @@ jobs:
         with: {pattern: "comb_2026-0[56]*", path: d}
       - run: pip install -q numpy scipy && cd nowcast27 && BANC_LOCAL=2026-05-12,2026-05-21,2026-05-23,2026-05-27,2026-06-01,2026-06-06,2026-06-08,2026-06-11,2026-06-30 BANC_FARA=linda,steps_med,pers,anvil,hibrid python -u banc_0_3.py aduna ../d
   tcwv_grila:
-    needs: banc
+    needs: aduna_iulie_august
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 60

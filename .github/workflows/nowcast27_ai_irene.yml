@@ -17,7 +17,7 @@ jobs:
         with: {python-version: '3.13'}
       - run: |
           gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_${{ matrix.z }} -D d
-          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu; pip install -q numpy einops pytorch-lightning huggingface_hub fiddle etils importlib-resources xarray pandas zarr pysteps matplotlib tensorboard
+          env -u GH_TOKEN pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu; pip install -q numpy einops pytorch-lightning huggingface_hub fiddle etils importlib-resources xarray pandas zarr pysteps matplotlib tensorboard
           git clone -q https://github.com/DSIP-FBK/ConvGRU-Ensemble irene && git -C irene checkout -q a27c5e8
         env: {GH_TOKEN: "${{ github.token }}"}
       - run: PYTHONPATH=irene python -u -W ignore nowcast27/ai/irene.py d/r_B_${{ matrix.z }}.npz ies 12
