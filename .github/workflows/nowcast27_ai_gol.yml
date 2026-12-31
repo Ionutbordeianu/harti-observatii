@@ -18,7 +18,7 @@ jobs:
       - run: |
           for z in 2026-07-22 2026-07-19 2026-08-27 2026-07-03; do gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_$z -D d; done
           case ${{ matrix.m }} in
-          irene) env -u GH_TOKEN pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu; pip install -q numpy scipy einops pytorch-lightning huggingface_hub fiddle etils importlib-resources xarray pandas zarr pysteps matplotlib tensorboard; git clone -q https://github.com/DSIP-FBK/ConvGRU-Ensemble c && git -C c checkout -q a27c5e8;;
+          irene) env -u GH_TOKEN pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu; env -u GH_TOKEN pip install -q numpy scipy einops pytorch-lightning huggingface_hub fiddle etils importlib-resources xarray pandas zarr pysteps matplotlib tensorboard; git clone -q https://github.com/DSIP-FBK/ConvGRU-Ensemble c && git -C c checkout -q a27c5e8;;
           rainnet) env -u GH_TOKEN pip install -q tensorflow-cpu==2.15.1 numpy==1.26.4 scipy; git clone -q https://github.com/hydrogo/rainnet c && git -C c checkout -q 7ce02d8; sed -i 's/^from keras/from tensorflow.keras/' c/rainnet.py;;
           dgmr) mkdir c; env -u GH_TOKEN pip install -q tensorflow-cpu==2.16.1 numpy==1.26.4 scipy; f=/mnt/sw2; sudo fallocate -l 36G $f || { f=/sw2; sudo fallocate -l 30G $f; }; sudo chmod 600 $f; sudo mkswap $f > /dev/null; sudo swapon $f;;
           esac
