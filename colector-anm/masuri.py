@@ -92,11 +92,12 @@ def modele_asteptate(M, S, t):
     L = []; q = S["modele"]["alaro4"]; n = q["pana_la"] + 1; H = collections.defaultdict(set)
     for m in M:
         if m["fel"] == "arhivat" and m["model"] == "alaro4" and m.get("rulare"): H[m["rulare"][:13]].add(m["termen_h"])
+    P = [m for m in M if m["fel"] == "pornire"]; sv = next((m["pe_server_pana_la"].get("alaro4") for m in reversed(P) if m.get("pe_server_pana_la")), None)
+    L.append("  alaro4: FILTRAT +0 ... +%d h, din +0 ... +%s h pe server; termenele de mai tarziu nu se arhiveaza si nu sunt 'lipsa'" % (n - 1, "%g" % sv if sv else "(necunoscut inca)"))
     if H:
         z = la(min(H) + ":00:00Z")
         while z <= t:
             k = len(H.get(iso(z)[:13], ())); L.append("  alaro4 %s: asteptate %d, arhivate %d, lipsa %d%s" % (iso(z)[:13], n, k, n - k, "" if k >= n else " (inca in termen: ANM o scrie la +12 ... +13 h)" if t < z + dt.timedelta(hours=15) else " INCOMPLETA")); z += dt.timedelta(days=1)
-    P = [m for m in M if m["fel"] == "pornire"]
     if P:
         L.append("  lista serverului la ultima pornire, %s:" % P[-1]["la"])
         for k, v in sorted(P[-1]["modele"].items()):

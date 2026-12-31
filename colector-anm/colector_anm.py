@@ -278,7 +278,7 @@ def unul(ar, R, S, model, cale, idx, nume, st):
 
 
 def colecteaza(ar, R, S, P=print, minute=170, ceas=time.monotonic):
-    st = {"octeti": 0, "motive": collections.Counter(), "modele": {}}; T = ceas() + 60 * minute; O, N = descopera(R, S); t = acum(); gata = True
+    st = {"octeti": 0, "pe_server": {}, "motive": collections.Counter(), "modele": {}}; T = ceas() + 60 * minute; O, N = descopera(R, S); t = acum(); gata = True
     lipsa = sorted(set(S["modele"]) - set(O))
     if lipsa: P("Pe server nu sunt acum:", ", ".join(lipsa))
     lucru = []
@@ -288,6 +288,7 @@ def colecteaza(ar, R, S, P=print, minute=170, ceas=time.monotonic):
             if x is None: c["index necitit"] += 1; gata = False; continue
             g = din_nume(q, x)
             if g is None: c["nume necunoscut"] += 1; continue
+            st["pe_server"][m] = max(st["pe_server"].get(m, 0), g["ore"])
             if g["ore"] > q["pana_la"] or g["rulare"] and q.get("zile_inapoi") and t - g["rulare"] > dt.timedelta(days=q["zile_inapoi"]): c["in afara selectiei"] += 1; continue
             lucru.append((q["ordine"], g["ore"], m, x, i, g))
     if N: P("PRODUSE NOI ANM, arhivate automat, in limita lor:", ", ".join("%s (%d fisiere)" % (m, len(L)) for m, L in sorted(N.items())))
@@ -308,7 +309,7 @@ def colecteaza(ar, R, S, P=print, minute=170, ceas=time.monotonic):
             except ConnectionError: s = "neadus"
             c[s] += 1; gata &= s not in ("neadus", "nevalid")
     finally:
-        ar.noteaza(fel="pornire", cereri=R.cereri, erori=R.erori, octeti=st["octeti"], modele={k: dict(v) for k, v in st["modele"].items()}, motive=dict(st["motive"]))
+        ar.noteaza(fel="pornire", pe_server_pana_la=st["pe_server"], cereri=R.cereri, erori=R.erori, octeti=st["octeti"], modele={k: dict(v) for k, v in st["modele"].items()}, motive=dict(st["motive"]))
         for m, c in sorted(st["modele"].items()): P("%-18s %s" % (m, ", ".join("%s %d" % x for x in c.items()) or "nimic"))
     return st, gata
 
@@ -328,11 +329,11 @@ def raport(ar, S, zi=None, proba=20):
     L.append("Folosit: %.2f GB din bugetul de %.0f GB (%.1f %%; avertizari la 70, 85 si 95 %%); liber pe disc: %.1f GB, rezerva %.0f GB" % (ar.folosit / 1e9, ar.buget / 1e9, 100 * ar.folosit / ar.buget, shutil.disk_usage(ar.parinte()).free / 1e9, ar.liber / 1e9)); D = collections.Counter(m["la"][:10] for m in A); G = collections.Counter(); [G.update({m["la"][:10]: m["octeti"]}) for m in A]
     if len(D) >= 2: v = sorted(G)[1:]; r = sum(G[x] for x in v) / len(v); L.append("Consum mediu: %.2f GB pe zi; bugetul ajunge circa %.0f zile" % (r / 1e9, max(ar.buget - ar.folosit, 0) / r if r else 0))
     L += temporare(ar)
-    L += ["", "MODEL / RULARE: termene arhivate, lipsa pana la limita ceruta, intarzierea scrierii pe server"]; K = collections.defaultdict(list); [K[m["model"], m["rulare"]].append(m) for m in A if m["rulare"]]
+    L += ["", "MODEL / RULARE: termene arhivate din selectia ceruta, intarzierea scrierii pe server"]; K = collections.defaultdict(list); [K[m["model"], m["rulare"]].append(m) for m in A if m["rulare"]]
     for (mo, r), x in sorted(K.items(), key=lambda y: (y[0][0], y[0][1])):
         if r[:10] < (dt.date.fromisoformat(zi) - dt.timedelta(days=3)).isoformat(): continue
         H = sorted({m["termen_h"] for m in x}); q = S["modele"].get(mo); f = [h for h in range(int(min(q["pana_la"], max(H))) + 1) if h not in H] if q else []; i = [(dt.datetime.fromisoformat(m["scris_pe_server"].replace("Z", "+00:00")) - dt.datetime.fromisoformat(r.replace("Z", "+00:00"))).total_seconds() / 3600 for m in x if m["scris_pe_server"]]
-        L.append("  %-11s %s: %d termene, +%g ... +%g h; lipsesc %s; scris la +%.1f ... +%.1f h; verificat cu %s" % (mo, r[:13], len(H), H[0], H[-1], ", ".join(map(str, f[:12])) + (" ..." if len(f) > 12 else "") if f else "niciunul", min(i, default=0), max(i, default=0), "/".join(sorted({m["verificat_cu"] for m in x}))))
+        P_ = next((m["pe_server_pana_la"].get(mo) for m in reversed(ar.M) if m["fel"] == "pornire" and m.get("pe_server_pana_la")), None); L.append("  %-11s %s: %d termene, +%g ... +%g h%s; din selectie lipsesc %s; scris la +%.1f ... +%.1f h; verificat cu %s" % (mo, r[:13], len(H), H[0], H[-1], " (FILTRAT +0 ... +%d h, din +0 ... +%g h pe server)" % (q["pana_la"], P_) if q and P_ and P_ > q["pana_la"] else "", ", ".join(map(str, f[:12])) + (" ..." if len(f) > 12 else "") if f else "niciunul", min(i, default=0), max(i, default=0), "/".join(sorted({m["verificat_cu"] for m in x}))))
     E = sorted({m["model"] for m in A if m["model"] not in S["modele"]}); E and L.append("\nMODELE NOI, arhivate in limita a 400 MB pe zi fiecare: " + ", ".join(E) + ". Anunta-l pe Claude.")
     T = random.Random(zi).sample(A, min(proba, len(A))); b = [m for m in T if not os.path.isfile(ar.p(m["cale"])) or hashlib.sha256(open(ar.p(m["cale"]), "rb").read()).hexdigest() != m["sha256"]]; L += ["", "Proba de citire: %d fisiere alese la intamplare, %d bune%s" % (len(T), len(T) - len(b), "" if not b else "; STRICATE: " + ", ".join(m["cale"] for m in b))]
     return "\n".join(L) + "\n", not b
