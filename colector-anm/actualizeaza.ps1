@@ -1,6 +1,7 @@
 # Gaseste dosarul din care pornesc sarcinile programate si pune acolo programul nou. Nu atinge D:\Meteo_Arhiva si nu schimba sarcinile.
 $ErrorActionPreference = 'Stop'
 $aici = Split-Path -Parent $MyInvocation.MyCommand.Path
+function Amprenta($p) { $s = [Security.Cryptography.SHA256]::Create(); try { [BitConverter]::ToString($s.ComputeHash([IO.File]::ReadAllBytes($p))) } finally { $s.Dispose() } }
 $fis = 'colector_anm.py','colector_radar.py','masuri.py','copie.py','programeaza.py','surse.json','masoara_compresia.py','pregateste.cmd','PORNESTE_COLECTOR.cmd','PORNESTE_RADAR.cmd','PROGRAMEAZA.cmd','OPRESTE.cmd','VEZI_RAPORT.cmd','COPIE.cmd','CITESTE.txt'
 try {
   $dos = @()
@@ -17,9 +18,9 @@ try {
     foreach ($f in $fis) { $o = Join-Path $d $f; if (Test-Path $o) { Copy-Item $o $v } }
     foreach ($f in $fis) { Copy-Item (Join-Path $aici $f) (Join-Path $d "$f.nou") -Force }
     foreach ($f in $fis) { Move-Item (Join-Path $d "$f.nou") (Join-Path $d $f) -Force }
-    Write-Host "Varianta veche este pastrata in: $v"
+    Write-Host "Varianta veche este pastrata in: $v ($(@(Get-ChildItem -LiteralPath $v).Count) fisiere)"
   }
-  $rau = @($fis | Where-Object { (Get-FileHash (Join-Path $aici $_)).Hash -ne (Get-FileHash (Join-Path $d $_)).Hash })
+  $rau = @($fis | Where-Object { (Amprenta (Join-Path $aici $_)) -ne (Amprenta (Join-Path $d $_)) })
   if ($rau.Count) { Write-Host "Nu s-au copiat corect: $($rau -join ', '). Trimite o poza."; exit 5 }
   Write-Host "ACTUALIZAT: $($fis.Count) fisiere verificate. Datele si sarcinile programate au ramas neatinse. Urmeaza raportul."
 } catch { Write-Host "Actualizarea nu a reusit: $_. Trimite o poza."; exit 5 }

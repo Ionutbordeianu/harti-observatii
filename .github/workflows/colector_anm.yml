@@ -1,4 +1,4 @@
-name: Colectorul local ANM, proba lui ACTUALIZEAZA.cmd pe Windows, cercetare
+name: Colectorul local ANM, a doua probă a lui ACTUALIZEAZA.cmd pe Windows, cercetare
 on:
   push:
     branches: [nowcast-2027-research]
@@ -26,7 +26,7 @@ jobs:
           & 'D:\colector meu\PORNESTE_COLECTOR.cmd' --liber-gb 1 --buget-gb 5 --minute 1; $m='D:\Meteo_Arhiva\ANM_OpenData_2027\manifest.jsonl'; $h0=(Get-FileHash $m).Hash
           & 'C:\Descarcari noi\colector-anm\ACTUALIZEAZA.cmd'; "CA| actualizare, cod $LASTEXITCODE (trebuie 0)"
           "CA| manifest neatins: $((Get-FileHash $m).Hash -eq $h0); sarcina neschimbata: $((Get-ScheduledTask $n).Actions[0].Arguments -eq $a1)"
-          "CA| varianta veche pastrata: $((Get-ChildItem 'D:\colector meu\varianta_veche_*' -Recurse -File).Count) fisiere; mediu pastrat: $(Test-Path 'D:\colector meu\mediu\Scripts\python.exe')"
+          "CA| mediu pastrat: $(Test-Path 'D:\colector meu\mediu\Scripts\python.exe')"
           & 'D:\colector meu\mediu\Scripts\python.exe' 'D:\colector meu\masuri.py'
           & 'C:\Descarcari noi\colector-anm\ACTUALIZEAZA.cmd'; "CA| a doua oara, cod $LASTEXITCODE (trebuie 0)"
           [Environment]::SetEnvironmentVariable('COLECTOR_PROBA','1','User'); Start-ScheduledTask $n; Start-Sleep 120; Get-Content $m -Tail 1 | ForEach-Object { "CA| dupa sarcina programata: $_" }
