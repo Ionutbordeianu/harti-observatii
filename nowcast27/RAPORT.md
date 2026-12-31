@@ -673,7 +673,7 @@ România, masca comună, blocuri de 3 zile. Diagnostic de dezvoltare: ora public
 ### 21.3 CI-Guard Next, pasul N2
 
 - Norii la rezoluția nativă (CTTH, tip, fază, mască), din 10 în 10 minute, pentru cele 13 zile: 52915227448, în curs. Circa 1 MB pe scanare, fără mediere.
-- `nori.py`: întâi deplasarea, apoi legarea norului după poziția mutată. **Controlul cerut:** o scenă numai mutată, cu 78 km/h, dă creștere zero (mediană sub 0,5 K); aceeași scenă judecată pe loc pare să se răcească cu peste 8 K. O răcire de 8 K se regăsește în mișcare. Sunt scene făcute de noi: dovedesc metoda, nu vremea.
+- `nori.py`: întâi deplasarea, apoi legarea norului după poziția mutată. **Controlul cerut:** o scenă numai mutată, cu 78 km/h, dă creștere zero (mediană sub 0,5 K); judecată pe loc, aceeași scenă arată la un sfert din pixelii cu nor o răcire de peste 8 K, care nu există. O răcire de 8 K se regăsește în mișcare. Sunt scene făcute de noi: dovedesc metoda, nu vremea.
 - OCA (160 MB pe scanare) rămâne pentru câteva zile alese. Disponibilitatea celor 10 colecții în vara 2026: 52907901920, în curs.
 
 ### 21.4 Pagina și Chrome
