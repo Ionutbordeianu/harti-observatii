@@ -1,52 +1,92 @@
-"""Garda producției: python garda.py garda [LIMITA] | monitor ORE [IESIRE.json]. Numai citește, prin API-ul GitHub.
-   garda: primul pas al fiecărei lucrări de cercetare. Se oprește în câteva secunde, înainte de orice calcul, dacă rulează deja prea multe lucrări de cercetare în TOATE fluxurile la un loc sau dacă radarul de producție așteaptă o mașină. O lucrare oprită rămâne „amânată” și se reia de mână; nu stă la rând pe o mașină ocupată degeaba.
-   Așteptarea unei mașini = pornirea minus cel mai târziu dintre: crearea lucrării și sfârșitul lucrării cu același nume din rularea dinainte (producția nu rulează două odată, deci acea așteptare nu este vina nimănui)."""
-import collections, datetime as dt, json, os, subprocess, sys, time
+"""Garda producției, versiunea 2 (reauditul 9907b5a): python garda.py garda [LIMITA] | monitor ORE [IESIRE.json]. Numai citește, prin API-ul GitHub.
+   garda: primul pas al fiecărei lucrări de cercetare. Lucrările în lucru se așază după ora pornirii, apoi după număr; continuă numai primele LIMITA. La porniri simultane fiecare își află locul din aceeași listă, deci plafonul nu este depășit și nici nu se opresc toate. Locul se citește de două ori, la 20 s, fiindcă lista GitHub întârzie. Dacă radarul așteaptă o mașină, nu continuă niciuna. O lucrare oprită nu a calculat nimic și se reia de mână.
+   monitor: TOATE ramurile în afară de main și gh-pages; vârful real, din începuturi și sfârșituri, nu din eșantioane; lucrările anulate înainte de pornire, separat; drumul imaginii radar până pe site."""
+import collections, datetime as dt, json, os, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
-R = "repos/Ionutbordeianu/harti-observatii"; PROD = "Radar, drumuri"; UTC = dt.timezone.utc; S = lambda *a: print("GP|", *a, flush=True); LIMITA, PRAG = 12, 60
+R = "repos/Ionutbordeianu/harti-observatii"; PROD = "Radar, drumuri"; PUBLICE = ("main", "gh-pages"); UTC = dt.timezone.utc; S = lambda *a: print("GP|", *a, flush=True); LIMITA, PRAG = 12, 60; D0 = lambda **k: dt.timedelta(**k)
 T = lambda s: dt.datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
-def api(c):
+def api(c, brut=False):
     for i in range(4):
-        p = subprocess.run(["gh", "api", c], capture_output=True, text=True)
-        if not p.returncode: return json.loads(p.stdout)
+        p = subprocess.run(["gh", "api", c], capture_output=True)
+        if not p.returncode: return p.stdout.decode("utf8", "replace") if brut else json.loads(p.stdout)
         time.sleep(3 * (i + 1))
-    raise RuntimeError(p.stderr[:200])
-def rulari(q, pana=None):
+    raise RuntimeError(p.stderr.decode()[:200])
+def rulari(q):
     L = []
     for k in range(1, 11):
         x = api("%s/actions/runs?per_page=100&page=%d&%s" % (R, k, q))["workflow_runs"]; L += x
-        if len(x) < 100 or (pana and T(x[-1]["created_at"]) < pana): break
-    return L
+        if len(x) < 100: return L
+    raise RuntimeError("peste 1000 de rulări la o cerere: lista ar fi tăiată")
+def rulari_intre(a, b):
+    """toate rulările, de pe toate ramurile, create în [a, b), pe bucăți de 6 ore, ca lista să nu fie tăiată"""
+    L = {}; z = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")
+    while a < b: c = min(a + D0(hours=6), b); [L.__setitem__(r["id"], r) for r in rulari("created=%s..%s" % (z(a), z(c)))]; a = c
+    return list(L.values())
 def lucrari(r):
     L = []
     for k in range(1, 6):
-        x = api("%s/actions/runs/%d/jobs?per_page=100&page=%d" % (R, r["id"], k))["jobs"]; L += x
+        x = api("%s/actions/runs/%d/jobs?per_page=100&page=%d&filter=all" % (R, r["id"], k))["jobs"]; L += x
         if len(x) < 100: break
     return L
-def asteptari(P, acum):
-    """P = [(rularea, lucrările)] ale producției, în orice ordine → [(ora creării, numele, secundele de așteptare a unei mașini, a pornit?)]"""
-    G = collections.defaultdict(list); O = []
-    for r, L in P:
-        for j in L: G[j["name"]].append(j)
+pornita = lambda j: bool(j["steps"]) and j["status"] in ("in_progress", "completed")      # o lucrare anulată la rând nu are pași: nu a primit niciodată mașină
+def asteptari(L, acum):
+    """lucrările producției → (așteptările, suprapunerile). Producția nu rulează două cu același nume odată; rândul ei propriu nu este vina cercetării. Așteptarea unei mașini începe la cel mai târziu dintre crearea lucrării și sfârșitul TUTUROR celor cu același nume pornite înainte. soarta: „pornită”, „la rând”, „anulată înainte de pornire” (atunci timpul este o limită de jos)"""
+    G = collections.defaultdict(list); O, SU = [], []
+    for j in L: G[j["name"]].append(j)
     for n, L in G.items():
-        L = sorted(L, key=lambda j: j["created_at"]); ocupat = None
+        I = sorted(((T(j["started_at"]), T(j["completed_at"]) or acum) for j in L if pornita(j)), key=lambda x: x[0]); SU += [(n, b[0], a[1]) for a, b in zip(I, I[1:]) if b[0] < a[1] - D0(seconds=2)]
         for j in L:
-            a = max(x for x in (T(j["created_at"]), ocupat) if x); pornit = j["status"] in ("in_progress", "completed") and j["steps"]      # o lucrare anulată la rând nu are pași: nu a primit niciodată mașină
-            if pornit: O.append((T(j["created_at"]), n, max((T(j["started_at"]) - a).total_seconds(), 0.), True)); ocupat = T(j["completed_at"]) or acum
-            elif j["status"] == "queued": O.append((T(j["created_at"]), n, max((acum - a).total_seconds(), 0.), False))
-    return O
+            c = T(j["created_at"]); f, s = (T(j["started_at"]), "pornită") if pornita(j) else (acum, "la rând") if j["status"] in ("queued", "pending", "waiting") else (T(j["completed_at"]) or c, "anulată înainte de pornire")
+            ocupat = max((b for a, b in I if a < f), default=c); O.append((c, n, max((f - max(c, ocupat)).total_seconds(), 0.) if ocupat <= f else 0., s))
+    return O, SU
+def varf(I, a, b):
+    """cele mai multe intervale deodată în [a, b], exact, și clipa"""
+    E = sorted([(max(x, a), 1) for x, y in I if y > a and x < b] + [(y, -1) for x, y in I if a < y < b], key=lambda e: (e[0], e[1])); n = m = 0; t = None
+    for c, d in E:
+        n += d
+        if n > m: m, t = n, c
+    return m, t
+def locul(L, eu, limita):
+    """locul lucrării mele între cele în lucru și dacă poate continua. L = [(ora pornirii, număr)]"""
+    o = sorted(L); return (o.index(eu) + 1, len(o), o.index(eu) < limita) if eu in o else (len(o) + 1, len(o) + 1, len(o) < limita)
 def garda(limita=LIMITA):
-    acum = dt.datetime.now(UTC); C = [j for s in ("in_progress", "queued", "pending") for r in rulari("status=" + s) if r["head_branch"] != "main" and acum - T(r["created_at"]) < dt.timedelta(days=5) for j in lucrari(r) if j["status"] == "in_progress"]; C = list({j["id"]: j for j in C}.values()); P = [r for r in rulari("branch=main", acum - dt.timedelta(minutes=30)) if r["name"].startswith(PROD) and acum - T(r["created_at"]) < dt.timedelta(minutes=30)]; A = [x for x in asteptari([(r, lucrari(r)) for r in P], acum) if acum - x[0] < dt.timedelta(minutes=16)]; m = max((x[2] for x in A), default=0.)
-    S("cercetare în lucru, cu aceasta:", len(C), "din cel mult", limita, "| producția: așteptarea cea mai lungă în ultimele 16 minute %.0f s, prag %d s" % (m, PRAG)); ok = len(C) <= int(limita) and m <= PRAG
-    if not ok: S("AMÂNAT: producția are prioritate. Nimic nu s-a calculat.")
-    return ok
+    def citeste():
+        A = {r["id"]: r for s in ("in_progress", "queued", "pending") for r in rulari("status=" + s) if r["head_branch"] not in PUBLICE}
+        with ThreadPoolExecutor(6) as ex: J = [j for L in ex.map(lucrari, A.values()) for j in L if j["status"] == "in_progress"]
+        eu = next((j for j in J if str(j["run_id"]) == os.environ.get("GITHUB_RUN_ID") and j.get("runner_name") == os.environ.get("RUNNER_NAME")), None); return locul({(T(j["started_at"]), j["id"]) for j in J}, eu and (T(eu["started_at"]), eu["id"]), int(limita))
+    ok = True
+    for k in range(2):
+        if k: time.sleep(20)
+        l, n, da = citeste(); acum = dt.datetime.now(UTC); P = [r for r in rulari_intre(acum - D0(minutes=40), acum) if r["head_branch"] == "main" and r["name"].startswith(PROD)]; A, _ = asteptari([j for r in P for j in lucrari(r)], acum); m = max((x[2] for x in A if acum - x[0] < D0(minutes=20)), default=0.); S("locul %d din %d în lucru, plafon %d | radarul: cea mai lungă așteptare a unei mașini în ultimele 20 de minute %.0f s, prag %d s" % (l, n, limita, m, PRAG)); ok = ok and da and m <= PRAG
+        if not ok: S("AMÂNAT: producția are prioritate. Nimic nu s-a calculat."); return False
+    return True
+q_ = lambda v, p: sorted(v)[min(int(p * len(v)), len(v) - 1)] if v else None
+rez = lambda v: {"nr": len(v), "mediana": q_(v, .5), "p95": q_(v, .95), "maxim": max(v, default=None)}
+def imagine(j):
+    """(ora imaginii, ora trimiterii) din jurnalul unei lucrări radar care a publicat; altfel None"""
+    try: x = api("%s/actions/jobs/%d/logs" % (R, j["id"]), True)
+    except RuntimeError: return None
+    a = re.search(r"Observație radar.{0,60}?(\d\d)\.(\d\d)\.(\d{4}) (\d\d):(\d\d) UTC", x); b = re.search(r"(?m)^(\S+Z) .*publicat radar", x); return (dt.datetime(int(a[3]), int(a[2]), int(a[1]), int(a[4]), int(a[5]), tzinfo=UTC), T(b[1][:19] + "Z")) if a and b else None
 def monitor(ore, ies=None):
-    acum = dt.datetime.now(UTC); de = acum - dt.timedelta(hours=float(ore)); P = [r for r in rulari("branch=main", de - dt.timedelta(minutes=30)) if r["name"].startswith(PROD) and T(r["created_at"]) >= de - dt.timedelta(minutes=30)]; C = [r for r in rulari("branch=nowcast-2027-research", de - dt.timedelta(days=2))]; C += [r for r in rulari("status=in_progress") if r["head_branch"] not in ("main", "nowcast-2027-research")]; C = [r for r in {r["id"]: r for r in C}.values() if r["status"] != "completed" or T(r["updated_at"]) >= de]
-    with ThreadPoolExecutor(8) as ex: LP, LC = list(ex.map(lucrari, P)), list(ex.map(lucrari, C))
-    I = [(T(j["started_at"]), T(j["completed_at"]) or acum) for L in LC for j in L if j["steps"]]; cate = lambda t: sum(a <= t < b for a, b in I); A = [x for x in asteptari(list(zip(P, LP)), acum) if x[0] >= de]; q = lambda v, p: sorted(v)[min(int(p * len(v)), len(v) - 1)] if v else None; ok = sorted(T(r["updated_at"]) for r in P if r["conclusion"] == "success"); g = [(b - a).total_seconds() / 60 for a, b in zip(ok, ok[1:]) if b >= de]; st = collections.Counter(r["conclusion"] or r["status"] for r in P if T(r["created_at"]) >= de); cl = collections.defaultdict(list); [cl["0–8" if (n := cate(x[0])) <= 8 else "9–12" if n <= 12 else "peste 12"].append(x[2]) for x in A]
-    D = {"de": de.isoformat(), "pana": acum.isoformat(), "rulari": dict(st), "asteptare_s": {"lucrari": len(A), "mediana": q([x[2] for x in A], .5), "p95": q([x[2] for x in A], .95), "maxim": max((x[2] for x in A), default=None), "peste_60s": sum(x[2] > 60 for x in A)}, "dupa_cercetare": {k: {"lucrari": len(v), "mediana": q(v, .5), "p95": q(v, .95), "maxim": max(v), "peste_60s": sum(x > 60 for x in v)} for k, v in sorted(cl.items())}, "intre_reusite_min": {"mediana": q(g, .5), "p95": q(g, .95), "maxim": max(g, default=None), "peste_10": sum(x > 10 for x in g)}, "cercetare_maxim_simultan": max((cate(de + dt.timedelta(minutes=k)) for k in range(int(float(ore) * 60))), default=0), "cele_mai_lungi": [[x[0].isoformat()[11:19], x[1], round(x[2]), cate(x[0])] for x in sorted(A, key=lambda x: -x[2])[:8]]}
+    acum = dt.datetime.now(UTC); de = acum - D0(hours=float(ore)); TT = rulari_intre(de - D0(days=6), acum); P = [r for r in TT if r["head_branch"] == "main" and r["name"].startswith(PROD) and T(r["created_at"]) >= de - D0(minutes=40)]; C = [r for r in TT if r["head_branch"] not in PUBLICE and (r["status"] != "completed" or T(r["updated_at"]) >= de)]; W = [r for r in TT if r["head_branch"] == "gh-pages" and r["conclusion"] == "success" and T(r["created_at"]) >= de - D0(minutes=40)]
+    with ThreadPoolExecutor(8) as ex: LP = [j for L in ex.map(lucrari, P) for j in L]; LC = [(r, j) for r, L in zip(C, ex.map(lucrari, C)) for j in L]; IM = [x for x in ex.map(imagine, [j for j in LP if j["name"] == "radar" and j["conclusion"] == "success"]) if x]
+    I = [(T(j["started_at"]), T(j["completed_at"]) or acum) for r, j in LC if pornita(j)]; cate = lambda t: sum(a <= t < b for a, b in I); A, SU = asteptari(LP, acum); A = [x for x in A if x[0] >= de]; m, tm = varf(I, de, acum); cl = lambda n: "0–8" if n <= 8 else "9–12" if n <= 12 else "peste 12"; G = collections.defaultdict(list); [G[cl(cate(x[0]))].append(x) for x in A]
+    durata = sum(((min(b, acum) - max(a, de)).total_seconds() for a, b in peste(I, de, acum)), 0.) / 60; sit = sorted((T(w["created_at"]), T(w["updated_at"])) for w in W); viu = []
+    for im, tr in sorted(IM, key=lambda x: x[1]):
+        s = next((b for a, b in sit if a >= tr - D0(seconds=5)), None)      # prima punere pe site după trimitere; o punere anulată este urmată de alta, care o cuprinde
+        if s and tr >= de: viu.append((im, tr, s))
+    noi = []; [noi.append(x) for x in viu if not noi or x[0] > noi[-1][0]]; dif = lambda k: [round((x[k] - x[0]).total_seconds() / 60, 1) for x in noi]; gol = [(round((b[2] - a[2]).total_seconds() / 60, 1), a[2].isoformat()[5:16], b[2].isoformat()[11:16]) for a, b in zip(noi, noi[1:])]
+    D = {"de": de.isoformat(), "pana": acum.isoformat(), "rulari_productie": dict(collections.Counter(r["conclusion"] or r["status"] for r in P if T(r["created_at"]) >= de)), "ramuri_cercetare": dict(collections.Counter(r["head_branch"] for r, j in LC if pornita(j) and (T(j["completed_at"]) or acum) > de)), "cercetare_varf_exact": [m, tm and tm.isoformat()], "minute_peste_12": round(durata, 1), "asteptare_masina_s": {s: {**rez([x[2] for x in A if x[3] == s]), "peste_60": sum(x[2] > 60 for x in A if x[3] == s)} for s in ("pornită", "anulată înainte de pornire", "la rând")}, "dupa_cercetare": {k: {**rez([x[2] for x in v]), "peste_60": sum(x[2] > 60 for x in v), "anulate înainte de pornire": sum(x[3].startswith("anulată") for x in v)} for k, v in sorted(G.items())}, "suprapuneri_productie": [[n, str(a)[11:19], str(b)[11:19]] for n, a, b in SU][:10], "imagini": {"publicate_noi": len(noi), "de la ora imaginii la trimitere, min": rez(dif(1)), "de la ora imaginii la site, min": rez(dif(2)), "intre_doua_imagini_noi_pe_site_min": rez([g[0] for g in gol]), "goluri_peste_10_min": sum(g[0] > 10 for g in gol), "cele_mai_lungi_goluri": sorted(gol, reverse=True)[:6]}, "cele_mai_lungi_asteptari": [[str(x[0])[5:19], x[1], round(x[2]), x[3], cate(x[0])] for x in sorted(A, key=lambda x: -x[2])[:8]]}
     for k, v in D.items(): S(k, v)
     if ies: json.dump(D, open(ies, "w"), ensure_ascii=False, indent=1)
+def peste(I, a, b, lim=LIMITA):
+    """intervalele în care rulau mai mult de lim lucrări"""
+    E = sorted([(x, 1) for x, y in I] + [(y, -1) for x, y in I], key=lambda e: (e[0], e[1])); n = 0; s = None; O = []
+    for t, d in E:
+        n += d
+        if n > lim and s is None: s = t
+        elif n <= lim and s is not None: O.append((s, t)); s = None
+    return [(max(x, a), min(y, b)) for x, y in O if y > a and x < b]
 if __name__ == "__main__":
     if sys.argv[1] == "garda": sys.exit(0 if garda(*map(int, sys.argv[2:3])) else 78)
     monitor(*sys.argv[2:4])

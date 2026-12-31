@@ -88,3 +88,12 @@ Colecția `projects/global-precipitation-nowcast/assets/metnet_nowcast` nu este 
 - Pereche: numai emiterile unde există și MetNet, și portalul. Separat, **sistemul complet**: MetNet unde există, altfel portalul, pe toate emiterile planificate.
 - Grila nativă de 0,05° are la Galați 3,9 × 5,6 km. Radarul se aduce la ea prin mediere conservativă, pe același interval de timp ca prognoza. Trecerea la 2 km nu adaugă detaliu și nu se prezintă ca rezoluție.
 - Înregistrarea necomercială a proiectului nu înseamnă acces la colecție. Accesul se consideră obținut numai când prima imagine se citește.
+
+## NowcastNet și celelalte soluții internaționale, scris la 31.12.2026, 13:00, înaintea oricărei rulări
+
+- **NowcastNet:** ponderile MRMS publicate, 9 cadre la 10 minute, 1024×1024 la 1 km, 20 de pași de 10 minute, până la +200. Este primul model din lot al cărui orizont propriu cuprinde +120 și +180.
+- **Proba tehnică:** un caz, 27.08.2026, 16:00 UTC, cu două scenarii. Trece dacă ponderile se potrivesc fără lipsuri, ieșirea nu are NaN, este în mm/h și încape sub 5 minute pe emitere pe patru procesoare. Nu se citește ca scor.
+- **Dacă trece:** aceleași 13 zile, aceleași emiteri, măști, straturi, clase și praguri. Un scenariu cu sămânța 27 și, dacă timpul permite, media a patru. Fără reantrenare și fără prag reglat. Emiterea de la 06:00 nu are cadrele de la 04:40: se numără ca indisponibilă, nu se scoate.
+- Între pașii de 10 minute nu se interpolează: +15 și +45 nu au scor; la nașteri ține ultima imagine.
+- Criteriul: +120 și +180, POD +10 puncte, fără mai multe alarme false, în fiecare din cele trei domenii; inițierea separat; pluviometrele separat.
+- **Amestecul pe scări cu modele numerice (varianta belgiană, STEPS):** se deosebește de S-PROG, respins, prin adăugarea unui model numeric cu ponderi pe fiecare scară. Pe vara 2026 singurul model numeric arhivat cu ora publicării este ECMWF 0,25°; ALARO-4 ANM și IMGW nu au arhivă de vară. Deci nu se judecă acum pe vară cu ele; se pregătește pentru datele strânse din 2027.

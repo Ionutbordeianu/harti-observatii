@@ -31,9 +31,9 @@ def zi(f, dai, dviz, ies):
         for n, Z in AI.items():
             for s in ("membru", "medie", "pmm", "z0", "unic"):
                 c = "%s_%s" % (m, s)
-                if c in ctx.setdefault("chei " + n, set(Z.files)): Y = Z[c]; X["%s %s" % (n, s)] = (lambda Y: lambda j: np.where(MA, Y[j - 1] / 100., np.nan).astype(np.float32) if j <= len(Y) else None)(Y)
+                if c in ctx.setdefault("chei " + n, set(Z.files)): Y = Z[c]; X["%s %s" % (n, s)] = (lambda Y, i: lambda j: (np.where(MA, Y[i(j)] / 100., np.nan) if i(j) >= 0 else np.full(MA.shape, np.nan)).astype(np.float32) if i(j) < len(Y) else None)(Y, (lambda pas: lambda j: j * 5 // pas - 1)(META[n].get("pas", 5)))
         return X
-    TOT = ["persistenta", "pagina", "candidat"] + ["%s %s" % (n, s) for n in AI for s in ("membru", "medie", "pmm", "z0", "unic") if any(k.endswith("_" + s) for k in AI[n].files)]; PAS = {n: META[n]["pasi"] for n in AI}; maxp = lambda n: PAS.get(n.split(" ")[0], 36)
+    TOT = ["persistenta", "pagina", "candidat"] + ["%s %s" % (n, s) for n in AI for s in ("membru", "medie", "pmm", "z0", "unic") if any(k.endswith("_" + s) for k in AI[n].files)]; PAS = {n: META[n]["pasi"] for n in AI}; maxp = lambda n: PAS.get(n.split(" ")[0], 36); are = lambda n, L: L <= 5 * maxp(n) and L % META.get(n.split(" ")[0], {}).get("pas", 5) == 0      # un model la 10 minute nu are +15 și +45; între pași, la nașteri și cutii, ține ultima imagine
     def adevar(t): KM, de, cal = ctx["KM"], ctx["de"], ctx["cal"]; return np.where(cal(KM[t]), de(KM[t]), np.nan) if t in KM else None
     def scor(m, X):
         e = dt.datetime.strptime(m, "%Y%m%d%H%M").replace(tzinfo=UTC); gol = np.full(la.shape, np.nan)
@@ -44,7 +44,7 @@ def zi(f, dai, dviz, ies):
             o1 = adevar(K(e + dt.timedelta(minutes=L)))
             if o1 is None: nr["fără adevăr +%d" % L] += 1; continue
             o = d2(o1); j = L // 5; ok = {d: np.isfinite(o)[M].mean() >= .5 for d, M in D2.items()}
-            Y1 = {n: X[n](j) if n in X else gol for n in TOT if j <= maxp(n)}; Y2 = {n: M2.pop((m, j)) if n == "candidat" and (m, j) in M2 else d2(f1) for n, f1 in Y1.items()}; com = np.logical_and.reduce([np.isfinite(x) for x in Y2.values()]); PS = {"departe": com & ~LG, "langa": com & LG, "necomun": ~com}
+            Y1 = {n: X[n](j) if n in X else gol for n in TOT if are(n, L)}; Y2 = {n: M2.pop((m, j)) if n == "candidat" and (m, j) in M2 else d2(f1) for n, f1 in Y1.items()}; com = np.logical_and.reduce([np.isfinite(x) for x in Y2.values()]); PS = {"departe": com & ~LG, "langa": com & LG, "necomun": ~com}
             for n, f1 in Y1.items():
                 f2 = Y2[n]; cod = v.cod(f2)
                 if m in FIX and L in LS: HR["%s_%s_%d" % (m, n, L)] = cod
