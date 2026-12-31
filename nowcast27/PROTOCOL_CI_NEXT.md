@@ -65,3 +65,20 @@ Se măsoară prin adăugare și prin scoatere, pe aceleași emiteri, numai cu ru
 ## 7. Adevărul
 
 Radarul ANM prioritar; pluviometrele separat; OPERA numai diagnostic. Dezvoltarea: iulie–august 2026. Mai–iunie: o singură dată, cu varianta înghețată. Decide numai 2027.
+
+## Abateri și corecturi, după reauditul din 31.12.2026, ora 09:04
+
+Rezultatul din rularea 52912084575 rămâne cum a ieșit. Nimic nu se reglează din nou pe același lot.
+
+- **B47-18, abatere de la secțiunea 2.** Protocolul cere, pentru CIN și apa precipitabilă, valoarea la ora valabilității minus cea cu 3 ore înainte. Codul a folosit diferența dintre cele două termene ale modelului care cuprind valabilitatea (a → a+3 h). Cele două sunt egale numai când valabilitatea cade chiar pe a+3 h; altfel fereastra codului se întinde și după ora valabilității. Nu este informație din viitor (ambele termene vin din rularea deja publicată), dar nu este predictorul scris. Deci **N1 judecat = „N1, cu diferența pe intervalul modelului”**, nu N1 din protocol. O variantă corectată se numește **N1b**, își scrie protocolul înainte și nu se judecă pe aceste zile. Acum nu se rulează.
+- **B47-17.** Numărătorile de indisponibilitate a satelitului folosesc acum aceeași condiție cu care se alege detectorul, pe trei motive care se adună exact: scanarea lipsă, norii nemăsurați pe loc, norii nemăsurați la locul mutat.
+- **B47-19.** Diagnosticul cu prag ales după rezultat numără acum atâtea **alarme în total** (nimerite și false) câte nașteri sunt. Înainte limita numai alarmele false. Nu intră în niciun verdict.
+- **ECMWF.** Cele 310 înregistrări verificate cuprind **249 de inițializări distincte**; restul sunt aceleași rulări cerute de două zile vecine.
+
+### N2, regulile de stare și de identitate (înaintea oricărui scor N2; `nori.py`, `test_nori.py`)
+
+1. Patru stări separate: observație lipsă, produs invalid, cer senin măsurat, nor măsurat (norii subțiri, fragmentați sau fără temperatură au semnul lor, `ALTNOR`).
+2. Un nor este „nou” numai dacă locul lui de dinainte a fost măsurat în întregime și nu are niciun părinte. Dacă nu există deplasare măsurată în apropiere, „nou” se poate spune numai când cerul a fost senin, măsurat, pe toată distanța de căutare.
+3. Fiecare nor vechi se mută cu numele lui. Legătura cere cel puțin 2 pixeli și 10 % din norul mai mic.
+4. Răcirea, creșterea ariei și trecerea la gheață se scriu numai pentru „continuare”: un părinte, un urmaș, niciunul tăiat de margine sau de un gol. Divizarea și contopirea se numără, fără creștere atribuită.
+5. Tot ce nu se poate spune este „nemăsurat”, cu motivul.

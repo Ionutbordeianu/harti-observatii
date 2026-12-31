@@ -75,7 +75,11 @@ def tabel(dc, dp):
                 if P:
                     X.update(P[0])
                     if G: s = (L - 15) * 60; X.update(la_loc(G, la[w] - P[2] * s / 111e3, lo[w] - P[1] * s / (111e3 * np.cos(np.radians(la[w])))))
-                h = 2 * np.pi * (e.hour + (e.minute + L - 15) / 60 + 1.8) / 24; X["sin"], X["cos"] = np.full(n, np.sin(h)), np.full(n, np.cos(h)); [R[k].append(np.asarray(v, np.float32)) for k, v in X.items()]; R["zi"].append(np.full(n, (dt.date.fromisoformat(zi) - dt.date(2026, 7, 1)).days, np.int16)); R["L"].append(np.full(n, L, np.int16)); R["y"].append((y[w] == 1).astype(np.int8)); R["em"].append(np.full(n, a, np.int16)); R["model"].append(np.full(n, P is not None)); R["sat"].append(np.isfinite(X["sub0_fix"]) & (np.isfinite(X["sub0"]) if P else True)); R["rest"].append(g.random(n) < 1 / REST); [R["dom " + d].append(D[d][w]) for d in DOM]
+                SB = np.isfinite(X["sub0_fix"]) & (np.isfinite(X["sub0"]) if P else True); MO = {"scanarea lipsă": np.full(n, G is None), "norii nemăsurați pe loc": np.full(n, G is not None) & ~np.isfinite(X["sub0_fix"]), "norii nemăsurați la locul mutat": np.full(n, bool(G and P)) & np.isfinite(X["sub0_fix"]) & ~np.isfinite(X["sub0"])}; assert (sum(m.astype(int) for m in MO.values()) == ~SB).all()      # B47-17: aceeași condiție cu care se alege detectorul
+                for d in DOM:
+                    for t_, m in MO.items():
+                        for j, s_ in ((0, "negative"), (1, "nașteri")): nr[L, d]["satelit nefolosibil, %s: %s" % (t_, s_)] += int((m & D[d][w] & (y[w] == j)).sum())
+                h = 2 * np.pi * (e.hour + (e.minute + L - 15) / 60 + 1.8) / 24; X["sin"], X["cos"] = np.full(n, np.sin(h)), np.full(n, np.cos(h)); [R[k].append(np.asarray(v, np.float32)) for k, v in X.items()]; R["zi"].append(np.full(n, (dt.date.fromisoformat(zi) - dt.date(2026, 7, 1)).days, np.int16)); R["L"].append(np.full(n, L, np.int16)); R["y"].append((y[w] == 1).astype(np.int8)); R["em"].append(np.full(n, a, np.int16)); R["model"].append(np.full(n, P is not None)); R["sat"].append(SB); R["rest"].append(g.random(n) < 1 / REST); [R["dom " + d].append(D[d][w]) for d in DOM]
         S(zi, "%.0f s" % (time.time() - t0), "model" if M else "FĂRĂ MODEL", "satelit" if Z else "FĂRĂ SATELIT", "| rulări bune:", sum(x["complet"] and bool(x["publicat"]) for x in M.MF.values()) if M else 0)
     return {k: np.concatenate(v) for k, v in R.items()}, nr, zile
 
@@ -102,8 +106,9 @@ def judeca(nume, y, P, PG, z, w, g):
     if not k: return
     B = np.unique(blocuri(z[w]), return_inverse=True)[1]; nb = B.max() + 1; tr = g.integers(0, nb, (2000, nb)); su = lambda x: np.bincount(B, x, nb)[tr].sum(1); b0 = (P["CI-0"][w] - o) ** 2; O = su(o.astype(float)); ic = lambda x: "[%.4f, %.4f]" % tuple(np.nanpercentile(x, [2.5, 97.5])); ref = {}
     for n in P:
-        p = P[n][w]; a = p >= PG[n][w]; q = (p - o) ** 2; ref[n] = q; od = np.argsort(-p, kind="stable"); fa = np.cumsum(~o[od]); r = int(o[od][:np.searchsorted(fa, k, "right")].sum()); bs = 1 - su(q) / su(b0)
-        S("     %-22s H %d M %d FA %d TN %d POD %.3f %s | Brier față de CI-0 %+.5f %s | precizie–detectare %.5f, frecvența %.5f | media p %.5f | ORACOL, diagnostic: H %d la FA = %d" % (n, (a & o).sum(), (~a & o).sum(), (a & ~o).sum(), (~a & ~o).sum(), (a & o).sum() / k, ic(su((a & o).astype(float)) / np.maximum(O, 1e-9)), 1 - q.sum() / b0.sum(), ic(bs), AP(o, p), o.mean(), p.mean(), r, k))
+        p = P[n][w]; a = p >= PG[n][w]; q = (p - o) ** 2; ref[n] = q; od = np.argsort(-p, kind="stable"); r = int(o[od][:k].sum())                                     # B47-19: atâtea ALARME câte nașteri, nu atâtea alarme false
+        bs = 1 - su(q) / su(b0)
+        S("     %-22s H %d M %d FA %d TN %d POD %.3f %s | Brier față de CI-0 %+.5f %s | precizie–detectare %.5f, frecvența %.5f | media p %.5f | ORACOL, diagnostic: H %d din %d alarme în total" % (n, (a & o).sum(), (~a & o).sum(), (a & ~o).sum(), (~a & ~o).sum(), (a & o).sum() / k, ic(su((a & o).astype(float)) / np.maximum(O, 1e-9)), 1 - q.sum() / b0.sum(), ic(bs), AP(o, p), o.mean(), p.mean(), r, k))
     if "N1" in ref: S("     N1 față de CI-3, Brier: %+.5f %s" % (1 - ref["N1"].sum() / ref["CI-3"].sum(), ic(1 - su(ref["N1"]) / su(ref["CI-3"]))))
 
 

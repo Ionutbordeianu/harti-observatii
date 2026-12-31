@@ -1,4 +1,4 @@
-name: 'NOWCAST 2027, CI-Guard, prima probă a detectorului, secțiunea 11 și pasul N1, diagnostic (doar citește)'
+name: 'NOWCAST 2027, CI-Guard, prima probă a detectorului, secțiunea 11 și pasul N1, diagnostic, aceleași modele, numărători corectate B47-17 și B47-19 (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
