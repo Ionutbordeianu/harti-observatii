@@ -48,3 +48,25 @@ Rețelele nu au cod pentru „nemăsurat”; golul intră ca 0. Efectul se măso
 - **Proba golului**: pe cadre cu acoperire plină se șterge un disc cunoscut și se compară cu prognoza din cadrele întregi.
 
 Proba golului pentru IRENE (52927310589, 9 cazuri): în discul șters, la +60 și ≥ 0,5 mm/h, POD scade de la 0,524 la 0,017, iar alarmele false de la 4.609 la 27. Un gol nemarcat ar arăta deci ca o reducere de 99 % a alarmelor false. De aceea, **înaintea scorurilor pe 13 zile**: unde ultima imagine nu are măsurătoare, modelul AI se socotește **fără prognoză** (strat „necomun”), nu „fără ploaie”.
+
+## IRENE dincolo de +60 și Global MetNet, scris la 31.12.2026, 11:50, înaintea oricărui scor pe 13 zile
+
+### IRENE-180 (`irene36`): prelungire în afara antrenării
+
+- Aceleași ponderi, aceiași 10 membri, aceeași sămânță, 36 de pași în loc de 12. Rețeaua a fost învățată până la +60; +90 … +180 este **extrapolare** și se scrie așa peste tot.
+- Se judecă media și PMM (membrul singur nu se păstrează, din cauza memoriei). Două variante, nu una aleasă după rezultat.
+- Lotul, emiterile, măștile, straturile și pragurile rămân cele de mai sus. Criteriul: la +120 și +180, POD cu cel puțin 10 puncte peste metoda portalului, fără mai multe alarme false, separat în Galați 60 km, Galați 100 km și România, pe „toate” și pe „comun”.
+- Nicio reglare: nici prag, nici corecție de cantitate. Dacă nu trece, rămâne NEADMIS în forma aceasta.
+- Dacă trece pe aceste zile, tot nu se admite: sunt zile de calibrare. Urmează validarea prospectivă.
+
+### Global MetNet
+
+Colecția `projects/global-precipitation-nowcast/assets/metnet_nowcast` nu este încă accesibilă contului proprietarului. Regulile, dinainte:
+
+- Întâi se citesc numai descrierile: benzi, unități, ora inițializării, termene, praguri de probabilitate. Nicio unitate nu se presupune.
+- **Ora emiterii.** Articolul modelului dă circa o oră întârziere a mozaicului de satelit. Până la o oră de publicare dovedită, o inițializare se folosește numai la emiterile de la cel puțin 60 de minute după ea. Prognoza la +120 folosește deci termenul de cel puțin +180 al modelului.
+- Arhiva refăcută este din 3 în 3 ore. Se judecă numai emiterile cu inițializarea la cel mult 90 de minute în urmă; restul se numără ca indisponibile. Portalul se judecă pe **aceleași** emiteri.
+- 5 km față de 2 km: adevărul se mediază pe 0,05° și scorurile se dau pe aceeași grilă pentru toate produsele; separat, la 2 km, ca să se vadă pierderea.
+- Pragurile de probabilitate sunt cele publicate de Google, nu reglate pe lotul nostru.
+- Prognozele refăcute pot folosi intrări care în timp real nu ar fi ajuns la timp. Scorul lor este un **maxim posibil**, nu performanța operațională.
+- Înregistrarea este personală și necomercială: datele rămân în testele izolate, nu intră în portal și nu se folosesc la serviciu.
