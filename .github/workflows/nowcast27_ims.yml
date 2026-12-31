@@ -1,4 +1,4 @@
-name: 'IMS, ce deschide cheia proprietarului, proba 2 (doar citește)'
+name: 'IMS, pagina publică a produselor de model, proba 3 (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
@@ -12,4 +12,3 @@ jobs:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - run: python3 -u nowcast27/ims_proba.py
-        env: {IMS_KEY: "${{ secrets.IMS_KEY }}", IMS_SECRET: "${{ secrets.IMS_SECRET }}", IMS_API_KEY: "${{ secrets.IMS_API_KEY }}", IMS_TOKEN: "${{ secrets.IMS_TOKEN }}", IMS_API_TOKEN: "${{ secrets.IMS_API_TOKEN }}", ICON_IL_KEY: "${{ secrets.ICON_IL_KEY }}", ICON_IL: "${{ secrets.ICON_IL }}"}
