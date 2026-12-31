@@ -52,12 +52,17 @@ def locul(L, eu, limita):
 def garda(limita=LIMITA):
     def citeste():
         A = {r["id"]: r for s in ("in_progress", "queued", "pending") for r in rulari("status=" + s) if r["head_branch"] not in PUBLICE}
+        mea = os.environ.get("GITHUB_RUN_ID"); A.setdefault(mea and int(mea), {"id": mea and int(mea)}); A.pop(None, None)      # rularea mea se citește direct: lista generală o arată cu întârziere
         with ThreadPoolExecutor(6) as ex: J = [j for L in ex.map(lucrari, A.values()) for j in L if j["status"] == "in_progress"]
-        eu = next((j for j in J if str(j["run_id"]) == os.environ.get("GITHUB_RUN_ID") and j.get("runner_name") == os.environ.get("RUNNER_NAME")), None); return locul({(T(j["started_at"]), j["id"]) for j in J}, eu and (T(eu["started_at"]), eu["id"]), int(limita))
+        ale = [j for j in J if str(j["run_id"]) == mea]; eu = next((j for j in ale if j.get("runner_name") == os.environ.get("RUNNER_NAME")), ale[0] if len(ale) == 1 else None); return locul({(T(j["started_at"]), j["id"]) for j in J}, eu and (T(eu["started_at"]), eu["id"]), int(limita))
     ok = True
     for k in range(2):
         if k: time.sleep(20)
-        l, n, da = citeste(); acum = dt.datetime.now(UTC); P = [r for r in rulari_intre(acum - D0(minutes=40), acum) if r["head_branch"] == "main" and r["name"].startswith(PROD)]; A, _ = asteptari([j for r in P for j in lucrari(r)], acum); m = max((x[2] for x in A if acum - x[0] < D0(minutes=20)), default=0.); S("locul %d din %d în lucru, plafon %d | radarul: cea mai lungă așteptare a unei mașini în ultimele 20 de minute %.0f s, prag %d s" % (l, n, limita, m, PRAG)); ok = ok and da and m <= PRAG
+        for _ in range(7):
+            l, n, da = citeste()
+            if l: break
+            time.sleep(12)                                  # încă nu mă văd în listă; după 7 încercări rămâne „nu”
+        acum = dt.datetime.now(UTC); P = [r for r in rulari_intre(acum - D0(minutes=40), acum) if r["head_branch"] == "main" and r["name"].startswith(PROD)]; A, _ = asteptari([j for r in P for j in lucrari(r)], acum); m = max((x[2] for x in A if acum - x[0] < D0(minutes=20)), default=0.); S("locul %d din %d în lucru, plafon %d | radarul: cea mai lungă așteptare a unei mașini în ultimele 20 de minute %.0f s, prag %d s" % (l, n, limita, m, PRAG)); ok = ok and da and m <= PRAG
         if not ok: S("AMÂNAT: producția are prioritate. Nimic nu s-a calculat."); return False
     return True
 q_ = lambda v, p: sorted(v)[min(int(p * len(v)), len(v) - 1)] if v else None

@@ -1,4 +1,4 @@
-name: 'NOWCAST 2027, probe minimale pe rând: NowcastNet, validarea intrărilor, STEPS cu ICON-EU, EF4INCA, codul MW-Nowcast (doar citește)'
+name: 'NOWCAST 2027, probe minimale pe rând: NowcastNet, validarea intrărilor, STEPS cu ICON-EU, EF4INCA, codul MW-Nowcast, a doua pornire (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
