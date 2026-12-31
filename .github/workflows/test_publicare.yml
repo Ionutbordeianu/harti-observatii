@@ -16,5 +16,7 @@ jobs:
         env: {GH_TOKEN: jeton-fals-fara-drepturi}
         run: |
           echo "ramura: $GITHUB_REF"
-          for m in radar drumuri produse; do if python3 cloud_obs.py $m > /tmp/o 2>&1; then echo "A PORNIT: $m"; exit 1; fi; tail -1 /tmp/o; test ! -e github.txt; done
-          if MODEL=page python3 -c "import imgw; imgw.commit_pages([], 'x')" > /tmp/o 2>&1; then exit 1; fi; tail -1 /tmp/o
+          opreste() { if "$@" > /tmp/o 2>&1; then echo "A PORNIT: $*"; exit 1; fi; grep "Publicare oprită: ramura $GITHUB_REF" /tmp/o || { tail -5 /tmp/o; echo "s-a oprit din alt motiv: $*"; exit 1; }; }
+          for m in radar drumuri produse; do opreste python3 cloud_obs.py $m; test ! -e github.txt; done
+          pip install -q numpy==2.3.5 eccodes==2.50.1
+          MODEL=page opreste python3 -c "import imgw; imgw.commit_pages([], 'x')"
