@@ -12,7 +12,7 @@ class Neclar(Exception): pass
 
 def text(a, k): v = a.get(k); v = v[0] if isinstance(v, np.ndarray) and v.size == 1 else v; return v.decode() if isinstance(v, bytes) else "" if v is None else str(v)
 def inventar(f):
-    import h5py; L = []; f.visititems(lambda n, o: isinstance(o, h5py.Dataset) and L.append((n, o.shape, str(o.dtype), text(o.attrs, "long_name") or text(o.attrs, "standard_name"), text(o.attrs, "units")))); return L
+    import h5py; L = []; f.visititems(lambda n, o: (isinstance(o, h5py.Dataset) and L.append((n, o.shape, str(o.dtype), text(o.attrs, "long_name") or text(o.attrs, "standard_name"), text(o.attrs, "units"))) or None); return L
 def descopera(f, harta=None):
     """{rol: numele variabilei}. O hartă dată de om are prioritate, dar variabila trebuie să existe"""
     L = inventar(f); r, neclar = dict(harta or {}), {}
@@ -45,7 +45,7 @@ def citeste(b, harta=None, raza=RAZA):
         if not m.any(): return {"n": 0, "harta": r, "neclare": neclar}
         i, j = np.where(m); q = np.s_[i.min():i.max() + 1, j.min():j.max() + 1]; w = m[q]; O = {"n": int(m.sum()), "harta": r, "neclare": neclar, "lat": la[q][w], "lon": lo[q][w]}
         for k in ("T", "q"):
-            sh = f[r[k]].shape; ax = [x for x in range(3) if sh[x] not in la.shape or sh.count(sh[x]) > 2]; niv = [x for x in range(3) if tuple(np.delete(sh, x)) == la.shape]
+            sh = f[r[k]].shape; niv = [x for x in range(3) if tuple(np.delete(sh, x)) == la.shape]
             if len(niv) != 1: raise Neclar("%s: axa nivelurilor nu se poate recunoaște, forma %s față de %s" % (k, sh, la.shape))
             s = [slice(None)] * 3; rest = [x for x in range(3) if x != niv[0]]; s[rest[0]], s[rest[1]] = q; O[k] = np.moveaxis(camp(f, r[k], tuple(s)), niv[0], 0)[:, w].astype(np.float32)
         P = camp(f, r["p"]); O["p"] = P.astype(np.float32) if P.ndim == 1 else None
