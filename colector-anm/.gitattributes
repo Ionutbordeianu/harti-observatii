@@ -1,0 +1,4 @@
+*.cmd text eol=crlf
+CITESTE.txt text eol=crlf
+*.py text eol=lf
+*.json text eol=lf

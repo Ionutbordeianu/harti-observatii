@@ -1,0 +1,33 @@
+name: Colectorul local ANM, a doua probă a lui ACTUALIZEAZA.cmd pe Windows, cercetare
+on:
+  push:
+    branches: [colector-d]
+    paths: [.github/workflows/colector_anm.yml]
+permissions: {contents: read}
+concurrency: {group: colector-anm, cancel-in-progress: false}
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env: {COLECTOR_FARA_PAUZA: '1', PYTHONIOENCODING: utf-8, PYTHONUTF8: '1'}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - name: ACTUALIZEAZA.cmd peste varianta b2a04ce, dosar cu spațiu în nume, dezarhivat în altă parte
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'; $PSNativeCommandUseErrorActionPreference=$false
+          git archive --format=zip -o C:\nou.zip HEAD colector-anm; Expand-Archive C:\nou.zip 'C:\Descarcari noi'; $env:COLECTOR_PROBA='1'
+          & 'C:\Descarcari noi\colector-anm\ACTUALIZEAZA.cmd'; "CA| fara instalare, cod $LASTEXITCODE (trebuie 2)"
+          git archive --format=zip -o C:\vechi.zip b2a04ce colector-anm; Expand-Archive C:\vechi.zip C:\t; Move-Item C:\t\colector-anm 'D:\colector meu'
+          & 'D:\colector meu\PROGRAMEAZA.cmd' --liber-gb 1 --buget-gb 5 --minute 1; $n='Colector ANM Open Data'; $a1=(Get-ScheduledTask $n).Actions[0].Arguments
+          & 'D:\colector meu\PORNESTE_COLECTOR.cmd' --liber-gb 1 --buget-gb 5 --minute 1; $m='D:\Meteo_Arhiva\ANM_OpenData_2027\manifest.jsonl'; $h0=(Get-FileHash $m).Hash
+          & 'C:\Descarcari noi\colector-anm\ACTUALIZEAZA.cmd'; "CA| actualizare, cod $LASTEXITCODE (trebuie 0)"
+          "CA| manifest neatins: $((Get-FileHash $m).Hash -eq $h0); sarcina neschimbata: $((Get-ScheduledTask $n).Actions[0].Arguments -eq $a1)"
+          "CA| mediu pastrat: $(Test-Path 'D:\colector meu\mediu\Scripts\python.exe')"
+          & 'D:\colector meu\mediu\Scripts\python.exe' 'D:\colector meu\masuri.py'
+          & 'C:\Descarcari noi\colector-anm\ACTUALIZEAZA.cmd'; "CA| a doua oara, cod $LASTEXITCODE (trebuie 0)"
+          [Environment]::SetEnvironmentVariable('COLECTOR_PROBA','1','User'); Start-ScheduledTask $n; Start-Sleep 120; Get-Content $m -Tail 1 | ForEach-Object { "CA| dupa sarcina programata: $_" }
+          exit 0
