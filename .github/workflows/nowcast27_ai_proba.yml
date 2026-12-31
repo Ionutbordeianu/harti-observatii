@@ -1,0 +1,33 @@
+name: 'NOWCAST 2027, modele preantrenate, IRENE și DGMR, prima probă pe radar românesc (doar citește)'
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_ai_proba.yml]
+permissions: {contents: read, actions: read}
+env: {GH_TOKEN: "${{ github.token }}"}
+jobs:
+  irene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: |
+          gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_2026-07-22 -D d
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu; pip install -q numpy einops pytorch-lightning huggingface_hub fiddle etils importlib-resources xarray pandas zarr pysteps matplotlib tensorboard
+          git clone -q https://github.com/DSIP-FBK/ConvGRU-Ensemble irene && git -C irene checkout -q a27c5e8
+      - run: PYTHONPATH=irene python -u -W ignore nowcast27/ai/proba.py irene d/r_B_2026-07-22.npz
+        env: {GH_TOKEN: ''}
+  dgmr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_2026-07-22 -D d; pip install -q tensorflow-cpu numpy
+      - run: python -u -W ignore nowcast27/ai/proba.py dgmr d/r_B_2026-07-22.npz
+        env: {GH_TOKEN: ''}

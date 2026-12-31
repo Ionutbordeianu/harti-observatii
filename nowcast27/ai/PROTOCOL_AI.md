@@ -1,0 +1,30 @@
+# Modele internaționale preantrenate. Protocol, înaintea oricărui scor
+
+31.12.2026, după mandatul proprietarului de la 09:00. Nu schimbă nicio regulă și niciun rezultat din `PROTOCOL.md`. Nimic de aici nu admite un algoritm; cele 13 zile de vară sunt numai comparație exploratorie.
+
+## Modelele, așa cum au fost publicate, fără reantrenare
+
+|Model|Antrenat pe|Intrare|Ieșire|Termen maxim din proiectare|Licența|
+|---|---|---|---|---|---|
+|IRENE (FBK, IT4LIA)|radar Italia, 1 km, 5 min|6 câmpuri, mm/h; intern dBZ cu Z = 200 R^1,6, tăiat la 0–60 dBZ|ansamblu, 12 pași|**+60 min**|BSD-2|
+|DGMR (DeepMind, implementarea Météo-France)|radar Marea Britanie, 1 km, 5 min|4 câmpuri, mm/h|18 pași|**+90 min**|codul Apache-2.0, ponderile CC BY 4.0|
+
+Peste termenul din proiectare, IRENE poate fi continuat (+90 … +180); rezultatul se dă separat, cu eticheta „în afara antrenării”.
+
+## Intrările radar românești
+
+Compozitul B, mm/h, 590 × 877 pixeli de circa 1 km (grilă regulată în latitudine și longitudine; pixelul are 1,00 km pe nord–sud și 0,97–1,03 km pe est–vest). Aceleași cadre ca în banc, din 5 în 5 minute. Lipsă într-un cadru de intrare: emiterea este „fără prognoză”, nu zero. Pixelii nemăsurați intră în rețea ca 0, fiindcă altceva rețelele nu primesc, iar ieșirea se păstrează numai în acoperirea radarului. Nicio transformare a intensităților pentru a semăna cu radarul de antrenare: distribuțiile se compară și se raportează.
+
+## Ce se judecă, fixat acum
+
+- IRENE, 10 membri, sămânța 27: **primul membru**; **media**; **media cu distribuția membrilor** (PMM). Probabilitatea = fracția membrilor.
+- DGMR: **z = 0**, cum îl rulează Météo-France; dacă încape în timp, 6 membri cu sămânța 27, pentru probabilitate.
+- Referințe, pe aceleași emiteri: metoda paginii 0–3 h; candidatul înghețat; persistența.
+- Aceleași 42 de emiteri pe zi, 13 zile; pixeli de 2 km; praguri 0,5, 2, 5 mm/h; Galați 60 km, Galați 100 km, România.
+- Termene: +15, +30, +45, +60, +90, +120, +150, +180, numai unde modelul permite.
+- POD, alarme false în număr absolut, FAR, CSI, FSS la 1–41 km, cantitatea, percentila 99, celulele la 1 km cu potrivirea globală, nașterile fără ecou, fiabilitatea și scorul Brier. Pluviometrele: separat, pe cumulul orar, unde există o oră întreagă de prognoză.
+- Un pixel fără prognoză este ratat, nu uscat. Emiterile fără prognoză rămân.
+- Intervale: trageri pe zile.
+- Controlul comparației: metoda paginii și candidatul trebuie să dea aceleași tabele ca runda 5.
+
+Pragul de acceptare rămâne neschimbat: POD +10 puncte la +120 și +180, fără mai multe alarme false, separat pe domenii. IRENE și DGMR nu ajung la +120 din proiectare, deci **nu îl pot îndeplini singure**; pot fi cel mult o componentă pentru 0–90 de minute.
