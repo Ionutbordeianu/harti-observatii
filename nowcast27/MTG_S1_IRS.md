@@ -7,6 +7,7 @@
 |Afirmație|Stare|
 |---|---|
 |IRS nivel 1 este în catalog: 0737 (300 de componente principale) și 0741 (spectre)|dovedit, din catalog, 31.12.2026|
+|nivelul 1 apare în catalog la 3,2 min (0737) și 6,4 min (0741), median; 96 de produse pe zi; 535 MB și 4,6 GB pe produs|măsurat pe 24 h, 52914938232. Latența nivelului 2 nu se poate deduce de aici|
 |IRS nivel 2 (IRS-2-SVP) **nu** este încă în catalog|dovedit: 203 colecții, căutate după titlu|
 |LAC4 acoperă Europa la 30 de minute; formatul nivelului 2 este netCDF-4|din documentele EUMETSAT|
 |SVP conține profile de temperatură și vapori, parametri de nori, coloane totale și indici de instabilitate|din specificația EUMETSAT (rezumatul din căutare; documentul întreg nu s-a putut deschide de aici)|
