@@ -1,0 +1,24 @@
+name: 'NOWCAST 2027, IRENE, ponderile publicate, pe cele 13 zile, până la +60 min (doar citește)'
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_ai_irene.yml]
+permissions: {contents: read, actions: read}
+jobs:
+  irene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy: {fail-fast: false, max-parallel: 6, matrix: {z: ['2026-07-22', '2026-07-19', '2026-08-27', '2026-08-06', '2026-07-03', '2026-07-01', '2026-07-09', '2026-07-12', '2026-07-27', '2026-08-04', '2026-08-20', '2026-08-22', '2026-08-25']}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: |
+          gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_${{ matrix.z }} -D d
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu; pip install -q numpy einops pytorch-lightning huggingface_hub fiddle etils importlib-resources xarray pandas zarr pysteps matplotlib tensorboard
+          git clone -q https://github.com/DSIP-FBK/ConvGRU-Ensemble irene && git -C irene checkout -q a27c5e8
+        env: {GH_TOKEN: "${{ github.token }}"}
+      - run: PYTHONPATH=irene python -u -W ignore nowcast27/ai/irene.py d/r_B_${{ matrix.z }}.npz ies 12
+      - uses: actions/upload-artifact@v4
+        with: {name: "irene_${{ matrix.z }}", path: ies, retention-days: 90}
