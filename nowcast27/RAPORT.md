@@ -674,7 +674,17 @@ România, masca comună, blocuri de 3 zile. Diagnostic de dezvoltare: ora public
 
 - Norii la rezoluția nativă (CTTH, tip, fază, mască), din 10 în 10 minute, pentru cele 13 zile: 52915227448, în curs. Circa 1 MB pe scanare, fără mediere.
 - `nori.py`: întâi deplasarea, apoi legarea norului după poziția mutată. **Controlul cerut:** o scenă numai mutată, cu 78 km/h, dă creștere zero (mediană sub 0,5 K); judecată pe loc, aceeași scenă arată la un sfert din pixelii cu nor o răcire de peste 8 K, care nu există. O răcire de 8 K se regăsește în mișcare. Sunt scene făcute de noi: dovedesc metoda, nu vremea.
-- OCA (160 MB pe scanare) rămâne pentru câteva zile alese. Disponibilitatea celor 10 colecții în vara 2026: 52907901920, în curs.
+- OCA (160 MB pe scanare) rămâne pentru câteva zile alese. 
+- **Recuperarea datelor din iunie–august 2026 (52907901920):**
+
+|Colecția|Zile fără nimic|Zile incomplete|Probă de descărcare|
+|---|---|---|---|
+|0662, 0665 (FCI L1c)|0 din 92|24.06, 12.08|fâșiile se descarcă separat; **încă nu se deschid** cu biblioteca folosită|
+|0678, 0680, 0681, 0683, 0684|0 din 92|24.06, 12.08|bună, 4–167 MB pe scanare|
+|0691 (fulgere)|0 din 92|19.07, 12.08|bună|
+|1121, 1122 (TCWV)|1–15 iunie lipsesc din catalog|16.06, 5–6.07 și altele|bună, 461 și 331 MB|
+
+Catalogul spune ce există acum, nu cât se păstrează.
 
 ### 21.4 Pagina și Chrome
 
