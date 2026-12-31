@@ -27,11 +27,11 @@ def zi(f, dai, dviz, ies):
                     return mem[j]
                 X["candidat"] = pro
         for n, Z in AI.items():
-            for s in ("membru", "medie", "pmm", "z0"):
+            for s in ("membru", "medie", "pmm", "z0", "unic"):
                 c = "%s_%s" % (m, s)
                 if c in ctx.setdefault("chei " + n, set(Z.files)): Y = Z[c]; X["%s %s" % (n, s)] = (lambda Y: lambda j: np.where(IN, Y[j - 1] / 100., np.nan).astype(np.float32) if j <= len(Y) else None)(Y)
         return X
-    TOT = ["persistenta", "pagina", "candidat"] + ["%s %s" % (n, s) for n in AI for s in ("membru", "medie", "pmm", "z0") if any(k.endswith("_" + s) for k in AI[n].files)]; PAS = {n: META[n]["pasi"] for n in AI}; maxp = lambda n: PAS.get(n.split(" ")[0], 36)
+    TOT = ["persistenta", "pagina", "candidat"] + ["%s %s" % (n, s) for n in AI for s in ("membru", "medie", "pmm", "z0", "unic") if any(k.endswith("_" + s) for k in AI[n].files)]; PAS = {n: META[n]["pasi"] for n in AI}; maxp = lambda n: PAS.get(n.split(" ")[0], 36)
     def adevar(t): KM, de, cal = ctx["KM"], ctx["de"], ctx["cal"]; return np.where(cal(KM[t]), de(KM[t]), np.nan) if t in KM else None
     def scor(m, X):
         e = dt.datetime.strptime(m, "%Y%m%d%H%M").replace(tzinfo=UTC); gol = np.full(la.shape, np.nan)

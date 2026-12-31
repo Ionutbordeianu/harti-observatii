@@ -35,3 +35,4 @@ Pragul de acceptare rămâne neschimbat: POD +10 puncte la +120 și +180, fără
 - Instantaneul 256×256 merge (1,4 s, 3 GB), dar ar cere lipirea bucăților; nu se folosește la scoruri.
 - IRENE: 1 membru, media, PMM și probabilitatea din 10 membri.
 - Referința „persistență” = ultima imagine, nemișcată.
+- **RainNet v1.0** (DWD RY, 1 km, 5 minute, MIT pentru cod, ponderile pe Zenodo 3630429) se adaugă ca al treilea model AI, determinist, până la +60 min, cu preprelucrarea autorului. Aceleași scoruri, același lot.
