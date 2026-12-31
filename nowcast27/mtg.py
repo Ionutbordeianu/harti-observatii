@@ -17,7 +17,7 @@ def token(nou=False):
             try: _O.append(OAuth2Token().set_credentials(Creds(os.environ["EUMDAC_USER"], os.environ["EUMDAC_PW"])))
             except KeyError: raise SystemExit("API 2 cere EUMDAC_USER și EUMDAC_PW") from None
         try: return _O[0].manager.update_token(force_refresh=nou).access_token
-        except Exception as e: raise SystemExit("autentificare OAuth2 refuzată: %s" % type(e).__name__) from None      # mesajul original poate conține răspunsul serverului
+        except Exception as e: raise SystemExit("autentificare OAuth2 refuzată: %s, %s" % (type(e).__name__, str(e).split(":")[0][:90])) from None      # mesajul original poate conține răspunsul serverului
     if nou or time.time() > _T[1] - 120:
         a = base64.b64encode(("%s:%s" % (os.environ["EUMETSAT_KEY"], os.environ["EUMETSAT_SECRET"])).encode()).decode()
         try: j = json.loads(U.urlopen(U.Request(API + "token", data=b"grant_type=client_credentials", headers={"Authorization": "Basic " + a, "User-Agent": UA}), timeout=60).read())
