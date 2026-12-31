@@ -7,6 +7,7 @@ UTC = dt.timezone.utc; AICI = os.path.dirname(os.path.abspath(__file__)); MARCAJ
 acum = lambda: dt.datetime.now(UTC); iso = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+BUGET_GB = 90      # aprobat de proprietar la 31.12.2026 (inainte 30): 90 + 25 prognoze + 45 radar = 160 GB, sub cei 200
 class Oprire(Exception):
     def __init__(s, cod, text): super().__init__(text); s.cod = cod
 
@@ -343,10 +344,10 @@ def verifica(ar):
 
 
 def main(a=None):
-    q = argparse.ArgumentParser(); q.add_argument("--dosar", default=r"D:\Meteo_Arhiva\ANM_OpenData_2027"); q.add_argument("--surse", default=os.path.join(AICI, "surse.json")); q.add_argument("--buget-gb", type=float, default=30); q.add_argument("--liber-gb", type=float, default=50); q.add_argument("--minute", type=float, default=170)
+    q = argparse.ArgumentParser(); q.add_argument("--dosar", default=r"D:\Meteo_Arhiva\ANM_OpenData_2027"); q.add_argument("--surse", default=os.path.join(AICI, "surse.json")); q.add_argument("--buget-gb", type=float, default=BUGET_GB); q.add_argument("--liber-gb", type=float, default=50); q.add_argument("--minute", type=float, default=170)
     q.add_argument("--raport", action="store_true"); q.add_argument("--verifica", action="store_true"); q.add_argument("--numai-inventar", action="store_true"); q.add_argument("--jurnal", action="store_true"); a = q.parse_args(a)
     try:
-        if a.liber_gb < 50 and not os.environ.get("COLECTOR_PROBA") or a.buget_gb > 30 and not os.environ.get("COLECTOR_PROBA"): raise Oprire(2, "Rezerva minima este 50 GB, iar bugetul maxim 30 GB. Se pot numai inaspri.")
+        if a.liber_gb < 50 and not os.environ.get("COLECTOR_PROBA") or a.buget_gb > BUGET_GB and not os.environ.get("COLECTOR_PROBA"): raise Oprire(2, "Rezerva minima este 50 GB, iar bugetul maxim %d GB. Se pot numai inaspri." % BUGET_GB)
         S = json.load(open(a.surse, encoding="utf-8"))
         if a.numai_inventar:
             O, N = descopera(Retea(), S); [print("%-12s%s %d fisiere pe server" % (m, " (NOU)" if m in N else "", len(L))) for m, L in sorted({**O, **N}.items())]; print("Numai inventar: nu s-a scris nimic."); return 0

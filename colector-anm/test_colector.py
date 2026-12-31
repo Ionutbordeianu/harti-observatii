@@ -145,6 +145,12 @@ class Colector(unittest.TestCase):
         shutil.rmtree(s.d); U = collections.namedtuple("U", "total used free")
         with mock.patch.object(c.shutil, "disk_usage", lambda p: U(2e11, 1e11, 5e10 + 1e6)), s.assertRaises(c.Oprire) as e: c.Arhiva(s.d, 3e10, 5e10)
         s.assertEqual(e.exception.cod, 4); s.assertFalse(os.path.exists(s.d))
+    def test_limita_aprobata(s):
+        """90 GB (31.12.2026): valoarea implicita, folosita si de sarcina programata si de raport; peste ea se refuza"""
+        s.assertEqual(c.BUGET_GB, 90); U = collections.namedtuple("U", "total used free"); s.ia(); vazut = []; real = c.Arhiva
+        with mock.patch.dict(os.environ), mock.patch.object(c.shutil, "disk_usage", lambda p: U(5e11, 1e11, 2e11)), mock.patch.object(c, "Arhiva", lambda d, b, l: vazut.append((b, l)) or real(d, b, l)):
+            os.environ.pop("COLECTOR_PROBA", None); s.assertEqual(c.main(["--dosar", s.d, "--buget-gb", "91", "--raport"]), 2); s.assertEqual(c.main(["--dosar", s.d, "--liber-gb", "49", "--raport"]), 2); s.assertFalse(vazut); s.assertIn(c.main(["--dosar", s.d, "--raport"]), (0, 1)); s.assertEqual(set(vazut), {(90e9, 50e9)})
+        r = [f for f in os.listdir(os.path.join(s.d, "rapoarte")) if f.startswith("RAPORT_")][0]; s.assertIn("din bugetul de 90 GB", open(os.path.join(s.d, "rapoarte", r), encoding="utf-8").read())
     def test_discul_se_umple_in_timpul_descarcarii(s):
         q = "icon2.8km/00/icon_0000_00"; s.pune(q, g2(R0, 0, 2, 3_000_000)); a = s.ar(); n = [0]; real = shutil.disk_usage; U = collections.namedtuple("U", "total used free")
         def du(p): n[0] += os.path.exists(os.path.join(s.d, "temp")) and any(os.path.getsize(os.path.join(s.d, "temp", f)) > 2e6 for f in os.listdir(os.path.join(s.d, "temp"))); return U(1, 1, 5e5 if n[0] else 1e10)

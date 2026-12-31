@@ -1,4 +1,4 @@
-name: Colectorul local ANM, probe pe Windows, revizii întrerupte și fișiere temporare, reauditul 8234746144, cercetare
+name: Colectorul local ANM, limita de 90 GB și actualizarea peste varianta de pe laptop, probe pe Windows, cercetare
 on:
   push:
     branches: [nowcast-2027-research]
@@ -11,13 +11,30 @@ jobs:
     env: {COLECTOR_FARA_PAUZA: '1', PYTHONIOENCODING: utf-8}
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 0}
       - uses: actions/setup-python@v5
         with: {python-version: '3.14'}
       - run: pip install -q numpy h5py
       - name: Testele, pe server local
         shell: cmd
         run: python -W ignore colector-anm\test_radar.py && python -W ignore colector-anm\test_colector.py
+      - name: Actualizare peste varianta veche, cu date reale
+        shell: bash
+        run: |
+          git archive a3c5633 colector-anm | tar x -C /d/ && mv /d/colector-anm "/d/veche"
+          export COLECTOR_PROBA=1 MSYS2_ARG_CONV_EXCL='*'
+          cmd /c 'D:\veche\PORNESTE_RADAR.cmd --radacina D:\Act --liber-gb 1 --minute 5'; echo "CA| radar vechi, cod $?"
+          cmd /c 'D:\veche\PORNESTE_COLECTOR.cmd --dosar D:\Act\ANM --liber-gb 1 --buget-gb 5 --minute 4'; echo "CA| ANM vechi, cod $?"
+          wc -l /d/Act/*/manifest.jsonl; find /d/Act -type f ! -name '*.jsonl' ! -path '*rapoarte*' ! -path '*temp*' ! -name '*.lacat' -exec sha256sum {} + | sort > /d/inainte.txt
+          cp -r colector-anm/. /d/veche/
+          cmd /c 'D:\veche\PORNESTE_RADAR.cmd --radacina D:\Act --liber-gb 1 --minute 3'; echo "CA| radar nou peste vechi, cod $?"
+          cmd /c 'D:\veche\PORNESTE_COLECTOR.cmd --dosar D:\Act\ANM --liber-gb 1 --buget-gb 5 --minute 2'; echo "CA| ANM nou peste vechi, cod $?"
+          find /d/Act -type f ! -name '*.jsonl' ! -path '*rapoarte*' ! -path '*temp*' ! -name '*.lacat' -exec sha256sum {} + | sort > /d/dupa.txt
+          echo "CA| fisiere vechi $(wc -l < /d/inainte.txt), disparute sau schimbate: $(comm -23 /d/inainte.txt /d/dupa.txt | wc -l)"
+          cmd /c 'D:\veche\PORNESTE_COLECTOR.cmd --dosar D:\Act\ANM --liber-gb 1 --verifica'; echo "CA| verificarea ANM, cod $?"
+          cmd /c 'D:\veche\PORNESTE_RADAR.cmd --radacina D:\Act --liber-gb 1 --verifica'; echo "CA| verificarea radar, cod $?"
+          unset COLECTOR_PROBA; cmd /c 'D:\veche\PORNESTE_COLECTOR.cmd --dosar D:\Act\ANM --buget-gb 91'; echo "CA| peste limita aprobata, cod $? (trebuie 2)"
+          rm -rf /d/Act; exit 0
       - name: Date reale, ultimele 3 zile
         shell: cmd
         run: |

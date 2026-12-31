@@ -13,7 +13,7 @@ PROD = ("dBZ", "ZDR", "KDP", "RhoHV", "V"); PRIM = ("BAR", "MED"); SEC = ("BUC",
 MARIME = {"dBZ": "DBZH", "ZDR": "ZDR", "KDP": "KDP", "RhoHV": "RHOHV", "V": "VRADH"}; SCANARI = ["%02d" % m for m in range(0, 60, 5)]
 GALATI = (45.4353, 28.0480); INCERCARI = 6                  # un fisier nevalid se cere din nou, de cel mult 6 ori
 CALD = lambda t: 4 <= t.month <= 9
-VERSIUNE = "2026-12-31 (reauditul 8234746144)"
+VERSIUNE = "2026-12-31 b (limita ANM 90 GB)"
 GRAV = (0, 6, 1, 3, 8, 5, 4, 2)                                 # de la bine la cel mai grav
 def grav(*k): return max(k, key=lambda x: GRAV.index(x) if x in GRAV else len(GRAV))
 def zi_martor(h): return h.toordinal() % 8 == dt.date(2027, 1, 4).toordinal() % 8      # din 8 in 8 zile, de la 4 ianuarie 2027, oricare ar fi vremea: reflectivitatea completa, 24 h, la Barnova si Medgidia

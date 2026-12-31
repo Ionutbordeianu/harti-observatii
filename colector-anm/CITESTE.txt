@@ -20,7 +20,7 @@ DE CE CONTEAZA CA LAPTOPUL SA FIE PORNIT
   La modelele noi ANM, rularea noua o inlocuieste pe cea veche.
   Volumele radar raman pe serverul ANM circa 3 zile: se recupereaza dupa o oprire mai scurta.
 
-LIMITE: prognozele ANM 30 GB; prognoza publicata 25 GB; radarul 15 GB pana la 1 mai, apoi 45 GB; mereu cel putin 50 GB liberi pe D:.
+LIMITE: prognozele ANM 90 GB; prognoza publicata 25 GB; radarul 15 GB pana la 1 mai, apoi 45 GB; mereu cel putin 50 GB liberi pe D:.
 La limita se opresc si scriu in raport; nu fac loc stergand.
 Radarul se masoara la fiecare 5 minute, apoi se hotaraste pe ore:
   furtunile si celulele mici: toate marimile, plus 2 ore inainte; reflectivitatea si dupa episod, pana la +8 ore;
