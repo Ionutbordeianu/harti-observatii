@@ -5,6 +5,7 @@ on:
     paths: [.github/workflows/nowcast27_ai_prima.yml]
 permissions: {contents: read, actions: read}
 env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '4', GH_TOKEN: "${{ github.token }}", DOAR: '202608271600', ZI: '2026-08-27', IRENE: '52921522901'}
+concurrency: {group: cercetare, cancel-in-progress: false}
 jobs:
   retele:
     runs-on: ubuntu-latest

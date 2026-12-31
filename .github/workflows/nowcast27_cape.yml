@@ -5,6 +5,7 @@ on:
     paths: [.github/workflows/nowcast27_cape.yml]
 permissions: {contents: read, actions: read}
 env: {GH_TOKEN: "${{ github.token }}"}
+concurrency: {group: cercetare, cancel-in-progress: false}
 jobs:
   cape:
     runs-on: ubuntu-latest

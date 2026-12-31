@@ -4,12 +4,13 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_fidelitate_alaro.yml]
 permissions: {contents: read, actions: read}
+concurrency: {group: cercetare, cancel-in-progress: false}
 jobs:
   abc:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env: {GH_TOKEN: '${{ github.token }}'}
-    strategy: {fail-fast: false, matrix: {rulare: ['2026122500', '2026122700', '2026122800', '2026122900']}}
+    strategy: {max-parallel: 2, fail-fast: false, matrix: {rulare: ['2026122500', '2026122700', '2026122800', '2026122900']}}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}

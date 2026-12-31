@@ -5,6 +5,7 @@ on:
     paths: [.github/workflows/nowcast27_rejudecare.yml]
 permissions: {contents: read, actions: read}
 env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, GH_TOKEN: "${{ github.token }}", LOT: '52775312102', SFARSIT: '202612302030'}
+concurrency: {group: cercetare, cancel-in-progress: false}
 jobs:
   judeca:
     runs-on: ubuntu-latest

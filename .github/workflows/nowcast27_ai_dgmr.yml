@@ -4,18 +4,20 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_ai_dgmr.yml]
 permissions: {contents: read, actions: read}
+concurrency: {group: cercetare, cancel-in-progress: false}
 jobs:
   dgmr:
     runs-on: ubuntu-latest
     timeout-minutes: 240
-    strategy: {fail-fast: false, max-parallel: 4, matrix: {z: ['2026-07-22', '2026-07-19', '2026-08-27', '2026-08-06', '2026-07-03', '2026-07-01', '2026-07-09', '2026-07-12', '2026-07-27', '2026-08-04', '2026-08-20', '2026-08-22', '2026-08-25']}}
+    strategy: {fail-fast: false, max-parallel: 2, matrix: {z: ['2026-07-22', '2026-07-19', '2026-08-27', '2026-08-06', '2026-07-03', '2026-07-01', '2026-07-09', '2026-07-12', '2026-07-27', '2026-08-04', '2026-08-20', '2026-08-22', '2026-08-25']}}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: '3.10'}
-      - run: gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_${{ matrix.z }} -D d; pip install -q tensorflow-cpu==2.16.1 numpy==1.26.4
+      - run: gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_${{ matrix.z }} -D d
         env: {GH_TOKEN: "${{ github.token }}"}
+      - run: pip install -q tensorflow-cpu==2.16.1 numpy==1.26.4
       - run: |
           f=/mnt/sw2; sudo fallocate -l 36G $f || { f=/sw2; sudo fallocate -l 30G $f; }; sudo chmod 600 $f; sudo mkswap $f > /dev/null; sudo swapon $f; free -g | tail -1
           python -u -W ignore nowcast27/ai/dgmr.py d/r_B_${{ matrix.z }}.npz ies

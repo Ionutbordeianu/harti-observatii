@@ -5,6 +5,7 @@ on:
     paths: [.github/workflows/nowcast27_ablatie_radar.yml]
 permissions: {contents: read, actions: read}
 env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a}
+concurrency: {group: cercetare, cancel-in-progress: false}
 jobs:
   alege:
     runs-on: ubuntu-latest
@@ -51,7 +52,7 @@ jobs:
     needs: alege
     runs-on: ubuntu-latest
     timeout-minutes: 340
-    strategy: {fail-fast: false, matrix: {b: "${{ fromJSON(needs.alege.outputs.blocuri) }}"}}
+    strategy: {max-parallel: 2, fail-fast: false, matrix: {b: "${{ fromJSON(needs.alege.outputs.blocuri) }}"}}
     env: {OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '1'}
     steps:
       - uses: actions/checkout@v4

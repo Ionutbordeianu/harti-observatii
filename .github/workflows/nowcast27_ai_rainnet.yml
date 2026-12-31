@@ -4,6 +4,7 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_ai_rainnet.yml]
 permissions: {contents: read, actions: read}
+concurrency: {group: cercetare, cancel-in-progress: false}
 jobs:
   rainnet:
     runs-on: ubuntu-latest

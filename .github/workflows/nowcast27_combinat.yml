@@ -5,11 +5,12 @@ on:
     paths: [.github/workflows/nowcast27_combinat.yml]
 permissions: {contents: read, actions: read}
 env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '2', GH_TOKEN: "${{ github.token }}"}
+concurrency: {group: cercetare, cancel-in-progress: false}
 jobs:
   banc:
     runs-on: ubuntu-latest
     timeout-minutes: 345
-    strategy: {fail-fast: false, max-parallel: 14, matrix: {z: ['2026-07-22', '2026-07-01', '2026-07-03', '2026-07-12', '2026-08-25', '2026-07-09', '2026-07-19', '2026-07-27', '2026-08-04', '2026-08-06', '2026-08-20', '2026-08-22', '2026-08-27', '2026-05-03', '2026-05-07', '2026-05-09', '2026-05-12', '2026-05-16', '2026-05-21', '2026-05-23', '2026-05-27', '2026-06-01', '2026-06-06', '2026-06-08', '2026-06-11', '2026-06-15', '2026-06-26', '2026-06-28', '2026-06-30']}}
+    strategy: {fail-fast: false, max-parallel: 2, matrix: {z: ['2026-07-22', '2026-07-01', '2026-07-03', '2026-07-12', '2026-08-25', '2026-07-09', '2026-07-19', '2026-07-27', '2026-08-04', '2026-08-06', '2026-08-20', '2026-08-22', '2026-08-27', '2026-05-03', '2026-05-07', '2026-05-09', '2026-05-12', '2026-05-16', '2026-05-21', '2026-05-23', '2026-05-27', '2026-06-01', '2026-06-06', '2026-06-08', '2026-06-11', '2026-06-15', '2026-06-26', '2026-06-28', '2026-06-30']}}
     steps:
       - uses: actions/checkout@v4
         with: {path: _proba, persist-credentials: false}
@@ -49,6 +50,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: "comb_${{ matrix.z }}", path: ies, retention-days: 90}
   aduna_iulie_august:
+    timeout-minutes: 45
     needs: banc
     if: always() && !cancelled()
     runs-on: ubuntu-latest
@@ -59,6 +61,7 @@ jobs:
         with: {pattern: "comb_2026-0[78]*", path: d}
       - run: pip install -q numpy scipy && cd nowcast27 && BANC_FARA=linda,steps_med,pers,anvil,hibrid python -u banc_0_3.py aduna ../d
   aduna_mai_iunie:
+    timeout-minutes: 45
     needs: banc
     if: always() && !cancelled()
     runs-on: ubuntu-latest

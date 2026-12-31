@@ -4,6 +4,7 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_volume_anm.yml]
 permissions: {contents: read}
+concurrency: {group: cercetare, cancel-in-progress: false}
 jobs:
   volume:
     runs-on: ubuntu-latest

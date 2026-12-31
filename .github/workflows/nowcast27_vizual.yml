@@ -5,11 +5,12 @@ on:
     paths: [.github/workflows/nowcast27_vizual.yml]
 permissions: {contents: read, actions: read}
 env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '2', GH_TOKEN: "${{ github.token }}"}
+concurrency: {group: cercetare, cancel-in-progress: false}
 jobs:
   vara:
     runs-on: ubuntu-latest
     timeout-minutes: 345
-    strategy: {fail-fast: false, max-parallel: 6, matrix: {z: ['2026-07-22', '2026-07-01', '2026-07-03', '2026-07-12', '2026-08-25', '2026-07-09', '2026-07-19', '2026-07-27', '2026-08-04', '2026-08-06', '2026-08-20', '2026-08-22', '2026-08-27']}}
+    strategy: {fail-fast: false, max-parallel: 2, matrix: {z: ['2026-07-22', '2026-07-01', '2026-07-03', '2026-07-12', '2026-08-25', '2026-07-09', '2026-07-19', '2026-07-27', '2026-08-04', '2026-08-06', '2026-08-20', '2026-08-22', '2026-08-27']}}
     steps:
       - uses: actions/checkout@v4
         with: {path: _proba, persist-credentials: false}
@@ -49,6 +50,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: "viz_${{ matrix.z }}", path: ies, retention-days: 90}
   aduna:
+    timeout-minutes: 45
     needs: vara
     if: always() && !cancelled()
     runs-on: ubuntu-latest

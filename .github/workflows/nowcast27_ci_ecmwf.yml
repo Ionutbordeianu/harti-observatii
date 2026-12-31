@@ -4,6 +4,7 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_ci_ecmwf.yml]
 permissions: {contents: read}
+concurrency: {group: cercetare, cancel-in-progress: false}
 jobs:
   proba:
     runs-on: ubuntu-latest
@@ -16,7 +17,7 @@ jobs:
     needs: proba
     runs-on: ubuntu-latest
     timeout-minutes: 340
-    strategy: {fail-fast: false, matrix: {p: [0, 1, 2, 3, 4, 5]}}
+    strategy: {max-parallel: 2, fail-fast: false, matrix: {p: [0, 1, 2, 3, 4, 5]}}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}

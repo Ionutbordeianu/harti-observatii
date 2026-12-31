@@ -5,6 +5,7 @@ on:
     paths: [.github/workflows/nowcast27_ci_antrenare.yml]
 permissions: {contents: read, actions: read}
 env: {GH_TOKEN: "${{ github.token }}", NASTERI: '52798633841', SAT1: '52848644878', SAT2: '52856045419', NWP: '52907901876'}
+concurrency: {group: cercetare, cancel-in-progress: false}
 jobs:
   detector:
     runs-on: ubuntu-latest

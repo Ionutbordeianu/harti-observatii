@@ -107,3 +107,7 @@ Colecția `projects/global-precipitation-nowcast/assets/metnet_nowcast` nu este 
 - **STEPS cu model.** Rata este constantă pe ora modelului și păstrează exact ploaia ei; alegerea este făcută înaintea scorurilor. În afara domeniului ICON-EU și la ore lipsă nu există prognoză. Ora publicării este regula nominală, rulare + 4,5 h: **cronologie aproximată retrospectiv**. Sensibilitatea: +60 și +120 de minute.
 - **EF4INCA:** numai exemplul autorilor. Radarul pus de două ori nu ține loc de INCA.
 - **Cazul de iarnă 26.12, 07:00 UTC** este diagnostic. Nu schimbă nimic la candidați.
+
+### NowcastNet, varianta N128 (31.12.2026, scrisă înaintea oricărui scor NowcastNet)
+
+La singurul caz rulat (27.08, 16:00 UTC; rularea 52960943961), rețeaua a dat 2 pixeli-pași peste 600 mm/h, maximum 797. După regula de mai sus, emiterea este nevalidă și **rămâne așa** la `nowcastnet`. Se judecă separat `nowcastnet128`: valorile **finite** peste 128 mm/h se opresc la 128, marginea la care codul autorilor taie intrarea. NaN și infinitul rămân nevalide. Pragurile judecate merg până la 20 mm/h, deci oprirea nu schimbă POD și FA; schimbă numai maximul și percentilele. Se publică ambele, cu numărul valorilor oprite. Verdictul strict este al lui `nowcastnet`.

@@ -5,6 +5,7 @@ on:
     paths: [.github/workflows/nowcast27_ablatie_inghetata.yml]
 permissions: {contents: read, actions: read}
 env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '1'}
+concurrency: {group: cercetare, cancel-in-progress: false}
 jobs:
   e00:
     runs-on: ubuntu-latest

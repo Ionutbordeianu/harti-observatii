@@ -5,8 +5,10 @@ on:
     paths: [.github/workflows/nowcast27_pagina.yml]
 permissions: {contents: read, actions: read}
 env: {GH_TOKEN: "${{ github.token }}", RULAREA: '52909020098'}
+concurrency: {group: cercetare, cancel-in-progress: false}
 jobs:
   pagina:
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
