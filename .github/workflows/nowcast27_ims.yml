@@ -1,4 +1,4 @@
-name: 'IMS, ce deschide cheia proprietarului (doar citește)'
+name: 'IMS, ce deschide cheia proprietarului, proba 2 (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]

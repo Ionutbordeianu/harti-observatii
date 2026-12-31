@@ -18,5 +18,12 @@ if __name__ == "__main__":
             s, t, b = ia("https://api.ims.gov.il/v1/envista/stations", h); S(k, nume, "api stații:", s, t, len(b), "octeți")
             try: J = json.loads(b); S("   stații", len(J), [x.get("name") for x in J[:4]])
             except Exception: S("   ", b[:200])
-    for u in ("https://ims.gov.il/en/node/179", "https://ims.gov.il/en/ObservationDataAPI", "https://ims.gov.il/en/ICON_LAM", "https://ims.gov.il/en/data_gov", "https://ims.gov.il/en/node/2264"):
-        s, t, b = ia(u); x = b.decode("utf8", "replace"); L = sorted({P.urljoin(u, l) for l in re.findall(r"""(?:href|src)=["']([^"']+)""", x) if re.search(r"(?i)pdf|doc|zip|grib|icon|api|model|data|\.py|s3|amazonaws", l)}); S("PAGINA", u, s, t, len(b)); [S("   ", l[:200]) for l in L[:45]]; y = re.sub(r"<script.*?</script>|<style.*?</style>|<[^>]+>", " ", x, flags=re.S); [S("    text:", re.sub(r"\s+", " ", y[max(m.start() - 160, 0):m.end() + 260])) for m in list(re.finditer(r"(?i)GRIB|ICON-IL|API key|access key|s3://|bucket", y))[:6]]
+        A = J if isinstance(J, list) else []; h = {"Authorization": "ApiToken " + v}; la = [(x["location"].get("latitude"), x["location"].get("longitude")) for x in A if x.get("location")]; la = [x for x in la if None not in x and x[0]]; S("   latitudini %.2f … %.2f, longitudini %.2f … %.2f" % (min(x[0] for x in la), max(x[0] for x in la), min(x[1] for x in la), max(x[1] for x in la)), "| active", sum(bool(x.get("active")) for x in A))
+        import collections; S("   mărimi măsurate (câte stații):", dict(collections.Counter(m["name"] for x in A for m in x.get("monitors", [])).most_common(40)))
+        for x in [x for x in A if x.get("active")][:2]: s, t, b = ia("https://api.ims.gov.il/v1/envista/stations/%d/data/latest" % x["stationId"], h); S("   ultima măsurătoare,", x["name"], s, b[:700].decode("utf8", "replace"))
+        s, t, b = ia("https://api.ims.gov.il/v1/envista/regions", h); S("   regiuni:", s, b[:300].decode("utf8", "replace"))
+        s, t, b = ia("https://api.ims.gov.il/", h); S("   rădăcina API:", s, t, b[:300].decode("utf8", "replace"))
+    s, t, b = ia("https://ims.gov.il/en/node/179"); x = b.decode("utf8", "replace"); J = sorted({P.urljoin("https://ims.gov.il/", l) for l in re.findall(r"""src=["']([^"']+[.]js[^"']*)""", x) if "imst/app" in l}); T = set()
+    for u in J: T |= set(re.findall(r"""["'`](/?[a-z_{}$./+-]*(?:content|node|page|download|file|model|data)[a-zA-Z_{}$./+-]*)["'`]""", ia(u)[2].decode("utf8", "replace")))
+    S("scripturi", len(J), "adrese din ele:", sorted(T)[:80])
+    for u in ("https://ims.gov.il/en/page_content/179", "https://ims.gov.il/node/179?_format=json"): s, t, b = ia(u); S(u, s, t, re.sub(r"\\s+", " ", b[:1500].decode("utf8", "replace")))
