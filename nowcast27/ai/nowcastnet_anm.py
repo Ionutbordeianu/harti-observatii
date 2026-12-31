@@ -4,16 +4,16 @@ import datetime as dt, hashlib, importlib.util, json, os, resource, sys, time, t
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from codare import Nevalid, cod
 S = lambda *a: print("AI|", *a, flush=True); UTC = dt.timezone.utc; K = lambda t: t.strftime("%Y%m%d%H%M"); URL = "https://paddle-org.bj.bcebos.com/paddlescience/models/nowcastnet/nowcastnet_pretrained.pdparams"; LAT = int(os.environ.get("LATURA", "1024")); M = int(os.environ.get("MEMBRI", "1")); ram = lambda: resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6
-def retea(cod):
+def retea(arh):
     """numai fișierul arhitecturii, cu o clasă de bază minimă în locul întregului PaddleScience"""
     import paddle
     class Arch(paddle.nn.Layer):
         def __init__(s): super().__init__(); s._input_transform = s._output_transform = None
-    b = types.ModuleType("ppsci.arch.base"); b.Arch = Arch; a = types.ModuleType("ppsci.arch"); a.base = b; p = types.ModuleType("ppsci"); p.arch = a; sys.modules.update({"ppsci": p, "ppsci.arch": a, "ppsci.arch.base": b}); sp = importlib.util.spec_from_file_location("nn_arch", cod + "/ppsci/arch/nowcastnet.py"); m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
+    b = types.ModuleType("ppsci.arch.base"); b.Arch = Arch; a = types.ModuleType("ppsci.arch"); a.base = b; p = types.ModuleType("ppsci"); p.arch = a; sys.modules.update({"ppsci": p, "ppsci.arch": a, "ppsci.arch.base": b}); sp = importlib.util.spec_from_file_location("nn_arch", arh + "/ppsci/arch/nowcastnet.py"); m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
     f = "nowcastnet_pretrained.pdparams"; t = time.time(); os.path.exists(f) or U.urlretrieve(URL, f); h = hashlib.sha256(open(f, "rb").read()).hexdigest(); n = m.NowcastNet(("input",), ("output",), image_height=LAT, image_width=LAT); W = paddle.load(f); A = n.state_dict(); lip, plus = sorted(set(A) - set(W)), sorted(set(W) - set(A)); forma = [k for k in A if k in W and list(A[k].shape) != list(W[k].shape)]
     S("ponderi", os.path.getsize(f), "octeți, SHA-256", h, "descărcate în %.0f s" % (time.time() - t), "| parametri %.1f M" % (sum(int(np.prod(v.shape)) for v in A.values()) / 1e6), "| lipsesc", lip[:6], len(lip), "| în plus", plus[:6], len(plus), "| altă formă", forma[:4]); assert not lip and not forma, "ponderile nu se potrivesc cu rețeaua"; n.set_state_dict(W); n.eval(); return paddle, n, h
-def main(cod, f, ies):
-    paddle, n, h = retea(cod); zi = os.path.basename(f)[4:14]; z0 = dt.datetime.fromisoformat(zi).replace(hour=5, tzinfo=UTC); q = np.load(f); KM = {str(k): i for i, k in enumerate(q["cadre"])}; R = q["rate"]; Hh, Ww = R.shape[1:]; a, b = (LAT - Hh) // 2, (LAT - Ww) // 2; s = np.s_[a:a + Hh, b:b + Ww]; O, T, lipsa, nev = {}, [], [], []
+def main(arh, f, ies):
+    paddle, n, h = retea(arh); zi = os.path.basename(f)[4:14]; z0 = dt.datetime.fromisoformat(zi).replace(hour=5, tzinfo=UTC); q = np.load(f); KM = {str(k): i for i, k in enumerate(q["cadre"])}; R = q["rate"]; Hh, Ww = R.shape[1:]; a, b = (LAT - Hh) // 2, (LAT - Ww) // 2; s = np.s_[a:a + Hh, b:b + Ww]; O, T, lipsa, nev = {}, [], [], []
     for k in range(12, 300, 6):
         e = z0 + k * dt.timedelta(minutes=5)
         if os.environ.get("DOAR", K(e)) != K(e): continue

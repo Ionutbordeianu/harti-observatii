@@ -3,7 +3,7 @@
 import collections, datetime as dt, glob, hashlib, json, os, sys
 import numpy as np
 A = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [A, os.path.dirname(A)]
-from codare import decod; import vizual as v; from candidat import d2, inghetat1, inghetat2, origine2; from scipy.ndimage import distance_transform_edt, uniform_filter
+from codare import decod, taiata; import vizual as v; from candidat import d2, inghetat1, inghetat2, origine2; from scipy.ndimage import distance_transform_edt, uniform_filter
 S = lambda *a: print("AJ|", *a, flush=True); K, D5, UTC, PR = v.K, v.D5, v.UTC, v.PR; PX = PR + (10., 20.); CLI = (.5, 2.5, 10., 50.); ZILE = ("2026-07-01", "2026-07-03", "2026-07-09", "2026-07-12", "2026-07-19", "2026-07-22", "2026-07-27", "2026-08-04", "2026-08-06", "2026-08-20", "2026-08-22", "2026-08-25", "2026-08-27"); LT = (15, 30, 45, 60, 90, 120, 150, 180); LS = (15, 30, 45, 60, 90, 120, 180); LC = (30, 60, 90, 120, 180); DOM = ("Galați 60 km", "Galați 100 km", "România"); FIX = ("202607221100", "202607191400", "202608271600", "202608060830", "202607031000")      # aceleași cinci emiteri ca în pagina de până acum
 DOAR = os.environ.get("DOAR"); GOL = 50.; STR3 = ("departe", "langa", "necomun")                       # km până la cel mai apropiat pixel nemăsurat în cadrele de intrare; vezi PROTOCOL_AI, „Golurile”
 f0 = lambda a: np.where(np.isfinite(a), a, -1.)
@@ -37,7 +37,10 @@ def zi(f, dai, dviz, ies):
         for n, Z in AI.items():
             for s in ("membru", "medie", "pmm", "z0", "unic"):
                 c = "%s_%s" % (m, s)
-                if c in ctx.setdefault("chei " + n, set(Z.files)): Y = Z[c]; X["%s %s" % (n, s)] = (lambda Y, i: lambda j: (np.where(MA, decod(Y[i(j)]), np.nan) if i(j) >= 0 else np.full(MA.shape, np.nan)).astype(np.float32) if i(j) < len(Y) else None)(Y, (lambda pas: lambda j: j * 5 // pas - 1)(META[n].get("pas", 5)))
+                if c in ctx.setdefault("chei " + n, set(Z.files)):
+                    Y = Z[c]
+                    if taiata(Y): S(m, n, s, "NEVALIDĂ: valori tăiate la 600 mm/h, pixeli-pași", int(((Y >= 60000) & (Y != 65535)).sum()), "| se judecă drept fără prognoză"); continue
+                    X["%s %s" % (n, s)] = (lambda Y, i: lambda j: (np.where(MA, decod(Y[i(j)]), np.nan) if i(j) >= 0 else np.full(MA.shape, np.nan)).astype(np.float32) if i(j) < len(Y) else None)(Y, (lambda pas: lambda j: j * 5 // pas - 1)(META[n].get("pas", 5)))
         return X
     TOT = ["persistenta", "pagina", "candidat"] + ["%s %s" % (n, s) for n in AI for s in ("membru", "medie", "pmm", "z0", "unic") if any(k.endswith("_" + s) for k in AI[n].files)]; PAS = {n: META[n]["pasi"] for n in AI}; maxp = lambda n: PAS.get(n.split(" ")[0], 36); are = lambda n, L: L <= 5 * maxp(n) and L % META.get(n.split(" ")[0], {}).get("pas", 5) == 0      # un model la 10 minute nu are +15 și +45; între pași, la nașteri și cutii, ține ultima imagine
     def adevar(t): KM, de, cal = ctx["KM"], ctx["de"], ctx["cal"]; return np.where(cal(KM[t]), de(KM[t]), np.nan) if t in KM else None

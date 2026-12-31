@@ -1,4 +1,4 @@
-name: 'NOWCAST 2027, probe minimale pe rând: NowcastNet, validarea intrărilor, STEPS cu ICON-EU, EF4INCA, codul MW-Nowcast, a doua pornire (doar citește)'
+name: 'NOWCAST 2027, proba NowcastNet la +120 și +180, a doua: un caz, apoi scorul lui lângă portal (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
@@ -8,7 +8,7 @@ concurrency: {group: cercetare, cancel-in-progress: false}
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 60
     env: {DOAR: '202608271600'}
     steps:
       - uses: actions/checkout@v4
@@ -21,32 +21,58 @@ jobs:
       - name: Date
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
-          gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_2026-08-27 -D d; for k in 0 1 2 3 4 5 6 7 8 9; do gh run download 52512557246 -R $GITHUB_REPOSITORY -n p46p2_icon2_2026-06-23_100_${k}_10 -D icon || true; done; find icon -name '*.npz' | grep -v '2026082[67]' | xargs rm -f; ls icon
+          gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_2026-08-27 -D d
           f=/mnt/sw2; sudo fallocate -l 30G $f || { f=/sw2; sudo fallocate -l 30G $f; }; sudo chmod 600 $f; sudo mkswap $f > /dev/null; sudo swapon $f; mkdir -p ies
       - name: NowcastNet, un caz
-        continue-on-error: true
         run: |
           python -m venv v2; . v2/bin/activate; pip install -q paddlepaddle==3.0.0 numpy==1.26.4 setuptools; git clone -q --filter=blob:none --no-checkout https://github.com/PaddlePaddle/PaddleScience ps; (cd ps; git sparse-checkout set ppsci/arch; git checkout -q 7b920a3dc25534a6e6bdc341cce51bc608d55edc; git log -1 --format='AI| PaddleScience %H')
+          python -W ignore nowcast27/ai/test_nowcastnet.py 2>&1 | tail -1
           MEMBRI=2 python -u -W ignore nowcast27/ai/nowcastnet_anm.py ps d/r_B_2026-08-27.npz ies
-      - name: STEPS cu ICON-EU, un caz
-        continue-on-error: true
-        run: |
-          python -m venv v1; . v1/bin/activate; pip install -q pysteps==1.19.1 pyfftw dask opencv-python-headless scikit-image; python -W ignore nowcast27/ai/test_steps_model.py 2>&1 | tail -3 | sed 's/^/AI| test /'; python nowcast27/ai/test_codare.py 2>&1 | tail -1
-          python -u -W ignore nowcast27/ai/steps_model.py d/r_B_2026-08-27.npz icon ies 2>&1 | grep -aE '^AI\||rror'
-      - name: EF4INCA, exemplele autorilor
-        continue-on-error: true
-        run: |
-          python -m venv v3; . v3/bin/activate; pip install -q torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu; pip install -q numpy==1.26.4 h5py omegaconf einops pytorch-lightning==2.1.4 torchmetrics==1.2.1 pandas scipy pyproj yacs; git clone -q https://github.com/caglarkucuk/earthformer-multisource-to-inca ef; git -C ef checkout -q 31aa0f01b445fd2af1594c690c030cf4e7967a8e; git -C ef log -1 --format='AI| EF4INCA %H'
-          python -u -W ignore nowcast27/ai/ef4inca_proba.py ef 6 2>&1 | grep -aE '^AI\||rror'
-      - name: MW-Nowcast, numai citirea codului
-        continue-on-error: true
-        run: |
-          git clone -q --depth 1 https://github.com/microsoft/MW-Nowcast mw; cd mw; git log -1 --format='MW| %H %cI'; git ls-files | head -80 | sed 's/^/MW| /'; head -4 LICENSE | sed 's/^/MW| /'; head -260 README.md | sed 's/^/MWR| /'; for f in $(git ls-files | grep -iE 'infer|predict|norm|transform|config.*ya?ml|demo' | grep -vE 'png|npy|ipynb' | head -8); do echo "MWF| ===== $f"; head -220 "$f" | sed 's/^/MWF| /'; done
-      - name: Validarea intrărilor judecății
-        continue-on-error: true
-        env: {GH_TOKEN: "${{ github.token }}"}
-        run: |
-          rm -rf v1 v2 v3 set ps ef; rm -f *.zip *.tar.gz; pip install -q numpy; for r in 52921522901 52923255409; do gh run download $r -R $GITHUB_REPOSITORY -D ai; done; python -u -W ignore nowcast27/ai/valideaza.py ai irene=10,12:membru,medie,pmm,prob#58df5c2d43e131b632ec9cf41e66465b7c7167202a851a4aaa84951308f74699 dgmr=1,18:z0#f08e1548a750d790
       - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: probe, path: ies, retention-days: 30, if-no-files-found: ignore}
+        with: {name: nowcastnet, path: ies, retention-days: 30, if-no-files-found: error}
+  scor:
+    needs: probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '4', DOAR: '202608271600', GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - name: Garda producției
+        run: python3 _proba/nowcast27/garda.py garda 12
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs pysteps==1.19.1 scikit-image
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_2026-08-27 -D d; gh run download 52909020098 -R $GITHUB_REPOSITORY -n viz_2026-08-27 -D viz
+          gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n nowcastnet -D ai/a; gh run download 52958058673 -R $GITHUB_REPOSITORY -n probe -D ai/b; gh run download 52921522901 -R $GITHUB_REPOSITORY -n irene_2026-08-27 -D ai/c; gh run download 52923255409 -R $GITHUB_REPOSITORY -n dgmr_2026-08-27 -D ai/d; find ai -name '*.npz'
+          cp _proba/nowcast27/{candidat,vizual,evaluator,initiere,regim,dovada,vara_referinta}.py T/; cp -r _proba/nowcast27/ai T/ai; mkdir ies; I=$PWD/ies; D=$PWD/d; A=$PWD/ai; V=$PWD/viz; cd T; python -u -W ignore ai/judeca.py zi $D/r_B_2026-08-27.npz $A $V $I; python -u -W ignore ai/judeca.py aduna $I
+      - uses: actions/upload-artifact@v4
+        with: {name: scor_caz, path: ies, retention-days: 30}
