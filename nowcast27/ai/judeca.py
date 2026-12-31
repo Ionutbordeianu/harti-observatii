@@ -69,7 +69,8 @@ def zi(f, dai, dviz, ies):
                 c = "%s_prob" % m; i = L // 15 - 1
                 if c not in ctx["chei " + n] and L <= 5 * PAS[n]: nr["fără probabilitate %s +%d" % (n, L)] += 1
                 if c in ctx["chei " + n] and L <= 5 * PAS[n]:
-                    pb = AI[n][c][i] / META[n]["membri"]; r = d2(X["pagina"](j)) if "pagina" in X else np.full(o.shape, np.nan)
+                    q0 = AI[n][c][i]; mb = META[n]["membri"]; assert isinstance(mb, int) and mb >= 2 and q0.dtype.kind in "iu" and 0 <= int(q0.min()) and int(q0.max()) <= mb and not (q0[1:] > q0[:-1]).any(), "probabilitate nevalidă: %s %s +%d" % (n, m, L)
+                    pb = q0 / mb; r = d2(X["pagina"](j)) if "pagina" in X else np.full(o.shape, np.nan)
                     for d, M in D2.items():
                         w0 = M & np.isfinite(o); w = w0 & com                  # aceeași mască pentru rețea și pentru portal: măsurat, la intrare și la termen, și prognozat de toți
                         nr["Brier %s +%d %s: pixeli scoși, necomuni" % (n, L, d)] += int((w0 & ~com).sum())
@@ -125,7 +126,8 @@ def pluvio(z0, GA, la, lo, D1):
 
 def pereche(J):
     """(zilele judecate, ce lipsește): se judecă NUMAI zilele în care există toate produsele, pentru toate produsele la fel. O zi dublă este o eroare, nu o medie"""
-    z = [j["zi"] for j in J]; assert len(set(z)) == len(z), "zile duble"; toate = list(dict.fromkeys(n for j in J for n in j["produse"])); lipsa = {"zile fără rezultat": [x for x in ZILE if x not in z], "produse lipsă": {j["zi"]: [n for n in toate if n not in j["produse"]] for j in J if set(toate) - set(j["produse"])}}; return [j for j in J if not set(toate) - set(j["produse"])], lipsa
+    z = [j["zi"] for j in J]; assert len(set(z)) == len(z), "zile duble"; toate = list(dict.fromkeys([n for j in J for n in j["produse"]] + [x for x in os.environ.get("ASTEPTATE", "").split(",") if x]));      # și cele cerute dinainte: un produs care lipsește în TOATE zilele nu trece neobservat
+     lipsa = {"zile fără rezultat": [x for x in ZILE if x not in z], "produse lipsă": {j["zi"]: [n for n in toate if n not in j["produse"]] for j in J if set(toate) - set(j["produse"])}}; return [j for j in J if not set(toate) - set(j["produse"])], lipsa
 
 
 def aduna(dos):
