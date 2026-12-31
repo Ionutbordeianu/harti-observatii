@@ -6,14 +6,14 @@ O ora este "completa" numai cand toate fisierele asteptate sunt pe disc si verif
 Coduri, de la cel mai grav: 2 dosar, disc sau parametri; 4 spatiu sau buget; 5 date pierdute sau stricate, nerefacute (inclusiv ore incomplete definitiv); 3 un server nu raspunde; 1 a ramas ceva de adus;
 8 nimic pastrat inca: nicio emitere sau nicio ora de radar, deci nicio dovada ca merge; 6 emiteri ale prognozei pierdute in ultimele 24 de ore (laptop oprit); 0 bine. 7: alta pornire in curs. Se intoarce codul cel mai grav; raportul le scrie pe toate."""
 import argparse, collections, datetime as dt, hashlib, io, json, os, random, re, shutil, sys, threading, time, urllib.error
-import colector_anm as c
+import colector_anm as c, masuri
 from colector_anm import UTC, Nevalid, Oprire, acum, iso, temporare
 H1 = dt.timedelta(hours=1); RADAR = os.environ.get("COLECTOR_RADAR", "https://opendata.meteoromania.ro/radar/"); PORTAL = os.environ.get("COLECTOR_PORTAL", "https://ionutbordeianu.github.io/harti-observatii/radar/")
 PROD = ("dBZ", "ZDR", "KDP", "RhoHV", "V"); PRIM = ("BAR", "MED"); SEC = ("BUC", "BOB")      # Barnova si Medgidia acopera Galatiul; Bucuresti si Bobohalma, restul cercului de 400 km dinspre tara
 MARIME = {"dBZ": "DBZH", "ZDR": "ZDR", "KDP": "KDP", "RhoHV": "RHOHV", "V": "VRADH"}; SCANARI = ["%02d" % m for m in range(0, 60, 5)]
 GALATI = (45.4353, 28.0480); INCERCARI = 6                  # un fisier nevalid se cere din nou, de cel mult 6 ori
 CALD = lambda t: 4 <= t.month <= 9
-VERSIUNE = "2026-12-31 b (limita ANM 90 GB)"
+VERSIUNE = "2026-12-31 c (90 GB, praguri, RAM, completitudine, a doua copie)"
 GRAV = (0, 6, 1, 3, 8, 5, 4, 2)                                 # de la bine la cel mai grav
 def grav(*k): return max(k, key=lambda x: GRAV.index(x) if x in GRAV else len(GRAV))
 def zi_martor(h): return h.toordinal() % 8 == dt.date(2027, 1, 4).toordinal() % 8      # din 8 in 8 zile, de la 4 ianuarie 2027, oricare ar fi vremea: reflectivitatea completa, 24 h, la Barnova si Medgidia
@@ -391,7 +391,7 @@ def main(a=None):
                 print("Radar, marimea si momentul din fisier: %d citite, %d nepotrivite" % (n, b)); cod = grav(cod, 5 if b else 0, *(k for k, _ in stare(PR, RA)))
                 print("Cod:", cod); return cod
             if not a.raport:
-                rez = {}; inc = []; integritate(PR, cheie="cale")
+                rez = {}; inc = []; masuri.inceput(PR, "radar"); integritate(PR, cheie="cale")
                 def radar():
                     try: st, gata = ore_radar(RA, c.Retea(pauza=.05), minute=a.minute); rez.update(text="Ore de radar: " + (", ".join("%s %d" % x for x in sorted(st.items())) or "nimic nou"), cod=int(not gata))
                     except (ConnectionError, urllib.error.URLError) as e: rez.update(text="Radar: serverul ANM nu raspunde (%s)" % str(e)[:100], cod=3)
@@ -409,7 +409,8 @@ def main(a=None):
                 print(rez.get("text", "Radar: nu a terminat la timp; reia la pornirea urmatoare")); cod = grav(cod, rez.get("cod", 1), *(k for _, k, _ in inc if k in (2, 4)));
                 if inc: PR.noteaza(fel="incidente", lista=inc[-20:]); print("INCIDENTE in aceasta pornire, chiar daca au trecut: " + "; ".join("%s cod %d %s" % tuple(x) for x in inc[-6:]))
                 RA = c.Arhiva(dr, buget_radar(acum()), a.liber_gb * 1e9)
-            t, bun = raport(PR, RA); f = PR.p("rapoarte", "RAPORT_RADAR_%s.txt" % acum().strftime("%Y%m%d")); open(f, "w", encoding="utf-8").write(t); a.raport and print(t + rezumat(a.radacina, PR, RA, bun)); cod = grav(cod, bun); print("Raport:", f, "| Cod:", cod); return cod
+            t, bun = raport(PR, RA); f = PR.p("rapoarte", "RAPORT_RADAR_%s.txt" % acum().strftime("%Y%m%d")); open(f, "w", encoding="utf-8").write(t); a.raport and print(t + rezumat(a.radacina, PR, RA, bun)); cod = grav(cod, bun); print("Raport:", f, "| Cod:", cod); N = [] if a.raport else masuri.praguri(PR, "Prognoza publicata") + masuri.praguri(RA, "Volumele radar"); a.raport or masuri.sfarsit(PR, "radar", cod)
+        masuri.anunta(PR, N); return cod
     except Oprire as e: print(e); return e.cod
 
 

@@ -325,7 +325,7 @@ def raport(ar, S, zi=None, proba=20):
     L.append("Porniri: %d; cereri %d, erori de retea %d" % (len(W), sum(m["cereri"] for m in W), sum(m["erori"] for m in W))); du = sum(m["fel"] == "duplicat" and m["la"][:10] == zi for m in ar.M); rau = [m for m in ar.M if m["fel"] == "nevalid" and m["la"][:10] == zi]
     n = len(Z) + len(rau); L.append("Arhivate azi: %d fisiere, %.2f GB; revizii %d, duplicate %d, nevalide %d; reusita %s" % (len(Z), sum(m["octeti"] for m in Z) / 1e9, sum(bool(m.get("revizie")) for m in Z), du, len(rau), "%.1f %%" % (100 * len(Z) / n) if n else "-"))
     if rau: L.append("  motive: " + "; ".join("%s x%d" % x for x in collections.Counter(m["motiv"] for m in rau).most_common(5)))
-    L.append("Folosit: %.2f GB din bugetul de %.0f GB; liber pe disc: %.1f GB, rezerva %.0f GB" % (ar.folosit / 1e9, ar.buget / 1e9, shutil.disk_usage(ar.parinte()).free / 1e9, ar.liber / 1e9)); D = collections.Counter(m["la"][:10] for m in A); G = collections.Counter(); [G.update({m["la"][:10]: m["octeti"]}) for m in A]
+    L.append("Folosit: %.2f GB din bugetul de %.0f GB (%.1f %%; avertizari la 70, 85 si 95 %%); liber pe disc: %.1f GB, rezerva %.0f GB" % (ar.folosit / 1e9, ar.buget / 1e9, 100 * ar.folosit / ar.buget, shutil.disk_usage(ar.parinte()).free / 1e9, ar.liber / 1e9)); D = collections.Counter(m["la"][:10] for m in A); G = collections.Counter(); [G.update({m["la"][:10]: m["octeti"]}) for m in A]
     if len(D) >= 2: v = sorted(G)[1:]; r = sum(G[x] for x in v) / len(v); L.append("Consum mediu: %.2f GB pe zi; bugetul ajunge circa %.0f zile" % (r / 1e9, max(ar.buget - ar.folosit, 0) / r if r else 0))
     L += temporare(ar)
     L += ["", "MODEL / RULARE: termene arhivate, lipsa pana la limita ceruta, intarzierea scrierii pe server"]; K = collections.defaultdict(list); [K[m["model"], m["rulare"]].append(m) for m in A if m["rulare"]]
@@ -357,12 +357,14 @@ def main(a=None):
             if a.jurnal: sys.stdout = sys.stderr = open(ar.p("rapoarte", "jurnal_%s.txt" % acum().strftime("%Y%m")), "a", encoding="utf-8", buffering=1)
             print("---", iso(acum()), ar.d, flush=True)
             if a.verifica: n, b, s = verifica(ar); print("Verificate %d fisiere: %d bune, %d stricate sau lipsa, %d straine, neatinse." % (n, n - len(b), len(b), len(s))); [print("  STRICAT:", x) for x in b[:50]]; return int(bool(b))
-            cod = 0
+            cod = 0; import masuri
             if not a.raport:
+                masuri.inceput(ar, "anm")
                 try: st, gata = colecteaza(ar, Retea(), S, minute=a.minute); cod = int(not gata); print("Adusi %.2f GB; folositi %.2f GB." % (st["octeti"] / 1e9, ar.folosit / 1e9))
                 except (ConnectionError, urllib.error.URLError) as e: raise Oprire(3, "Serverul ANM nu raspunde (%s)." % e)
                 except Oprire as e: ar.noteaza(fel="oprire", cod=e.cod, motiv=str(e)); print(e); cod = e.cod
-            t, bun = raport(ar, S); f = ar.p("rapoarte", "RAPORT_%s.txt" % acum().strftime("%Y%m%d")); open(f, "w", encoding="utf-8").write(t); a.raport and print(t); print("Raport:", f, "| Cod:", cod or int(not bun)); return cod or int(not bun)
+            t, bun = raport(ar, S); f = ar.p("rapoarte", "RAPORT_%s.txt" % acum().strftime("%Y%m%d")); open(f, "w", encoding="utf-8").write(t); a.raport and print(t); print("Raport:", f, "| Cod:", cod or int(not bun)); cod = cod or int(not bun); N = [] if a.raport else masuri.praguri(ar, "Prognozele ANM"); a.raport or masuri.sfarsit(ar, "anm", cod)
+        masuri.anunta(ar, N); return cod
     except Oprire as e: print(e); return e.cod
 
 

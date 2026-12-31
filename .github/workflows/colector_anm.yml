@@ -1,70 +1,79 @@
-name: Colectorul local ANM, limita de 90 GB și actualizarea peste varianta de pe laptop, probe pe Windows, cercetare
+name: Colectorul local ANM, 90 GB, praguri, RAM, întreruperi, a doua copie și restaurarea, actualizare de la versiunea de pe laptop, probe pe Windows, cercetare
 on:
   push:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/colector_anm.yml]
 permissions: {contents: read}
+concurrency: {group: colector-anm, cancel-in-progress: false}
 jobs:
-  radar:
+  windows:
     runs-on: windows-latest
-    timeout-minutes: 80
-    env: {COLECTOR_FARA_PAUZA: '1', PYTHONIOENCODING: utf-8}
+    timeout-minutes: 90
+    env: {COLECTOR_FARA_PAUZA: '1', PYTHONIOENCODING: utf-8, PYTHONUTF8: '1'}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, fetch-depth: 0}
       - uses: actions/setup-python@v5
         with: {python-version: '3.14'}
-      - run: pip install -q numpy h5py
+      - run: pip install -q numpy h5py zstandard
       - name: Testele, pe server local
         shell: cmd
-        run: python -W ignore colector-anm\test_radar.py && python -W ignore colector-anm\test_colector.py
-      - name: Actualizare peste varianta veche, cu date reale
-        shell: bash
+        run: python -W ignore colector-anm\test_masuri.py && python -W ignore colector-anm\test_colector.py && python -W ignore colector-anm\test_radar.py
+      - name: Varianta de pe laptop (b2a04ce), date reale, sarcinile programate
+        shell: pwsh
         run: |
-          git archive a3c5633 colector-anm | tar x -C /d/ && mv /d/colector-anm "/d/veche"
-          export COLECTOR_PROBA=1 MSYS2_ARG_CONV_EXCL='*'
-          cmd /c 'D:\veche\PORNESTE_RADAR.cmd --radacina D:\Act --liber-gb 1 --minute 5'; echo "CA| radar vechi, cod $?"
-          cmd /c 'D:\veche\PORNESTE_COLECTOR.cmd --dosar D:\Act\ANM --liber-gb 1 --buget-gb 5 --minute 4'; echo "CA| ANM vechi, cod $?"
-          wc -l /d/Act/*/manifest.jsonl; find /d/Act -type f ! -name '*.jsonl' ! -path '*rapoarte*' ! -path '*temp*' ! -name '*.lacat' -exec sha256sum {} + | sort > /d/inainte.txt
-          cp -r colector-anm/. /d/veche/
-          cmd /c 'D:\veche\PORNESTE_RADAR.cmd --radacina D:\Act --liber-gb 1 --minute 3'; echo "CA| radar nou peste vechi, cod $?"
-          cmd /c 'D:\veche\PORNESTE_COLECTOR.cmd --dosar D:\Act\ANM --liber-gb 1 --buget-gb 5 --minute 2'; echo "CA| ANM nou peste vechi, cod $?"
-          find /d/Act -type f ! -name '*.jsonl' ! -path '*rapoarte*' ! -path '*temp*' ! -name '*.lacat' -exec sha256sum {} + | sort > /d/dupa.txt
-          echo "CA| fisiere vechi $(wc -l < /d/inainte.txt), disparute sau schimbate: $(comm -23 /d/inainte.txt /d/dupa.txt | wc -l)"
-          cmd /c 'D:\veche\PORNESTE_COLECTOR.cmd --dosar D:\Act\ANM --liber-gb 1 --verifica'; echo "CA| verificarea ANM, cod $?"
-          cmd /c 'D:\veche\PORNESTE_RADAR.cmd --radacina D:\Act --liber-gb 1 --verifica'; echo "CA| verificarea radar, cod $?"
-          unset COLECTOR_PROBA; cmd /c 'D:\veche\PORNESTE_COLECTOR.cmd --dosar D:\Act\ANM --buget-gb 91'; echo "CA| peste limita aprobata, cod $? (trebuie 2)"
-          rm -rf /d/Act; exit 0
-      - name: Date reale, ultimele 3 zile
-        shell: cmd
+          $ErrorActionPreference='Continue'; $PSNativeCommandUseErrorActionPreference=$false
+          git archive --format=zip -o D:\vechi.zip b2a04ce colector-anm; Expand-Archive D:\vechi.zip D:\ ; $env:COLECTOR_PROBA='1'
+          & D:\colector-anm\PORNESTE_RADAR.cmd --radacina D:\Act --liber-gb 1 --minute 6; "CA| radar, varianta veche, cod $LASTEXITCODE"
+          & D:\colector-anm\PORNESTE_COLECTOR.cmd --dosar D:\Act\ANM_OpenData_2027 --liber-gb 1 --buget-gb 5 --minute 5; "CA| ANM, varianta veche, cod $LASTEXITCODE"
+          & D:\colector-anm\PROGRAMEAZA.cmd --dosar D:\Act\ANM_OpenData_2027 --liber-gb 1 --buget-gb 5 --minute 1
+          Get-ChildItem D:\Act -Recurse -File | Where-Object { $_.FullName -notmatch 'rapoarte|\\temp\\|manifest|lacat|verificare|COLECTOR' } | Get-FileHash | Sort-Object Path | ForEach-Object { "$($_.Hash) $($_.Path)" } | Set-Content D:\inainte.txt
+          "CA| fisiere de date inainte de actualizare: $((Get-Content D:\inainte.txt).Count)"
+          exit 0
+      - name: Actualizarea, ca pe laptop, prin dezarhivare peste dosarul vechi
+        shell: pwsh
         run: |
-          xcopy /E /I /Q colector-anm "D:\proba colector" >nul
-          call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 9999
-          echo CA^| fara loc, cod %errorlevel%
-          set COLECTOR_PROBA=1
-          call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --minute 8
-          echo CA^| prima pornire, cod %errorlevel%
-          call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --minute 5
-          echo CA^| a doua pornire, cod %errorlevel%
-          call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --verifica
-          echo CA^| verificarea, cod %errorlevel%
-          call "D:\proba colector\PORNESTE_RADAR.cmd" --liber-gb 1 --raport
-          python -c "import json;L=[json.loads(x) for x in open(r'D:\Meteo_Arhiva\Radar_Polarimetric_2027\manifest.jsonl',encoding='utf-8')];S={(m['radar'],m['ora']):m for m in L if m['fel']=='stare'};[print('TR|',*k,m['clasa'],m['mod'],m['motiv'],m['stare'],len(m['lipsa']),len(m['scanari_nemasurate']),m['maxime']) for k,m in sorted(S.items())]"
-          exit /b 0
-      - name: Sarcinile programate
-        shell: cmd
+          $ErrorActionPreference='Continue'; $PSNativeCommandUseErrorActionPreference=$false
+          git archive --format=zip -o D:\nou.zip HEAD colector-anm; Expand-Archive D:\nou.zip D:\ -Force; $env:COLECTOR_PROBA='1'
+          & D:\colector-anm\PORNESTE_RADAR.cmd --radacina D:\Act --liber-gb 1 --minute 12; "CA| radar, varianta noua peste cea veche, cod $LASTEXITCODE"
+          & D:\colector-anm\PORNESTE_COLECTOR.cmd --dosar D:\Act\ANM_OpenData_2027 --liber-gb 1 --buget-gb 5 --minute 2; "CA| ANM, varianta noua peste cea veche, cod $LASTEXITCODE"
+          $rau=0; foreach($l in Get-Content D:\inainte.txt){ $h,$p=$l -split ' ',2; if(-not (Test-Path $p) -or (Get-FileHash $p).Hash -ne $h){ $rau++ } }; "CA| fisiere vechi disparute sau schimbate dupa actualizare: $rau"
+          foreach($n in 'Colector ANM Open Data','Colector radar si prognoze'){ $t=Get-ScheduledTask -TaskName $n; "CA| sarcina dupa actualizare: $n, $($t.State), $($t.Actions[0].Arguments)" }
+          Remove-Item Env:COLECTOR_PROBA; & D:\colector-anm\PORNESTE_COLECTOR.cmd --dosar D:\Act\ANM_OpenData_2027 --buget-gb 91; "CA| peste limita aprobata, cod $LASTEXITCODE (trebuie 2)"
+          exit 0
+      - name: Internet oprit, proces omorât, pornire ratată
+        shell: pwsh
         env: {COLECTOR_PROBA: '1'}
         run: |
-          setx COLECTOR_PROBA 1 >nul
-          call "D:\proba colector\PROGRAMEAZA.cmd" --liber-gb 1 --buget-gb 5 --minute 1 --dosar "D:\Meteo_Arhiva\sarcina"
-          echo CA^| programare, cod %errorlevel%
-          for %%N in ("Colector ANM Open Data" "Colector radar si prognoze") do schtasks /Query /TN %%N /FO LIST /V | findstr /C:"Task To Run" /C:"Repeat: Every" /C:"Power"
-          for %%N in ("Colector ANM Open Data" "Colector radar si prognoze") do schtasks /Run /TN %%N
-          ping -n 170 127.0.0.1 >nul
-          type "D:\Meteo_Arhiva\sarcina_radar\Prognoze_Operationale_2027\rapoarte\jurnal_*.txt"
-          type "D:\Meteo_Arhiva\sarcina\rapoarte\jurnal_*.txt"
-          "D:\proba colector\mediu\Scripts\python.exe" "D:\proba colector\colector_radar.py" --raport --liber-gb 1
-          call "D:\proba colector\OPRESTE.cmd"
-          schtasks /Query /TN "Colector radar si prognoze"
-          echo CA^| sarcina scoasa, cod %errorlevel%
-          exit /b 0
+          $ErrorActionPreference='Continue'; $PSNativeCommandUseErrorActionPreference=$false; $py='D:\colector-anm\mediu\Scripts\python.exe'; $h="$env:SystemRoot\System32\drivers\etc\hosts"; $o=Get-Content $h -Raw
+          Add-Content $h "`n127.0.0.1 opendata.geo.meteoromania.ro`n127.0.0.1 opendata.meteoromania.ro`n127.0.0.1 ionutbordeianu.github.io"; ipconfig /flushdns | Out-Null
+          & $py D:\colector-anm\colector_anm.py --dosar D:\Act\ANM_OpenData_2027 --liber-gb 1 --buget-gb 5 --minute 1; "CA| ANM fara internet, cod $LASTEXITCODE (trebuie 3)"
+          & $py D:\colector-anm\colector_radar.py --radacina D:\Act --liber-gb 1 --minute 1; "CA| radar fara internet, cod $LASTEXITCODE (trebuie 3)"
+          Set-Content $h $o; ipconfig /flushdns | Out-Null
+          $p=Start-Process $py 'D:\colector-anm\colector_anm.py --dosar D:\Act\ANM_OpenData_2027 --liber-gb 1 --buget-gb 5 --minute 5' -PassThru -NoNewWindow; Start-Sleep 25; Stop-Process -Id $p.Id -Force; "CA| ANM omorat in timpul lucrului: $($p.HasExited)"
+          & $py D:\colector-anm\colector_anm.py --dosar D:\Act\ANM_OpenData_2027 --liber-gb 1 --buget-gb 5 --minute 6; "CA| ANM dupa intrerupere, cod $LASTEXITCODE"
+          & $py D:\colector-anm\colector_anm.py --dosar D:\Act\ANM_OpenData_2027 --liber-gb 1 --buget-gb 5 --verifica; "CA| verificarea ANM, cod $LASTEXITCODE"
+          & $py D:\colector-anm\colector_radar.py --radacina D:\Act --liber-gb 1 --minute 2; & $py D:\colector-anm\colector_radar.py --radacina D:\Act --liber-gb 1 --verifica
+          exit 0
+      - name: A doua copie pe alt disc fizic și restaurarea, cu regulile reale
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'; $PSNativeCommandUseErrorActionPreference=$false; $py='D:\colector-anm\mediu\Scripts\python.exe'
+          "create vdisk file=C:\copie.vhdx maximum=12000 type=expandable`nselect vdisk file=C:\copie.vhdx`nattach vdisk`ncreate partition primary`nformat fs=ntfs quick`nassign letter=X" | Set-Content C:\dp.txt; diskpart /s C:\dp.txt | Out-Null; Start-Sleep 5
+          & $py D:\colector-anm\copie.py D --radacina D:\Act; "CA| copie pe aceeasi partitie, cod $LASTEXITCODE (trebuie 2)"
+          & D:\colector-anm\COPIE.cmd X --radacina D:\Act; "CA| copie pe alt disc fizic, cod $LASTEXITCODE (trebuie 0)"
+          & D:\colector-anm\COPIE.cmd X --radacina D:\Act; "CA| a doua rulare, cod $LASTEXITCODE (trebuie 0)"
+          & $py D:\colector-anm\masuri.py --radacina D:\Act; "CA| dovezi, cod $LASTEXITCODE"
+          & $py D:\colector-anm\colector_anm.py --dosar D:\Act\ANM_OpenData_2027 --raport
+          exit 0
+      - name: Sarcinile programate vechi pornesc codul nou
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'; [Environment]::SetEnvironmentVariable('COLECTOR_PROBA','1','User'); [Environment]::SetEnvironmentVariable('COLECTOR_FARA_PAUZA','1','User')
+          Start-ScheduledTask -TaskName 'Colector ANM Open Data'; Start-Sleep 150; (Get-ScheduledTaskInfo -TaskName 'Colector ANM Open Data').LastTaskResult
+          Get-Content D:\Act\ANM_OpenData_2027\rapoarte\jurnal_*.txt -Tail 12; Get-Content D:\Act\ANM_OpenData_2027\manifest.jsonl -Tail 2 | ForEach-Object { "CA| manifest: $_" }
+          exit 0
+      - name: Compresia zstd pe fișierele ANM reale
+        shell: pwsh
+        run: |
+          python colector-anm\compresie_zstd.py D:\Act\ANM_OpenData_2027; python colector-anm\compresie_zstd.py D:\Act\Radar_Polarimetric_2027; exit 0

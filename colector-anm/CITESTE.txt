@@ -30,3 +30,7 @@ O ora este declarata completa numai cand are toate cele 60 de fisiere. Ce lipses
 ACTUALIZARE: dezarhiveaza peste dosarul vechi si alege inlocuirea fisierelor. Datele si sarcinile programate raman; nu trebuie repornit nimic.
 Oprire: OPRESTE.cmd. Raport oricand: VEZI_RAPORT.cmd.
 Datele ANM: licenta CC BY 4.0, conform catalogului ANM pentru ALARO-4; pentru modelele noi licenta se verifica la publicarea oficiala.
+AVERTIZARI: la 70, 85 si 95 % din fiecare limita, o fereastra pe ecran si ALERTA.txt in dosarul rapoarte.
+A DOUA COPIE: conecteaza un disc extern, dublu clic pe COPIE.cmd si scrie litera lui. Partitiile de pe discul laptopului sunt refuzate. Repeta saptamanal; se copiaza numai ce este nou.
+  Prima data reface arhiva din copie intr-un dosar Restaurare_proba_... pe D: si compara fiecare fisier. Dosarul acela il poti sterge dupa ce ai trimis raportul.
+DOVEZI: VEZI_RAPORT.cmd scrie D:\Meteo_Arhiva\DOVEZI_AUDIT.zip. Acela este fisierul de trimis.
