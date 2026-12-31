@@ -1,0 +1,69 @@
+name: Prognoza 4–6 h, experiment (izolat)
+on:
+  push:
+    branches: [prognoza-4-6h]
+    paths: [prognoza46/RULARE, .github/workflows/prognoza46_experiment.yml]
+permissions: {contents: read}
+concurrency: {group: prognoza46-experiment, cancel-in-progress: true}
+jobs:
+  trasaturi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions: {contents: read, actions: read}
+    strategy: {fail-fast: false, matrix: {k: [0, 1, 2, 3, 4, 5, 6, 7]}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy scipy pyproj scikit-learn && . prognoza46/RULARE && echo "RD=$RULARI_DATE" >> $GITHUB_ENV && python -W ignore prognoza46/test_prognoza46.py
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: for x in $RD; do gh run download ${x%%:*} -R ${{ github.repository }} -p "${x#*:}" -D date; done; find date -name '*.npz' | sed 's/.*\///; s/_[0-9]*\.npz//' | sort | uniq -c
+      - run: python -u -W ignore prognoza46/trasaturi.py ${{ matrix.k }} 8 date tr
+      - uses: actions/upload-artifact@v4
+        with: {name: 'tr46_${{ matrix.k }}', path: tr, retention-days: 30, compression-level: 0}
+  antrenare:
+    needs: trasaturi
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [A, B]
+        s: [[inainte, '0 1 2 3'], [inainte, '4 5'], [inainte, '6 7'], [blocuri, '0 1 2'], [blocuri, '3 4 5'], [blocuri, '6 7 8'], [blocuri, '9 10 11']]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'tr46_*', path: tr}
+      - run: pip install -q numpy scipy pyproj scikit-learn; for b in ${{ matrix.s[1] }}; do python -u -W ignore prognoza46/antreneaza.py tr pr ${{ matrix.v }} ${{ matrix.s[0] }} $b; done
+      - id: n
+        run: echo "n=${{ matrix.v }}_${{ matrix.s[0] }}_$(echo '${{ matrix.s[1] }}' | tr ' ' '-')" >> $GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with: {name: 'pr46_${{ steps.n.outputs.n }}', path: pr, retention-days: 30, compression-level: 0}
+  evaluare:
+    needs: antrenare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'pr46_*', path: pr}
+      - uses: actions/download-artifact@v4
+        with: {name: tr46_0, path: tr}
+      - run: pip install -q numpy scipy pandas pyarrow && python -u prognoza46/evalueaza.py pr rez && ls -la rez
+      - run: python -u prognoza46/pluviometre.py pr tr rez
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with: {name: rez46, path: rez, retention-days: 90}
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          mkdir r && cd r && git init -q && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}; git fetch -q origin prognoza-4-6h-rezultate && git checkout -q -b prognoza-4-6h-rezultate FETCH_HEAD || git checkout -q --orphan prognoza-4-6h-rezultate
+          mkdir -p ${{ github.run_id }} && cp ../rez/* ${{ github.run_id }}/ && echo "cod: ${{ github.sha }}" > ${{ github.run_id }}/COMMIT && git add -A && git commit -qm "Rezultate experimentale, rularea ${{ github.run_id }}" && git push -q origin prognoza-4-6h-rezultate

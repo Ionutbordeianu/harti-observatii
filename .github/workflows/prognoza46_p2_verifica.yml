@@ -1,0 +1,18 @@
+name: Prognoza 4–6 h, verificarea datelor protocolului 2 (doar citește)
+on:
+  push:
+    branches: [prognoza-4-6h]
+    paths: [.github/workflows/prognoza46_p2_verifica.yml]
+permissions: {contents: read, actions: read}
+jobs:
+  verifica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env: {GH_TOKEN: '${{ github.token }}'}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy scipy h5py pyproj && python -W ignore prognoza46/p2/test_p2.py && python -W ignore prognoza46/p2/test_dovada.py
+      - run: for r in 52512557246; do gh run download $r -R $GITHUB_REPOSITORY -p 'p46p2_*' -D date/$r; done; python -u -W ignore prognoza46/p2/clase_radar.py date

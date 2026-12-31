@@ -1,0 +1,17 @@
+name: Prognoza 4–6 h, sonda antetelor (doar citește)
+on:
+  push:
+    branches: [prognoza-4-6h]
+    paths: [.github/workflows/prognoza46_sonda.yml]
+permissions: {contents: read}
+jobs:
+  antete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy h5py eccodes eccodeslib
+      - run: cd prognoza46 && python -u sonda_antete.py

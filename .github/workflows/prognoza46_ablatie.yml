@@ -1,0 +1,41 @@
+name: Prognoza 4–6 h, ce informație contează (izolat)
+on:
+  push:
+    branches: [prognoza-4-6h]
+    paths: [.github/workflows/prognoza46_ablatie.yml]
+permissions: {contents: read, actions: read}
+env: {RUL: '52172090357', GH_TOKEN: '${{ github.token }}'}
+jobs:
+  antrenare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        g: ['sat_', 'or_,loc_,arie_radar,trend,fss_', 'E_,I_,A_']
+        b: ['0 1 2 3', '4 5', '6 7']
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy scipy pyproj scikit-learn && gh run download $RUL -R ${{ github.repository }} -p 'tr46_*' -D tr; for b in ${{ matrix.b }}; do python -u -W ignore prognoza46/antreneaza.py tr pr B inainte $b 0.5 '${{ matrix.g }}'; done; echo "n=${{ strategy.job-index }}" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with: {name: 'ab46_${{ env.n }}', path: pr, retention-days: 30, compression-level: 0}
+  evaluare:
+    needs: antrenare
+    runs-on: ubuntu-latest
+    permissions: {contents: write, actions: read}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'ab46_*', path: pr}
+      - run: pip install -q numpy scipy && python -u prognoza46/evalueaza.py pr rez
+      - run: |
+          mkdir r && cd r && git init -q && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}; git fetch -q origin prognoza-4-6h-rezultate && git checkout -q -b prognoza-4-6h-rezultate FETCH_HEAD
+          mkdir -p ${{ github.run_id }}_ablatie && cp ../rez/* ${{ github.run_id }}_ablatie/ && echo "cod: ${{ github.sha }}; date: $RUL" > ${{ github.run_id }}_ablatie/COMMIT && git add -A && git commit -qm "Ablație, rularea ${{ github.run_id }}" && git push -q origin prognoza-4-6h-rezultate

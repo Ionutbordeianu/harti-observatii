@@ -1,0 +1,39 @@
+name: Prognoza 4–6 h, datele protocolului 2 (experimental)
+on:
+  push:
+    branches: [prognoza-4-6h]
+    paths: [.github/workflows/prognoza46_p2_date.yml]
+permissions: {contents: read}
+concurrency: {group: p46-p2-date, cancel-in-progress: false}
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy scipy h5py pyproj && python -W ignore prognoza46/p2/test_p2.py
+  date:
+    needs: teste
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    env: {P46_VAR: cin_ml}
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        t: [icon2 2026-06-23 100 0 2, icon2 2026-06-23 100 1 2]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy scipy h5py pyproj eccodes eccodeslib
+      - id: r
+        run: |
+          set -- ${{ matrix.t }}; echo "n=$(echo "${{ matrix.t }}" | tr ' ' '_')" >> $GITHUB_OUTPUT
+          python -u -W ignore prognoza46/p2/aduna_$1.py ${@:2} date; du -sh date
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'p46p2_${{ env.P46_VAR }}_${{ steps.r.outputs.n || strategy.job-index }}', path: date, retention-days: 90, compression-level: 0}

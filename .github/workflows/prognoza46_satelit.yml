@@ -1,0 +1,28 @@
+name: Prognoza 4–6 h, satelit (experimental)
+on:
+  push:
+    branches: [prognoza-4-6h]
+    paths: [prognoza46/aduna_satelit.py, .github/workflows/prognoza46_satelit.yml]
+permissions: {contents: read}
+jobs:
+  date:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        t: [satelit 0 3, satelit 1 3, satelit 2 3]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy h5py pyproj tifffile imagecodecs omfiles fsspec s3fs
+      - id: r
+        run: |
+          set -- ${{ matrix.t }}; echo "n=$(echo "${{ matrix.t }}" | tr ' ' '_')" >> $GITHUB_OUTPUT
+          cd prognoza46; python -u aduna_$1.py ${@:2} ../date; du -sh ../date
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'p46_${{ steps.r.outputs.n || strategy.job-index }}', path: date, retention-days: 90, compression-level: 0}

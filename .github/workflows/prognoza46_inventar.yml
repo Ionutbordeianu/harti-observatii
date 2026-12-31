@@ -1,0 +1,22 @@
+name: Prognoza 4–6 h, inventarul iulie–septembrie (doar citește)
+on:
+  push:
+    branches: [prognoza-4-6h]
+    paths: [.github/workflows/prognoza46_inventar.yml]
+permissions: {contents: read, actions: read}
+jobs:
+  inventar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy: {fail-fast: false, matrix: {p: [rulari ecmwf_ifs, rulari icon_eu, rulari chmi_aladin_central_europe_2km]}}
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q pandas pyarrow
+      - run: set -- ${{ matrix.p }}; python -u prognoza46/inventar_vara.py $1 iesire $2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'p46_inventar_rulari_${{ strategy.job-index }}', path: iesire, retention-days: 90, if-no-files-found: ignore}
