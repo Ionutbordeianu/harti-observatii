@@ -807,3 +807,41 @@ Formularea cronologică este corectată în `PROTOCOL_AI.md`. MetNet: trei înt�
 Rularea 52949106139, numai citire, cheia numai în antet. Cheia este bună, dar pentru API-ul de observații: 196 de stații, 175 active, între 29,55–33,24° N și 34,39–35,80° E, adică numai Israelul. Date la 10 minute și la un minut: ploaie, temperatură, umezeală, vânt, radiație, la câteva stații presiune. Niciun GRIB, niciun punct din România.
 
 Pagina publică a produselor (52949420340) listează fișierele ICON-IL, 2,8 km, 90 de ore, dar nu dă nicio adresă de descărcare; accesul se dă după semnarea condițiilor, la cerere, iar datele acoperă numai ultima lună. Rămâne ca proprietarul să ceară explicit accesul la fișierele de model. Dacă îl primește, arhivarea trebuie pornită imediat; vara 2026 nu se poate recupera de acolo.
+
+## 24. Reauditul 9907b5a și soluțiile internaționale (31.12.2026, 12:45–13:15)
+
+### 24.1 Producția: garda versiunea 2 și drumul imaginii până pe site
+
+`garda.py`, 11 teste. Monitorul cuprinde acum toate ramurile (în 24 de ore: 527 de lucrări pe `nowcast-2027-research`, 5 pe `arpege-005-test`, 2 pe `prognoza-4-6h`), lucrările anulate înainte de pornire, suprapunerile și vârful exact. Fereastra: 30.12, 10:50 – 31.12, 10:50 UTC.
+
+|Lucrări de cercetare|Lucrări radar|Peste 60 s|Maxim|Anulate înainte de pornire|
+|---|---|---|---|---|
+|0–8|160|0|22 s|7|
+|9–12|268|0|22 s|12|
+|peste 12|156|31|916 s|26|
+
+Plafonul a fost depășit 382 de minute din 24 de ore, cu vârful de 20. Suprapuneri între lucrări de producție cu același nume: niciuna.
+
+**Efectul asupra vizitatorului a fost mai mare decât am raportat.** O imagine radar este „pe site” când se termină punerea GitHub Pages, nu când se trimite. Din 276 de imagini noi: mediana de la ora imaginii la site 11,8 minute; între două imagini noi mediana 5,0 minute, p95 7,8. Dar au fost trei goluri mari, toate cu peste 12 lucrări de cercetare:
+
+|Fără imagine nouă pe site, UTC|Durata|
+|---|---|
+|30.12, 14:56 – 15:52|**56 de minute**|
+|31.12, 07:47 – 08:26|**39 de minute**|
+|30.12, 11:51 – 12:24|**33 de minute**|
+
+În aceste intervale punerile pe site au fost anulate una după alta, fiindcă fiecare aștepta o mașină și era înlocuită de următoarea. Cifra de „31 de minute” din secțiunea 23 măsura rulările, nu site-ul, și se înlocuiește cu acestea.
+
+**Porniri simultane.** Fiecare lucrare își află locul din aceeași listă, ordonată după ora pornirii; trec exact primele 12. Verificat pe 300 de simulări cu liste întârziate. Limita: fluxurile pornite înainte folosesc garda veche sau niciuna. Verdictul pe 24 de ore se dă numai pe intervalul de după reducere.
+
+### 24.2 Judecata
+
+`valideaza.py` (8 teste) verifică, înaintea scorurilor, toate cele 13 zile, ponderile, membrii, pașii, forma, marcajele de lipsă, probabilitățile între 0 și numărul membrilor și faptul că nu cresc cu pragul. Judecătorul refuză probabilitățile nevalide, iar produsele cerute și lipsă din toate zilele nu mai pot trece neobservate. Judecata în curs, 52949988245, a pornit înaintea acestor verificări; intrările ei se validează separat, înainte de a citi scorurile.
+
+**+120 și +180.** DGMR se oprește la +90 prin construcție și **nu** se prelungește. IRENE la +120 și +180 există numai ca extrapolare (52945725759). Comparația cerută la +120 și +180 se face deci cu IRENE-180, NowcastNet și STEPS cu model, nu cu DGMR.
+
+### 24.3 Soluțiile noi
+
+Inventarul complet: `nowcast27/ai/INVENTAR_INTERNATIONAL.md`. Probele minimale (STEPS cu ICON-EU, NowcastNet, EF4INCA, citirea codului MW-Nowcast, validarea intrărilor) stau pe rând într-o singură lucrare și **nu au pornit**: plafonul de 12 era plin. Nu s-a oprit nimic ca să li se facă loc.
+
+ICON-IL rămâne indisponibil. Raportul colectorului real de pe D: lipsește încă.
