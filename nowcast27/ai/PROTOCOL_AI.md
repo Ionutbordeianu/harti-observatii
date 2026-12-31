@@ -46,3 +46,5 @@ Rețelele nu au cod pentru „nemăsurat”; golul intră ca 0. Efectul se măso
 - **Toate** = departe + lângă + necomun = toate emiterile planificate. Fără prognoză = ploaie ratată, nu zero ploaie și nu caz scos.
 - La fiecare produs se scriu: pixelii fără prognoză, câți dintre ei au avut ploaie și alarmele false făcute de celelalte produse exact acolo. Aceasta este reducerea artificială a FA.
 - **Proba golului**: pe cadre cu acoperire plină se șterge un disc cunoscut și se compară cu prognoza din cadrele întregi.
+
+Proba golului pentru IRENE (52927310589, 9 cazuri): în discul șters, la +60 și ≥ 0,5 mm/h, POD scade de la 0,524 la 0,017, iar alarmele false de la 4.609 la 27. Un gol nemarcat ar arăta deci ca o reducere de 99 % a alarmelor false. De aceea, **înaintea scorurilor pe 13 zile**: unde ultima imagine nu are măsurătoare, modelul AI se socotește **fără prognoză** (strat „necomun”), nu „fără ploaie”.

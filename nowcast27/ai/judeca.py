@@ -27,10 +27,11 @@ def zi(f, dai, dviz, ies):
                     if j not in mem: M2[m, j], a = inghetat2(nl[j - 1][P], nc["fc"][j - 1][P], reg, 5 * j, origine2([nc["steps"][j - 1][c][P] for c in (0, 1)], q["y0"], q["x0"])); mem[j] = ext(inghetat1(nl[j - 1][P], nc["fc"][j - 1][P], a))
                     return mem[j]
                 X["candidat"] = pro
+        MA = IN & ctx["cal"](ctx["KM"][m]) if m in ctx["KM"] else IN & False      # unde ultima imagine lipsește, rețeaua a primit 0: acolo nu are prognoză, deci nici alarme false „evitate”
         for n, Z in AI.items():
             for s in ("membru", "medie", "pmm", "z0", "unic"):
                 c = "%s_%s" % (m, s)
-                if c in ctx.setdefault("chei " + n, set(Z.files)): Y = Z[c]; X["%s %s" % (n, s)] = (lambda Y: lambda j: np.where(IN, Y[j - 1] / 100., np.nan).astype(np.float32) if j <= len(Y) else None)(Y)
+                if c in ctx.setdefault("chei " + n, set(Z.files)): Y = Z[c]; X["%s %s" % (n, s)] = (lambda Y: lambda j: np.where(MA, Y[j - 1] / 100., np.nan).astype(np.float32) if j <= len(Y) else None)(Y)
         return X
     TOT = ["persistenta", "pagina", "candidat"] + ["%s %s" % (n, s) for n in AI for s in ("membru", "medie", "pmm", "z0", "unic") if any(k.endswith("_" + s) for k in AI[n].files)]; PAS = {n: META[n]["pasi"] for n in AI}; maxp = lambda n: PAS.get(n.split(" ")[0], 36)
     def adevar(t): KM, de, cal = ctx["KM"], ctx["de"], ctx["cal"]; return np.where(cal(KM[t]), de(KM[t]), np.nan) if t in KM else None
