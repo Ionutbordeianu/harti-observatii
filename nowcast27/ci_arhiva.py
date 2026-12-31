@@ -1,5 +1,5 @@
 """CI-Guard, predictorii (PROTOCOL_CI, secțiunile 5 și 6): hărți pe celule de 10 km din satelit, fulgere și ECMWF 0,25°, pentru zilele din iulie–august 2026. Nu citește nicio naștere și nu calculează niciun scor.
-   python ci_arhiva.py satelit ZIUA IESIRE | nwp ZIUA IESIRE
+   python ci_arhiva.py satelit ZIUA IESIRE. Modelul numeric: ci_ecmwf.py
    Ziua = emiterile de la ZIUA 05:30 la ZIUA + 1, 05:30, din 30 în 30 de minute. La fiecare emitere se ia numai ultimul produs deja PUBLICAT (ora din catalogul Data Store, respectiv LastModified pe oglinda AWS); orele se păstrează lângă date.
    Ce lipsește este NaN, nu senin și nu zero. Categoriile (starea norului, calitatea) se păstrează ca fracții pe fiecare valoare din fișier, neinterpretate; înțelesul lor se citește din atribute."""
 import collections, datetime as dt, io, json, os, sys, time
@@ -65,44 +65,4 @@ def satelit(zi, ies):
     np.savez_compressed("%s/sat_%s.npz" % (ies, zi), la=LA, lo=LO, stari=np.array(json.dumps(ST)), fulgere=np.array(F), fulgere_ore=np.array(json.dumps(TF)), **{k: np.array(v) for k, v in R.items()}); S(zi, "GATA %.0f s" % (time.time() - t0), dict(nr), "| emiteri", len(ST), "| câmpuri", {k: round(float(np.isfinite(np.array(v)).any((1, 2)).mean()), 2) for k, v in sorted(R.items())}, "| fulgere", int(np.sum(F)) if F else None, "în", len(F), "produse")
 
 
-SFC = ("mucape", "tcwv", "tp", "2t", "2d", "10u", "10v", "msl", "tcc", "sp"); PL = {"t": (925, 850, 700, 500, 300), "q": (925, 850, 700, 500), "r": (850, 700, 500), "u": (925, 850, 700, 500, 300), "v": (925, 850, 700, 500, 300), "w": (850, 700, 500), "d": (925, 850), "gh": (1000, 500)}
-def nwp(zi, ies):
-    """rulările 18 (ziua dinainte), 00, 06, 12, 18; termenele +6 … +18, din 3 în 3 ore: acoperă fiecare emitere cu rularea deja publicată. ECMWF 0,25°, nu 9 km"""
-    import eccodes as ec, urllib.request as U; GAZDE = ["https://storage.googleapis.com/ecmwf-open-data/", "https://ai4edataeuwest.blob.core.windows.net/ecmwf/", "https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/"]; z = dt.datetime.fromisoformat(zi).replace(tzinfo=UTC); nr = collections.Counter(); O = {}; T = {}
-    def ia(u, h={}):
-        """aceleași fișiere, trei oglinzi oficiale (Google, Azure, AWS): la refuz se trece la următoarea. Ora publicării este cea a oglinzii folosite: o copiere târzie face rularea mai târziu disponibilă, niciodată mai devreme"""
-        for n in range(9):
-            g = GAZDE[0]
-            try:
-                with U.urlopen(U.Request(g + u, headers={"User-Agent": "harti-observatii nowcast27 (cercetare)", **h}), timeout=60) as r:
-                    d = r.read(); lung = int(r.headers.get("Content-Length") or len(d))
-                    if len(d) != lung or h and r.status != 206: raise ConnectionError("răspuns incomplet")
-                    nr["de la " + g[8:30]] += 1; return d, r.headers
-            except Exception as e:
-                nr["%s: %s" % (g[8:30], repr(e)[:40])] += 1; GAZDE.append(GAZDE.pop(0))
-                if n == 8 or n >= 2 and getattr(e, "code", 0) == 404: raise
-                time.sleep(1 + 2 * (n // 3) ** 2)
-    for R in (z - dt.timedelta(hours=6), *(z + dt.timedelta(hours=h) for h in (0, 6, 12, 18))):
-        for s in (6, 9, 12, 15, 18):
-            for fl in ("oper", "scda")[:1 if R.hour in (0, 12) else 2]:
-                b = "%s/%02dz/ifs/0p25/%s/%s0000-%dh-%s-fc." % (R.strftime("%Y%m%d"), R.hour, fl, R.strftime("%Y%m%d%H"), s, fl)
-                try: M = [json.loads(x) for x in ia(b + "index")[0].decode().splitlines()]; break
-                except Exception as e: M = None; er = repr(e)[:80]
-            if not M: nr["fără index: " + er] += 1; continue
-            C = sorted((m["_offset"], m["_length"], "%s_%s" % (m["param"], m.get("levelist", "sfc"))) for m in M if m["levtype"] == "sfc" and m["param"] in SFC or m["levtype"] == "pl" and int(m["levelist"]) in PL.get(m["param"], ())); G = []
-            for o, l, n in C:                                # bucăți vecine, aduse împreună
-                if G and o - G[-1][1] < 1_500_000: G[-1][1] = max(G[-1][1], o + l); G[-1][2].append((o, l, n))
-                else: G.append([o, o + l, [(o, l, n)]])
-            for o0, o1, X in G:
-                try: d, h = ia(b + "grib2", {"Range": "bytes=%d-%d" % (o0, o1 - 1)})
-                except Exception as e: nr["bucată neadusă: " + repr(e)[:60]] += 1; continue
-                from email.utils import parsedate_to_datetime as pd; T.setdefault("%s_%d" % (K(R), s), pd(h["Last-Modified"]).isoformat())
-                for o, l, n in X:
-                    g = ec.codes_new_from_message(d[o - o0:o - o0 + l]); la0, lo0, ni, nj = (ec.codes_get(g, k) for k in ("latitudeOfFirstGridPointInDegrees", "longitudeOfFirstGridPointInDegrees", "Ni", "Nj")); v = ec.codes_get_values(g).reshape(nj, ni); bit = ec.codes_get(g, "bitmapPresent"); ec.codes_release(g)
-                    if bit: nr["cu mască: " + n] += 1; v = np.where(np.abs(v) > 9e3, np.nan, v) if n != "msl_sfc" and n != "sp_sfc" else v
-                    la, lo = la0 - .25 * np.arange(nj), (lo0 + .25 * np.arange(ni) + 180) % 360 - 180; i, j = np.where((la >= 41.75) & (la <= 50.25))[0], np.where((lo >= 18.25) & (lo <= 33.75))[0]; O["%s_%d_%s" % (K(R), s, n)] = v[np.ix_(i, j)].astype(np.float32); O.setdefault("la", la[i]); O.setdefault("lo", lo[j])
-        S(zi, "rularea", K(R), "câmpuri", sum(k.startswith(K(R)) for k in O), "publicată", max((v for k, v in T.items() if k.startswith(K(R))), default="–"), dict(nr))
-    np.savez_compressed("%s/nwp_%s.npz" % (ies, zi), publicat=np.array(json.dumps(T)), **O); c = {n: O[k] for n in ("mucape_sfc", "tcwv_sfc", "t_500", "r_700", "d_925") for k in O if k.endswith("_" + n)}; S(zi, "GATA", len(O), {n: [round(float(x), 6) for x in np.nanpercentile(v, [0, 50, 100])] for n, v in c.items()}, dict(nr))
-
-
-if __name__ == "__main__": os.makedirs(sys.argv[3], exist_ok=True); {"satelit": satelit, "nwp": nwp}[sys.argv[1]](sys.argv[2], sys.argv[3])
+if __name__ == "__main__": os.makedirs(sys.argv[3], exist_ok=True); {"satelit": satelit}[sys.argv[1]](sys.argv[2], sys.argv[3])      # ECMWF: ci_ecmwf.py (B47-12)
