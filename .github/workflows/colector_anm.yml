@@ -1,4 +1,4 @@
-name: Colectorul local ANM, a doua probă a lui ACTUALIZEAZA.cmd pe Windows, cercetare
+name: Colectorul, numitorul complet al radarului și dovada pentru fișiere comprimate, date reale, cercetare
 on:
   push:
     branches: [nowcast-2027-research]
@@ -6,28 +6,22 @@ on:
 permissions: {contents: read}
 concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    env: {COLECTOR_FARA_PAUZA: '1', PYTHONIOENCODING: utf-8, PYTHONUTF8: '1'}
+  dovezi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 260
+    env: {COLECTOR_FARA_PAUZA: '1', COLECTOR_PROBA: '1'}
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false, fetch-depth: 0}
-      - uses: actions/setup-python@v5
-        with: {python-version: '3.14'}
-      - name: ACTUALIZEAZA.cmd peste varianta b2a04ce, dosar cu spațiu în nume, dezarhivat în altă parte
-        shell: pwsh
+        with: {persist-credentials: false}
+      - run: pip install -q numpy h5py eccodes zstandard
+      - name: Modelele ANM și dovada .zst
         run: |
-          $ErrorActionPreference='Continue'; $PSNativeCommandUseErrorActionPreference=$false
-          git archive --format=zip -o C:\nou.zip HEAD colector-anm; Expand-Archive C:\nou.zip 'C:\Descarcari noi'; $env:COLECTOR_PROBA='1'
-          & 'C:\Descarcari noi\colector-anm\ACTUALIZEAZA.cmd'; "CA| fara instalare, cod $LASTEXITCODE (trebuie 2)"
-          git archive --format=zip -o C:\vechi.zip b2a04ce colector-anm; Expand-Archive C:\vechi.zip C:\t; Move-Item C:\t\colector-anm 'D:\colector meu'
-          & 'D:\colector meu\PROGRAMEAZA.cmd' --liber-gb 1 --buget-gb 5 --minute 1; $n='Colector ANM Open Data'; $a1=(Get-ScheduledTask $n).Actions[0].Arguments
-          & 'D:\colector meu\PORNESTE_COLECTOR.cmd' --liber-gb 1 --buget-gb 5 --minute 1; $m='D:\Meteo_Arhiva\ANM_OpenData_2027\manifest.jsonl'; $h0=(Get-FileHash $m).Hash
-          & 'C:\Descarcari noi\colector-anm\ACTUALIZEAZA.cmd'; "CA| actualizare, cod $LASTEXITCODE (trebuie 0)"
-          "CA| manifest neatins: $((Get-FileHash $m).Hash -eq $h0); sarcina neschimbata: $((Get-ScheduledTask $n).Actions[0].Arguments -eq $a1)"
-          "CA| mediu pastrat: $(Test-Path 'D:\colector meu\mediu\Scripts\python.exe')"
-          & 'D:\colector meu\mediu\Scripts\python.exe' 'D:\colector meu\masuri.py'
-          & 'C:\Descarcari noi\colector-anm\ACTUALIZEAZA.cmd'; "CA| a doua oara, cod $LASTEXITCODE (trebuie 0)"
-          [Environment]::SetEnvironmentVariable('COLECTOR_PROBA','1','User'); Start-ScheduledTask $n; Start-Sleep 120; Get-Content $m -Tail 1 | ForEach-Object { "CA| dupa sarcina programata: $_" }
-          exit 0
+          cd colector-anm; python -W ignore colector_anm.py --dosar /tmp/A/ANM_OpenData_2027 --liber-gb 1 --buget-gb 6 --minute 14 || true
+          python -W ignore colector_radar.py --radacina /tmp/A --liber-gb 1 --minute 5 || true
+          python -W ignore dovada_zst.py /tmp/A /tmp/copie; python masuri.py --radacina /tmp/A
+      - name: Radarul, toate orele aflate pe server
+        run: |
+          cd colector-anm; for k in 1 2; do timeout 7200 python -W ignore colector_radar.py --radacina /tmp/A --liber-gb 1 --minute 100 || true; python masuri.py --radacina /tmp/A | sed -n '/^3\. /,/^5\. /p'; done
+          python -W ignore colector_radar.py --radacina /tmp/A --liber-gb 1 --verifica
+      - uses: actions/upload-artifact@v4
+        with: {name: colector_dovezi, path: "/tmp/A/DOVEZI_AUDIT.*", retention-days: 30}
