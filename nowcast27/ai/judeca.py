@@ -127,7 +127,7 @@ def pluvio(z0, GA, la, lo, D1):
 def pereche(J):
     """(zilele judecate, ce lipsește): se judecă NUMAI zilele în care există toate produsele, pentru toate produsele la fel. O zi dublă este o eroare, nu o medie"""
     z = [j["zi"] for j in J]; assert len(set(z)) == len(z), "zile duble"; toate = list(dict.fromkeys([n for j in J for n in j["produse"]] + [x for x in os.environ.get("ASTEPTATE", "").split(",") if x]));      # și cele cerute dinainte: un produs care lipsește în TOATE zilele nu trece neobservat
-     lipsa = {"zile fără rezultat": [x for x in ZILE if x not in z], "produse lipsă": {j["zi"]: [n for n in toate if n not in j["produse"]] for j in J if set(toate) - set(j["produse"])}}; return [j for j in J if not set(toate) - set(j["produse"])], lipsa
+    lipsa = {"zile fără rezultat": [x for x in ZILE if x not in z], "produse lipsă": {j["zi"]: [n for n in toate if n not in j["produse"]] for j in J if set(toate) - set(j["produse"])}}; return [j for j in J if not set(toate) - set(j["produse"])], lipsa
 
 
 def aduna(dos):
