@@ -14,6 +14,7 @@ def main(f, ies):
     d, h = ponderi(); mod = tf.saved_model.load(d); m = mod.signatures["default"]; nz = m.structured_input_signature[1]["z"].shape[1]; zi = os.path.basename(f)[4:14]; z0 = dt.datetime.fromisoformat(zi).replace(hour=5, tzinfo=UTC); q = np.load(f); KM = {str(k): n for n, k in enumerate(q["cadre"])}; R = q["rate"]; a, b = (H - R.shape[1]) // 2, (W - R.shape[2]) // 2; s = np.s_[a:a + R.shape[1], b:b + R.shape[2]]; O, T, lipsa = {}, [], []; g = "%s/dgmr_%s.npz" % (ies, zi)
     for k in range(12, 300, 6):
         e = z0 + k * dt.timedelta(minutes=5); C = [K(e - j * dt.timedelta(minutes=5)) for j in range(3, -1, -1)]
+        if os.environ.get("DOAR", K(e)) != K(e): continue
         if not all(c in KM for c in C): lipsa.append(K(e)); continue
         x = R[[KM[c] for c in C]]; z = np.zeros((1, 4, H, W, 1), np.float32); z[(0, slice(None), *s, 0)] = np.where(x == 65535, 0, x / 100.); t = time.time(); y = m(z=tf.zeros((1, nz)), labels_onehot=tf.ones((1, 1)), labels_cond_frames=tf.constant(z))["default"].numpy()[(0, slice(4, None), *s, 0)]; T.append(time.time() - t); O[K(e) + "_z0"] = np.round(np.clip(np.nan_to_num(y), 0, 600) * 100).astype(np.uint16)
         if k % 48 == 12: S(zi, K(e), "%.0f s" % T[-1], "RAM %.1f GB" % (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6), "NaN", int(np.isnan(y).sum()), "| ≥ 0,5 mm/h: acum %.2f %%, +60 %.2f %%, +90 %.2f %%" % tuple(100 * (v >= .5).mean() for v in (z[(0, 3, *s, 0)], y[11], y[17])))

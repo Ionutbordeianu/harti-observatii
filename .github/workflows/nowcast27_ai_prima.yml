@@ -1,0 +1,66 @@
+name: 'NOWCAST 2027, prima comparație AI, 27.08.2026 ora 16:00 UTC, un singur caz (doar citește)'
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_ai_prima.yml]
+permissions: {contents: read, actions: read}
+env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '4', GH_TOKEN: "${{ github.token }}", DOAR: '202608271600', ZI: '2026-08-27', IRENE: '52921522901'}
+jobs:
+  retele:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.10'}
+      - run: |
+          gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_$ZI -D d; pip install -q tensorflow-cpu==2.15.1 numpy==1.26.4
+          git clone -q https://github.com/hydrogo/rainnet rn && git -C rn checkout -q 7ce02d8; sed -i 's/^from keras/from tensorflow.keras/' rn/rainnet.py
+          PYTHONPATH=rn python -u -W ignore nowcast27/ai/rainnet_anm.py d/r_B_$ZI.npz ies
+          f=/mnt/sw2; sudo fallocate -l 36G $f || { f=/sw2; sudo fallocate -l 30G $f; }; sudo chmod 600 $f; sudo mkswap $f > /dev/null; sudo swapon $f
+          pip install -q tensorflow-cpu==2.16.1 numpy==1.26.4; env -u GH_TOKEN TF_ENABLE_ONEDNN_OPTS=0 python -u -W ignore nowcast27/ai/dgmr.py d/r_B_$ZI.npz ies
+        env: {TF_CPP_MIN_LOG_LEVEL: '2'}
+      - uses: actions/upload-artifact@v4
+        with: {name: retele, path: ies}
+  judeca:
+    needs: retele
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs pysteps==1.19.1 scikit-image
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_$ZI -D d; gh run download $IRENE -R $GITHUB_REPOSITORY -n irene_$ZI -D ai; gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n retele -D ai
+          cp _proba/nowcast27/{candidat,vizual,evaluator,initiere,regim,dovada,vara_referinta}.py T/; cp -r _proba/nowcast27/ai T/ai; mkdir ies viz; I=$PWD/ies; D=$PWD/d; A=$PWD/ai; V=$PWD/viz; cd T; python -u -W ignore ai/judeca.py zi $D/r_B_$ZI.npz $A $V $I; python -u -W ignore ai/judeca.py aduna $I

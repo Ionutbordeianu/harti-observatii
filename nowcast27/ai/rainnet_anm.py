@@ -9,6 +9,7 @@ def main(f, ies):
     zi = os.path.basename(f)[4:14]; z0 = dt.datetime.fromisoformat(zi).replace(hour=5, tzinfo=UTC); q = np.load(f); KM = {str(k): n for n, k in enumerate(q["cadre"])}; R = q["rate"]; Hh, Ww = R.shape[1:]; H, W = (-(-(n + 16) // 32) * 32 for n in (Hh, Ww)); a, b = (H - Hh) // 2, (W - Ww) // 2; m = rainnet(input_shape=(H, W, 4)); m.load_weights("w.h5"); g = m.predict_on_batch; O, T, lipsa = {}, [], []
     for k in range(12, 300, 6):
         e = z0 + k * dt.timedelta(minutes=5); C = [K(e - j * dt.timedelta(minutes=5)) for j in range(3, -1, -1)]
+        if os.environ.get("DOAR", K(e)) != K(e): continue
         if not all(c in KM for c in C): lipsa.append(K(e)); continue
         x = R[[KM[c] for c in C]]; x = np.where(x == 65535, 0, x / 1200.); X = np.moveaxis(np.pad(np.log(x + .01), ((0, 0), (a, H - Hh - a), (b, W - Ww - b)), mode="reflect"), 0, -1)[None].astype(np.float32); t = time.time(); Y = []
         for _ in range(12): y = g(X); Y.append(np.maximum(np.exp(y[0, a:a + Hh, b:b + Ww, 0]) - .01, 0) * 12); X = np.concatenate([X[..., 1:], y], -1)

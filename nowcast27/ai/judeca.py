@@ -5,7 +5,7 @@ import numpy as np
 A = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [A, os.path.dirname(A)]
 import vizual as v; from candidat import d2, inghetat1, inghetat2, origine2; from scipy.ndimage import distance_transform_edt, uniform_filter
 S = lambda *a: print("AJ|", *a, flush=True); K, D5, UTC, PR = v.K, v.D5, v.UTC, v.PR; LT = (15, 30, 45, 60, 90, 120, 150, 180); LS = (15, 30, 45, 60, 90); LC = (30, 60, 90); DOM = ("Galați 60 km", "Galați 100 km", "România"); FIX = ("202607221100", "202607191400", "202608271600", "202608060830", "202607031000")      # aceleași cinci emiteri ca în pagina de până acum
-GOL = 50.; STR3 = ("departe", "langa", "necomun")                       # km până la cel mai apropiat pixel nemăsurat în cadrele de intrare; vezi PROTOCOL_AI, „Golurile”
+DOAR = os.environ.get("DOAR"); GOL = 50.; STR3 = ("departe", "langa", "necomun")                       # km până la cel mai apropiat pixel nemăsurat în cadrele de intrare; vezi PROTOCOL_AI, „Golurile”
 f0 = lambda a: np.where(np.isfinite(a), a, -1.)
 
 
@@ -69,7 +69,9 @@ def zi(f, dai, dviz, ies):
                         for a, p in enumerate(PR): y = o[w] >= p; q_ = pb[a][w]; b = np.round(q_ * 10).astype(int); PB.append([n, L, d, p, int(w.sum()), float(((q_ - y) ** 2).sum()), float(((f0(r)[w] >= p) != y).sum()), np.bincount(b, minlength=11).tolist(), np.bincount(b, y, 11).tolist()])
     fac = set()
     def la_emitere(q):
-        m, k = q["m"], q["k"]; ctx.update({x: q[x] for x in ("KM", "de", "cal")}); X = produse(m, q); fac.add(m); nr["emiteri"] += 1; nr["fără metoda paginii"] += "pagina" not in X; [nr.__setitem__("fără " + n, nr["fără " + n] + 1) for n in TOT if n not in X]
+        m, k = q["m"], q["k"]
+        if DOAR and m != DOAR: return
+        ctx.update({x: q[x] for x in ("KM", "de", "cal")}); X = produse(m, q); fac.add(m); nr["emiteri"] += 1; nr["fără metoda paginii"] += "pagina" not in X; [nr.__setitem__("fără " + n, nr["fără " + n] + 1) for n in TOT if n not in X]
         if (k - 12) // 6 < 42:
             scor(m, X)
             if m in FIX: HR["%s_acum_0" % m] = v.cod(d2(np.where(q["cal"](q["n"]), q["de"](q["n"]), np.nan)))
@@ -90,8 +92,8 @@ def zi(f, dai, dviz, ies):
     tmp = ies + "/_ini"; os.makedirs(tmp, exist_ok=True); ini.ruleaza(f, tmp, None, la_emitere)
     for h in range(42):
         m = K(z0 + dt.timedelta(hours=1, minutes=30 * h))
-        if m not in fac: nr["fără cadru la emitere"] += 1; scor(m, {})
-    try: pl = pluvio(z0, GA, la, lo, D1)
+        if m not in fac and not DOAR: nr["fără cadru la emitere"] += 1; scor(m, {})
+    try: pl = [] if DOAR else pluvio(z0, GA, la, lo, D1)
     except Exception as x: pl = []; nr["PLUVIOMETRE NEPRELUATE"] += 1; S(zz, "pluviometre nepreluate:", repr(x)[:200])
     c2 = collections.defaultdict(lambda: np.zeros(2, np.int64)); [c2.__setitem__(tuple(x[:4]), c2[tuple(x[:4])] + x[4:]) for x in CT]; idt = [0, 0]; p = glob.glob(dviz + "/**/car_%s.json" % zz, recursive=True)
     if p:                                                    # controlul: metoda paginii și candidatul, față de tabelele rundei 5
