@@ -3,8 +3,9 @@
 import collections, datetime as dt, glob, hashlib, json, os, sys
 import numpy as np
 A = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [A, os.path.dirname(A)]
-import vizual as v; from candidat import d2, inghetat1, inghetat2, origine2; from scipy.ndimage import uniform_filter
+import vizual as v; from candidat import d2, inghetat1, inghetat2, origine2; from scipy.ndimage import distance_transform_edt, uniform_filter
 S = lambda *a: print("AJ|", *a, flush=True); K, D5, UTC, PR = v.K, v.D5, v.UTC, v.PR; LT = (15, 30, 45, 60, 90, 120, 150, 180); LS = (15, 30, 45, 60, 90); LC = (30, 60, 90); DOM = ("Galați 60 km", "Galați 100 km", "România"); FIX = ("202607221100", "202607191400", "202608271600", "202608060830", "202607031000")      # aceleași cinci emiteri ca în pagina de până acum
+GOL = 50.; STR3 = ("departe", "langa", "necomun")                       # km până la cel mai apropiat pixel nemăsurat în cadrele de intrare; vezi PROTOCOL_AI, „Golurile”
 f0 = lambda a: np.where(np.isfinite(a), a, -1.)
 
 
@@ -14,7 +15,7 @@ def zi(f, dai, dviz, ies):
     ro = d2(IN.astype(np.float32)) == 1; gk = np.hypot((d2(la) - 45.43) * 110.57, (d2(lo) - 28.05) * 78.2); D2 = {"România": ro & (d2(tr.astype(np.float32)) >= .5), "Galați 100 km": ro & (gk <= 100), "Galați 60 km": ro & (gk <= 60)}; NR5 = {"România": "Romania", "Galați 100 km": "Galati", "Galați 60 km": "Galati 60 km"}
     AI = {}; META = {}
     for p in sorted(glob.glob(dai + "/**/*_%s.npz" % zz, recursive=True)): n = os.path.basename(p)[:-15]; AI[n] = np.load(p); META[n] = json.loads(str(AI[n]["meta"])); S(zz, n, META[n])
-    par = lambda a: a[:a.shape[0] // 2 * 2, :a.shape[1] // 2 * 2]; ext = lambda a: np.pad(a, ((0, la.shape[0] - a.shape[0]), (0, la.shape[1] - a.shape[1])), constant_values=np.nan); C = collections.defaultdict(lambda: np.zeros(4, np.int64)); STR, CEL, NA, CT, PB, HR = [], [], [], [], [], {}; M2 = {}; nr = collections.Counter(); GA = {}; ctx = {}
+    par = lambda a: a[:a.shape[0] // 2 * 2, :a.shape[1] // 2 * 2]; ext = lambda a: np.pad(a, ((0, la.shape[0] - a.shape[0]), (0, la.shape[1] - a.shape[1])), constant_values=np.nan); C, IND = (collections.defaultdict(lambda: np.zeros(4, np.int64)) for _ in range(2)); STR, CEL, NA, CT, PB, HR = [], [], [], [], [], {}; M2 = {}; nr = collections.Counter(); GA = {}; ctx = {}
     def produse(m, q=None):
         """{nume: funcția pas → câmp la 1 km, sau None dacă modelul nu ajunge acolo}"""
         X = {}
@@ -35,18 +36,23 @@ def zi(f, dai, dviz, ies):
     def adevar(t): KM, de, cal = ctx["KM"], ctx["de"], ctx["cal"]; return np.where(cal(KM[t]), de(KM[t]), np.nan) if t in KM else None
     def scor(m, X):
         e = dt.datetime.strptime(m, "%Y%m%d%H%M").replace(tzinfo=UTC); gol = np.full(la.shape, np.nan)
+        LG = np.zeros((la.shape[0] // 2, la.shape[1] // 2), bool); g_ = ~IN
+        for j in range(6): t = K(e - j * D5); g_ = g_ | (~ctx["cal"](ctx["KM"][t]) if t in ctx["KM"] else True)
+        LG = d2((distance_transform_edt(~g_) <= GOL).astype(np.float32)) > 0
         for L in LT:
             o1 = adevar(K(e + dt.timedelta(minutes=L)))
             if o1 is None: nr["fără adevăr +%d" % L] += 1; continue
             o = d2(o1); j = L // 5; ok = {d: np.isfinite(o)[M].mean() >= .5 for d, M in D2.items()}
-            for n in TOT:
-                if j > maxp(n): continue
-                f1 = X[n](j) if n in X else gol; f2 = M2.pop((m, j)) if n == "candidat" and (m, j) in M2 else d2(f1); cod = v.cod(f2)
+            Y1 = {n: X[n](j) if n in X else gol for n in TOT if j <= maxp(n)}; Y2 = {n: M2.pop((m, j)) if n == "candidat" and (m, j) in M2 else d2(f1) for n, f1 in Y1.items()}; com = np.logical_and.reduce([np.isfinite(x) for x in Y2.values()]); PS = {"departe": com & ~LG, "langa": com & LG, "necomun": ~com}
+            for n, f1 in Y1.items():
+                f2 = Y2[n]; cod = v.cod(f2)
                 if m in FIX and L in LS: HR["%s_%s_%d" % (m, n, L)] = cod
                 for d, M in D2.items():
                     if not ok[d]: continue
                     w = M & np.isfinite(o)
-                    for p in PR: a, b = f0(f2) >= p, f0(o) >= p; C[d, L, n, p] += [(w & a & b).sum(), (w & ~a & b).sum(), (w & a & ~b).sum(), (w & ~a & ~b).sum()]
+                    for s, q_ in PS.items():
+                        z = w & q_; IND[d, L, n, s] += [z.sum(), (z & ~np.isfinite(f2)).sum(), (z & ~np.isfinite(f2) & (f0(o) >= .5)).sum(), n not in X and s == "necomun"]
+                        for p in PR: a, b = f0(f2) >= p, f0(o) >= p; C[d, L, n, p, s] += [(z & a & b).sum(), (z & ~a & b).sum(), (z & a & ~b).sum(), (z & ~a & ~b).sum()]
                 if L in LS:
                     for d, M in D1.items():
                         if np.isfinite(o1[M]).mean() >= .5: STR.append([m, L, n, d, v.descrie(f1, o1, M, v.SC1, 21)])
@@ -90,9 +96,10 @@ def zi(f, dai, dviz, ies):
     c2 = collections.defaultdict(lambda: np.zeros(2, np.int64)); [c2.__setitem__(tuple(x[:4]), c2[tuple(x[:4])] + x[4:]) for x in CT]; idt = [0, 0]; p = glob.glob(dviz + "/**/car_%s.json" % zz, recursive=True)
     if p:                                                    # controlul: metoda paginii și candidatul, față de tabelele rundei 5
         J = json.load(open(p[0]))["ID"]
-        for (d, L, n, pr), x in C.items():
+        CT_ = collections.defaultdict(lambda: np.zeros(4, np.int64)); [CT_.__setitem__(k[:4], CT_[k[:4]] + x) for k, x in C.items()]
+        for (d, L, n, pr), x in CT_.items():
             if n in ("pagina", "candidat") and L in v.TOATE: idt[1] += 1; idt[0] += J["%s|%d|%s|%g" % (NR5[d], L, {"pagina": "lag", "candidat": "inghetat"}[n], pr)] == x.tolist()
-    json.dump({"zi": zz, "C": [[*k, *map(int, x)] for k, x in C.items()], "STR": STR, "CEL": CEL, "NA": NA, "CT": [[*k, *map(int, x)] for k, x in c2.items()], "PB": PB, "pluvio": pl, "nr": nr, "meta": META, "identitate": idt, "sha": hashlib.sha256(open(f, "rb").read()).hexdigest()}, open("%s/ai_%s.json" % (ies, zz), "w")); np.savez_compressed("%s/harti_%s.npz" % (ies, zz), **HR); __import__("shutil").rmtree(tmp); S(zz, "GATA", dict(nr), "| identice cu runda 5: %d din %d" % tuple(idt), "| nașteri", len(NA), "| stații", len(pl))
+    json.dump({"zi": zz, "C": [[*k, *map(int, x)] for k, x in C.items()], "IND": [[*k, *map(int, x)] for k, x in IND.items()], "STR": STR, "CEL": CEL, "NA": NA, "CT": [[*k, *map(int, x)] for k, x in c2.items()], "PB": PB, "pluvio": pl, "nr": nr, "meta": META, "identitate": idt, "sha": hashlib.sha256(open(f, "rb").read()).hexdigest()}, open("%s/ai_%s.json" % (ies, zz), "w")); np.savez_compressed("%s/harti_%s.npz" % (ies, zz), **HR); __import__("shutil").rmtree(tmp); S(zz, "GATA", dict(nr), "| identice cu runda 5: %d din %d" % tuple(idt), "| nașteri", len(NA), "| stații", len(pl))
 
 
 def pluvio(z0, GA, la, lo, D1):
@@ -108,14 +115,21 @@ def pluvio(z0, GA, la, lo, D1):
 
 def aduna(dos):
     J = [json.load(open(p)) for p in sorted(glob.glob(dos + "/**/ai_*.json", recursive=True))]; Z = [j["zi"] for j in J]; S("zile", len(J), Z, "| identice cu runda 5: %d din %d" % (sum(j["identitate"][0] for j in J), sum(j["identitate"][1] for j in J)), "| meta", J[0]["meta"]); nr = sum((collections.Counter(j["nr"]) for j in J), collections.Counter()); S(dict(nr)); g = np.random.default_rng(27); ix = g.integers(0, len(J), (2000, len(J))); dv = lambda a, b: np.divide(a, b, out=np.full(np.shape(a), np.nan), where=np.asarray(b) != 0); ic = lambda x: [round(float(y), 3) for y in np.nanpercentile(x, [2.5, 97.5])] if np.isfinite(x).any() else None; T = {}; D = {}
-    X = collections.defaultdict(lambda: np.zeros((len(J), 4), np.int64)); [X[d, L, n, p].__setitem__(i, r) for i, j in enumerate(J) for d, L, n, p, *r in j["C"]]
-    for (d, L, n, p), x in sorted(X.items(), key=str):
-        h, m, f, t = x.sum(0); T["%s|%d|%s|%g" % (d, L, n, p)] = {"H": int(h), "M": int(m), "F": int(f), "POD": round(h / max(h + m, 1), 4), "FAR": round(f / max(h + f, 1), 4), "CSI": round(h / max(h + m + f, 1), 4), "BIAS": round((h + f) / max(h + m, 1), 3)}
-        if n != "pagina": a, b = X[d, L, "pagina", p][ix].sum(1), x[ix].sum(1); T["%s|%d|%s|%g" % (d, L, n, p)].update(dPOD=ic(dv(b[:, 0], b[:, 0] + b[:, 1]) - dv(a[:, 0], a[:, 0] + a[:, 1])), dF=[int(y) for y in np.percentile(b[:, 2] - a[:, 2], [2.5, 97.5])], dCSI=ic(dv(b[:, 0], b[:, :3].sum(1)) - dv(a[:, 0], a[:, :3].sum(1))))
+    Xs = collections.defaultdict(lambda: np.zeros((len(J), 4), np.int64)); TS = {}
+    for i, j in enumerate(J):
+        for d, L, n, p, s, *r in j["C"]:
+            for s_ in (s, "toate") + (("comun",) if s != "necomun" else ()): Xs[s_, d, L, n, p][i] += r
+    for (s, d, L, n, p), x in sorted(Xs.items(), key=str):
+        T = TS.setdefault(s, {}); h, m, f, t = x.sum(0); T["%s|%d|%s|%g" % (d, L, n, p)] = {"H": int(h), "M": int(m), "F": int(f), "POD": round(h / max(h + m, 1), 4), "FAR": round(f / max(h + f, 1), 4), "CSI": round(h / max(h + m + f, 1), 4), "BIAS": round((h + f) / max(h + m, 1), 3)}
+        if n != "pagina": a, b = Xs[s, d, L, "pagina", p][ix].sum(1), x[ix].sum(1); T["%s|%d|%s|%g" % (d, L, n, p)].update(dPOD=ic(dv(b[:, 0], b[:, 0] + b[:, 1]) - dv(a[:, 0], a[:, 0] + a[:, 1])), dF=[int(y) for y in np.percentile(b[:, 2] - a[:, 2], [2.5, 97.5])], dCSI=ic(dv(b[:, 0], b[:, :3].sum(1)) - dv(a[:, 0], a[:, :3].sum(1))))
+    IN_ = collections.defaultdict(lambda: np.zeros(4, np.int64)); [IN_.__setitem__("%s|%d|%s|%s" % (d, L, n, s), IN_["%s|%d|%s|%s" % (d, L, n, s)] + r) for j in J for d, L, n, s, *r in j["IND"]]; T = TS["toate"]
     N = [n for n in dict.fromkeys(k.split("|")[2] for k in T)]
-    for d in DOM:
+    for s, T in ((s, TS[s]) for s in ("toate", "comun", "departe", "langa", "necomun") if s in TS):
+      for d in DOM:
         for L in LT:
-            for p in PR: S("+%d %s ≥ %g |" % (L, d, p), " | ".join("%s POD %.3f FA %d CSI %.3f%s" % (n, r["POD"], r["F"], r["CSI"], "" if n == "pagina" else " dPOD %s dFA %s dCSI %s" % (r["dPOD"], r["dF"], r["dCSI"])) for n in N if (r := T.get("%s|%d|%s|%g" % (d, L, n, p)))))
+            for p in PR: S("%s +%d %s ≥ %g |" % (s, L, d, p), " | ".join("%s POD %.3f FA %d CSI %.3f%s" % (n, r["POD"], r["F"], r["CSI"], "" if n == "pagina" else " dPOD %s dFA %s dCSI %s" % (r["dPOD"], r["dF"], r["dCSI"])) for n in N if (r := T.get("%s|%d|%s|%g" % (d, L, n, p)))))
+    T = TS["toate"]
+    for k, x in sorted(IN_.items()): S("INDISPONIBIL [pixeli judecați, fără prognoză, din ei cu ploaie ≥ 0,5, emiteri fără prognoză]", k, x.tolist())
     G = collections.defaultdict(list); [G[d, L, n].append(r) for j in J for m, L, n, d, r in j["STR"]]; ST = {}
     for (d, L, n), r in G.items(): com = [x["p99"] for x in r if None not in x["p99"]]; q = v.rand(v.aduna_d(r)); ST["%s|%d|%s" % (d, L, n)] = {"fss": q["fss"], "fin": q["fin"], "cantitate": q["cantitate"], "p99": [round(float(np.median(x)), 1) for x in zip(*com)] if com else None, "n99": len(com), "dispare": sum(x["p99"][0] is None for x in r if x["p99"][1] is not None), "cu_ploaie": sum(x["p99"][1] is not None for x in r)}
     G = collections.defaultdict(lambda: np.zeros(9)); [G.__setitem__((d, L, n), G[d, L, n] + r) for j in J for m, L, n, d, r in j["CEL"]]; CE = {"%s|%d|%s" % k: {"observate": int(r[0]), "prognozate": int(r[1]), "perechi": int(r[2]), "distanta_km": round(r[5] / max(r[2], 1), 1), "maxim": round(2 ** (r[7] / max(r[2], 1)), 2), "arie": round(2 ** (r[6] / max(r[2], 1)), 2)} for k, r in G.items()}
@@ -138,5 +152,5 @@ def aduna(dos):
     for k, x in sorted(CT.items()): S("CUTII FĂRĂ NAȘTERE", k, x.tolist())
     H = {}
     for p in glob.glob(dos + "/**/harti_*.npz", recursive=True): z = np.load(p); H.update({k: v.png(z[k]) for k in z.files})
-    v.pune("ai", {"zile": Z, "tabele": T, "structura": ST, "celule": CE, "nasteri": NAS, "cutii": {k: x.tolist() for k, x in CT.items()}, "prob": PB, "pluvio": PL, "harti": H, "nr": nr, "meta": J[0]["meta"], "identitate": [sum(j["identitate"][i] for j in J) for i in (0, 1)]})
+    v.pune("ai", {"zile": Z, "tabele": TS, "indisponibil": {k: x.tolist() for k, x in IN_.items()}, "structura": ST, "celule": CE, "nasteri": NAS, "cutii": {k: x.tolist() for k, x in CT.items()}, "prob": PB, "pluvio": PL, "harti": H, "nr": nr, "meta": J[0]["meta"], "identitate": [sum(j["identitate"][i] for j in J) for i in (0, 1)]})
 if __name__ == "__main__": {"zi": zi, "aduna": aduna}[sys.argv[1]](*sys.argv[2:])

@@ -36,3 +36,13 @@ Pragul de acceptare rămâne neschimbat: POD +10 puncte la +120 și +180, fără
 - IRENE: 1 membru, media, PMM și probabilitatea din 10 membri.
 - Referința „persistență” = ultima imagine, nemișcată.
 - **RainNet v1.0** (DWD RY, 1 km, 5 minute, MIT pentru cod, ponderile pe Zenodo 3630429) se adaugă ca al treilea model AI, determinist, până la +60 min, cu preprelucrarea autorului. Aceleași scoruri, același lot.
+
+## Golurile și indisponibilitatea, înaintea oricărui scor (mesajul proprietarului din 31.12.2026, 09:39)
+
+Rețelele nu au cod pentru „nemăsurat”; golul intră ca 0. Efectul se măsoară, nu se presupune:
+
+- **Lângă goluri** = pixelul stă la cel mult 50 km de un pixel nemăsurat în vreunul din cele 6 cadre de intrare (marginea acoperirii radar este și ea gol). **Departe** = restul.
+- **Comun** = pixelii și emiterile unde **toate** produsele au prognoză. Numai aici se compară cinstit numărul alarmelor false. **Necomun** = restul.
+- **Toate** = departe + lângă + necomun = toate emiterile planificate. Fără prognoză = ploaie ratată, nu zero ploaie și nu caz scos.
+- La fiecare produs se scriu: pixelii fără prognoză, câți dintre ei au avut ploaie și alarmele false făcute de celelalte produse exact acolo. Aceasta este reducerea artificială a FA.
+- **Proba golului**: pe cadre cu acoperire plină se șterge un disc cunoscut și se compară cu prognoza din cadrele întregi.
