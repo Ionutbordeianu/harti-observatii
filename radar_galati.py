@@ -5182,7 +5182,7 @@ def gh_conf():
 
 
 def gh(conf, method, path, data=None, ok404=False):
-    url = "%s/repos/%s%s" % (GH_API, conf["repo"], path)
+    url = GH_API + path if path == "/graphql" else "%s/repos/%s%s" % (GH_API, conf["repo"], path)
     body = json.dumps(data).encode() if data is not None else None
     for i in range(5):
         req = urllib.request.Request(url, data=body, method=method, headers={
@@ -5206,10 +5206,11 @@ def gh(conf, method, path, data=None, ok404=False):
 
 # ---------------- publicare ----------------
 def publish():
-    from publicare import incarca, inventar, pastreaza
+    from publicare import incarca, inventar, muta_ramura, pastreaza, verifica_sursa
     conf = gh_conf()
     if not conf:
         return
+    verifica_sursa(conf["repo"])
     mine = [("radar.html", os.path.join(HERE, "radar.html"))] if os.path.exists(os.path.join(HERE, "radar.html")) else []
     if os.path.exists(os.path.join(HERE, "radar_analizor.html")):
         mine.append(("radar_analizor.html", os.path.join(HERE, "radar_analizor.html")))
@@ -5293,7 +5294,8 @@ def publish():
                 mine.append(("aplicatie/" + nm, os.path.join(da, nm)))
     # gh-pages e scris și de obs_harti.py și imgw.py: fiecare publicare pornește de la ce e publicat și înlocuiește doar fișierele ei.
     # Ca două publicări simultane să nu se suprascrie (cea mai lentă ar readuce fișierele vechi ale celeilalte),
-    # ramura se mută doar dacă e încă la versiunea citită la început; altfel se reface cu versiunea nouă.
+    # ramura se mută doar dacă e încă la versiunea citită la început, verificat de GitHub în aceeași operație
+    # (publicare.muta_ramura); altfel se reface cu versiunea nouă.
     sent = 0
     for attempt in range(5):
         ref = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
@@ -5311,12 +5313,10 @@ def publish():
             return
         tsha = gh(conf, "POST", "/git/trees", {"tree": tree})["sha"]
         csha = gh(conf, "POST", "/git/commits", {"message": "radar Galați", "tree": tsha, "parents": []})["sha"]
-        cur = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
-        if (cur.get("object") or {}).get("sha") != ref["object"]["sha"]:
+        if not muta_ramura(gh, conf, ref["object"]["sha"], csha):
             log.info("publicare radar: între timp s-a publicat altceva (observațiile); reiau cu versiunea nouă")
             time.sleep(2)
             continue
-        gh(conf, "PATCH", "/git/refs/heads/gh-pages", {"sha": csha, "force": True})
         break
     else:
         raise RuntimeError("Conflict repetat la publicarea radarului")

@@ -2082,7 +2082,7 @@ def _gh_req(conf, method, url, data=None, ok404=False):
 
 
 def gh(conf, method, path, data=None, ok404=False):
-    url = "%s/repos/%s%s" % (GH_API, conf["repo"], path)
+    url = GH_API + path if path == "/graphql" else "%s/repos/%s%s" % (GH_API, conf["repo"], path)
     for i in range(5):
         try:
             return _gh_req(conf, method, url, data, ok404)
@@ -2096,10 +2096,11 @@ def gh(conf, method, path, data=None, ok404=False):
 
 
 def publish(force=False):
-    from publicare import inventar, pastreaza
+    from publicare import inventar, muta_ramura, pastreaza, verifica_sursa
     conf = gh_config()
     if not conf or not os.path.exists(os.path.join(DATA, "meta.js")):
         return
+    verifica_sursa(conf["repo"])
     import hashlib
     files = [(n, os.path.join(HERE, n)) for n in ("index.html", "portal.html") if os.path.exists(os.path.join(HERE, n))]
     for root, _d, names in os.walk(DATA):
@@ -2155,12 +2156,10 @@ def publish(force=False):
         tsha = gh(conf, "POST", "/git/trees", {"tree": tree})["sha"]
         csha = gh(conf, "POST", "/git/commits", {"message": "observatii " + stamp[:10], "tree": tsha, "parents": []})["sha"]
         if ref.get("object"):
-            cur = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
-            if (cur.get("object") or {}).get("sha") != ref["object"]["sha"]:
+            if not muta_ramura(gh, conf, ref["object"]["sha"], csha):      # verificarea și mutarea sunt o singură operație
                 log.info("publicare: între timp s-a publicat radarul; reiau cu versiunea nouă")
                 time.sleep(2)
                 continue
-            gh(conf, "PATCH", "/git/refs/heads/gh-pages", {"sha": csha, "force": True})
         else:
             gh(conf, "POST", "/git/refs", {"ref": "refs/heads/gh-pages", "sha": csha})
         break

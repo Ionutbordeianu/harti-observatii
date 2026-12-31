@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.chdir(HERE)
+from publicare import verifica_sursa
+verifica_sursa()                                                 # înainte de a scrie tokenul sau de a calcula ceva
 repo, token = os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"]
 with open("github.txt", "w", encoding="utf-8") as fh:            # doar în mașina rulării, nu se publică
     fh.write("repo=%s\ntoken=%s\n" % (repo, token))

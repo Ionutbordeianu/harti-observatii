@@ -1,4 +1,41 @@
 """Reguli comune pentru cele două procese care publică în gh-pages."""
+import os
+
+DEPOZIT, RAMURA = "ionutbordeianu/harti-observatii", "refs/heads/main"
+
+
+def verifica_sursa(repo=None):
+    """În GitHub Actions publică numai codul din ramura main a depozitului de producție. Orice altă ramură, cerere de
+    îmbinare sau copie a depozitului este oprită înaintea primei scrieri. În afara Actions regula nu se aplică."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    r, d = os.environ.get("GITHUB_REF", ""), os.environ.get("GITHUB_REPOSITORY", "")
+    if r != RAMURA or d.lower() != DEPOZIT or repo is not None and repo.lower() != DEPOZIT:
+        raise RuntimeError("Publicare oprită: ramura %s din %s nu este cea de producție" % (r or "necunoscută", d or "depozit necunoscut"))
+
+
+def muta_ramura(gh, conf, vechi, nou, ramura="gh-pages"):
+    """Mută ramura publicată de la `vechi` la `nou` printr-o singură operație la GitHub, care o refuză dacă ramura nu mai
+    este la `vechi` (GraphQL updateRefs, beforeOid). Întoarce False la conflict: publicarea se reia de la versiunea nouă.
+    Înainte, verificarea și mutarea forțată erau două cereri, iar ce se publica între ele se pierdea."""
+    own, name = conf["repo"].split("/", 1)
+    q = gh(conf, "POST", "/graphql", {"query": "query($o:String!,$n:String!){repository(owner:$o,name:$n){id}}",
+                                      "variables": {"o": own, "n": name}})
+    rid = ((q.get("data") or {}).get("repository") or {}).get("id")
+    if not rid:
+        raise RuntimeError("GitHub nu a întors identitatea depozitului: %s" % str(q.get("errors"))[:200])
+    ref = "refs/heads/" + ramura
+    r = gh(conf, "POST", "/graphql", {
+        "query": "mutation($r:ID!,$u:[RefUpdate!]!){updateRefs(input:{repositoryId:$r,refUpdates:$u}){clientMutationId}}",
+        "variables": {"r": rid, "u": [{"name": ref, "beforeOid": vechi, "afterOid": nou, "force": True}]}})
+    if not r.get("errors") and (r.get("data") or {}).get("updateRefs") is not None:
+        return True
+    acum = ((gh(conf, "GET", "/git/" + ref, ok404=True).get("object")) or {}).get("sha")
+    if acum == nou:                                 # mutarea reușise, numai răspunsul s-a pierdut
+        return True
+    if acum and acum != vechi:
+        return False
+    raise RuntimeError("GitHub nu a mutat ramura %s: %s" % (ramura, str(r.get("errors"))[:300]))
 
 
 def inventar(arbore):

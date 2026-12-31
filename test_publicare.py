@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import unittest.mock
 from unittest.mock import Mock
 
 
@@ -30,9 +31,15 @@ class Publicare(unittest.TestCase):
             file.write_text(path)
 
     def gh(self, conf, method, path, data=None, **options):
-        if method == "PATCH":
-            self.head, self.live = data["sha"], self.pending
-            return {}
+        self.assertNotEqual(method, "PATCH", "ramura nu se mai mută fără comparare")
+        if path == "/graphql":
+            if "query($o" in data["query"]:
+                return {"data": {"repository": {"id": "R"}}}
+            u, = data["variables"]["u"]
+            if u["beforeOid"] != self.head:
+                return {"data": {"updateRefs": None}, "errors": [{"message": "nu se potrivește"}]}
+            self.head, self.live = u["afterOid"], self.pending
+            return {"data": {"updateRefs": {"clientMutationId": None}}}
         if method == "GET":
             if path == "/pages":
                 return {}
@@ -51,6 +58,11 @@ class Publicare(unittest.TestCase):
         return {"sha": self.head + "1"}
 
     def publish(self, name):
+        acum = unittest.mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "false"})
+        with acum:
+            self._publish(name)
+
+    def _publish(self, name):
         # Izolează funcția reală de importurile științifice și de rețea.
         p = Path(__file__).with_name(name + ".py")
         f = next(n for n in ast.parse(p.read_text(encoding="utf-8")).body
