@@ -13,11 +13,11 @@ def ia(u, h={}):
 def sateliti():
     import h5py, mtg
     try:
-        j = json.loads(ia("https://api.eumetsat.int/data/browse/collections?format=json")); L = [(x.get("title", ""), x.get("href", "").split("/")[-1].split("?")[0]) for x in j.get("links", [])]; S("colecții", len(L))
+        j = json.loads(ia(mtg.adresa("colectii") + "?format=json")); L = [(x.get("title", ""), x.get("href", "").split("/")[-1].split("?")[0]) for x in j.get("links", [])]; S("colecții", len(L))
         for t, h in L:
             if any(k in (t + h).lower() for k in ("irs", "water vapo", "tcwv", "instab", "moisture", "mtg")): S("   ", P.unquote(h), "|", t)
     except Exception as e: S("lista colecțiilor:", repr(e)[:150])
-    def cate(c, a, b): return json.loads(ia("https://api.eumetsat.int/data/search-products/1.0.0/os?" + P.urlencode({"format": "json", "pi": c, "dtstart": a.strftime("%Y-%m-%dT%H:%M:%SZ"), "dtend": b.strftime("%Y-%m-%dT%H:%M:%SZ"), "si": 0, "c": 1})))
+    def cate(c, a, b): return json.loads(ia(mtg.adresa("cauta") + "?" + P.urlencode({"format": "json", "pi": c, "dtstart": a.strftime("%Y-%m-%dT%H:%M:%SZ"), "dtend": b.strftime("%Y-%m-%dT%H:%M:%SZ"), "si": 0, "c": 1})))
     for c, nume in (("0683", "Global Instability Indices"), ("0681", "CTTH"), ("0678", "Cloud Mask"), ("0680", "Cloud Type"), ("0684", "OCA"), ("0687", "LI, aria acumulată"), ("0691", "LI, fulgere"), ("0662", "FCI L1c"), ("1121", "Sentinel-3 OLCI, vapori de apă")):
         col = "EO:EUM:DAT:" + c
         try:
@@ -27,7 +27,7 @@ def sateliti():
             S("=====", col, nume, "| vara 2026, o zi din 4: %d zile, produse pe zi min %s, median %s, max %s" % (len(v), min(v, default=None), st.median(v) if v else None, max(v, default=None)), "| acum: %d produse, întârziere mediană %.1f min, p95 %.1f, max %.1f, MB median %.1f" % (len(A), st.median(lat), lat[int(.95 * (len(lat) - 1))], lat[-1], st.median(mb) if mb else -1) if lat else "| acum: niciun produs")
         except Exception as e: S("=====", col, nume, "eroare", repr(e)[:150])
     # Sentinel-3 deasupra zonei, 01.07–30.09.2026: cutia cercului de 400 km
-    u = lambda si, a, b: "https://api.eumetsat.int/data/search-products/1.0.0/os?" + P.urlencode({"format": "json", "pi": "EO:EUM:DAT:1121", "dtstart": a, "dtend": b, "geo": "POLYGON((23 42,33 42,33 49,23 49,23 42))", "si": si, "c": 100}); Z = collections.defaultdict(list)
+    u = lambda si, a, b: mtg.adresa("cauta") + "?" + P.urlencode({"format": "json", "pi": "EO:EUM:DAT:1121", "dtstart": a, "dtend": b, "geo": "POLYGON((23 42,33 42,33 49,23 49,23 42))", "si": si, "c": 100}); Z = collections.defaultdict(list)
     try:
         for a, b in (("2026-07-01T00:00:00Z", "2026-07-31T23:59:59Z"), ("2026-08-01T00:00:00Z", "2026-08-31T23:59:59Z"), ("2026-09-01T00:00:00Z", "2026-09-30T23:59:59Z")):
             si = 0

@@ -12,7 +12,7 @@ def cere(u, cap=None, h={}, lung=None):
         except Exception:
             if n == 4: raise
         time.sleep(4 * (n + 1))
-def cate(c, a, b): j = json.loads(cere(mtg.API + "data/search-products/1.0.0/os?" + P.urlencode({"format": "json", "pi": "EO:EUM:DAT:" + c, "dtstart": a.strftime("%Y-%m-%dT%H:%M:%SZ"), "dtend": b.strftime("%Y-%m-%dT%H:%M:%SZ"), "si": 0, "c": 1}))[0]); return j.get("totalResults", (j.get("properties") or {}).get("totalResults"))
+def cate(c, a, b): j = json.loads(cere(mtg.adresa("cauta") + "?" + P.urlencode({"format": "json", "pi": "EO:EUM:DAT:" + c, "dtstart": a.strftime("%Y-%m-%dT%H:%M:%SZ"), "dtend": b.strftime("%Y-%m-%dT%H:%M:%SZ"), "si": 0, "c": 1}))[0]); return j.get("totalResults", (j.get("properties") or {}).get("totalResults"))
 def main():
     Z = [dt.datetime(2026, 6, 1, tzinfo=UTC) + dt.timedelta(days=k) for k in range(92)]
     for c, nume in COL.items():
@@ -23,7 +23,7 @@ def main():
                 except Exception as e: N[str(z.date())] = None; er = repr(e)[:80]
             v = [x for x in N.values() if x is not None]; m = st.median(v); S("=====", c, nume, "| zile citite %d din 92 | produse pe zi: min %s, median %s, max %s | zile fără nimic: %s | zile sub 95 %% din mediană:" % (len(v), min(v), m, max(v), [z for z, x in N.items() if x == 0]), {z: x for z, x in N.items() if x and x < .95 * m}, "| necitite:", [z for z, x in N.items() if x is None][:5])
             a = dt.datetime(2026, 7, 13, 8 if c[:2] == "11" else 12, tzinfo=UTC); X = mtg.cauta("EO:EUM:DAT:" + c, a, a + dt.timedelta(minutes=5 if c[0] == "0" else 60)); p = X[0]; S("   produs", p[2], "| publicat la %.1f min după observare | catalog %.1f MB" % ((p[1] - p[0]).total_seconds() / 60, float(p[3] or 0) / 1024))
-            b, _ = cere(mtg.API + "data/browse/collections/%s/products/%s?format=json" % (P.quote("EO:EUM:DAT:" + c, safe=""), P.quote(p[2], safe=""))); j = json.loads(b); L = ((j.get("properties") or {}).get("links") or {}).get("sip-entries") or []; S("   fișiere în produs:", len(L), [x.get("title") for x in L][:3], "…")
+            b, _ = cere(mtg.adresa("produs", "EO:EUM:DAT:" + c, p[2]) + "?format=json"); j = json.loads(b); L = ((j.get("properties") or {}).get("links") or {}).get("sip-entries") or []; S("   fișiere în produs:", len(L), [x.get("title") for x in L][:3], "…")
             if c in ("0662", "0665"):
                 q = [x for x in L if "BODY" in x.get("title", "") and x["title"].endswith(".nc")]; t0 = time.time(); r = []
                 for x in q[-7:-3]:
@@ -33,6 +33,6 @@ def main():
             else:
                 t0 = time.time(); D = mtg.adu("EO:EUM:DAT:" + c, p[2]); k, d = max(D.items(), key=lambda x: len(x[1])); f = h5py.File(io.BytesIO(d), "r"); S("   descărcat %.1f MB în %.0f s;" % (sum(map(len, D.values())) / 1e6, time.time() - t0), "mărimi:", list(f)[:30])
         except Exception as e: S("=====", c, nume, "EROARE", repr(e)[:200])
-    for u in ("data/browse/collections?format=json",):
-        j = json.loads(cere(mtg.API + u)[0]); T = [(x.get("title", ""), P.unquote(x.get("href", "").split("/")[-1].split("?")[0])) for x in j.get("links", [])]; S("colecții", len(T), "| MTG-S1 / IRS:", [x for x in T if any(k in (x[0] + x[1]).upper() for k in ("IRS", "MTG-S", "MTS1", "SOUND"))])
+    for u in (mtg.adresa("colectii") + "?format=json",):
+        j = json.loads(cere(u)[0]); T = [(x.get("title", ""), P.unquote(x.get("href", "").split("/")[-1].split("?")[0])) for x in j.get("links", [])]; S("colecții", len(T), "| MTG-S1 / IRS:", [x for x in T if any(k in (x[0] + x[1]).upper() for k in ("IRS", "MTG-S", "MTS1", "SOUND"))])
 if __name__ == "__main__": main()

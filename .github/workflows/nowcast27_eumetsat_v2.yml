@@ -1,0 +1,21 @@
+name: 'NOWCAST 2027, EUMETSAT, migrarea la API 2 și căutarea IRS nivel 2 (doar citește)'
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_eumetsat_v2.yml]
+permissions: {contents: read}
+jobs:
+  migrare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env: {EUMDAC_HOME: /tmp/eumdac_jetoane}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: pip install -q numpy h5py 'eumdac==4.0.0' && cd nowcast27 && python -W ignore test_irs.py
+      - run: cd nowcast27 && MTG_API=2 python -u irs.py catalog || test $? = 10
+        env: {EUMDAC_USER: "${{ secrets.EUMDAC_USER }}", EUMDAC_PW: "${{ secrets.EUMDAC_PW }}"}
+      - run: cd nowcast27 && python -u migrare_eumetsat.py
+        env: {EUMDAC_USER: "${{ secrets.EUMDAC_USER }}", EUMDAC_PW: "${{ secrets.EUMDAC_PW }}", EUMETSAT_KEY: "${{ secrets.EUMETSAT_KEY }}", EUMETSAT_SECRET: "${{ secrets.EUMETSAT_SECRET }}"}
+      - if: always()
+        run: rm -rf /tmp/eumdac_jetoane

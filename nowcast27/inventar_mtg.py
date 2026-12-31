@@ -1,8 +1,8 @@
 """Data Store EUMETSAT, căutarea publică, fără cheie: câte produse există pe zi în vara 2026 și acum, mărimea lor, întârzierea publicării. Nu descarcă produse."""
-import collections, datetime as dt, json, statistics as st, time, urllib.parse as P, urllib.request as U
+import collections, datetime as dt, json, statistics as st, time, mtg, urllib.parse as P, urllib.request as U
 S = lambda *a: print("MT|", *a, flush=True); C = {"EO:EUM:DAT:0681": "CTTH, temperatura și înălțimea vârfului norilor", "EO:EUM:DAT:0684": "OCA, analiza norilor", "EO:EUM:DAT:0687": "LI, suprafața cu fulgere acumulată", "EO:EUM:DAT:0662": "FCI L1c, canale", "EO:EUM:DAT:0691": "LI, fulgere"}
 def cauta(col, a, b, cate=100):
-    u = "https://api.eumetsat.int/data/search-products/1.0.0/os?" + P.urlencode({"format": "json", "pi": col, "dtstart": a.strftime("%Y-%m-%dT%H:%M:%SZ"), "dtend": b.strftime("%Y-%m-%dT%H:%M:%SZ"), "si": 0, "c": cate})
+    u = mtg.adresa("cauta") + "?" + P.urlencode({"format": "json", "pi": col, "dtstart": a.strftime("%Y-%m-%dT%H:%M:%SZ"), "dtend": b.strftime("%Y-%m-%dT%H:%M:%SZ"), "si": 0, "c": cate})
     for n in range(4):
         try: return json.loads(U.urlopen(U.Request(u, headers={"User-Agent": "harti-observatii nowcast27 (cercetare)"}), timeout=60).read())
         except Exception as e: er = "%s %s" % (type(e).__name__, getattr(e, "code", "")); time.sleep(4)
