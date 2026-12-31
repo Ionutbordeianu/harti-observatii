@@ -49,7 +49,7 @@ Rețelele nu au cod pentru „nemăsurat”; golul intră ca 0. Efectul se măso
 
 Proba golului pentru IRENE (52927310589, 9 cazuri): în discul șters, la +60 și ≥ 0,5 mm/h, POD scade de la 0,524 la 0,017, iar alarmele false de la 4.609 la 27. Un gol nemarcat ar arăta deci ca o reducere de 99 % a alarmelor false. De aceea, **înaintea scorurilor pe 13 zile**: unde ultima imagine nu are măsurătoare, modelul AI se socotește **fără prognoză** (strat „necomun”), nu „fără ploaie”.
 
-## IRENE dincolo de +60 și Global MetNet, scris la 31.12.2026, 11:50, înaintea oricărui scor pe 13 zile
+## IRENE dincolo de +60 și Global MetNet, scris la 31.12.2026, 11:46 (commit 5f69f9a)
 
 ### IRENE-180 (`irene36`): prelungire în afara antrenării
 
@@ -70,3 +70,21 @@ Colecția `projects/global-precipitation-nowcast/assets/metnet_nowcast` nu este 
 - Pragurile de probabilitate sunt cele publicate de Google, nu reglate pe lotul nostru.
 - Prognozele refăcute pot folosi intrări care în timp real nu ar fi ajuns la timp. Scorul lor este un **maxim posibil**, nu performanța operațională.
 - Înregistrarea este personală și necomercială: datele rămân în testele izolate, nu intră în portal și nu se folosesc la serviciu.
+
+## Completări după reauditul din 31.12.2026, 12:18
+
+**Cronologia, corectată.** Protocolul 5f69f9a este anterior oricărui rezultat IRENE-180 și Global MetNet. **Nu** este anterior tuturor rezultatelor IRENE până la +60: scorurile primului caz (27.08, 16:00 UTC) au fost citite în jurul orei 10:12, iar judecata zilelor 19.07 și 27.08 se terminase la 11:19, cu 27 de minute înainte. Tabelele acelor două zile nu fuseseră citite, dar existau. Regulile pentru +60 sunt cele din comiterile anterioare rulării 52934431903.
+
+**Judecătorul, versiunea 2** (rularea 52934431903 a fost oprită; zilele ei gata rămân numai ca probă de identitate):
+
+- **Brier:** aceeași mască pentru rețea și pentru portal: pixel măsurat la intrare și la termen, prognozat de toate produsele, domeniu acoperit cel puțin pe jumătate. Pixelii scoși se numără.
+- **Nașterile și cutiile fără naștere:** până la +180, la toate cele șase termene. Un produs care nu ajunge la termen nu are scor acolo, nu are zero.
+- **Zile și produse lipsă:** se judecă numai zilele în care există toate produsele, aceleași pentru toate. Lista lipsurilor se scrie; sub 13 zile rezultatul este „INCOMPLET”, fără verdict. O zi dublă oprește programul.
+- **Intensitatea, pe clase care nu se suprapun**, pe pixeli de 2 km: slabă 0,5–2,5 mm/h, moderată 2,5–10, puternică 10–50, violentă peste 50. Pentru fiecare: câtă se prinde deloc, câtă în aceeași clasă, câtă se prognozează fără ploaie. În plus, POD, FA și CSI la ≥ 10 și ≥ 20 mm/h.
+- **Structura și celulele:** și la +120 și +180.
+
+**Global MetNet, întârzierea.** Cele „circa 60 de minute” din articol sunt vârsta mozaicului de satelit, **nu** ora publicării prognozei. Înlocuiește regula de mai sus: se judecă trei întârzieri, **60, 90 și 120 de minute** de la inițializare, toate trei raportate, niciuna aleasă după scor. Ora publicării se dovedește numai prin urmărire în timp real, cu patru ore scrise separat: inițializarea, publicarea, primirea, valabilitatea.
+
+- Pereche: numai emiterile unde există și MetNet, și portalul. Separat, **sistemul complet**: MetNet unde există, altfel portalul, pe toate emiterile planificate.
+- Grila nativă de 0,05° are la Galați 3,9 × 5,6 km. Radarul se aduce la ea prin mediere conservativă, pe același interval de timp ca prognoza. Trecerea la 2 km nu adaugă detaliu și nu se prezintă ca rezoluție.
+- Înregistrarea necomercială a proiectului nu înseamnă acces la colecție. Accesul se consideră obținut numai când prima imagine se citește.

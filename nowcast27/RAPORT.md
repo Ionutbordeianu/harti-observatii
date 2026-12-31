@@ -777,3 +777,31 @@ CI-Guard rămâne respins. Cele 310 înregistrări ECMWF = 249 de inițializări
 ### 22.6 Producția, afectată de cercetare
 
 Între 07:57 și 08:27 UTC, prea multe rulări de cercetare simultane au ocupat mașinile GitHub. Lucrările radar au așteptat până la 13 minute, 4 rulări au fost înlocuite de următoarele, iar două actualizări reușite au stat la 16 minute una de alta în loc de 5. Am oprit RainNet pe 13 zile și judecata abia pornită; rularea de la 08:31 a pornit în 6 secunde. Limita este de acum **12 lucrări de cercetare simultane**.
+
+## 23. Reauditul din 31.12.2026, ora 12:18: producția, judecătorul, protocolul
+
+### 23.1 Producția: limita de 12, măsurată (`nowcast27/garda.py monitor 24`)
+
+Ultimele 24 de ore până la 10:20 UTC, 539 de lucrări ale fluxului radar care au primit mașină. Se numără numai așteptarea unei mașini, nu rândul propriu al producției.
+
+|Lucrări de cercetare în același timp|Lucrări radar|Mediana|p95|Maxim|Peste 60 s|
+|---|---|---|---|---|---|
+|0–8|165|7 s|17 s|22 s|0|
+|9–12|244|6 s|18 s|22 s|0|
+|peste 12|130|8 s|542 s|**916 s**|**23**|
+
+Limita de 12 este deci susținută de date: 0 întârzieri din 409. **Raportul din secțiunea 22 era incomplet:** au mai fost întârzieri și în 30.12, mai mari, la 12:02 (916 s), 15:02 (759 s) și 15:17 UTC (603 s), cu 17–18 lucrări de cercetare. Cel mai lung gol dintre două actualizări reușite a fost de 31 de minute, 30.12, 12:02–12:33 UTC. Nu fuseseră observate atunci. Vârful a fost de 20 de lucrări simultane.
+
+Garda este primul pas al fluxurilor noi: numără lucrările din **toate** fluxurile de cercetare și se oprește înainte de orice calcul dacă sunt peste 12 sau dacă o lucrare radar a așteptat peste 60 s în ultimele 16 minute. 6 teste. Limita ei: fluxurile pornite înainte (IRENE-180, arhiva N2, ablația, ARPEGE) nu o au; ele au numai plafonul propriu, împreună cel mult 8. Verificarea pe 24 de ore de la limitare se citește la 01.01.2027.
+
+### 23.2 Judecătorul, versiunea 2
+
+Masca Brier comună, nașterile și cutiile fără naștere până la +180, zile și produse lipsă explicite cu judecată pereche, clase de intensitate care nu se suprapun, POD, FA și CSI la ≥ 10 și ≥ 20 mm/h, structura și celulele la +120 și +180. Rularea 52934431903 a fost oprită; din ea nu se citează niciun scor. Un control: proba locală a găsit o eroare de cheie la controlul de identitate, după adăugarea pragurilor noi; corectată înainte de rulare.
+
+### 23.3 Cronologia și Global MetNet
+
+Formularea cronologică este corectată în `PROTOCOL_AI.md`. MetNet: trei întârzieri fixate dinainte (60, 90, 120 de minute), emiteri comune, sistemul complet cu revenire la portal, grila nativă de 0,05° cu mediere conservativă. Accesul la colecție **nu** este obținut.
+
+### 23.4 ICON-IL
+
+Proprietarul a primit o cheie de la serviciul meteorologic israelian, dar documentația trimisă descrie observațiile stațiilor, nu fișierele GRIB. Accesul la ICON-IL rămâne neconfirmat. Pagina de produse anunță numai ultima lună, deci vara 2026 nu ar fi disponibilă fără o cerere separată.
