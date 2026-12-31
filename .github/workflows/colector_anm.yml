@@ -33,9 +33,9 @@ jobs:
           "CA| discuri: C $([math]::Round((Get-PSDrive C).Free/1e9)) GB, D $([math]::Round((Get-PSDrive D).Free/1e9)) GB liberi"
           git archive --format=zip -o C:\v.zip b2a04ce colector-anm; Expand-Archive C:\v.zip D:\
           git archive --format=zip -o C:\n.zip HEAD colector-anm; Expand-Archive C:\n.zip 'C:\Descarcari noi'
-          & D:\colector-anm\PORNESTE_COLECTOR.cmd --liber-gb 1 --buget-gb 6 --minute 5 | Select-Object -Last 4
-          & D:\colector-anm\PROGRAMEAZA.cmd --liber-gb 1 --buget-gb 6 --minute 2
-          $t=Get-ScheduledTask $B; $t.Actions[0].Arguments += ' --liber-gb 1 --minute 6'; $t | Set-ScheduledTask | Out-Null
+          & D:\colector-anm\PORNESTE_COLECTOR.cmd --buget-gb 6 --minute 5 | Select-Object -Last 4
+          & D:\colector-anm\PROGRAMEAZA.cmd --buget-gb 6 --minute 2
+          $t=Get-ScheduledTask $B; $t.Actions[0].Arguments += ' --minute 6'; $t | Set-ScheduledTask | Out-Null
           $xa=Export-ScheduledTask $A; $xb=Export-ScheduledTask $B
           Start-ScheduledTask $B; Start-Sleep 45; $p0=@(Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object CommandLine -match 'colector_radar').ProcessId
           Cer 'colectorul vechi lucreaza chiar cand incepe actualizarea' ((Get-ScheduledTask $B).State -eq 'Running')
