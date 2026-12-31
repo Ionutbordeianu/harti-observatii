@@ -12,7 +12,10 @@ class Neclar(Exception): pass
 
 def text(a, k): v = a.get(k); v = v[0] if isinstance(v, np.ndarray) and v.size == 1 else v; return v.decode() if isinstance(v, bytes) else "" if v is None else str(v)
 def inventar(f):
-    import h5py; L = []; f.visititems(lambda n, o: (isinstance(o, h5py.Dataset) and L.append((n, o.shape, str(o.dtype), text(o.attrs, "long_name") or text(o.attrs, "standard_name"), text(o.attrs, "units"))) or None); return L
+    import h5py; L = []
+    def ia(n, o):                                            # trebuie să întoarcă None: altceva oprește parcurgerea
+        if isinstance(o, h5py.Dataset): L.append((n, o.shape, str(o.dtype), text(o.attrs, "long_name") or text(o.attrs, "standard_name"), text(o.attrs, "units")))
+    f.visititems(ia); return L
 def descopera(f, harta=None):
     """{rol: numele variabilei}. O hartă dată de om are prioritate, dar variabila trebuie să existe"""
     L = inventar(f); r, neclar = dict(harta or {}), {}

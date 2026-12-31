@@ -1,4 +1,4 @@
-name: 'NOWCAST 2027, EUMETSAT, migrarea la API 2 și căutarea IRS nivel 2 , a doua (doar citește)'
+name: 'NOWCAST 2027, EUMETSAT, migrarea la API 2 și căutarea IRS nivel 2 , a treia (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
