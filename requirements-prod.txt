@@ -1,0 +1,15 @@
+# Versiunile cu care rulează producția la 31.12.2026 (Python 3.14.11, Linux x86_64), cu amprente. Se schimbă numai printr-un PR testat.
+numpy==2.6.0 \
+    --hash=sha256:36bd76d5de4638a9e9557e867de74853b309235e7fb4861a41ad8cc88b8c800a
+scipy==1.18.1 \
+    --hash=sha256:ac0333bdf38309aa3dcbe7e3fa7ea29e7a2c37c6ea306a757b700ded8e4596ad
+h5py==3.16.0 \
+    --hash=sha256:e4360f15875a532bc7b98196c7592ed4fc92672a57c0a621355961cafb17a6dd
+zstandard==0.26.0 \
+    --hash=sha256:a09cc4fdc5551e8bd28a560f74f294ec484b42c2d26de9dd14c9ae5782ab207c
+pillow==13.0.0 \
+    --hash=sha256:e91c2b1cbeae768c98752e67e717e283d68dae45717b41f2d91eaee648e37b7d
+tifffile==2026.12.12 \
+    --hash=sha256:3330e1fcafb4ac7f00f0519195fde10943bd2f35615b6ef3985a79e6ddbb5fb2
+imagecodecs==2026.11.11 \
+    --hash=sha256:5d0869fa162667dbebc38e240dc488d23dd2d59ac2007fa0b002adf658b8fa04

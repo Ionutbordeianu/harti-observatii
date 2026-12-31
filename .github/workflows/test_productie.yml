@@ -1,0 +1,45 @@
+name: Teste pentru fluxul de producție (fără secrete, fără scriere)
+on:
+  pull_request:
+    paths: [cloud_obs.py, cloud_patch.py, punct_control.py, publicare.py, schimb.py, obs_harti.py, radar_galati.py, drumuri.py, imgw.py, requirements-prod.txt, 'test_*.py', .github/workflows/actualizare.yml, .github/workflows/test_productie.yml]
+permissions: {contents: read}
+concurrency: {group: "test-productie-${{ github.ref }}", cancel-in-progress: true}
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with: {python-version: '3.14.11'}
+      - run: "pip install --quiet --only-binary=:all: --require-hashes -r requirements-prod.txt && pip list --format=freeze"
+      - run: |
+          python -m py_compile cloud_obs.py radar_galati.py obs_harti.py drumuri.py inundatii.py inundatii_tara.py evaluare.py instabilitate.py avertizari.py wis2.py
+          k=0; for t in test_publicare_atomica test_publicare test_fluxuri test_masurare test_punct_control test_separare test_cloud_patch test_evaluare_partial test_recuperare test_wis2 test_drumuri_prognoza test_precipitatii test_faza; do echo "== $t"; python -W ignore $t.py 2>&1 | tail -4 | tee /tmp/r; test ${PIPESTATUS[0]} -eq 0 || k=1; done; exit $k
+      - name: Starea reală din main, numai citită
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-test-${{ github.run_id }}
+          restore-keys: stare-
+      - name: Cât costă punctul de control pe starea reală
+        run: |
+          python punct_control.py verifica; python punct_control.py scrie; python punct_control.py verifica; ls -la radar_cache/_manifest_stare.json; du -sm radar_cache qpe radar radar_ore2 data drumuri_date drumuri inundatii 2>/dev/null
+          f=$(ls -S radar_cache/*.npz | head -1); printf x >> "$f"; if python punct_control.py verifica; then exit 1; fi; echo "stricăciunea a fost văzută"

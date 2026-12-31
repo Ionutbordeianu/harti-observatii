@@ -50,18 +50,43 @@ for _n in os.listdir("radar_cache") if os.path.isdir("radar_cache") else []:
         except OSError:
             pass
 
-RUN = "import sys, runpy, cloud_patch; sys.argv = %r; runpy.run_path(sys.argv[0], run_name='__main__')"
+# cu 15 s înainte de limită, etapa scrie în jurnal unde a rămas fiecare fir (faulthandler); altfel blocajul din
+# 31.12.2026 (drumuri.py, 480 s, rularea 52932685710) nu se poate explica. Nu schimbă calculul și nici limita.
+RUN = ("import faulthandler, sys, runpy; faulthandler.dump_traceback_later(%d); import cloud_patch; "
+       "sys.argv = %r; runpy.run_path(sys.argv[0], run_name='__main__')")
+
+
+def varf_mb(pid):
+    """memoria de vârf a procesului, MB, din /proc (numai Linux); None dacă nu se poate citi"""
+    try:
+        with open("/proc/%d/status" % pid) as fh:
+            return next(int(x.split()[1]) // 1024 for x in fh if x.startswith("VmHWM:"))
+    except (OSError, StopIteration, ValueError):
+        return None
 
 
 erori = []
 def run(name, limit_s, *args):
     t0 = time.time()
+    p = subprocess.Popen([sys.executable, "-c", RUN % (max(limit_s - 15, 1), [name, *args])])
+    varf = None
     try:
-        r = subprocess.call([sys.executable, "-c", RUN % [name, *args]], timeout=limit_s)
-    except subprocess.TimeoutExpired:
-        r = -9
-        log("%s: oprit după %d s" % (name, limit_s))
-    log("%s: gata în %.0f s (cod %d)" % (name, time.time() - t0, r))
+        while True:
+            varf = varf_mb(p.pid) or varf
+            try:
+                r = p.wait(timeout=0.5)
+                break
+            except subprocess.TimeoutExpired:
+                if time.time() - t0 >= limit_s:
+                    p.kill()
+                    p.wait()
+                    r = -9
+                    log("%s: oprit după %d s" % (name, limit_s))
+                    break
+    except BaseException:                            # rularea anulată nu lasă procesul în urmă (ca subprocess.call)
+        p.kill()
+        raise
+    log("%s: gata în %.0f s (cod %d), memorie de vârf %s" % (name, time.time() - t0, r, "%d MB" % varf if varf else "nemăsurată"))
     if r != 0:
         erori.append(name)
     return r
