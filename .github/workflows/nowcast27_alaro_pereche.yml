@@ -4,7 +4,7 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_alaro_pereche.yml]
 permissions: {contents: read}
-concurrency: {group: cercetare, cancel-in-progress: false}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
   pereche:
     runs-on: ubuntu-latest

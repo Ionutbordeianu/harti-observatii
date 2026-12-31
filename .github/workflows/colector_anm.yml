@@ -4,7 +4,7 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/colector_anm.yml]
 permissions: {contents: read}
-concurrency: {group: colector-anm, cancel-in-progress: false}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
   windows:
     runs-on: windows-latest

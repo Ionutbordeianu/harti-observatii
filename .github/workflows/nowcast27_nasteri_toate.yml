@@ -4,8 +4,8 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_nasteri_toate.yml]
 permissions: {contents: read, actions: read}
-env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '2', GH_TOKEN: "${{ github.token }}"}
-concurrency: {group: cercetare, cancel-in-progress: false}
+env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '2'}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
   zi:
     runs-on: ubuntu-latest
@@ -93,6 +93,7 @@ jobs:
           ia() { case "$CAL" in *" $1 "*) gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_$1 -D d;; *) gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n va_$1 -D d;; esac; }
           ia $z; test $u = 2026-09-01 || ia $u || echo "CI| ziua următoare lipsește: $u"
           cp _proba/nowcast27/{initiere,regim,test_initiere}.py T/; mkdir ies; I=$PWD/ies; D=$PWD/d; cd T; python -W ignore test_initiere.py; python -u -W ignore initiere.py ruleaza $D/r_B_$z.npz $I $D/r_B_$u.npz
+        env: {GH_TOKEN: "${{ github.token }}"}
       - uses: actions/upload-artifact@v4
         with: {name: "ci_${{ matrix.z }}", path: ies, retention-days: 90}
   aduna:

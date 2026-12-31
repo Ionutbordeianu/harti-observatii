@@ -5,7 +5,7 @@ on:
     paths: [.github/workflows/nowcast27_ci_nori.yml]
 permissions: {contents: read}
 env: {EUMDAC_HOME: /tmp/eumdac_jetoane, MTG_API: '2'}
-concurrency: {group: cercetare, cancel-in-progress: false}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
   proba:
     runs-on: ubuntu-latest

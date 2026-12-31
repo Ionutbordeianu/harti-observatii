@@ -4,7 +4,7 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_ai_probe.yml]
 permissions: {contents: read, actions: read}
-concurrency: {group: cercetare, cancel-in-progress: false}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -34,12 +34,13 @@ jobs:
     needs: probe
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '4', DOAR: '202608271600', GH_TOKEN: "${{ github.token }}"}
+    env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '4', DOAR: '202608271600'}
     steps:
       - uses: actions/checkout@v4
         with: {path: _proba, persist-credentials: false}
       - name: Garda producției
         run: python3 _proba/nowcast27/garda.py garda 12
+        env: {GH_TOKEN: "${{ github.token }}"}
       - uses: actions/checkout@v4
         with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
       - uses: actions/setup-python@v5
@@ -74,5 +75,6 @@ jobs:
           gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_2026-08-27 -D d; gh run download 52909020098 -R $GITHUB_REPOSITORY -n viz_2026-08-27 -D viz
           gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n nowcastnet -D ai/a; gh run download 52958058673 -R $GITHUB_REPOSITORY -n probe -D ai/b; gh run download 52921522901 -R $GITHUB_REPOSITORY -n irene_2026-08-27 -D ai/c; gh run download 52923255409 -R $GITHUB_REPOSITORY -n dgmr_2026-08-27 -D ai/d; find ai -name '*.npz'
           cp _proba/nowcast27/{candidat,vizual,evaluator,initiere,regim,dovada,vara_referinta}.py T/; cp -r _proba/nowcast27/ai T/ai; mkdir ies; I=$PWD/ies; D=$PWD/d; A=$PWD/ai; V=$PWD/viz; cd T; python -u -W ignore ai/judeca.py zi $D/r_B_2026-08-27.npz $A $V $I; python -u -W ignore ai/judeca.py aduna $I
+        env: {GH_TOKEN: "${{ github.token }}"}
       - uses: actions/upload-artifact@v4
         with: {name: scor_caz, path: ies, retention-days: 30}

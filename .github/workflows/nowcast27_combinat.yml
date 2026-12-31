@@ -4,8 +4,8 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_combinat.yml]
 permissions: {contents: read, actions: read}
-env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '2', GH_TOKEN: "${{ github.token }}"}
-concurrency: {group: cercetare, cancel-in-progress: false}
+env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '2'}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
   banc:
     runs-on: ubuntu-latest
@@ -47,6 +47,7 @@ jobs:
       - run: |
           z=${{ matrix.z }}; case $z in 2026-05*|2026-06*) gh run download 52744647722 -R $GITHUB_REPOSITORY -n mi_$z -D d;; *) gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_$z -D d;; esac; sha256sum d/r_B_*.npz
           cp _proba/nowcast27/{candidat,banc_0_3,evaluator,regim,initiere}.py T/; mkdir ies; I=$PWD/ies; D=$PWD/d; cd T && BANC_FARA=linda,steps_med,pers,anvil,hibrid OMP_NUM_THREADS=2 python -u -W ignore banc_0_3.py ruleaza $D/r_B_${{ matrix.z }}.npz $I
+        env: {GH_TOKEN: "${{ github.token }}"}
       - uses: actions/upload-artifact@v4
         with: {name: "comb_${{ matrix.z }}", path: ies, retention-days: 90}
   aduna_iulie_august:
@@ -72,9 +73,12 @@ jobs:
         with: {pattern: "comb_2026-0[56]*", path: d}
       - run: pip install -q numpy scipy && cd nowcast27 && BANC_LOCAL=2026-05-12,2026-05-21,2026-05-23,2026-05-27,2026-06-01,2026-06-06,2026-06-08,2026-06-11,2026-06-30 BANC_FARA=linda,steps_med,pers,anvil,hibrid python -u banc_0_3.py aduna ../d
   tcwv_grila:
+    needs: banc
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - run: pip install -q numpy scipy h5py pillow && gh run download 52745503836 -R $GITHUB_REPOSITORY -n tcwv_decupaj -D d && cp nowcast27/tcwv_grila.py nowcast27/test_tcwv_grila.py . && python -W ignore test_tcwv_grila.py && python -u -W ignore tcwv_grila.py d
+      - run: env -u GH_TOKEN pip install -q numpy scipy h5py pillow && gh run download 52745503836 -R $GITHUB_REPOSITORY -n tcwv_decupaj -D d && cp nowcast27/tcwv_grila.py nowcast27/test_tcwv_grila.py . && python -W ignore test_tcwv_grila.py && python -u -W ignore tcwv_grila.py d
+        env: {GH_TOKEN: "${{ github.token }}"}

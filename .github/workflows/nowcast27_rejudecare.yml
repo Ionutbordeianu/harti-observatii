@@ -4,8 +4,8 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_rejudecare.yml]
 permissions: {contents: read, actions: read}
-env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, GH_TOKEN: "${{ github.token }}", LOT: '52775312102', SFARSIT: '202612302030'}
-concurrency: {group: cercetare, cancel-in-progress: false}
+env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, LOT: '52775312102', SFARSIT: '202612302030'}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
   judeca:
     runs-on: ubuntu-latest
@@ -56,3 +56,4 @@ jobs:
           P = {k: v for k, v in P.items() if k.startswith("inghetata" if os.path.isdir("d/inghetata_00") else "ablatie")}; json.dump(P, open("plan_lot.json", "w")); print("AN| planul din jurnale:", P)
           E
           export PLAN_LOT=$PWD/plan_lot.json; D=$PWD/d; cp _proba/nowcast27/{ablatie_nwp,ablatie_radar,inghetat,dovada}.py T/; cd T; mkdir -p radar_cache; FARA_REFACERE=1 INCALZIRE_MIN=60 DIAGNOSTIC=1 python -u -W ignore ablatie_nwp.py judeca $D $SFARSIT
+        env: {GH_TOKEN: "${{ github.token }}"}

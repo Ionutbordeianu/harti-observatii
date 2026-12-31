@@ -1,6 +1,6 @@
 """Ce deschide cheia IMS (Israel)? Numai citește. Cheia merge numai în antet, numai către gazdele ims.gov.il, și nu se scrie nicăieri: nici ea, nici lungimea ei, nici bucăți din ea."""
 import json, os, re, urllib.error as E, urllib.parse as P, urllib.request as U
-S = lambda *a: print("IM|", *[cur(str(x)) for x in a], flush=True); C = {k: v.strip() for k, v in os.environ.items() if k.startswith("IMS_") or k.startswith("ICON_IL")}; C = {k: v for k, v in C.items() if v}
+S = lambda *a: print("IM|", *[cur(str(x)) for x in a], flush=True); C = {k: v for k, v in {"IMS_KEY": os.environ.get("IMS_KEY", "").strip()}.items() if v}   # un singur nume, scris explicit; mediul nu se mai parcurge
 def cur(s):
     for v in C.values(): s = s.replace(v, "***").replace(P.quote(v), "***")
     return s

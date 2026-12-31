@@ -4,8 +4,8 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_ai_judeca.yml]
 permissions: {contents: read, actions: read}
-env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '4', GH_TOKEN: "${{ github.token }}", IRENE: '52921522901', DGMR: '52923255409'}
-concurrency: {group: cercetare, cancel-in-progress: false}
+env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '4', IRENE: '52921522901', DGMR: '52923255409'}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
   zi:
     runs-on: ubuntu-latest
@@ -16,6 +16,7 @@ jobs:
         with: {path: _proba, persist-credentials: false}
       - name: Garda producției
         run: python3 _proba/nowcast27/garda.py garda 12
+        env: {GH_TOKEN: "${{ github.token }}"}
       - uses: actions/checkout@v4
         with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
       - uses: actions/setup-python@v5
@@ -50,6 +51,7 @@ jobs:
           gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_${{ matrix.z }} -D d; gh run download 52909020098 -R $GITHUB_REPOSITORY -n viz_${{ matrix.z }} -D viz
           gh run download $IRENE -R $GITHUB_REPOSITORY -n irene_${{ matrix.z }} -D ai; gh run download $DGMR -R $GITHUB_REPOSITORY -n dgmr_${{ matrix.z }} -D ai
           cp _proba/nowcast27/{candidat,vizual,evaluator,initiere,regim,dovada,vara_referinta}.py T/; cp -r _proba/nowcast27/ai T/ai; mkdir ies; I=$PWD/ies; D=$PWD/d; A=$PWD/ai; V=$PWD/viz; cd T; python -u -W ignore ai/judeca.py zi $D/r_B_${{ matrix.z }}.npz $A $V $I
+        env: {GH_TOKEN: "${{ github.token }}"}
       - uses: actions/upload-artifact@v4
         with: {name: "ai_${{ matrix.z }}", path: ies, retention-days: 90}
   aduna:

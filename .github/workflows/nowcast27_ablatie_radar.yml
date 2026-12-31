@@ -5,7 +5,7 @@ on:
     paths: [.github/workflows/nowcast27_ablatie_radar.yml]
 permissions: {contents: read, actions: read}
 env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a}
-concurrency: {group: cercetare, cancel-in-progress: false}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
   alege:
     runs-on: ubuntu-latest
@@ -100,7 +100,6 @@ jobs:
     if: always() && needs.bloc.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    env: {GH_TOKEN: "${{ github.token }}"}
     steps:
       - uses: actions/checkout@v4
         with: {path: _proba, persist-credentials: false}
@@ -137,3 +136,4 @@ jobs:
       - run: |
           mkdir d; for a in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[].name' | grep -v nativ); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n $a -D d; done; find d -type f
           cd T && python -u -W ignore ablatie_radar.py judeca ../d
+        env: {GH_TOKEN: "${{ github.token }}"}

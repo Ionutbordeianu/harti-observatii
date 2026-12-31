@@ -4,8 +4,8 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_pagina.yml]
 permissions: {contents: read, actions: read}
-env: {GH_TOKEN: "${{ github.token }}", RULAREA: '52909020098'}
-concurrency: {group: cercetare, cancel-in-progress: false}
+env: {RULAREA: '52909020098'}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
   pagina:
     timeout-minutes: 45
@@ -16,6 +16,7 @@ jobs:
       - run: |
           for n in date_vara date_iarna; do gh run download $RULAREA -R $GITHUB_REPOSITORY -n $n -D d; done; sha256sum d/*
           python nowcast27/pagina/construieste.py d/date_vara.json d/date_iarna.json ies $(gh api repos/$GITHUB_REPOSITORY/actions/runs/$RULAREA --jq .head_sha) $RULAREA
+        env: {GH_TOKEN: "${{ github.token }}"}
       - uses: actions/upload-artifact@v4
         with: {name: nowcasting-comparat, path: ies, retention-days: 90}
       - run: pip install -q playwright && google-chrome --version && python -u nowcast27/pagina/test_browser.py ies/nowcasting-comparat.html capturi

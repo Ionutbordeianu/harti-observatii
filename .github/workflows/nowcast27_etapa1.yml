@@ -4,7 +4,7 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_etapa1.yml]
 permissions: {contents: read, actions: read}
-concurrency: {group: cercetare, cancel-in-progress: false}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
   evaluator:
     runs-on: ubuntu-latest
@@ -24,9 +24,10 @@ jobs:
         with: {persist-credentials: false}
       - run: python3 -u nowcast27/inventar_mtg.py
   opera:
+    needs: evaluator
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env: {GH_TOKEN: '${{ github.token }}'}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -34,6 +35,7 @@ jobs:
         with: {python-version: '3.13'}
       - run: pip install -q numpy scipy pyproj
       - run: gh run download 52512557246 -R $GITHUB_REPOSITORY -p 'p46p2_radar2*' -D date && python -u nowcast27/bias_opera.py date
+        env: {GH_TOKEN: "${{ github.token }}"}
 # 2
 # 3 fereastra
 # 4 audit

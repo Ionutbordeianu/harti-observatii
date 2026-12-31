@@ -4,8 +4,7 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_cape.yml]
 permissions: {contents: read, actions: read}
-env: {GH_TOKEN: "${{ github.token }}"}
-concurrency: {group: cercetare, cancel-in-progress: false}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
   cape:
     runs-on: ubuntu-latest
@@ -13,4 +12,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - run: pip install -q numpy scipy metpy && gh run download 52745503836 -R $GITHUB_REPOSITORY -n tcwv_decupaj -D d && python -W ignore nowcast27/test_cape_ajustat.py && CAPE_MODELE=chmi_aladin_central_europe_2km CAPE_ZILE=2026-08-05,2026-08-12,2026-09-16 python -u -W ignore nowcast27/cape_ajustat.py d
+      - run: env -u GH_TOKEN pip install -q numpy scipy metpy && gh run download 52745503836 -R $GITHUB_REPOSITORY -n tcwv_decupaj -D d && python -W ignore nowcast27/test_cape_ajustat.py && CAPE_MODELE=chmi_aladin_central_europe_2km CAPE_ZILE=2026-08-05,2026-08-12,2026-09-16 python -u -W ignore nowcast27/cape_ajustat.py d
+        env: {GH_TOKEN: "${{ github.token }}"}

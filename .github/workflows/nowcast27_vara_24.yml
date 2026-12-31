@@ -4,8 +4,8 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_vara_24.yml]
 permissions: {contents: read, actions: read}
-env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '2', GH_TOKEN: "${{ github.token }}"}
-concurrency: {group: cercetare, cancel-in-progress: false}
+env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '2'}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
   verifica:
     runs-on: ubuntu-latest
@@ -46,3 +46,4 @@ jobs:
       - run: |
           for z in 2026-07-22 2026-07-01 2026-07-03 2026-07-12 2026-08-25 2026-07-09 2026-07-19 2026-07-27 2026-08-04 2026-08-06 2026-08-20 2026-08-22 2026-08-27; do gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_$z -D d; done
           cp _proba/nowcast27/vara_referinta.py T/; D=$PWD/d; cd T && python -u -W ignore vara_referinta.py verifica $D
+        env: {GH_TOKEN: "${{ github.token }}"}

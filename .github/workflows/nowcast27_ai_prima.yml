@@ -4,8 +4,8 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_ai_prima.yml]
 permissions: {contents: read, actions: read}
-env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '4', GH_TOKEN: "${{ github.token }}", DOAR: '202608271600', ZI: '2026-08-27', IRENE: '52921522901'}
-concurrency: {group: cercetare, cancel-in-progress: false}
+env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '4', DOAR: '202608271600', ZI: '2026-08-27', IRENE: '52921522901'}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
   retele:
     runs-on: ubuntu-latest
@@ -16,12 +16,12 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: '3.10'}
       - run: |
-          gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_$ZI -D d; pip install -q tensorflow-cpu==2.15.1 numpy==1.26.4
+          gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_$ZI -D d; env -u GH_TOKEN pip install -q tensorflow-cpu==2.15.1 numpy==1.26.4
           git clone -q https://github.com/hydrogo/rainnet rn && git -C rn checkout -q 7ce02d8; sed -i 's/^from keras/from tensorflow.keras/' rn/rainnet.py
           PYTHONPATH=rn python -u -W ignore nowcast27/ai/rainnet_anm.py d/r_B_$ZI.npz ies
           f=/mnt/sw2; sudo fallocate -l 36G $f || { f=/sw2; sudo fallocate -l 30G $f; }; sudo chmod 600 $f; sudo mkswap $f > /dev/null; sudo swapon $f
-          pip install -q tensorflow-cpu==2.16.1 numpy==1.26.4; env -u GH_TOKEN TF_ENABLE_ONEDNN_OPTS=0 python -u -W ignore nowcast27/ai/dgmr.py d/r_B_$ZI.npz ies
-        env: {TF_CPP_MIN_LOG_LEVEL: '2'}
+          env -u GH_TOKEN pip install -q tensorflow-cpu==2.16.1 numpy==1.26.4; env -u GH_TOKEN TF_ENABLE_ONEDNN_OPTS=0 python -u -W ignore nowcast27/ai/dgmr.py d/r_B_$ZI.npz ies
+        env: {GH_TOKEN: "${{ github.token }}", TF_CPP_MIN_LOG_LEVEL: '2'}
       - uses: actions/upload-artifact@v4
         with: {name: retele, path: ies}
   judeca:
@@ -65,3 +65,4 @@ jobs:
       - run: |
           gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_$ZI -D d; gh run download $IRENE -R $GITHUB_REPOSITORY -n irene_$ZI -D ai; gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n retele -D ai
           cp _proba/nowcast27/{candidat,vizual,evaluator,initiere,regim,dovada,vara_referinta}.py T/; cp -r _proba/nowcast27/ai T/ai; mkdir ies viz; I=$PWD/ies; D=$PWD/d; A=$PWD/ai; V=$PWD/viz; cd T; python -u -W ignore ai/judeca.py zi $D/r_B_$ZI.npz $A $V $I; python -u -W ignore ai/judeca.py aduna $I
+        env: {GH_TOKEN: "${{ github.token }}"}

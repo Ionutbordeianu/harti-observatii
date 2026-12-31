@@ -4,8 +4,7 @@ on:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_tcwv.yml]
 permissions: {contents: read, actions: read}
-env: {GH_TOKEN: "${{ github.token }}"}
-concurrency: {group: cercetare, cancel-in-progress: false}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:
   tcwv_grila:
     runs-on: ubuntu-latest
@@ -13,4 +12,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - run: pip install -q numpy scipy h5py pillow && gh run download 52745503836 -R $GITHUB_REPOSITORY -n tcwv_decupaj -D d && cp nowcast27/{tcwv_grila,test_tcwv_grila,tcwv,mtg}.py . && python -W ignore test_tcwv_grila.py && python -u -W ignore tcwv_grila.py d
+      - run: env -u GH_TOKEN pip install -q numpy scipy h5py pillow && gh run download 52745503836 -R $GITHUB_REPOSITORY -n tcwv_decupaj -D d && cp nowcast27/{tcwv_grila,test_tcwv_grila,tcwv,mtg}.py . && python -W ignore test_tcwv_grila.py && python -u -W ignore tcwv_grila.py d
+        env: {GH_TOKEN: "${{ github.token }}"}
