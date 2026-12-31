@@ -644,3 +644,49 @@ TCWV, ambele sensuri (52851770730): medie → mediană pierde 63 și câștigă 
 ### 20.6 CI-Guard, prima probă
 
 Protocolul (PROTOCOL_CI, secțiunea 10) este înghețat în `bc63934`, înaintea oricărui scor. Predictorii se adună pentru toate cele 62 de zile (52848644878 și 52856045419): vârfurile norilor, masca, indicii de instabilitate, fulgerele și ECMWF 0,25°, fiecare numai dacă era publicat la emitere. **Niciun rezultat încă.**
+
+## 21. Răspuns la reauditul 8244878610 și la cele trei cereri din 31.12.2026
+
+### 21.1 B47-12, B47-13, B47-14, înaintea oricărui scor
+
+- **B47-12.** `ci_ecmwf.py`: un fișier vine întreg de la o singură oglindă; fiecare bucată trebuie să aibă exact Content-Range-ul cerut, aceeași mărime totală și același ETag; fiecare mesaj GRIB se verifică (parametru, nivel, rulare, termen, cumul, grilă, unități). Ora rulării = maximul orelor indexului și ale tuturor bucăților; fără oră, rularea nu intră. 11 teste, cu mesaje GRIB adevărate. **Lotul: 62 de zile din 62, 5 rulări din 5, toate câmpurile (85 250), 0 respinse** (52907901876). Datele aduse înainte, fără aceste verificări, nu au fost folosite.
+- **B47-13.** Nicio oportunitate nu mai iese din tabel. Se numără planificatele, nașterile, nesigurele, nemăsuratele și lipsurile, pe termen și domeniu. Masca comună și sistemul întreg se dau separat, cu rezerva scrisă dinainte. CI-2 citea satelitul cu vântul modelului: se numește CI-2V, iar varianta numai din satelit este CI-2F.
+- **B47-14.** Blocuri de 3 zile cu zi tampon; separat, varianta cronologică. „La FA egal cu numărul nașterilor” se tipărește ca oracol, numai diagnostic. Toate variantele, pe aceleași cutii. Protocolul (secțiunea 11) și CI-Guard Next sunt înghețate în `d554bb9`, înaintea rulării.
+- Ablația: „emiteri validate” este acum separat de „intră numai ca diagnostic”.
+
+### 21.2 CI-Guard, prima probă (52912084575): poarta NU este trecută
+
+România, masca comună, blocuri de 3 zile. Diagnostic de dezvoltare: ora publicării modelului este un proxy.
+
+|Termen|Nașteri|CI-3: prinse|CI-3: alarme false|CI-3, Brier față de CI-0|N1 față de CI-3|
+|---|---|---|---|---|---|
+|+60|55|2|1 441|−0,0055 [−0,013; +0,001]|+0,0038 [−0,002; +0,010]|
+|+120|47|2|513|−0,0074 [−0,018; +0,0002]|−0,045 [−0,109; +0,001]|
+
+- Poarta cerea ca CI-3 să bată CI-0 la +60 **și** la +120. Nu o face la niciunul. **Nu se trece la câmpul de intensitate.**
+- Există semnal, dar slab: la +120, precizia–detectarea este 0,0015 față de o frecvență de 0,0001. Pentru avertizare nu folosește: 257 de alarme false la o celulă prinsă.
+- **N1 (CIN, evoluția lui, convergența, fluxul de umezeală) nu îl bate pe CI-3.** Aceasta infirmă aportul ECMWF 0,25° pe acest lot, nu mecanismul.
+- Varianta cronologică (august, 22 de nașteri la +120): aceeași concluzie.
+- Galați 100 km: 6 zile cu nașteri la +120; Galați 60 km: 2. **Fără verdict.**
+- Predictorii nu se mai reglează pe acest lot.
+
+### 21.3 CI-Guard Next, pasul N2
+
+- Norii la rezoluția nativă (CTTH, tip, fază, mască), din 10 în 10 minute, pentru cele 13 zile: 52915227448, în curs. Circa 1 MB pe scanare, fără mediere.
+- `nori.py`: întâi deplasarea, apoi legarea norului după poziția mutată. **Controlul cerut:** o scenă numai mutată, cu 78 km/h, dă creștere zero (mediană sub 0,5 K); aceeași scenă judecată pe loc pare să se răcească cu peste 8 K. O răcire de 8 K se regăsește în mișcare. Sunt scene făcute de noi: dovedesc metoda, nu vremea.
+- OCA (160 MB pe scanare) rămâne pentru câteva zile alese. Disponibilitatea celor 10 colecții în vara 2026: 52907901920, în curs.
+
+### 21.4 Pagina și Chrome
+
+- Galați 60 km se alege separat în hărți, în tabele și la inițiere; termenele +90 și +150; numărul zilelor; intervalele POD și ale alarmelor false; „fără prognoză” separat de „nemăsurat”.
+- Textul despre deplasare este corectat: distanța medie până la pereche (10,5 și 11,1 km la +60) nu este abaterea sistematică.
+- **Potrivirea globală** (număr maxim de perechi) dă 4 716 și 1 319 în loc de 4 504 și 1 302: concluzia nu se schimbă. Cu **toate** perechile de margini ≤ 3 km, contopirile în România sunt 23,0 % în radar, 27,4 % la pagină, 12,3 % la candidat.
+- Test în Google Chrome adevărat, la 1440×900, 390×844 și 360×800, cu și fără rețea: `test_browser.py`. Ferestrele de telefon sunt emulate cu atingere; **nu este un telefon fizic**. Capturile: `nowcast27/pagina/dovezi/`.
+
+### 21.5 EUMETSAT și MTG-S1 IRS
+
+`MTG_S1_IRS.md`. API 2 cu OAuth2: catalog identic în 20 din 20, octeți identici în 8 din 8 (52913739255). IRS nivel 1 este în catalog (0737 și 0741); **nivelul 2 nu este încă**. Colectorul de pe D: nu folosește EUMETSAT.
+
+### 21.6 Ce rămâne deschis
+
+Raportul real de pe D:; IRS nivel 2; aportul fiecărui model de înaltă rezoluție (fără arhivă de vară pentru IMGW, ALARO-4 și ARPEGE 0,05°); 4–8 h: lotul continuă în PR #45, fără candidat; CAPE Sharpening: NECONCLUDENT; candidatul 0–3 h: NEADMIS.

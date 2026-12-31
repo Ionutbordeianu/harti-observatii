@@ -1,4 +1,4 @@
-name: 'NOWCAST 2027, pagina de sine stătătoare și testul în Google Chrome, la trei rezoluții (doar citește)'
+name: 'NOWCAST 2027, pagina de sine stătătoare și testul în Google Chrome, la trei rezoluții, a doua (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
