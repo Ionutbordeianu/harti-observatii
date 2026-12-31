@@ -76,11 +76,29 @@ class Atomica(unittest.TestCase):
     def test_toate_ordinile_a_trei(s):
         for v, o in enumerate(itertools.permutations(SCRIITORI)):
             def al_doilea(o=o, v=v): s.g.inainte = lambda: s.P[o[2]](3 * v); s.P[o[1]](3 * v + 1)
-            with s.subTest(o): s.g.inainte = al_doilea; s.P[o[0]](3 * v + 2); s.assertIsNone(s.g.inainte); s.bun(*o)
+            with s.subTest(o): s.g.inainte = al_doilea; s.P[o[0]](3 * v + 2); s.assertIsNone(s.g.inainte); s.bun(*o); print("ORDINEA| %s termină ultimul; în fereastra lui publică %s; în fereastra acestuia %s | pierderi 0" % o)
     def test_o_mie_de_intercalari_aleatoare(s):
-        r = random.Random(2027); K = list(SCRIITORI)
-        for v in range(1000):
-            a, b = r.sample(K, 2); s.g.inainte = (lambda: s.P[b](v)) if r.random() < .8 else None; fac = s.g.inainte is not None; s.P[a](v); s.bun(a, *([b] if fac else []))
+        """1 000 de publicări, FIECARE cu cel puțin o altă publicare chiar în fereastra dinaintea mutării (1–2, una în alta), peste care se
+        adaugă la întâmplare: răspunsul pierdut după o mutare reușită și citirea întârziată a ramurii. Cei trei scriitori: radar, observații, IMGW."""
+        r = random.Random(2027); K = list(SCRIITORI); n = dict(publicari=0, intercalate=0, raspuns_pierdut=0, citire_intarziata=0, refuzuri=0); real = s.g.gh; trecut = [s.g.cap]; lene = [0]
+        def gh(c, m, p, d=None, **o):
+            if m == "GET" and p.startswith("/git/ref") and lene[0]: lene[0] -= 1; n["citire_intarziata"] += 1; return {"object": {"sha": trecut[-1]}}
+            v = s.g.cap; q = real(c, m, p, d, **o)
+            if p == "/graphql" and "mutation" in d["query"] and q.get("errors") and s.g.cap != d["variables"]["u"][0]["afterOid"]: n["refuzuri"] += 1
+            if s.g.cap != v: trecut.append(v)
+            return q
+        with patch.object(s.g, "gh", gh), patch.object(publicare.time, "sleep"):
+            s.P = {k: s.pregateste(k) for k in K}; v = 0
+            for _ in range(1000):
+                lant = r.sample(K, r.randint(2, 3))      # scriitori diferiți; același nu rulează de două ori deodată (grupurile din fluxuri)
+                def pas(i):
+                    nonlocal v; v += 1; u = v
+                    if i + 1 < len(lant): s.g.inainte = lambda: pas(i + 1)
+                    s.P[lant[i]](u); n["publicari"] += 1; n["intercalate"] += i > 0
+                if r.random() < .2: s.g.pierde = 1; n["raspuns_pierdut"] += 1
+                if r.random() < .2: lene[0] = 1
+                pas(0); s.g.pierde = lene[0] = 0; s.assertIsNone(s.g.inainte, "toate intercalările au avut loc"); s.bun(*set(lant))
+        s.assertEqual(s.g.forta, 0); s.assertGreaterEqual(n["intercalate"], 1000); print("\nMII|", n, "| pierderi 0, mutări forțate fără comparare 0")
     def test_fire_simultane(s):
         rau = []
         def fir(k):
