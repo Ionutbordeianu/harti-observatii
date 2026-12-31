@@ -90,9 +90,17 @@ class Atomica(unittest.TestCase):
         if not rau: s.bun(*SCRIITORI)
         else: s.assertTrue(all("Conflict repetat" in e for _, e in rau), rau)      # se oprește vizibil, nu suprascrie
     def test_raspuns_pierdut(s): s.g.pierde = 1; s.P["radar"](1); s.bun("radar"); s.assertEqual(s.g.pierde, 0)
+    def test_citire_intarziata_dupa_refuz(s):
+        """GitHub poate întoarce o vreme versiunea veche: refuzul rămâne un conflict de reluat, nu o eroare și nu o mutare"""
+        vechi = s.g.cap; s.P["obs"](1); cap = s.g.cap; n = [0]
+        def gh(c, m, p, d=None, **o):
+            if m == "GET" and "/git/refs/" in p: n[0] += 1; return {"object": {"sha": vechi if n[0] < 3 else s.g.cap}}
+            return s.g.gh(c, m, p, d, **o)
+        with patch.object(publicare.time, "sleep"): s.assertFalse(publicare.muta_ramura(gh, {"repo": "t/t"}, vechi, "nou"))
+        s.assertEqual(s.g.cap, cap); s.bun("obs")
     def test_eroare_fara_mutare_opreste(s):
         def gh(c, m, p, d=None, **o): return {"errors": [{"message": "rate limit"}]} if p == "/graphql" and "mutation" in d["query"] else s.g.gh(c, m, p, d, **o)
-        with s.assertRaisesRegex(RuntimeError, "rate limit"): publicare.muta_ramura(gh, {"repo": "t/t"}, s.g.cap, "nou")
+        with patch.object(publicare.time, "sleep"), s.assertRaisesRegex(RuntimeError, "rate limit"): publicare.muta_ramura(gh, {"repo": "t/t"}, s.g.cap, "nou")
 
 
 class Ramura(unittest.TestCase):

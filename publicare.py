@@ -1,5 +1,6 @@
 """Reguli comune pentru cele două procese care publică în gh-pages."""
 import os
+import time
 
 DEPOZIT, RAMURA = "ionutbordeianu/harti-observatii", "refs/heads/main"
 
@@ -30,11 +31,14 @@ def muta_ramura(gh, conf, vechi, nou, ramura="gh-pages"):
         "variables": {"r": rid, "u": [{"name": ref, "beforeOid": vechi, "afterOid": nou, "force": True}]}})
     if not r.get("errors") and (r.get("data") or {}).get("updateRefs") is not None:
         return True
-    acum = ((gh(conf, "GET", "/git/" + ref, ok404=True).get("object")) or {}).get("sha")
-    if acum == nou:                                 # mutarea reușise, numai răspunsul s-a pierdut
-        return True
-    if acum and acum != vechi:
-        return False
+    for k in range(4):                              # citirea poate întârzia câteva secunde față de mutare (văzut la proba din 31.12.2026)
+        acum = ((gh(conf, "GET", "/git/" + ref, ok404=True).get("object")) or {}).get("sha")
+        if acum == nou:                             # mutarea reușise, numai răspunsul s-a pierdut
+            return True
+        if acum and acum != vechi:
+            return False
+        if k < 3:
+            time.sleep(2)
     raise RuntimeError("GitHub nu a mutat ramura %s: %s" % (ramura, str(r.get("errors"))[:300]))
 
 
