@@ -29,6 +29,7 @@ jobs:
           python-version: '3.14.11'
       - run: "pip install --quiet --only-binary=:all: --require-hashes -r requirements-prod.txt"
       - name: Starea rulărilor anterioare
+        id: stare
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
           path: |
@@ -50,6 +51,43 @@ jobs:
             _ultima_inund.txt
           key: stare-${{ github.run_id }}
           restore-keys: stare-
+      - name: Verificarea stării restaurate
+        id: control
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STRICATA: ${{ steps.stare.outputs.cache-matched-key }}
+        run: |
+          python punct_control.py verifica && exit 0
+          python punct_control.py goleste
+          k=$(gh cache list --key stare- --ref refs/heads/main --sort created_at --order desc --limit 10 --json key --jq '.[].key' | grep -vxF "$STRICATA" | head -1)
+          test -n "$k"
+          echo "anterioara=$k" >> "$GITHUB_OUTPUT"
+      - name: Starea dinaintea celei stricate
+        if: steps.control.outputs.anterioara != ''
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: ${{ steps.control.outputs.anterioara }}
+          fail-on-cache-miss: true
+      - name: Verificarea stării dinainte
+        if: steps.control.outputs.anterioara != ''
+        run: python punct_control.py verifica
       - name: Ultimul set complet de produse secundare
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
@@ -61,6 +99,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: python cloud_obs.py radar
+      - name: Punctul de control al stării
+        run: python punct_control.py scrie
       - name: Păstrarea stării
         if: success()
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
@@ -108,6 +148,7 @@ jobs:
           python-version: '3.14.11'
       - run: "pip install --quiet --only-binary=:all: --require-hashes -r requirements-prod.txt"
       - name: Starea rulărilor anterioare
+        id: stare
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
           path: |
@@ -129,6 +170,43 @@ jobs:
             _ultima_inund.txt
           key: stare-${{ github.run_id }}
           restore-keys: stare-
+      - name: Verificarea stării restaurate
+        id: control
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STRICATA: ${{ steps.stare.outputs.cache-matched-key }}
+        run: |
+          python punct_control.py verifica && exit 0
+          python punct_control.py goleste
+          k=$(gh cache list --key stare- --ref refs/heads/main --sort created_at --order desc --limit 10 --json key --jq '.[].key' | grep -vxF "$STRICATA" | head -1)
+          test -n "$k"
+          echo "anterioara=$k" >> "$GITHUB_OUTPUT"
+      - name: Starea dinaintea celei stricate
+        if: steps.control.outputs.anterioara != ''
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: ${{ steps.control.outputs.anterioara }}
+          fail-on-cache-miss: true
+      - name: Verificarea stării dinainte
+        if: steps.control.outputs.anterioara != ''
+        run: python punct_control.py verifica
       - name: Ultimul set complet de produse secundare
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:
