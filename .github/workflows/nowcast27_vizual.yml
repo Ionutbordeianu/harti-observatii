@@ -1,4 +1,4 @@
-name: 'NOWCAST 2027, comparația vizuală cu candidatul înghețat exact, structura la 1 km, celulele și inițierea la timpul efectiv, reauditul 8234746144, completarea zilei 25.08 și adunarea (doar citește)'
+name: 'NOWCAST 2027, comparația vizuală cu candidatul înghețat exact, structura la 1 km, celulele și inițierea la timpul efectiv, reauditul 8244878610, potrivirea globală (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
@@ -9,7 +9,7 @@ jobs:
   vara:
     runs-on: ubuntu-latest
     timeout-minutes: 345
-    strategy: {fail-fast: false, max-parallel: 4, matrix: {z: ['2026-08-25']}}
+    strategy: {fail-fast: false, max-parallel: 6, matrix: {z: ['2026-07-22', '2026-07-01', '2026-07-03', '2026-07-12', '2026-08-25', '2026-07-09', '2026-07-19', '2026-07-27', '2026-08-04', '2026-08-06', '2026-08-20', '2026-08-22', '2026-08-27']}}
     steps:
       - uses: actions/checkout@v4
         with: {path: _proba, persist-credentials: false}
@@ -58,7 +58,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {pattern: "viz_*", path: d}
       - run: |
-          pip install -q numpy scipy pillow; for z in 01 03 09 12 19 22 27; do gh run download 52845289817 -R $GITHUB_REPOSITORY -n viz_2026-07-$z -D d/viz_2026-07-$z; done; for z in 04 06 20 22 27; do gh run download 52845289817 -R $GITHUB_REPOSITORY -n viz_2026-08-$z -D d/viz_2026-08-$z; done; ls d; for z in $(ls -R d | grep -o '2026-0[78]-[0-9][0-9]' | sort -u); do gh run download 52775312549 -R $GITHUB_REPOSITORY -n comb_$z -D r5/$z; done
+          pip install -q numpy scipy pillow; for z in $(ls -R d | grep -o '2026-0[78]-[0-9][0-9]' | sort -u); do gh run download 52775312549 -R $GITHUB_REPOSITORY -n comb_$z -D r5/$z; done
           python -W ignore nowcast27/test_candidat.py; python -W ignore nowcast27/test_vizual.py; python -u -W ignore nowcast27/vizual.py aduna d r5
       - uses: actions/upload-artifact@v4
         if: always()

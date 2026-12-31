@@ -31,11 +31,12 @@ def centre(L, n, x):
     y, k = np.where(L > 0); q = L[y, k] - 1; v = x[y, k]; a = np.bincount(q, minlength=n).astype(float); m = np.full(n, -1.); np.maximum.at(m, q, v); return np.stack([np.bincount(q, y, n) / a, np.bincount(q, k, n) / a, a, m, np.bincount(q, v, n) / a], 1)
 
 
-def celule(f, o, M, dmax=20., raport=.25):
-    """potrivire unu la unu a celulelor prognozate cu cele observate, la aceeași oră: centrele la cel mult dmax km (distanță euclidiană), aria mică ≥ raport din cea mare; întâi cele mai apropiate. → sume: [n obs, n prog, perechi, Σ dy, Σ dx, Σ d, Σ log2 arie, Σ log2 maxim, Σ log2 medie, …]"""
+def celule(f, o, M, dmax=20., raport=.25, tot=False):
+    """potrivire unu la unu a celulelor prognozate cu cele observate, la aceeași oră: centrele la cel mult dmax km (distanță euclidiană), aria mică ≥ raport din cea mare; întâi cele mai apropiate; tot=True: potrivirea globală, cu număr maxim de perechi și apoi distanță totală minimă. → sume: [n obs, n prog, perechi, Σ dy, Σ dx, Σ d, Σ log2 arie, Σ log2 maxim, Σ log2 medie, …]"""
     Lo, no = arii(o, M); Lf, nf = arii(np.where(np.isfinite(f), f, 0), M); A, B = centre(Lo, no, np.nan_to_num(o)), centre(Lf, nf, np.nan_to_num(f)); r = np.zeros(9); r[:2] = no, nf
     if no and nf:
-        d = np.hypot(A[:, None, 0] - B[None, :, 0], A[:, None, 1] - B[None, :, 1]); q = np.minimum(A[:, None, 2], B[None, :, 2]) / np.maximum(A[:, None, 2], B[None, :, 2]); i, j = np.where((d <= dmax) & (q >= raport)); la, lb = set(), set()
+        d = np.hypot(A[:, None, 0] - B[None, :, 0], A[:, None, 1] - B[None, :, 1]); q = np.minimum(A[:, None, 2], B[None, :, 2]) / np.maximum(A[:, None, 2], B[None, :, 2]); bun = (d <= dmax) & (q >= raport); i, j = np.where(bun); la, lb = set(), set()
+        if tot: from scipy.optimize import linear_sum_assignment as lsa; i, j = lsa(np.where(bun, d, 1e6)); w = bun[i, j]; i, j = i[w], j[w]
         for k in np.argsort(d[i, j], kind="stable"):
             a, b = i[k], j[k]
             if a in la or b in lb: continue
@@ -43,15 +44,18 @@ def celule(f, o, M, dmax=20., raport=.25):
     return r.tolist()
 
 
-def evolutie(S_, M):
-    """viața celulelor dintr-o succesiune de câmpuri la 5 minute. Legătura a → b: marginile la cel mult 3 km. → [cadre, celule, despărțiri, contopiri, apariții, dispariții, legături unice, Σ viteză km/h, Σ vy, Σ vx, Σ log2 maxim]. O apariție sau dispariție la marginea domeniului se numără la fel la toate variantele"""
+DISC3 = [(a, b) for a in range(-3, 4) for b in range(-3, 4) if a * a + b * b <= 9]
+def evolutie(S_, M, toate=False):
+    """viața celulelor dintr-o succesiune de câmpuri la 5 minute. Legătura a → b: marginile la cel mult 3 km; toate=True ia TOATE perechile de celule, altfel numai celula cea mai apropiată de fiecare pixel (poate pierde un al doilea părinte). → [cadre, celule, despărțiri, contopiri, apariții, dispariții, legături unice, Σ viteză km/h, Σ vy, Σ vx, Σ log2 maxim]. O apariție sau dispariție la marginea domeniului se numără la fel la toate variantele"""
     r = np.zeros(11); v = None
     for x in S_:
         if x is None: v = None; continue
         L, n = arii(x, M); c = centre(L, n, np.nan_to_num(x)); r[0] += 1; r[1] += n
         if v is not None:
             L0, n0, c0 = v; pr = np.zeros((0, 2), int)
-            if n0 and n: d, ix = distance_transform_edt(L0 == 0, return_indices=True); m = (L > 0) & (d <= 3); pr = np.unique(np.stack([L0[ix[0][m], ix[1][m]], L[m]], 1), axis=0)
+            if n0 and n and toate:
+                y, k = np.where(L > 0); w = L[y, k]; Q = np.pad(L0, 3); X = [np.stack([Q[y + 3 + a, k + 3 + b], w], 1) for a, b in DISC3]; X = np.concatenate(X); pr = np.unique(X[X[:, 0] > 0], axis=0)
+            elif n0 and n: d, ix = distance_transform_edt(L0 == 0, return_indices=True); m = (L > 0) & (d <= 3); pr = np.unique(np.stack([L0[ix[0][m], ix[1][m]], L[m]], 1), axis=0)
             cop, par = np.bincount(pr[:, 0], minlength=n0 + 1) if len(pr) else np.zeros(n0 + 1, int), np.bincount(pr[:, 1], minlength=n + 1) if len(pr) else np.zeros(n + 1, int); r[2] += (cop > 1).sum(); r[3] += (par > 1).sum(); r[4] += (par[1:] == 0).sum(); r[5] += (cop[1:] == 0).sum()
             for a, b in pr:
                 if cop[a] == 1 and par[b] == 1: w = (c[b - 1, :2] - c0[a - 1, :2]) * 12; r[6:] += [1, np.hypot(*w), w[0], w[1], np.log2(c[b - 1, 3] / c0[a - 1, 3])]
@@ -78,7 +82,7 @@ def vara(f, ies):
     import warnings; warnings.simplefilter("ignore"); import radar_galati as rg, shutil; from regim import Regim; from romania_contur import INELE
     P = rg.PSL; la, lo = rg.GLAT[P], rg.GLON[P]; tr = ini.tara(la, lo, INELE); g = np.hypot((la - 45.4353) * 110.57, (lo - 28.0480) * 78.2); D1 = {"România": tr & rg.INSIDE, "Galați 100 km": g <= 100, "Galați 60 km": g <= 60}; DO = {k: d2(v.astype(np.float32)) >= .5 for k, v in D1.items()}; par = lambda a: a[:a.shape[0] // 2 * 2, :a.shape[1] // 2 * 2]; D1p = {k: par(v) for k, v in D1.items()}
     ro = d2(rg.INSIDE.astype(np.float32)) == 1; gk = np.hypot((d2(la) - 45.43) * 110.57, (d2(lo) - 28.05) * 78.2); DB = {"Romania": ro & (d2(tr.astype(np.float32)) >= .5), "Galati": ro & (gk <= 100), "Galati 60 km": ro & (gk <= 60)}      # măștile rundei 5, numai pentru proba de identitate
-    y, x = np.where(g <= 160); ZG = np.s_[y.min():y.max() + 1, x.min():x.max() + 1]; MG = (g <= 150)[ZG]; ST, S1, CE, EVO, NA, CT, ID, CD = [], [], [], [], [], [], {}, {}; nr = collections.Counter(); amp = hashlib.sha256()
+    y, x = np.where(g <= 160); ZG = np.s_[y.min():y.max() + 1, x.min():x.max() + 1]; MG = (g <= 150)[ZG]; ST, S1, CE, CG, EVO, EVG, NA, CT, ID, CD = [], [], [], [], [], [], [], [], {}, {}; nr = collections.Counter(); amp = hashlib.sha256()
     def scoruri(m, e, acum, ad, l1, al, L2_, pr1):
         """aceleași 42 de emiteri ca în bancul rundei 5, și cele fără cadru la emitere: acolo nu există prognoză, deci ploaia este ratată"""
         CD[m] = {"acum": acum}
@@ -97,7 +101,7 @@ def vara(f, ies):
                 CD[m]["%s%d" % (v, L)] = cod(c)
                 for d, M in DO.items():
                     if (np.isfinite(o) & M).sum() < .5 * M.sum(): continue
-                    ST.append([m, L, v, d, descrie(c, o, M)]); S1.append([m, L, v, d, descrie(c1, par(o1), D1p[d], SC1, 21)]); CE.append([m, L, v, d, celule(c1, par(o1), D1p[d] & np.isfinite(par(o1)))])
+                    ST.append([m, L, v, d, descrie(c, o, M)]); S1.append([m, L, v, d, descrie(c1, par(o1), D1p[d], SC1, 21)]); CE.append([m, L, v, d, celule(c1, par(o1), D1p[d] & np.isfinite(par(o1)))]); CG.append([m, L, v, d, celule(c1, par(o1), D1p[d] & np.isfinite(par(o1)), tot=True)])
     ctx = {}
     def la_emitere(q):
         m, k, n, nc, KM = q["m"], q["k"], q["n"], q["nc"], q["KM"]; e = q["z0"] + k * D5; h = (k - 12) // 6; nr["emiteri"] += 1; de, zv, cal = q["de"], q["zv"], q["cal"]; ist = all(K(e - j * D5) in KM for j in (1, 2)); l1 = s1 = None; ales = {}; L2_ = {}
@@ -117,7 +121,7 @@ def vara(f, ies):
                     ob = [ad(K(e + i * D5)) for i in range(25)]
                     if any(x is None for x in ob): nr["evoluție fără toate cadrele"] += 1; continue
                     Mz = M & np.logical_and.reduce([np.isfinite(x[zona]) for x in ob]); ext = lambda a: np.pad(a, ((0, la.shape[0] - a.shape[0]), (0, la.shape[1] - a.shape[1])), constant_values=np.nan)
-                    for v, sr in (("radar", ob), ("op", [ob[0]] + [l1(i) for i in range(1, 25)]), ("pro", [ob[0]] + [ext(pr1(i)) for i in range(1, 25)])): EVO.append([m, v, d, evolutie([x[zona] for x in sr], Mz)])
+                    for v, sr in (("radar", ob), ("op", [ob[0]] + [l1(i) for i in range(1, 25)]), ("pro", [ob[0]] + [ext(pr1(i)) for i in range(1, 25)])): EVO.append([m, v, d, evolutie([x[zona] for x in sr], Mz)]); EVG.append([m, v, d, evolutie([x[zona] for x in sr], Mz, True)])
         # inițierea, la timpul efectiv
         rz = lambda j: tuple(np.asarray(q["pasi"][j - 1][c])[P] - (q["y0"], q["x0"])[c] for c in (0, 1)); yy, xx = np.ogrid[:la.shape[0], :la.shape[1]]
         for kb, i, j, km2, sig, mo in q["EV"]:
@@ -138,7 +142,7 @@ def vara(f, ies):
     for h in range(42):
         e = z0 + dt.timedelta(hours=1, minutes=30 * h)
         if K(e) not in CD: nr["fără cadru la emitere"] += 1; scoruri(K(e), e, np.full(DB["Romania"].shape, 15, np.uint8), ctx["ad"], None, None, None, None)
-    json.dump({"zi": str(zi), "ST": ST, "S1": S1, "CE": CE, "EVO": EVO, "NA": NA, "CT": {k: v.tolist() for k, v in C2.items()}, "ID": ID, "nr": nr, "amprenta": amp.hexdigest(), "sha_date": hashlib.sha256(open(f, "rb").read()).hexdigest()}, open("%s/car_%s.json" % (ies, zi), "w")); np.savez_compressed("%s/harti_%s.npz" % (ies, zi), **{"%s_%s" % (m, k): a for m, x in CD.items() for k, a in x.items()}); shutil.rmtree(tmp); S(zi, dict(nr), "stări", len(ST), "nașteri × termene", len(NA), "amprenta câmpului înghețat", amp.hexdigest()[:16])
+    json.dump({"zi": str(zi), "ST": ST, "S1": S1, "CE": CE, "CG": CG, "EVO": EVO, "EVG": EVG, "NA": NA, "CT": {k: v.tolist() for k, v in C2.items()}, "ID": ID, "nr": nr, "amprenta": amp.hexdigest(), "sha_date": hashlib.sha256(open(f, "rb").read()).hexdigest()}, open("%s/car_%s.json" % (ies, zi), "w")); np.savez_compressed("%s/harti_%s.npz" % (ies, zi), **{"%s_%s" % (m, k): a for m, x in CD.items() for k, a in x.items()}); shutil.rmtree(tmp); S(zi, dict(nr), "stări", len(ST), "nașteri × termene", len(NA), "amprenta câmpului înghețat", amp.hexdigest()[:16])
 
 
 def png(a):
@@ -176,16 +180,18 @@ def aduna(dos, r5=None):
             zf = lambda X, n: np.array([sum((np.array(r["fss"][n]) for z, r in X.values() if z == zi), np.zeros(2)) for zi in zile]); fs = lambda X: 1 - dv(X[..., 0], X[..., 1]); q["dFSS"] = [ic(fs(zf(B, n)[ix].sum(1)) - fs(zf(A, n)[ix].sum(1))) for n in range(len(sc))]
             for p in PR: a, b = (np.array([sum((np.array(r["t%g" % p]) for z, r in X.values() if z == zi), np.zeros(3)) for zi in zile])[ix].sum(1) for X in (A, B)); q["%g" % p] = {"dPOD": ic(dv(b[:, 0], b[:, 0] + b[:, 1]) - dv(a[:, 0], a[:, 0] + a[:, 1])), "dFA": [int(x) for x in np.percentile(b[:, 2] - a[:, 2], [2.5, 97.5])]}
             Tt["%s|%d|dif" % (d, L)] = q
-    CEL, EV_ = {}, {}
-    G = collections.defaultdict(lambda: np.zeros(9)); [G.__setitem__((d, L, v), G[d, L, v] + r) for j in J for m, L, v, d, r in j["CE"]]
-    for (d, L, v), r in G.items(): n = max(r[2], 1); CEL["%s|%d|%s" % (d, L, v)] = {"observate": int(r[0]), "prognozate": int(r[1]), "perechi": int(r[2]), "abatere_nord_km": round(-r[3] / n, 1), "abatere_est_km": round(r[4] / n, 1), "distanta_km": round(r[5] / n, 1), "arie": round(2 ** (r[6] / n), 2), "maxim": round(2 ** (r[7] / n), 2), "medie": round(2 ** (r[8] / n), 2)}
-    G = collections.defaultdict(lambda: np.zeros(11)); [G.__setitem__((d, v), G[d, v] + r) for j in J for m, v, d, r in j["EVO"]]
-    for (d, v), r in G.items(): n = max(r[6], 1); EV_["%s|%s" % (d, v)] = {"secvente": int(sum(1 for j in J for x in j["EVO"] if x[1] == v and x[2] == d)), "celule_pe_cadru": round(r[1] / max(r[0], 1), 1), **{k: round(100 * r[i] / max(r[1], 1), 1) for i, k in ((2, "despartiri"), (3, "contopiri"), (4, "aparitii"), (5, "disparitii"))}, "viteza": round(r[7] / n, 1), "vector_nord": round(-r[8] / n, 1), "vector_est": round(r[9] / n, 1), "maxim_pe_5min": round(2 ** (r[10] / n), 3), "legaturi": int(r[6])}
+    CEL, EV_, CELG, EVG_ = {}, {}, {}, {}
+    for ce_, Ct in (("CE", CEL), ("CG", CELG)):
+      G = collections.defaultdict(lambda: np.zeros(9)); [G.__setitem__((d, L, v), G[d, L, v] + r) for j in J for m, L, v, d, r in j[ce_]]
+      for (d, L, v), r in G.items(): n = max(r[2], 1); Ct["%s|%d|%s" % (d, L, v)] = {"observate": int(r[0]), "prognozate": int(r[1]), "perechi": int(r[2]), "abatere_nord_km": round(-r[3] / n, 1), "abatere_est_km": round(r[4] / n, 1), "distanta_km": round(r[5] / n, 1), "arie": round(2 ** (r[6] / n), 2), "maxim": round(2 ** (r[7] / n), 2), "medie": round(2 ** (r[8] / n), 2)}
+    for ev_, Et in (("EVO", EV_), ("EVG", EVG_)):
+      G = collections.defaultdict(lambda: np.zeros(11)); [G.__setitem__((d, v), G[d, v] + r) for j in J for m, v, d, r in j[ev_]]
+      for (d, v), r in G.items(): n = max(r[6], 1); Et["%s|%s" % (d, v)] = {"secvente": int(sum(1 for j in J for x in j[ev_] if x[1] == v and x[2] == d)), "celule_pe_cadru": round(r[1] / max(r[0], 1), 1), **{k: round(100 * r[i] / max(r[1], 1), 1) for i, k in ((2, "despartiri"), (3, "contopiri"), (4, "aparitii"), (5, "disparitii"))}, "viteza": round(r[7] / n, 1), "vector_nord": round(-r[8] / n, 1), "vector_est": round(r[9] / n, 1), "maxim_pe_5min": round(2 ** (r[10] / n), 3), "legaturi": int(r[6])}
     NA = [b for j in J for b in j["NA"]]; I = {}; Q = {}
     for d in ("România", "Galați 100 km", "Galați 60 km"):
         for L in TOATE:
             for cl in ini.CLASE:
-                x = [b for b in NA if d in b["dom"] and b["L"] == L and b["clasa"] == cl]; I["%s|%d|%s" % (d, L, cl)] = {"nasteri": len(x), "fara_deplasare": sum(not b["deplasare"] for b in x), "fara_prognoza": sum(b["op"] is None and b["pro"] is None for b in x), "op": [sum((b["op"] or 0) >= p for b in x) for p in (2., 5.)], "pro": [sum((b["pro"] or 0) >= p for b in x) for p in (2., 5.)]}
+                x = [b for b in NA if d in b["dom"] and b["L"] == L and b["clasa"] == cl]; I["%s|%d|%s" % (d, L, cl)] = {"nasteri": len(x), "evenimente": len({(b["t"], b["lat"], b["lon"]) for b in x}), "zile": len({b["t"][:8] for b in x}), "fara_deplasare": sum(not b["deplasare"] for b in x), "fara_prognoza": sum(b["op"] is None and b["pro"] is None for b in x), "op": [sum((b["op"] or 0) >= p for b in x) for p in (2., 5.)], "pro": [sum((b["pro"] or 0) >= p for b in x) for p in (2., 5.)]}
     [Q.__setitem__(k, (np.array(Q.get(k, [0] * 6)) + v).tolist()) for j in J for k, v in j["CT"].items()]; nr = dict(sum((collections.Counter(j["nr"]) for j in J), collections.Counter())); S("emiteri", nr, "| nașteri × termene", len(NA))
     for d in ("România", "Galați 100 km"):
         for L in (60, 120, 180): S("INIȚIERE", d, "+%d" % L, {c: (I["%s|%d|%s" % (d, L, c)], "cutii negative %d, anunțate op ≥2: %d, pro ≥2: %d" % tuple(np.array(Q.get("%s|%d|%s|negativ" % (d, L, c), [0] * 6))[[0, 2, 4]])) for c in ("noua", "intensificare", "adusa")})
@@ -209,7 +215,7 @@ def aduna(dos, r5=None):
             if len(CZ) > q: break
     S("CAZURI", CZ); H = {}
     for p in glob.glob(dos + "/**/harti_*.npz", recursive=True): H.update({k: p for k in np.load(p).files})
-    D = {"zile": zile, "identitate": IDT, "amprente": {j["zi"]: [j["amprenta"], j["sha_date"]] for j in J}, "emiteri": nr, "car": T, "car1": T1, "celule": CEL, "evolutie": EV_, "nasteri": I, "cutii": Q, "cazuri": [{"fel": n, "m": m, "motiv": w, "scoruri": {"%d|%s|%s" % (L, v, d): rand(aduna_d([E[m, L, v, d]])) for L in TER for v in NUME for d in ("România", "Galați 100 km") if (m, L, v, d) in E}, "nasteri": [b for b in NA if b["e"] == m]} for n, m, w in CZ], "harti": {}}
+    D = {"zile": zile, "identitate": IDT, "amprente": {j["zi"]: [j["amprenta"], j["sha_date"]] for j in J}, "emiteri": nr, "car": T, "car1": T1, "celule": CEL, "celule_global": CELG, "evolutie": EVG_, "evolutie_apropiat": EV_, "nasteri": I, "cutii": Q, "cazuri": [{"fel": n, "m": m, "motiv": w, "scoruri": {"%d|%s|%s" % (L, v, d): rand(aduna_d([E[m, L, v, d]])) for L in TER for v in NUME for d in ("România", "Galați 100 km", "Galați 60 km") if (m, L, v, d) in E}, "nasteri": [b for b in NA if b["e"] == m]} for n, m, w in CZ], "harti": {}}
     for n, m, _ in CZ:
         for k in ["acum"] + ["%s%d" % (a, L) for L in TER for a in ("o", "op", "pro")]:
             q = "%s_%s" % (m, k)
