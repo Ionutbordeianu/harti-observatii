@@ -1,10 +1,10 @@
-name: 'NOWCAST 2027, pagina de sine stătătoare, din datele rulărilor (doar citește)'
+name: 'NOWCAST 2027, pagina de sine stătătoare și testul în Google Chrome, la trei rezoluții (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_pagina.yml]
 permissions: {contents: read, actions: read}
-env: {GH_TOKEN: "${{ github.token }}", RULAREA: '52859541135'}
+env: {GH_TOKEN: "${{ github.token }}", RULAREA: '52909020098'}
 jobs:
   pagina:
     runs-on: ubuntu-latest
@@ -16,3 +16,7 @@ jobs:
           python nowcast27/pagina/construieste.py d/date_vara.json d/date_iarna.json ies $(gh api repos/$GITHUB_REPOSITORY/actions/runs/$RULAREA --jq .head_sha) $RULAREA
       - uses: actions/upload-artifact@v4
         with: {name: nowcasting-comparat, path: ies, retention-days: 90}
+      - run: pip install -q playwright && google-chrome --version && python -u nowcast27/pagina/test_browser.py ies/nowcasting-comparat.html capturi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: capturi-chrome, path: capturi, retention-days: 90}

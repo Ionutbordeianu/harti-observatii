@@ -1,10 +1,10 @@
-name: 'NOWCAST 2027, CI-Guard, prima probă a detectorului, zi lăsată afară, 62 de zile, secțiunea 10 (doar citește)'
+name: 'NOWCAST 2027, CI-Guard, prima probă a detectorului, secțiunea 11 și pasul N1, diagnostic (doar citește)'
 on:
   push:
     branches: [nowcast-2027-research]
     paths: [.github/workflows/nowcast27_ci_antrenare.yml]
 permissions: {contents: read, actions: read}
-env: {GH_TOKEN: "${{ github.token }}", NASTERI: '52798633841', PREDICTORI: '52848644878'}
+env: {GH_TOKEN: "${{ github.token }}", NASTERI: '52798633841', SAT1: '52848644878', SAT2: '52856045419', NWP: '52907901876'}
 jobs:
   detector:
     runs-on: ubuntu-latest
@@ -14,5 +14,5 @@ jobs:
         with: {persist-credentials: false}
       - run: |
           pip install -q numpy scipy scikit-learn; python -W ignore nowcast27/test_ci_antrenare.py
-          gh run download $NASTERI -R $GITHUB_REPOSITORY -p 'ci_*' -D c; gh run download $PREDICTORI -R $GITHUB_REPOSITORY -p 'ci_*' -D p
+          gh run download $NASTERI -R $GITHUB_REPOSITORY -p 'ci_*' -D c; gh run download $SAT2 -R $GITHUB_REPOSITORY -p 'ci_sat_*' -D p/s2; gh run download $SAT1 -R $GITHUB_REPOSITORY -p 'ci_sat_*' -D p/s1; gh run download $NWP -R $GITHUB_REPOSITORY -p 'ci_nwp_*' -D p/n; ls p/s1 p/s2 p/n/* | sort -u | wc -l
           python -u -W ignore nowcast27/ci_antrenare.py c p
