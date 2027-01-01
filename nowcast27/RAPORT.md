@@ -792,7 +792,21 @@ Ultimele 24 de ore până la 10:20 UTC, 539 de lucrări ale fluxului radar care 
 
 Limita de 12 este deci susținută de date: 0 întârzieri din 409. **Raportul din secțiunea 22 era incomplet:** au mai fost întârzieri și în 30.12, mai mari, la 12:02 (916 s), 15:02 (759 s) și 15:17 UTC (603 s), cu 17–18 lucrări de cercetare. Cel mai lung gol dintre două actualizări reușite a fost de 31 de minute, 30.12, 12:02–12:33 UTC. Nu fuseseră observate atunci. Vârful a fost de 20 de lucrări simultane.
 
-Garda este primul pas al fluxurilor noi: numără lucrările din **toate** fluxurile de cercetare și se oprește înainte de orice calcul dacă sunt peste 12 sau dacă o lucrare radar a așteptat peste 60 s în ultimele 16 minute. 6 teste. Limita ei: fluxurile pornite înainte (IRENE-180, arhiva N2, ablația, ARPEGE) nu o au; ele au numai plafonul propriu, împreună cel mult 8. Verificarea pe 24 de ore de la limitare se citește la 01.01.2027.
+Garda este primul pas al fluxurilor noi: numără lucrările din **toate** fluxurile de cercetare și se oprește înainte de orice calcul dacă sunt peste 12 sau dacă o lucrare radar a așteptat peste 60 s în ultimele 16 minute. 6 teste. Limita ei: fluxurile pornite înainte (IRENE-180, arhiva N2, ablația, ARPEGE) nu o au; ele au numai plafonul propriu, împreună cel mult 8. Verificarea de după limitare este mai jos.
+
+**Verificarea după limitare** (`garda.py monitor 22`, 31.12.2026 10:30 – 01.01.2027 08:30 UTC), 534 de lucrări ale fluxului: 267 „radar”, 267 „produse”.
+
+|Lucrări de cercetare în același timp|Lucrări|Mediana|p95|Maxim|Peste 60 s|Anulate înainte de pornire|
+|---|---|---|---|---|---|---|
+|0–8|478|2 s|18 s|23 s|0|14|
+|9–12|56|6 s|21 s|22 s|0|2|
+
+- **Vârful:** 12 lucrări, 31.12, 10:42 UTC; 0 minute peste 12.
+- **Anulările:** 16, toate fără niciun pas pornit: 15 „produse” și una „radar” (31.12, 22:15 UTC). Fiecare a fost înlocuită cât aștepta la rândul propriu al producției.
+- **Imaginile noi pe site, estimate din punerile Pages:** 262; intervalul median 4,9 minute, p95 7,4, maxim **10,4 minute** (01.01, 07:02–07:12 UTC), singurul peste 10. De la ora imaginii la site: median 12,2, p95 14,6, maxim 17,9 minute.
+- **Ce nu arată:** încărcarea de 9–12 a cuprins numai 56 de lucrări; după trecerea la cel mult 2 lucrări în grupul `cercetare`, încărcarea a fost mică. Perioada este deci o dovadă pentru funcționarea limitei, dar slabă pentru pragul de 12 în sine. Legătura cu întârzierile din 30–31.12 este o asociere.
+- **Judecata v2 (52949988245):** încheiată cu eroare, 8 zile din 13; scorurile nu se folosesc.
+- **IRENE +180 (52945725759):** încheiată, 13 zile din 13, 31.12, 21:34 UTC. Prognozele nu sunt judecate.
 
 ### 23.2 Judecătorul, versiunea 2
 
