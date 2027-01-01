@@ -42,6 +42,73 @@ def muta_ramura(gh, conf, vechi, nou, ramura="gh-pages"):
     raise RuntimeError("GitHub nu a mutat ramura %s: %s" % (ramura, str(r.get("errors"))[:300]))
 
 
+def amprente(files, have):
+    """Ca `incarca`, dar fără trimitere: (intrările arborelui, câte fișiere sunt noi)."""
+    import hashlib
+    from pathlib import Path
+    L = []
+    for path, local in files:
+        data = Path(local).read_bytes()
+        L.append({"path": path, "mode": "100644", "type": "blob", "sha": hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()})
+    return L, sum(e["sha"] not in have for e in L)
+
+
+REF_TRIMITERE = "refs/publicare/radar"
+
+
+def trimite_git(conf, vechi, arbore, files, mesaj, url=None, termen=45):
+    """Trimite printr-un singur `git push` fișierele noi și versiunea nouă a site-ului, la o referință de lucru (REF_TRIMITERE).
+    Ramura publicată NU se atinge aici: o mută apoi `muta_ramura`, ca înainte, deci verificarea și pornirea construirii site-ului
+    rămân neschimbate. Prin API fișierele pleacă pe rând: 150 de fișiere au durat 82 s, față de 4 s prin git (52996336594).
+    Întoarce SHA-ul versiunii noi, sau None dacă git nu a mers; atunci se folosește API-ul."""
+    import base64
+    import shutil
+    import subprocess
+    import tempfile
+    d = tempfile.mkdtemp(prefix="publicare_")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}      # nicio urmărire sau configurație moștenită
+    env.update(GIT_DIR=d, GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_AUTHOR_NAME="radar", GIT_AUTHOR_EMAIL="radar@users.noreply.github.com",
+               GIT_COMMITTER_NAME="radar", GIT_COMMITTER_EMAIL="radar@users.noreply.github.com")
+    secrete = [conf.get("token") or ""]
+    if url is None:                                 # jetonul stă numai în mediul procesului: nu apare în comandă, în URL sau pe disc
+        url = "https://github.com/%s.git" % conf["repo"]
+        secrete.append(base64.b64encode(("x-access-token:" + conf["token"]).encode()).decode())
+        env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.https://github.com/.extraheader",
+                   GIT_CONFIG_VALUE_0="AUTHORIZATION: basic " + secrete[1])
+    capat = time.monotonic() + termen
+
+    def git(*a, intrare=None):
+        r = subprocess.run(["git", *a], env=env, input=intrare, capture_output=True, text=True, timeout=max(.1, capat - time.monotonic()))
+        if r.returncode:
+            raise OSError("git %s: %s" % (a[0], r.stderr.strip()[-200:]))
+        return r.stdout.strip()
+
+    try:
+        git("init", "-q", "--bare", d)
+        git("remote", "add", "site", url)
+        git("fetch", "-q", "--depth", "1", "--filter=blob:none", "--no-tags", "site", vechi)
+        cale = {e["path"]: e["sha"] for e in arbore}
+        L = [(p, os.path.abspath(str(f))) for p, f in files]
+        scrise = git("hash-object", "-w", "--no-filters", "--stdin-paths", intrare="".join(f + "\n" for _, f in L)).split() if L else []
+        if [cale[p] for p, _ in L] != scrise:
+            raise OSError("un fișier s-a schimbat în timpul publicării")
+        git("update-index", "--index-info", intrare="".join("%s %s 0\t%s\n" % (e["mode"], e["sha"], e["path"]) for e in arbore))
+        nou = git("commit-tree", "-m", mesaj, git("write-tree", "--missing-ok"))
+        if len(nou) != 40:
+            raise OSError("git nu a întors versiunea nouă")
+        git("push", "-q", "--force", "site", "%s:%s" % (nou, REF_TRIMITERE))
+        return nou
+    except (OSError, subprocess.SubprocessError, KeyError) as e:
+        motiv = type(e).__name__ if isinstance(e, subprocess.SubprocessError) else str(e)      # textul unei erori de proces poate conține comanda
+        for s in secrete:
+            motiv = motiv.replace(s, "***") if s else motiv
+        print("publicare prin git: %s; folosesc API-ul" % motiv, flush=True)
+        return None
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def inventar(arbore):
     if arbore.get("truncated") or not arbore.get("tree"):
         raise RuntimeError("Arbore Git incomplet. Publicarea a fost oprită.")

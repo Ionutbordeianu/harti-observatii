@@ -5206,7 +5206,7 @@ def gh(conf, method, path, data=None, ok404=False):
 
 # ---------------- publicare ----------------
 def publish():
-    from publicare import incarca, inventar, muta_ramura, pastreaza, verifica_sursa
+    from publicare import amprente, incarca, inventar, muta_ramura, pastreaza, trimite_git, verifica_sursa
     conf = gh_conf()
     if not conf:
         return
@@ -5296,6 +5296,8 @@ def publish():
     # Ca două publicări simultane să nu se suprascrie (cea mai lentă ar readuce fișierele vechi ale celeilalte),
     # ramura se mută doar dacă e încă la versiunea citită la început, verificat de GitHub în aceeași operație
     # (publicare.muta_ramura); altfel se reface cu versiunea nouă.
+    # PUBLICARE_GIT=1 (numai în flux): toate fișierele pleacă într-un singur push; fără ea, ca înainte, pe rând prin API
+    prin_git = os.environ.get("PUBLICARE_GIT") == "1"
     sent = 0
     for attempt in range(5):
         ref = gh(conf, "GET", "/git/refs/heads/gh-pages", ok404=True)
@@ -5305,6 +5307,22 @@ def publish():
         t = gh(conf, "GET", "/git/trees/%s?recursive=1" % com["tree"]["sha"])
         existing = inventar(t)                        # un arbore citit incomplet oprește publicarea
         tree = pastreaza(existing, mine, observatii=False)
+        if prin_git:
+            entries, uploaded = amprente(mine, set(existing.values()))
+            if existing == {e["path"]: e["sha"] for e in tree + entries}:
+                log.info("nicio schimbare de publicat")
+                return
+            t0 = time.time()
+            csha = trimite_git(conf, ref["object"]["sha"], tree + entries, mine, "radar Galați")
+            if csha:
+                sent += uploaded
+                log.info("fișiere trimise prin git: %.1f s", time.time() - t0)
+                if muta_ramura(gh, conf, ref["object"]["sha"], csha):
+                    break
+                log.info("publicare radar: între timp s-a publicat altceva (observațiile); reiau cu versiunea nouă")
+                time.sleep(2)
+                continue
+            prin_git = False                          # git nu a mers; ramura e neatinsă: calea veche, prin API
         entries, uploaded = incarca(mine, set(existing.values()), lambda body: gh(conf, "POST", "/git/blobs", body)["sha"])
         tree.extend(entries)
         sent += uploaded
