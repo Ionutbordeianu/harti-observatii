@@ -5313,16 +5313,16 @@ def publish():
                 log.info("nicio schimbare de publicat")
                 return
             t0 = time.time()
-            mutat = trimite_git(gh, conf, ref["object"]["sha"], tree + entries, mine, "radar Galați")
-            if mutat:
+            csha = trimite_git(conf, ref["object"]["sha"], tree + entries, mine, "radar Galați")
+            if csha:
                 sent += uploaded
-                log.info("publicare prin git: %.1f s", time.time() - t0)
-                break
-            if mutat is False:
+                log.info("fișiere trimise prin git: %.1f s", time.time() - t0)
+                if muta_ramura(gh, conf, ref["object"]["sha"], csha):
+                    break
                 log.info("publicare radar: între timp s-a publicat altceva (observațiile); reiau cu versiunea nouă")
                 time.sleep(2)
                 continue
-            prin_git = False                          # git nu a mers și ramura e neatinsă: calea veche, prin API
+            prin_git = False                          # git nu a mers; ramura e neatinsă: calea veche, prin API
         entries, uploaded = incarca(mine, set(existing.values()), lambda body: gh(conf, "POST", "/git/blobs", body)["sha"])
         tree.extend(entries)
         sent += uploaded
