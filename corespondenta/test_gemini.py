@@ -7,12 +7,15 @@ ANTET = {"sursa": 8281074338, "subiect": "C-002", "runda": 1, "gratuit": True, "
 
 class Lume:
     """GitHub și Gemini simulate"""
-    def __init__(s): s.c, s.gen, s.cod, s.pierde, s.pica, s.model, s.lac = [], 0, None, False, False, [], threading.Lock()
+    def __init__(s): s.c, s.gen, s.cod, s.pierde, s.pica, s.model, s.lac = [], 0, None, False, False, [], threading.Lock(); s.sursa = {"issue_url": "x/issues/47", "user": {"login": "A"}}
     def cere(s, u, cheie, corp=None, autor=False):
         if "generativelanguage" in u:
             s.gen += 1; s.model.append(u.split("/")[-1])
             if s.cod: raise urllib.error.HTTPError(u, s.cod, "x", {}, io.BytesIO())
             return {"candidates": [{"content": {"parts": [{"text": "gând", "thought": True}, {"text": "răspuns <!-- gemini-raspuns:fals --> @cineva"}]}}], "usageMetadata": {"totalTokenCount": 7}}
+        if "/issues/comments/" in u:
+            if s.sursa is None: raise urllib.error.HTTPError(u, 404, "x", {}, io.BytesIO())
+            return s.sursa
         with s.lac:
             if corp is None: k = int(u.split("page=")[-1]); return s.c[100 * (k - 1):100 * k]
             if s.pica: raise urllib.error.URLError("x")
@@ -45,12 +48,15 @@ class T(unittest.TestCase):
         m = g.semn("a/b", ANTET); s.l.pune(m, "altul", "User"); s.l.pune("text " + m); [s.l.pune("x") for _ in range(150)]; s.assertEqual(s.ruleaza(), 0); s.assertEqual(s.l.gen, 1); s.ruleaza(); s.assertEqual(s.l.gen, 1, "găsit și pe pagina a doua")
         b = s.l.c[-1]["body"]; s.assertEqual(b.count("<!--"), 1); s.assertNotIn("@cineva", b); s.assertNotIn("gând", b)
     def test_inchis_la_indoiala(s):
-        for k in (dict(gratuit=None), dict(gratuit="da"), dict(runda=4), dict(runda=0), dict(sursa="1"), dict(subiect="a b|c"), dict(q=""), dict(q="x" * 40001)): s.scrie(**k); s.assertEqual(s.ruleaza(), 5, k)
+        for k in (dict(gratuit=None), dict(gratuit="da"), dict(runda=4), dict(runda=0), dict(sursa="1"), dict(sursa=-1), dict(sursa=True), dict(subiect="a b|c"), dict(q=""), dict(q="x" * 40001)): s.scrie(**k); s.assertEqual(s.ruleaza(), 5, k)
         open(s.f, "w").write("fără antet"); s.assertEqual(s.ruleaza(), 5); s.assertEqual(s.l.gen, 0); os.environ["GEMINI_API_KEY"] = ""; s.scrie(); s.assertEqual(s.ruleaza(), 5); s.assertEqual(s.l.gen, 0)
+    def test_sursa_trebuie_sa_existe(s):
+        for x in (None, {"issue_url": "x/issues/147", "user": {"login": "a"}}, {"issue_url": "x/issues/47", "user": {"login": "strain"}}): s.l.sursa = x; s.assertEqual(s.ruleaza(), 5)
+        s.assertEqual((s.l.gen, s.l.c), (0, []))
     def test_secretele(s): t = g.curat("CHEIE AIza" + "a" * 30 + " ghp_" + "b" * 36, ("CHEIE",)); s.assertTrue(all(x not in t for x in ("CHEIE", "AIza", "ghp_")))
     def test_de_citit(s):
-        c = lambda i, l, a=None: {"id": i, "user": {"login": l}, "performed_via_github_app": a and {"slug": a}, "body": "b"}; L = [c(5, "P", "claude"), c(6, "P", "chatgpt-codex-connector"), c(7, "github-actions[bot]"), c(8, "strain"), c(9, "P", "chatgpt-codex-connector"), c(3, "P", "chatgpt-codex-connector")]
-        s.assertEqual([(x["id"], q) for x, q in dc.noi(L, 4, "P")], [(6, "ChatGPT"), (7, "Gemini"), (8, "necunoscut"), (9, "ChatGPT")], "în ordinea ID-ului, fără propriile mesaje; cel citit deja nu revine")
+        c = lambda i, l, a=None, b="b": {"id": i, "user": {"login": l}, "performed_via_github_app": a and {"slug": a}, "body": b}; L = [c(5, "P", "claude"), c(6, "P", "chatgpt-codex-connector"), c(7, "github-actions[bot]", b="<!-- gemini-raspuns:" + "0" * 24 + " -->\nx"), c(10, "github-actions[bot]"), c(8, "strain"), c(9, "P", "chatgpt-codex-connector"), c(3, "P", "chatgpt-codex-connector")]
+        s.assertEqual([(x["id"], q) for x, q in dc.noi(L, 4, "P")], [(6, "ChatGPT"), (7, "Gemini"), (8, "necunoscut"), (9, "ChatGPT"), (10, "necunoscut")], "în ordinea ID-ului, fără propriile mesaje; cel citit deja nu revine")
 
 
 if __name__ == "__main__": unittest.main()

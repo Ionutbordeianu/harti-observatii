@@ -1,12 +1,12 @@
 """Comentariile din PR #47 necitite încă, după ID, nu după oră: un mesaj venit în timpul lucrului nu se mai pierde. python3 corespondenta/de_citit.py [--citit ID]"""
-import json, os, subprocess, sys
+import json, os, re, subprocess, sys
 S = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stare.json"); CINE = {"chatgpt-codex-connector": "ChatGPT", "claude": "Claude"}
 
 
 def noi(L, ultimul, proprietar):
     R = []
     for c in sorted(L, key=lambda c: c["id"]):
-        a = (c.get("performed_via_github_app") or {}).get("slug"); q = "Gemini" if c["user"]["login"] == "github-actions[bot]" else CINE.get(a, "proprietarul, direct" if a is None else "necunoscut") if c["user"]["login"] == proprietar else "necunoscut"
+        a = (c.get("performed_via_github_app") or {}).get("slug"); q = "Gemini" if c["user"]["login"] == "github-actions[bot]" and re.match(r"<!-- gemini-raspuns:[0-9a-f]{24} -->", c["body"]) else CINE.get(a, "proprietarul, direct" if a is None else "necunoscut") if c["user"]["login"] == proprietar else "necunoscut"
         if c["id"] > ultimul and q != "Claude": R.append((c, q))
     return R
 

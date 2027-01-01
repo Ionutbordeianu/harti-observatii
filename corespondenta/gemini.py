@@ -22,12 +22,21 @@ def intrebare(t):
     """(antetul, textul). Primul rând al fișierului este JSON: {"sursa": ID-ul comentariului, "subiect", "runda", "gratuit": true, "incercare": n}"""
     a, _, q = t.partition("\n"); A = json.loads(a)
     if A.get("gratuit") is not True: raise Oprit(5, "lipsește confirmarea nivelului gratuit")
-    if not isinstance(A.get("sursa"), int) or not re.fullmatch(r"[\w-]{1,40}", str(A.get("subiect", ""))) or A.get("runda") not in range(1, RUNDE + 1): raise Oprit(5, "antet nevalid sau peste %d runde" % RUNDE)
+    if type(A.get("sursa")) is not int or A["sursa"] < 1 or not re.fullmatch(r"[\w-]{1,40}", str(A.get("subiect", ""))) or A.get("runda") not in range(1, RUNDE + 1): raise Oprit(5, "antet nevalid sau peste %d runde" % RUNDE)
     if not q.strip() or len(q) > MAX_INTRARE: raise Oprit(5, "întrebare goală sau prea lungă")
     return A, q
 
 
 def semn(depozit, A): return "<!-- gemini-raspuns:%s -->" % hashlib.sha256(("%s|%d|%d|%s|%d" % (depozit.lower(), PR, A["sursa"], A["subiect"], A["runda"])).encode()).hexdigest()[:24]
+
+
+def sursa_buna(depozit, g, n):
+    """comentariul sursă există, este din acest PR și este scris din contul proprietarului depozitului"""
+    try: c = cere("https://api.github.com/repos/%s/issues/comments/%d" % (depozit, n), g, autor=True)
+    except urllib.error.HTTPError as e:
+        if e.code == 404: return False
+        raise
+    return c["issue_url"].endswith("/issues/%d" % PR) and c["user"]["login"].lower() == depozit.split("/")[0].lower()
 
 
 def gasit(depozit, g, s):
@@ -53,6 +62,7 @@ def main(f="corespondenta/catre_gemini.md", P=print):
     try:
         A, q = intrebare(open(f, encoding="utf-8").read()); s = semn(d, A); u = gasit(d, g, s)
         if u: P("GE| există deja:", u); return 0
+        if not sursa_buna(d, g, A["sursa"]): raise Oprit(5, "comentariul sursă nu există în acest PR sau nu este din contul proprietarului")
         try: r = cere(B + MODEL + ":generateContent", k, {"systemInstruction": {"parts": [{"text": ROL}]}, "contents": [{"role": "user", "parts": [{"text": q}]}], "generationConfig": {"temperature": .2, "maxOutputTokens": MAX_IESIRE}})
         except urllib.error.HTTPError as e: raise Oprit(3 if e.code in (400, 401, 403) else 4, "%s: cod %d; fără alt model" % (MODEL, e.code))
         except (urllib.error.URLError, TimeoutError, OSError) as e: raise Oprit(4, "fără răspuns (%s)" % type(e).__name__)
@@ -69,6 +79,7 @@ def main(f="corespondenta/catre_gemini.md", P=print):
             if not u: raise Oprit(6, "nu se știe dacă s-a scris (%s); nu retrimit" % type(e).__name__)
         P("GE| răspuns pus:", u, "|", MODEL, "|", n); return 0
     except Oprit as e: P("GE| oprit:", e); return e.cod
+    except (urllib.error.URLError, TimeoutError, OSError) as e: P("GE| GitHub nu răspunde:", type(e).__name__); return 6
     except (ValueError, KeyError) as e: P("GE| cerere nevalidă:", type(e).__name__); return 5
 
 
