@@ -1,0 +1,21 @@
+name: Corespondența cu Gemini, răspuns în PR 47 (numai la cererea proprietarului)
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [corespondenta/catre_gemini.md]
+permissions: {contents: read}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
+jobs:
+  gemini:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions: {contents: read, pull-requests: write, issues: write}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python3 corespondenta/test_gemini.py
+      - name: Întrebarea și răspunsul
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 corespondenta/gemini.py
