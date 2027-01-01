@@ -87,6 +87,16 @@ class T(unittest.TestCase):
     def test_dosarele_vechi(s):
         s.arhiva(); d = os.path.join(s.t, "ArhivaRadar"); os.makedirs(d); [open(os.path.join(d, n), "wb").write(n.encode()) for n in ("a.hdf", ".env", "x.key")]; k, t = s.copie(); s.assertEqual(k, 0, t); s.assertIn("SHA-256 bune 7", t); s.assertEqual(sorted(os.listdir(os.path.join(s.x, "Meteo_Arhiva_COPIE/Altele/ArhivaRadar"))), ["_amprente.jsonl", "a.hdf"])
         open(os.path.join(d, "a.hdf"), "wb").write(b"alta"); k, t = s.copie(); s.assertEqual(k, 0, t); s.assertIn("variante vechi, pastrate 1", t)
+    def test_jurnalul_altui_program(s):
+        """cazul real de pe laptop, 01.01.2027: ArhivaRadar/jurnal.txt si ultima.txt, scrise in timpul copierii"""
+        s.arhiva(); d = os.path.join(s.t, "ArhivaRadar"); os.makedirs(d); j = os.path.join(d, "jurnal.txt"); open(j, "w").write("1"); v = copie.amprente; n = []
+        def a(q): x = v(q); open(j, "a").write("2"); return x
+        with mock.patch.object(copie, "amprente", a): k, t = s.copie()
+        s.assertEqual(k, 0, t); s.assertIn("luate din nou, se schimbau in timpul copierii 1", t); s.assertEqual(open(os.path.join(s.x, "Meteo_Arhiva_COPIE/Altele/ArhivaRadar/jurnal.txt")).read(), "12"); s.assertEqual(s.rez("restaurare")["rezultat"], "PASS_RESTORE_FULL")
+        w = copie.sha
+        def mereu(f): x = w(f); f == j and open(j, "a").write("3"); return x
+        with mock.patch.object(copie, "sha", mereu): k, t = s.copie()
+        s.assertEqual(k, 6, t); s.assertIn("se schimbau continuu", t)
     def test_automat(s):
         a, _ = s.arhiva(); k, t = s.copie0("--automat"); s.assertEqual(k, 2); s.assertIn("porneste intai", t); s.copie(); s.fis(a, "alaro4/g", b"nou", url="g", model="x")
         with mock.patch.dict(os.environ, COLECTOR_DISCURI=s.x): k, t = s.copie0("--automat"); s.assertEqual(k, 0, t); s.assertIn("copiate si recitite 1", t); s.assertIn("pornita: automat", u.dovezi(s.r))
