@@ -28,6 +28,7 @@ jobs:
           $ErrorActionPreference='Continue'; $PSNativeCommandUseErrorActionPreference=$false; $rau=0
           function Cer($ce,$bun) { "CA| $(if($bun){'DA '}else{'NU '}) $ce"; if(-not $bun){$script:rau++} }
           [Environment]::SetEnvironmentVariable('COLECTOR_FARA_PAUZA','1','User')
+          $env:PATH=($env:PATH -split ';' | Where-Object { $_ -notmatch 'WindowsPowerShell' }) -join ';'; cmd /c 'powershell -Command 1' 2>$null; Cer 'PowerShell nu este disponibil in proba' ($LASTEXITCODE -ne 0)
           $A='Colector ANM Open Data'; $B='Colector radar si prognoze'; $C='Copie zilnica colector'
           git archive --format=zip -o C:\v.zip b2a04ce colector-anm; Expand-Archive C:\v.zip D:\
           git archive --format=zip -o C:\n.zip HEAD colector-anm; Expand-Archive C:\n.zip 'C:\Descarcari noi'
@@ -39,6 +40,6 @@ jobs:
           & 'C:\Descarcari noi\colector-anm\INCEPE_AICI.cmd' C | ForEach-Object { "I| $_" }; Cer "toti pasii, cod $LASTEXITCODE" ($LASTEXITCODE -eq 0)
           Cer 'toate trei sarcinile exista' (@(Get-ScheduledTask $A,$B,$C -ErrorAction SilentlyContinue).Count -eq 3)
           $u=Get-Content D:\Meteo_Arhiva\copie.jsonl | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object fel -eq 'restaurare' | Select-Object -Last 1; Cer "restaurare integrala: $($u.fisiere) fisiere" ($u.bun -and $u.intreaga)
-          Cer 'versiunea noua a pornit' ([bool](Select-String -Path D:\Meteo_Arhiva\Prognoze_Operationale_2027\manifest.jsonl -SimpleMatch '"versiune":"4daa0f5f91c6"'))
+          Cer 'versiunea noua a pornit' ([bool](Select-String -Path D:\Meteo_Arhiva\Prognoze_Operationale_2027\manifest.jsonl -SimpleMatch '"versiune":"0fd09e0e570e"'))
           Cer 'fisierul de trimis exista' (Test-Path D:\Meteo_Arhiva\DOVEZI_AUDIT.zip)
           "CA| cerinte neindeplinite: $rau"; exit $rau

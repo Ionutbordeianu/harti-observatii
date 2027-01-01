@@ -99,5 +99,17 @@ class T(unittest.TestCase):
     def test_versiunea(s):
         n = json.load(open(os.path.join(c.AICI, "versiuni.json"), encoding="utf-8")); s.assertIn(u.amprenta(), n, "programul s-a schimbat: scrie amprenta noua in versiuni.json"); a = s.ar(); u.inceput(a, "anm"); s.assertEqual(a.M[-1]["versiune"], u.amprenta()); s.assertIn("%s de 1 ori" % u.amprenta(), u.dovezi(s.r))
 
+    def test_actualizeaza(s):
+        import actualizeaza as z; A = lambda a: "<Arguments>%s</Arguments>" % a
+        s.assertEqual(os.path.basename(z.dosar(A("&quot;/d/colector meu/colector_anm.py&quot; --jurnal")) or ""), "colector meu"); s.assertEqual(z.dosar(A("/d/c/colector_radar.py --jurnal")), "/d/c"); s.assertIsNone(z.dosar(A("altceva"))); s.assertIsNone(z.dosar(None))
+        x = "<Interval>PT15M</Interval><StartBoundary>2026-12-29T00:12:00</StartBoundary>"; s.assertEqual(z.pana_la_pornire(x, dt.datetime(2027, 1, 1, 12, 26, 50)), (10, 890)); s.assertEqual(z.pana_la_pornire("", dt.datetime(2027, 1, 1)), (1e9, 1e9))
+        d = os.path.join(s.t, "inst"); os.makedirs(d); [open(os.path.join(d, f), "w").write("vechi") for f in ("masuri.py", "copie.py")]; v = os.path.join(d, "v1"); z.schimba(d, v); s.assertEqual(z.octeti(os.path.join(d, "masuri.py")), z.octeti(os.path.join(z.AICI, "masuri.py"))); s.assertEqual(sorted(os.listdir(v)), ["copie.py", "masuri.py"])
+        open(os.path.join(d, "masuri.py"), "w").write("vechi"); m = z.muta
+        def pica(a, b):
+            if b.endswith("surse.json"): raise OSError("disc")
+            return m(a, b)
+        with mock.patch.object(z, "muta", pica): s.assertRaises(OSError, z.schimba, d, os.path.join(d, "v2"))
+        s.assertEqual(open(os.path.join(d, "masuri.py")).read(), "vechi", "la eroare revine programul vechi")
+
 
 if __name__ == "__main__": unittest.main()

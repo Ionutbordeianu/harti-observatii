@@ -2,7 +2,7 @@
 setlocal
 title Colectorul meteo: toti pasii dintr-o data
 if not exist "%~dp0ACTUALIZEAZA.cmd" goto incomplet
-if not exist "%~dp0actualizeaza.ps1" goto incomplet
+if not exist "%~dp0actualizeaza.py" goto incomplet
 if not exist "%~dp0copie.py" goto incomplet
 echo Acest fisier face singur, pe rand:
 echo   1. pune versiunea noua a colectorului; datele adunate raman neatinse

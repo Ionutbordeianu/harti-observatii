@@ -1,6 +1,6 @@
 """Masuratorile cerute de proprietar la 31.12.2026: memoria de varf a fiecarei porniri, pragurile 70 / 85 / 95 % din limita, volumul pe zi si pe sursa, intreruperile si completitudinea fata de ce trebuia sa existe.
    python masuri.py [--radacina D:\\Meteo_Arhiva]   scrie DOVEZI_AUDIT.txt si DOVEZI_AUDIT.zip (rapoartele, jurnalele si manifestele). Nu sterge si nu modifica nicio data meteorologica."""
-import argparse, collections, ctypes, datetime as dt, hashlib, json, os, shutil, subprocess, sys, time, zipfile
+import argparse, collections, csv, ctypes, datetime as dt, hashlib, json, os, shutil, subprocess, sys, time, zipfile
 import colector_anm as c
 from colector_anm import UTC, acum, iso
 PRAGURI = (70, 85, 95); LIBER_AVERTIZARE = 60e9; T0 = time.monotonic()
@@ -45,12 +45,15 @@ def nume_versiune(a):
     except (OSError, ValueError): return "%s (lipseste versiuni.json)" % a
 
 
-def sarcini():
-    """sarcinile programate, asa cum le vede Windows acum"""
-    if os.name != "nt": return []
-    q = "$ErrorActionPreference='SilentlyContinue'; foreach($n in 'Colector ANM Open Data','Colector radar si prognoze','Copie zilnica colector'){$t=Get-ScheduledTask -TaskName $n; if($t){$i=$t|Get-ScheduledTaskInfo; '  '+$n+': '+$t.State+'; ultima pornire '+$i.LastRunTime.ToString('dd.MM HH:mm:ss')+', rezultat '+$i.LastTaskResult+'; urmatoarea '+$(if($i.NextRunTime){$i.NextRunTime.ToString('dd.MM HH:mm:ss')}else{'-'})+' (ora locala); '+$t.Actions[0].Arguments}else{'  '+$n+': NU EXISTA'}}"
-    try: return [x.rstrip() for x in subprocess.run(["powershell", "-NoProfile", "-Command", q], capture_output=True, text=True, errors="replace", timeout=60, creationflags=0x08000000).stdout.splitlines() if x.strip()]
-    except Exception as e: return ["  nu s-au putut citi: " + type(e).__name__]
+def sarcina(n):
+    """starea unei sarcini, cum o vede Windows acum; None daca nu exista. Coloanele se iau dupa pozitie, deci nu conteaza limba sistemului"""
+    try: r = subprocess.run(["schtasks", "/Query", "/TN", n, "/FO", "CSV", "/V", "/NH"], capture_output=True, text=True, errors="replace", timeout=60, creationflags=0x08000000)
+    except Exception as e: return "nu s-a putut citi: " + type(e).__name__
+    X = [x for x in csv.reader(r.stdout.splitlines()) if len(x) > 8]
+    return "%s; ultima pornire %s, rezultat %s; urmatoarea %s (ora locala); %s" % (X[0][3], X[0][5], X[0][6], X[0][2], X[0][8]) if r.returncode == 0 and X else None if r.returncode else "nu s-a putut citi"
+
+
+def sarcini(): return ["  %s: %s" % (n, sarcina(n) or "NU EXISTA") for n in ("Colector ANM Open Data", "Colector radar si prognoze", "Copie zilnica colector")] if os.name == "nt" else []
 
 
 def inceput(ar, program): ar.noteaza(fel="inceput", program=program, versiune=amprenta(), sistem_pornit=pornit_la())
