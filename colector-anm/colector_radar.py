@@ -348,11 +348,7 @@ def raport(P_, RA, zi=None):
 def sarcini():
     """starea celor doua sarcini Windows, numai citita"""
     if os.name != "nt": return ["sarcini programate: numai pe Windows"]
-    import subprocess; L = []
-    for n in ("Colector ANM Open Data", "Colector radar si prognoze"):
-        try: x = subprocess.run(["powershell", "-NoProfile", "-Command", "$t=Get-ScheduledTask -TaskName '%s' -ErrorAction Stop; $i=$t|Get-ScheduledTaskInfo; '{0}; ultima pornire {1:yyyy-MM-dd HH:mm}, rezultat {2}; urmatoarea {3:yyyy-MM-dd HH:mm}' -f $t.State,$i.LastRunTime,$i.LastTaskResult,$i.NextRunTime" % n], capture_output=True, text=True, timeout=60); L.append("%s: %s" % (n, x.stdout.strip() if x.returncode == 0 and x.stdout.strip() else "NU ESTE PROGRAMATA"))
-        except Exception as e: L.append("%s: necitita (%s)" % (n, type(e).__name__))
-    return L
+    return ["%s: %s" % (n, masuri.sarcina(n) or "NU ESTE PROGRAMATA") for n in ("Colector ANM Open Data", "Colector radar si prognoze")]
 
 
 def rezumat(rad, P_, RA, cod):
