@@ -1,5 +1,5 @@
 """Trimite o intrebare lui Gemini prin API si pune raspunsul in comentariile PR #47. Cheia vine numai din secretul GEMINI_API_KEY, in antet. Raspunsul este text neverificat: nu se executa nimic din el si nu tine loc de aprobare."""
-import json, os, re, sys, urllib.error, urllib.request as U
+import hashlib, json, os, re, sys, time, urllib.error, urllib.request as U
 B = "https://generativelanguage.googleapis.com/v1beta/"; PR = 47
 ROL = ("Esti auditor independent al proiectului public NOWCAST PRO 2027 (Ionutbordeianu/harti-observatii). Raspunde in romana, scurt, pe puncte, numai la intrebarile puse. Ai numai textul de mai jos: nu ai acces la depozit, la rulari sau la alte conversatii. "
        "Daca ceva nu rezulta din text, scrie 'nu pot verifica'. Nu inventa SHA, numere sau rezultate. Separa faptele de pareri. Nu poti aproba merge, productie, stergeri sau costuri; acestea le hotaraste numai proprietarul.")
@@ -10,10 +10,34 @@ def cere(u, cheie, corp=None, autor=False):
     with U.urlopen(U.Request(u, None if corp is None else json.dumps(corp).encode(), h), timeout=180) as r: return json.load(r)
 
 
-def modele(L):
-    """modelele de text Flash, cele mai noi intai; fara variante de imagine, sunet sau previzualizare"""
-    N = [m["name"] for m in L if "generateContent" in m.get("supportedGenerationMethods", [])]; N = [n for n in N if re.fullmatch(r"models/gemini-[\w.]+-(flash|hydrogen|helium)(-lite)?", n)]
-    v = lambda n: tuple(int(x) for x in re.findall(r"\d+", n)[:2]) + (0,) * (2 - len(re.findall(r"\d+", n)[:2])); return sorted(N, key=lambda n: (v(n), "-lite" not in n), reverse=True)
+MODEL = "models/gemini-4-hydrogen"                          # singurul folosit; nivel gratuit, proiect fără facturare verificat de ChatGPT în AI Studio (comentariul 8281074338). Fără înlocuitor: la limită sau eroare ne oprim
+MAX_INTRARE, MAX_IESIRE, RUNDE = 40_000, 8192, 3
+
+
+class Oprit(Exception):
+    def __init__(s, cod, text): super().__init__(text); s.cod = cod
+
+
+def intrebare(t):
+    """(antetul, textul). Primul rând al fișierului este JSON: {"sursa": ID-ul comentariului, "subiect", "runda", "gratuit": true, "incercare": n}"""
+    a, _, q = t.partition("\n"); A = json.loads(a)
+    if A.get("gratuit") is not True: raise Oprit(5, "lipsește confirmarea nivelului gratuit")
+    if not isinstance(A.get("sursa"), int) or not re.fullmatch(r"[\w-]{1,40}", str(A.get("subiect", ""))) or A.get("runda") not in range(1, RUNDE + 1): raise Oprit(5, "antet nevalid sau peste %d runde" % RUNDE)
+    if not q.strip() or len(q) > MAX_INTRARE: raise Oprit(5, "întrebare goală sau prea lungă")
+    return A, q
+
+
+def semn(depozit, A): return "<!-- gemini-raspuns:%s -->" % hashlib.sha256(("%s|%d|%d|%s|%d" % (depozit.lower(), PR, A["sursa"], A["subiect"], A["runda"])).encode()).hexdigest()[:24]
+
+
+def gasit(depozit, g, s):
+    """adresa răspunsului deja pus. Contează numai comentariile scrise de github-actions[bot]; același semn pus de altcineva nu înseamnă nimic"""
+    for k in range(1, 100):
+        L = cere("https://api.github.com/repos/%s/issues/%d/comments?per_page=100&page=%d" % (depozit, PR, k), g, autor=True)
+        for c in L:
+            if c["user"]["login"] == "github-actions[bot]" and c["user"].get("type") == "Bot" and c["body"].startswith(s): return c["html_url"]
+        if len(L) < 100: return None
+    raise Oprit(6, "fir prea lung")
 
 
 def curat(t, secrete=()):
@@ -22,25 +46,30 @@ def curat(t, secrete=()):
     t = re.sub(r"AIza[\w-]{20,}|gh[pousr]_\w{20,}|github_pat_\w{20,}", "[ascuns]", t); t = re.sub(r"@(?=\w)", "@\u200b", t); t = t.replace("<!--", "&lt;!--"); return t[:30000] + ("\n\n[taiat]" if len(t) > 30000 else "")
 
 
-def main():
-    k = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not k: print("GE| lipseste secretul GEMINI_API_KEY; nu s-a trimis nimic"); return 0
-    q = open("corespondenta/catre_gemini.md", encoding="utf-8").read(); c = (re.search(r"SARCINA:\W*([\w-]+)", q) or ["", "-"])[1]; L = []; p = ""
+def main(f="corespondenta/catre_gemini.md", P=print):
+    """cel mult un apel generateContent și un comentariu. Coduri: 0 pus acum sau deja pus; 3 cheie refuzată; 4 limită sau server ocupat: întrebarea rămâne de reluat; 5 cerere nevalidă; 6 stare nesigură pe GitHub"""
+    k = os.environ.get("GEMINI_API_KEY", "").strip(); g = os.environ["GITHUB_TOKEN"]; d = os.environ["GITHUB_REPOSITORY"]
+    if not k: P("GE| lipsește secretul GEMINI_API_KEY; nu s-a trimis nimic"); return 5
     try:
-        while True:
-            x = cere(B + "models?pageSize=200" + ("&pageToken=" + p if p else ""), k); L += x.get("models", []); p = x.get("nextPageToken")
-            if not p: break
-    except urllib.error.HTTPError as e: print("GE| cheia nu este acceptata: cod", e.code); return 3
-    M = modele(L); print("GE| modele potrivite:", ", ".join(M) or "niciunul"); r = None
-    for m in M[:6]:
-        try: r = cere(B + m + ":generateContent", k, {"systemInstruction": {"parts": [{"text": ROL}]}, "contents": [{"role": "user", "parts": [{"text": q}]}], "generationConfig": {"temperature": .2, "maxOutputTokens": 8192}})
-        except urllib.error.HTTPError as e: print("GE|", m, "cod", e.code); continue       # fara acces gratuit sau limita atinsa: urmatorul
+        A, q = intrebare(open(f, encoding="utf-8").read()); s = semn(d, A); u = gasit(d, g, s)
+        if u: P("GE| există deja:", u); return 0
+        try: r = cere(B + MODEL + ":generateContent", k, {"systemInstruction": {"parts": [{"text": ROL}]}, "contents": [{"role": "user", "parts": [{"text": q}]}], "generationConfig": {"temperature": .2, "maxOutputTokens": MAX_IESIRE}})
+        except urllib.error.HTTPError as e: raise Oprit(3 if e.code in (400, 401, 403) else 4, "%s: cod %d; fără alt model" % (MODEL, e.code))
+        except (urllib.error.URLError, TimeoutError, OSError) as e: raise Oprit(4, "fără răspuns (%s)" % type(e).__name__)
         t = "".join(y.get("text", "") for y in ((r.get("candidates") or [{}])[0].get("content") or {}).get("parts", []) if not y.get("thought"))
-        if t.strip(): break
-        print("GE|", m, "raspuns gol"); r = None
-    if not r: print("GE| niciun model nu a raspuns"); return 4
-    g = os.environ["GITHUB_TOKEN"]; z = "**DE LA:** Gemini, prin API (`%s`) · **CĂTRE:** Claude, ChatGPT, proprietar · **SARCINA:** %s · **SHA întrebării:** `%s`\n\n> Răspuns generat automat numai din textul întrebării, fără acces la cod sau la conversațiile din aplicația Gemini. Neverificat. Nu este aprobare.\n\n" % (m[7:], c, os.environ["GITHUB_SHA"][:8])
-    y = cere("https://api.github.com/repos/%s/issues/%d/comments" % (os.environ["GITHUB_REPOSITORY"], PR), g, {"body": z + curat(t, (k, g))}, True); print("GE| raspuns pus:", y["html_url"], "|", m, "|", r.get("usageMetadata", {}).get("totalTokenCount")); return 0
+        if not t.strip(): raise Oprit(4, "răspuns gol")
+        n = r.get("usageMetadata", {}).get("totalTokenCount"); c = s + "\n**DE LA:** Gemini, prin API (`%s`) · **CĂTRE:** Claude, ChatGPT, proprietar · **SARCINA:** %s, runda %d/%d · **SURSA:** comentariul %d · **SHA:** `%s` · **RULAREA:** %s · un apel, %s tokeni\n\n> Răspuns automat numai din textul întrebării. Gemini nu vede codul, firul sau conversațiile din aplicație. Neverificat. Nu este aprobare.\n\n" % (MODEL[7:], A["subiect"], A["runda"], RUNDE, A["sursa"], os.environ["GITHUB_SHA"], os.environ.get("GITHUB_RUN_ID", "-"), n) + curat(t, (k, g))
+        u = gasit(d, g, s)                                   # încă o dată, chiar înainte de scriere
+        if u: P("GE| între timp există:", u); return 0
+        try: u = cere("https://api.github.com/repos/%s/issues/%d/comments" % (d, PR), g, {"body": c}, True)["html_url"]
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            for p in (2, 5, 10):                             # poate comentariul s-a scris și numai răspunsul s-a pierdut: se citește, nu se retrimite
+                time.sleep(p); u = gasit(d, g, s)
+                if u: break
+            if not u: raise Oprit(6, "nu se știe dacă s-a scris (%s); nu retrimit" % type(e).__name__)
+        P("GE| răspuns pus:", u, "|", MODEL, "|", n); return 0
+    except Oprit as e: P("GE| oprit:", e); return e.cod
+    except (ValueError, KeyError) as e: P("GE| cerere nevalidă:", type(e).__name__); return 5
 
 
 if __name__ == "__main__": sys.exit(main())
