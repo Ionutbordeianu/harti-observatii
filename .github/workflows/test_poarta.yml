@@ -1,0 +1,19 @@
+name: Poarta de admitere, teste pe date construite (numai citire)
+on:
+  pull_request:
+    paths: [nowcast27/poarta.py, nowcast27/poarta.json, nowcast27/test_poarta.py, nowcast27/evaluator.py, .github/workflows/test_poarta.yml]
+permissions: {contents: read}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
+jobs:
+  teste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy scipy pysteps
+      - run: python -W ignore nowcast27/test_poarta.py -v
+        env: {CERE_PYSTEPS: '1'}
+      - run: python -W ignore nowcast27/test_evaluator.py
