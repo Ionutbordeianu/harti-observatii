@@ -59,3 +59,12 @@ jobs:
           foreach($h in '1474f5f8128c08bd7cf1f1e298c498e482ca62d6fbc66baa33430201be19769f','c852684bb1b2b6a8eca71bb5ac652e72c54d12bcf4755c637b5f2821c1d320d8') { $m=Get-ChildItem D:\Meteo_Arhiva -Recurse -Filter manifest.jsonl | Select-String -SimpleMatch $h | Select-Object -First 1; "CA| SHA-256 de pe laptop, gasit si in descarcarea de aici: $([bool]$m) $h $(if($m){($m.Line | ConvertFrom-Json).cale})" }
           & D:\colector-anm\OPRESTE.cmd | Out-Null; Cer 'OPRESTE scoate toate trei sarcinile' (-not (Get-ScheduledTask $A,$B,$C -ErrorAction SilentlyContinue))
           "CA| cerinte neindeplinite: $rau"; exit $rau
+  wrf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Amprenta întreagă a fișierului WRF de pe laptop, recalculată din altă descărcare
+        run: |
+          B=https://opendata.geo.meteoromania.ro/nwp/wrf1km/; curl -sS --retry 3 "$B" | grep -oE 'wrf_1km_00_00\.nc' | head -1
+          curl -sS --retry 3 -D h.txt -o w.nc "${B}wrf_1km_00_00.nc"; grep -iE "^HTTP|last-mod" h.txt; stat -c %s w.nc; sha256sum w.nc
+          test "$(sha256sum w.nc | cut -d' ' -f1)" = c852684bb1b2b6a8eca71bb5ac652e72c54d12bcf4755c637b5f2821c1d320d8 && echo "WRF| IDENTIC, 64 din 64 de cifre" || echo "WRF| DIFERIT sau inlocuit intre timp"

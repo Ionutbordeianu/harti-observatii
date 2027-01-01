@@ -38,9 +38,10 @@ class T(unittest.TestCase):
         s.assertIn("2027-01-04T00: asteptate 3, arhivate 3, lipsa 0", L); s.assertIn("2027-01-05T00: asteptate 3, arhivate 0, lipsa 3 INCOMPLETA", L, "o zi intreaga lipsa se vede"); s.assertIn("2027-01-06T00: asteptate 3, arhivate 2, lipsa 1 INCOMPLETA", L); s.assertIn("lipsa 3 (inca in termen", L)
     def test_radar(s):
         b = {"fel": "stare", "radar": "BAR", "mod": "tot", "stare": "incomplet", "asteptate": 60, "lipsa": ["05V", "15dBZ!"], "scanari_nemasurate": ["10"], "fara_volum_la_sursa": ["55"]}; N = {**b, "mod": "nimic", "stare": "incomplet definitiv", "asteptate": 0, "lipsa": []}
-        L = u.radar_asteptat([{**b, "ora": "2027010501"}, {**N, "ora": "2027010502"}, {"fel": "ora", "radar": "MED", "ora": "2027010500"}], H(2027, 1, 5, 4, 30)); x = [y for y in L if "  BAR " in y][0]
-        # 4 ore = 48: ora 00 dinaintea primei examinate (12 iesite); 01: 8 arhivate, 1 ceruta nepastrata, 1 de luat, 1 imagine... ; 02: omise; 03: neexaminata inca
-        s.assertIn("| 48 | 20 | 9 | 10 | 1 | 2 | 13 | 13 | 60, 58", x); s.assertIn("NUMAI de versiunea veche", L[-1])
+        L = u.radar_asteptat([{**b, "ora": "2027010501"}, {**N, "ora": "2027010502"}, {**b, "radar": "BUC", "ora": "2027010503", "lipsa": ["10dBZ"], "scanari_nemasurate": ["10", "15"], "fara_volum_la_sursa": []}, {"fel": "ora", "radar": "MED", "ora": "2027010500"}], H(2027, 1, 5, 4, 30)); x = [y for y in L if "  BAR " in y][0]
+        s.assertIn("BUC   | 48 | 11 | 11 | 0 | 0 | 0 | 36 | 1 |", "\n".join(L), "volumul adus inaintea triajului este arhivat, nu 'de luat'")
+        # 4 ore = 48: ora 00 dinaintea primei examinate (12 iesite); 01: 10 arhivate, 1 ceruta nepastrata, 1 imagine; 02: omise; 03: neexaminata inca
+        s.assertIn("| 48 | 21 | 10 | 10 | 1 | 2 | 13 | 12 | 60, 58", x); s.assertIn("NUMAI de versiunea veche", L[-1])
         for r in L: 
             if " BAR " in r or "TOTAL" in r: q = [int(k) for k in r.split("|")[1:9]]; s.assertEqual(q[0], sum(q[2:])); s.assertEqual(q[1], sum(q[2:5]))
     def copie(s, *a):

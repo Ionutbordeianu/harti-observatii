@@ -147,13 +147,13 @@ CAT = ("arhivate", "omise intentionat", "cerute, nepastrate", "numai imagine la 
 def scanarile(m):
     """fiecare dintre cele 12 scanari ale unei ore intra intr-o singura categorie"""
     im, ne, lip = set(m.get("fara_volum_la_sursa", ())), set(m["scanari_nemasurate"]), {x.rstrip("!") for x in m["lipsa"]}; K = collections.Counter()
-    for q in ("%02d" % (5 * k) for k in range(12)): K[CAT[3] if q in im else (CAT[4] if m["stare"] == "incomplet definitiv" else CAT[5]) if q in ne else CAT[1] if m["mod"] == "nimic" else CAT[2] if q + "dBZ" in lip else CAT[0]] += 1
+    for q in ("%02d" % (5 * k) for k in range(12)): K[CAT[3] if q in im else CAT[0] if q in ne and m["mod"] != "nimic" and q + "dBZ" not in lip else (CAT[4] if m["stare"] == "incomplet definitiv" else CAT[5]) if q in ne else CAT[1] if m["mod"] == "nimic" else CAT[2] if q + "dBZ" in lip else CAT[0]] += 1
     return K
 
 
 def radar_asteptat(M, t):
     O = {(m["radar"], m["ora"]): m for m in M if m["fel"] == "stare"}; V = {(m["radar"], m["ora"]) for m in M if m["fel"] == "ora"} - set(O); S = collections.Counter()
-    L = ["  scanari = 12 pe ora si radar. asteptate = suma celorlalte sase. masurate = arhivate + omise + cerute, nepastrate", "  omise intentionat = masurate, dar triajul nu a cerut pastrarea lor. iesite de pe server = furnizorul nu le mai avea cand au fost cautate", "  zi        radar | asteptate | masurate | arhivate | omise intentionat | cerute, nepastrate | numai imagine la furnizor | iesite de pe server | inca de luat | fisiere: cerute, pastrate"]
+    L = ["  scanari = 12 pe ora si radar. asteptate = suma celorlalte sase. masurate = volum descarcat si citit = arhivate + omise + cerute, nepastrate", "  omise intentionat = masurate, dar triajul nu a cerut pastrarea lor. iesite de pe server = furnizorul nu le mai avea cand au fost cautate", "  zi        radar | asteptate | masurate | arhivate | omise intentionat | cerute, nepastrate | numai imagine la furnizor | iesite de pe server | inca de luat | fisiere: cerute, pastrate"]
     for z in sorted({h[:8] for _, h in O})[-8:]:
         for r in ("BAR", "MED", "BUC", "BOB"):
             x = {h: m for (q, h), m in O.items() if q == r and h[:8] == z}; prima = min((h for q, h in O if q == r), default=None); n = min(24, max(0, int((t - cheie(z + "0000")).total_seconds() / 3600 - 1 / 6))); K = collections.Counter()
