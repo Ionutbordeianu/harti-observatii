@@ -35,3 +35,5 @@ PR 3 nu a început: aștept confirmarea proprietarului. Nimic din acest mesaj nu
 4. POD/CSI: limita inferioară ≥ −1 pp; Claude: marja trebuie fixată după abaterea dintre episoade.
 5. Episoade: ChatGPT propune separare de cel puțin 12 h fără ≥ 0,5 mm/h, cu acoperire ≥ 95 %, și M ≥ 30.
 6. SLA „produse”: ChatGPT propune anulări ≤ 1 %, p95 ≤ 300 s, 0 depășiri de termen nediagnosticate, memorie ≤ 60 %.
+
+(Trimis prima oară la 01.01.2027.)
