@@ -16,7 +16,7 @@ jobs:
       - run: "pip install --quiet --only-binary=:all: --require-hashes -r requirements-prod.txt && pip list --format=freeze"
       - run: |
           python -m py_compile cloud_obs.py radar_galati.py obs_harti.py drumuri.py inundatii.py inundatii_tara.py evaluare.py instabilitate.py avertizari.py wis2.py
-          k=0; for t in test_publicare_atomica test_publicare test_fluxuri test_masurare test_punct_control test_separare test_cloud_patch test_evaluare_partial test_recuperare test_wis2 test_drumuri_prognoza test_precipitatii test_faza; do echo "== $t"; python -W ignore $t.py 2>&1 | tail -4 | tee /tmp/r; test ${PIPESTATUS[0]} -eq 0 || k=1; done; exit $k
+          k=0; for t in test_publicare_atomica test_publicare_git test_publicare test_fluxuri test_masurare test_punct_control test_separare test_cloud_patch test_evaluare_partial test_recuperare test_wis2 test_drumuri_prognoza test_precipitatii test_faza; do echo "== $t"; python -W ignore $t.py 2>&1 | tail -4 | tee /tmp/r; test ${PIPESTATUS[0]} -eq 0 || k=1; done; exit $k
       - name: Starea reală din main, numai citită
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
         with:

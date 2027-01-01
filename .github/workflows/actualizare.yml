@@ -96,6 +96,7 @@ jobs:
           restore-keys: produse-v2-
       - name: Radar ANM și publicare
         env:
+          PUBLICARE_GIT: '1'            # toate fișierele într-un singur push; revenire la API: se șterge rândul
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: python cloud_obs.py radar
