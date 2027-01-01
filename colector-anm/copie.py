@@ -28,7 +28,7 @@ def sha(f):
     return h.hexdigest()
 
 
-FARA_CACHE = collections.Counter(); NEEX = []
+FARA_CACHE = collections.Counter(); NEEX = []; SCHIMB = []
 
 
 def sha_disc(f):
@@ -220,14 +220,22 @@ def copiaza(rad, dest, P=print, recitire=RECITIRE):
             else: muta(q, q + (".vechi_" if d.startswith("Altele/") else ".stricat_") + re.sub(r"\D", "", t)); V.pop(d + "/" + k, None); st["variante vechi, pastrate" if d.startswith("Altele/") else "copii stricate, pastrate sub alt nume"] += 1
         except OSError as e: V.pop(d + "/" + k, None); gresit(d + "/" + k, e)
     for d, (b, F) in A.items():
-        for k, (h, o, _) in F.items():
+        for k, (h, o, _) in list(F.items()):
             s, q = os.path.join(sursa(rad, d), k), os.path.join(dest, d, k)
             try:
                 if os.path.exists(q): continue
                 if not os.path.isfile(s): rau.append(d + "/" + k + " lipseste la sursa"); continue
                 if pune(s, q, h): V[d + "/" + k] = t; st["copiate si recitite"] += 1; st["octeti"] += o
-                else: rau.append(d + "/" + k + " are alt SHA-256 decat manifestul")
+                elif not d.startswith("Altele/"): rau.append(d + "/" + k + " are alt SHA-256 decat manifestul")
+                else:                                        # jurnalul altui program, scris chiar acum: se ia varianta de acum, cu amprenta ei
+                    for _i in range(5):
+                        h2 = sha(s); o2 = os.path.getsize(s)
+                        if pune(s, q, h2): F[k] = (h2, os.path.getsize(q), {"fel": "arhivat", "cale": k, "sha256": h2, "octeti": os.path.getsize(q)}); V[d + "/" + k] = t; st["copiate si recitite"] += 1; st["octeti"] += o2; st["luate din nou, se schimbau in timpul copierii"] += 1; break
+                    else: SCHIMB.append(d + "/" + k)
             except OSError as e: gresit(d + "/" + k, e)
+        if d.startswith("Altele/"):
+            for x in [x for x in SCHIMB if x.startswith(d + "/")]: F.pop(x[len(d) + 1:], None)
+            b = "".join(json.dumps({"fel": "arhivat", "cale": k, "sha256": h, "octeti": o}, ensure_ascii=False) + "\n" for k, (h, o, _) in F.items()).encode(); A[d] = b, F
         g = os.path.join(dest, d, fis_man(d)); os.makedirs(os.path.dirname(g), exist_ok=True)
         with open(g + ".part", "wb") as z: z.write(b); z.flush(); os.fsync(z.fileno())
         if os.path.exists(g) and not d.startswith("Altele/") and not b.startswith(open(g, "rb").read()): muta(g, g + ".alt_istoric_" + re.sub(r"\D", "", t)); rau.append(d + ": manifestul de pe D: nu mai continua pe cel din copie; s-au pastrat amandoua")
@@ -262,7 +270,7 @@ def restaureaza(dest, unde, tot=True, sam=27, orig=None, erori_orig=None):
                 z = os.path.join(sursa(orig, d), k)
                 try: ok = sha_disc(z) == h
                 except OSError: ok = False
-                if not ok: erori_orig.append(d + "/" + k)
+                if not ok and not (d.startswith("Altele/") and os.path.isfile(z)): erori_orig.append(d + "/" + k)      # acolo originalul se poate schimba firesc dupa copie
             if not bun: er.append(d + "/" + k); continue
             if k in E and nume != "ALTELE":
                 try:
@@ -290,7 +298,7 @@ def main(a=None):
                 return 3
         x = a.litera.strip().strip('"'); x = x + ":\\" if re.fullmatch(r"[A-Za-z]", x) else x + "\\" if re.fullmatch(r"[A-Za-z]:", x) else x
         if x[:2].upper() == "E:" and not proba: raise Oprire(2, "Partitia E: nu se foloseste.")
-        NEEX.clear(); FARA_CACHE.clear()
+        NEEX.clear(); SCHIMB.clear(); FARA_CACHE.clear()
         if os.path.isdir(a.radacina) and legatura(a.radacina): raise Oprire(2, "Dosarul arhivei este o legatura spre alt loc. Nu s-a copiat nimic.")
         if not os.path.isdir(x): raise Oprire(2, "Nu gasesc discul %s. Conecteaza-l si incearca din nou." % x)
         s, d = disc_fizic(a.radacina), disc_fizic(x)
@@ -307,7 +315,7 @@ def main(a=None):
                 print(text)
             st, rau, A, V = copiaza(a.radacina, dest, recitire=RECITIRE); W = [V[k] for k in (d + "/" + k for d, (_, F) in A.items() for k in F) if k in V]; lb = shutil.disk_usage(x).free; N = sum(len(F) for _, F in A.values()); O = sum(o for _, F in A.values() for _, o, _ in F.values())
             scrie("COPIE pe %s, discul fizic %s (arhiva: discul %s): %d fisiere, %.2f GB in manifest; %s; probleme %d" % (x, d and d[1], s and s[1], N, O / 1e9, ", ".join("%s %s" % (k, v if k != "octeti" else "%.2f GB" % (v / 1e9)) for k, v in st.items() if k != "octeti") or "nimic nou", len(rau)), fel="copie", fisiere=N, octeti=O, verificate=len(W), citire=dict(FARA_CACHE), manifeste={d: hashlib.sha256(b).hexdigest() for d, (b, _) in A.items()}, cea_mai_veche=min(W, default=None), liber=lb, automat=a.automat, stare=dict(st), probleme=rau[:50]); [print("  PROBLEMA:", y) for y in rau[:20]]
-            azi = st["copii recitite, bune"] + st["copiate si recitite"]; motive = [x for x, da in (("%d probleme" % len(rau), rau), ("%d fisiere nerecitite acum" % (N - azi), azi != N), ("%d fisiere pe disc fara inregistrare in manifest" % len(NEEX), NEEX), ("%d fisiere in plus in copie" % st["in copie, dar nu in manifest"], st["in copie, dar nu in manifest"]), ("%d citiri prin memoria sistemului, nu direct de pe disc" % FARA_CACHE["prin memoria sistemului"], FARA_CACHE["prin memoria sistemului"])) if da]
+            azi = st["copii recitite, bune"] + st["copiate si recitite"]; motive = [x for x, da in (("%d probleme" % len(rau), rau), ("%d fisiere nerecitite acum" % (N - azi), azi != N), ("%d fisiere pe disc fara inregistrare in manifest" % len(NEEX), NEEX), ("%d fisiere in plus in copie" % st["in copie, dar nu in manifest"], st["in copie, dar nu in manifest"]), ("%d fisiere se schimbau continuu si nu s-au copiat" % len(SCHIMB), SCHIMB), ("%d citiri prin memoria sistemului, nu direct de pe disc" % FARA_CACHE["prin memoria sistemului"], FARA_CACHE["prin memoria sistemului"])) if da]
             rez = "PASS_VERIFY_FULL" if not motive else "VERIFICARE PARTIALA" if not rau else "ESEC"; scrie("VERIFICAREA COPIEI: %s, %d din %d%s" % (rez, azi, N, "" if not motive else ": " + "; ".join(motive)), fel="verificare", rezultat=rez, fisiere=N, verificate_acum=azi, motive=motive, neexplicate=NEEX[:50]); [print("  FARA INREGISTRARE:", y) for y in NEEX[:10]]
             al = (["Copia arhivei are %d probleme. Porneste VEZI_RAPORT.cmd si trimite raportul." % len(rau)] if rau else []) + (["Pe discul copiei mai sunt %.1f GB. Pregateste un disc mai mare." % (lb / 1e9)] if lb < 8e9 else []); avertizeaza(a.radacina, al)
             try: are = any(json.loads(y).get("rezultat") == "PASS_RESTORE_FULL" for y in open(jur, encoding="utf-8"))

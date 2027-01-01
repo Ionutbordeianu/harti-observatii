@@ -41,7 +41,7 @@ jobs:
           & 'C:\Descarcari noi\colector-anm\INCEPE_AICI.cmd' C | ForEach-Object { "I| $_" }; Cer "toti pasii, cod $LASTEXITCODE" ($LASTEXITCODE -eq 0)
           Cer 'toate trei sarcinile exista' (@(Get-ScheduledTask $A,$B,$C -ErrorAction SilentlyContinue).Count -eq 3)
           $u=Get-Content D:\Meteo_Arhiva\copie.jsonl | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object fel -eq 'restaurare' | Select-Object -Last 1; Cer "restaurare integrala: $($u.fisiere) fisiere" ($u.bun -and $u.intreaga)
-          Cer 'versiunea noua a pornit' ([bool](Select-String -Path D:\Meteo_Arhiva\Prognoze_Operationale_2027\manifest.jsonl -SimpleMatch '"versiune":"591574547bc6"'))
+          Cer 'versiunea noua a pornit' ([bool](Select-String -Path D:\Meteo_Arhiva\Prognoze_Operationale_2027\manifest.jsonl -SimpleMatch '"versiune":"2601ab117a41"'))
           Cer "rezultat: $($u.rezultat), $($u.fisiere) din $($u.din), originale gresite $(@($u.originale_gresite).Count)" ($u.rezultat -eq 'PASS_RESTORE_FULL')
           cmd /c 'mklink /J D:\Meteo_Arhiva\ANM_OpenData_2027\alaro4\legatura C:\Windows\Temp' | Out-Null; Set-Content D:\Meteo_Arhiva\ANM_OpenData_2027\alaro4\strain.txt x
           & D:\colector-anm\COPIE.cmd C | ForEach-Object { "J| $_" }; Cer "junction vazut, cod $LASTEXITCODE" ($LASTEXITCODE -eq 5)

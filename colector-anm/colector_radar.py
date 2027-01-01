@@ -319,7 +319,7 @@ def stare(P_, RA, t=None):
 def raport(P_, RA, zi=None):
     zi = zi or acum().strftime("%Y-%m-%d"); z = zi.replace("-", ""); L = ["RAPORT PROGNOZE SI RADAR, %s (UTC), scris la %s" % (zi, iso(acum())), ""]; bun = True
     E = [m for m in P_.M if m["fel"] == "emitere"]; A = sorted(m["cheie"] for m in E if m["cheie"][:8] == z); cer = [z + "%02d%02d" % (h, k) for h in range(24) for k in (0, 30)]; cer = [k for k in cer if dt.datetime.strptime(k, "%Y%m%d%H%M").replace(tzinfo=UTC) < acum() - dt.timedelta(minutes=45) and E and k >= min(m["cheie"] for m in E)]
-    L += ["Prognoza operationala 0-8 h: %d emiteri pastrate azi; pierdute de la prima pornire: %s" % (len(A), ", ".join(k[8:] for k in cer if k not in A) or "niciuna"), "  total %d emiteri, %.2f GB din %.0f GB" % (len(E), P_.folosit / 1e9, P_.buget / 1e9), ""]
+    L += ["Prognoza operationala 0-8 h: %d emiteri pastrate azi; pierdute azi: %s" % (len(A), ", ".join(k[8:] for k in cer if k not in A) or "niciuna"), "  total %d emiteri, %.2f GB din %.0f GB" % (len(E), P_.folosit / 1e9, P_.buget / 1e9), ""]
     I = sorted(m["intarziere_min"] for m in E if m["cheie"][:8] == z)
     if E: L.insert(-1, "  ultima emitere pastrata: %s UTC, veche de %.0f minute; intarzierea aducerii azi, percentila 95: %s minute" % (max(m["cheie"] for m in E), (acum() - dt.datetime.strptime(max(m["cheie"] for m in E), "%Y%m%d%H%M").replace(tzinfo=UTC)).total_seconds() / 60, "%.0f" % I[int(.95 * (len(I) - 1) + .5)] if I else "-"))
     L.insert(-1, "  liber pe disc: %.1f GB; rezerva %.0f GB" % (shutil.disk_usage(P_.parinte()).free / 1e9, P_.liber / 1e9))
