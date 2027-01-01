@@ -37,7 +37,8 @@ schtasks /Run /TN "Colector radar si prognoze" >nul 2>&1
 echo.
 echo ===== PASUL 2 din 4: copia pe stick. Dureaza cel mai mult; nu inchide fereastra =====
 call "%D%\COPIE.cmd" %LIT%
-if errorlevel 1 set "PAS=2, copia"& goto oprit
+set "KC=%errorlevel%"
+if not "%KC%"=="0" if not "%KC%"=="6" set "PAS=2, copia"& goto oprit
 echo.
 echo ===== PASUL 3 din 4: copia zilnica =====
 call "%D%\PROGRAMEAZA_COPIA.cmd"
@@ -48,6 +49,7 @@ call "%D%\VEZI_RAPORT.cmd"
 echo.
 echo *****************************************************
 echo   GATA. TOTI CEI 4 PASI AU REUSIT.
+if "%KC%"=="6" echo   Copia este buna, dar dovada nu este completa; motivul este in raport.
 echo   Trimite-i lui Claude: D:\Meteo_Arhiva\DOVEZI_AUDIT.zip
 echo *****************************************************
 if not defined FARA explorer /select,"D:\Meteo_Arhiva\DOVEZI_AUDIT.zip"

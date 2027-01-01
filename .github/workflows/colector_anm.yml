@@ -1,4 +1,4 @@
-name: Colectorul, INCEPE_AICI.cmd, toți pașii de la b2a04ce, pe Windows, date reale, cercetare
+name: Colectorul, INCEPE_AICI.cmd și dovezile PASS_FULL, pe Windows, date reale, cercetare
 on:
   push:
     branches: [nowcast-2027-research]
@@ -34,12 +34,17 @@ jobs:
           git archive --format=zip -o C:\n.zip HEAD colector-anm; Expand-Archive C:\n.zip 'C:\Descarcari noi'
           & 'C:\Descarcari noi\colector-anm\INCEPE_AICI.cmd' C | ForEach-Object { "I| $_" }; Cer "fara colector instalat se opreste la pasul 1, cod $LASTEXITCODE" ($LASTEXITCODE -eq 5)
           & D:\colector-anm\PORNESTE_COLECTOR.cmd --buget-gb 6 --minute 3 | Select-Object -Last 2
+          & D:\colector-anm\PORNESTE_RADAR.cmd --minute 3 | Select-Object -Last 2
           & D:\colector-anm\PROGRAMEAZA.cmd --buget-gb 6 --minute 2 | Out-Null
           & 'C:\Descarcari noi\colector-anm\INCEPE_AICI.cmd' D | ForEach-Object { "I| $_" }; Cer "discul arhivei este refuzat la pasul 2, cod $LASTEXITCODE" ($LASTEXITCODE -eq 5)
           New-Item -ItemType Directory C:\Backup_Meteo | Out-Null
           & 'C:\Descarcari noi\colector-anm\INCEPE_AICI.cmd' C | ForEach-Object { "I| $_" }; Cer "toti pasii, cod $LASTEXITCODE" ($LASTEXITCODE -eq 0)
           Cer 'toate trei sarcinile exista' (@(Get-ScheduledTask $A,$B,$C -ErrorAction SilentlyContinue).Count -eq 3)
           $u=Get-Content D:\Meteo_Arhiva\copie.jsonl | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object fel -eq 'restaurare' | Select-Object -Last 1; Cer "restaurare integrala: $($u.fisiere) fisiere" ($u.bun -and $u.intreaga)
-          Cer 'versiunea noua a pornit' ([bool](Select-String -Path D:\Meteo_Arhiva\Prognoze_Operationale_2027\manifest.jsonl -SimpleMatch '"versiune":"0fd09e0e570e"'))
+          Cer 'versiunea noua a pornit' ([bool](Select-String -Path D:\Meteo_Arhiva\Prognoze_Operationale_2027\manifest.jsonl -SimpleMatch '"versiune":"591574547bc6"'))
+          Cer "rezultat: $($u.rezultat), $($u.fisiere) din $($u.din), originale gresite $(@($u.originale_gresite).Count)" ($u.rezultat -eq 'PASS_RESTORE_FULL')
+          cmd /c 'mklink /J D:\Meteo_Arhiva\ANM_OpenData_2027\alaro4\legatura C:\Windows\Temp' | Out-Null; Set-Content D:\Meteo_Arhiva\ANM_OpenData_2027\alaro4\strain.txt x
+          & D:\colector-anm\COPIE.cmd C | ForEach-Object { "J| $_" }; Cer "junction vazut, cod $LASTEXITCODE" ($LASTEXITCODE -eq 5)
+          cmd /c 'rmdir D:\Meteo_Arhiva\ANM_OpenData_2027\alaro4\legatura'; & D:\colector-anm\COPIE.cmd C | ForEach-Object { "J| $_" }; Cer "fisier fara inregistrare vazut, cod $LASTEXITCODE" ($LASTEXITCODE -eq 6)
           Cer 'fisierul de trimis exista' (Test-Path D:\Meteo_Arhiva\DOVEZI_AUDIT.zip)
           "CA| cerinte neindeplinite: $rau"; exit $rau

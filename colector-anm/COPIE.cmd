@@ -13,6 +13,6 @@ if errorlevel 1 goto gata
 :gata
 set "COD=%errorlevel%"
 echo.
-echo Cod: %COD%   (0 = bine, 2 = disc nepotrivit, 4 = nu este loc, 5 = fisiere cu probleme)
+echo Cod: %COD%   (0 = bine, 2 = disc nepotrivit, 4 = nu este loc, 5 = fisiere cu probleme, 6 = copia este buna, dar dovada nu este completa)
 if not defined COLECTOR_FARA_PAUZA pause
 exit /b %COD%

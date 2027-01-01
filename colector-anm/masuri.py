@@ -209,8 +209,9 @@ def dovezi(rad, t=None):
     L += ["", "4. PRAGURI ANUNTATE: " + ("; ".join("%s %d %% la %s" % (n, m["prag"], m["la"]) for n in X for m in X[n] if m["fel"] == "prag") or "niciunul"), "5. A DOUA COPIE"]
     C = jsonl(os.path.join(rad, "copie.jsonl")); K = [m for m in C if m["fel"] == "copie"]; R = [m for m in C if m["fel"] == "restaurare"]
     if K and "verificate" in K[-1]: k = K[-1]; L.append("  ultima copie %s: %d din %d fisiere au SHA-256 recitit de pe discul copiei; cea mai veche recitire: %s; probleme %d; liber pe discul copiei %.1f GB; pornita: %s" % (k["la"], k["verificate"], k["fisiere"], k["cea_mai_veche"], len(k["probleme"]), k["liber"] / 1e9, "automat" if k["automat"] else "de mana"))
-    if R: r = R[-1]; L.append("  ultima restaurare %s: %s, %d fisiere, SHA-256 gresite %d, decodate %d: %s" % (r["la"], "INTREAGA" if r["intreaga"] else "ESANTION", r["fisiere"], len(r["sha_gresite"]), r["decodate"], "BUNA" if r["bun"] else "GRESITA"))
-    L += ["  %s: %s" % (m["la"], m["text"]) for m in C[-6:]] or ["  NU EXISTA. T2-7 ramane deschis."]
+    if R: r = R[-1]; L.append("  ultima restaurare %s: %s, %d fisiere, SHA-256 gresite %d, decodate %d: %s" % (r["la"], "INTREAGA" if r["intreaga"] else "ESANTION", r["fisiere"], len(r["sha_gresite"]), r["decodate"], r.get("rezultat") or ("BUNA" if r["bun"] else "GRESITA") + ", dupa regulile vechi"))
+    for m in [m for m in C if m["fel"] == "verificare"][-1:]: L.append("  T2-7: %s; restaurare: %s" % (m["rezultat"], next((x["rezultat"] for x in reversed(R) if x.get("rezultat") == "PASS_RESTORE_FULL"), "fara PASS_RESTORE_FULL")))
+    L += ["  %s: %s" % (m["la"], m["text"]) for m in C[-8:]] or ["  NU EXISTA. T2-7 ramane deschis."]
     return "\n".join(L) + "\n"
 
 

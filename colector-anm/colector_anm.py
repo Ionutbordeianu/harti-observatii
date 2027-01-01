@@ -107,21 +107,28 @@ def valideaza(b, ore=None, ciclu=None, rulare=None):
 
 
 # ---------------- arhiva
+def linie_taiata(x):
+    """o inregistrare a noastra intrerupta de o pana de curent: numai zerouri sau un inceput de inregistrare fara sfarsit. Orice alta linie necitibila ramane eroare"""
+    y = x.strip(b"\0 \r\t"); return not y or y.startswith(b'{"la":"') and not y.endswith(b"}")
+
+
 class Arhiva:
     def __init__(s, dosar, buget, liber, nou=True):
         s.d = os.path.abspath(dosar); s.buget, s.liber = buget, liber; u = os.path.splitdrive(s.d)[0]
         if u.upper() == "E:": raise Oprire(2, "Partitia E: nu se foloseste.")
         if u and not os.path.isdir(u + os.sep): raise Oprire(2, "Partitia %s nu este disponibila. Nu s-a scris nimic." % u)
         if os.path.exists(s.d) and os.listdir(s.d) and not os.path.isfile(s.p(MARCAJ)): raise Oprire(2, "Dosarul %s exista si are alte fisiere. Nu le ating; alege alt dosar." % s.d)
-        s.M = []; s.man = s.p("manifest.jsonl"); s.folosit = 0
+        s.M = []; s.taiate = 0; s.man = s.p("manifest.jsonl"); s.folosit = 0
         if os.path.isfile(s.man):
             with open(s.man, "rb") as f: X = f.read().split(b"\n")
             for i, x in enumerate(X):
                 if not x.strip(): continue
                 try: s.M.append(json.loads(x))
                 except ValueError:
-                    if i < len(X) - 1: raise Oprire(2, "manifest.jsonl are linia %d stricata. Nu s-a scris nimic; trimite fisierul." % (i + 1))
-                    with open(s.man, "ab") as f: f.write(b"\n")       # ultima linie, taiata de o pana de curent: ramane, dar nu se foloseste
+                    s.taiate += 1
+                    if not linie_taiata(x): raise Oprire(2, "manifest.jsonl are linia %d stricata. Nu s-a scris nimic; trimite fisierul." % (i + 1))
+                    if i == len(X) - 1:
+                        with open(s.man, "ab") as f: f.write(b"\n")   # ultima linie, taiata de o pana de curent: ramane, dar nu se foloseste nici acum, nici la pornirile urmatoare
         elif nou:
             if shutil.disk_usage(s.parinte()).free < liber + 64 * BLOC: raise Oprire(4, "Pe disc nu raman %.0f GB liberi. Nu s-a scris nimic." % (liber / 1e9))
             os.makedirs(s.d, exist_ok=True); json.dump({"program": "colector_anm", "creat": iso(acum()), "nota": "Date ANM Open Data, CC BY 4.0. Nu sterge manifest.jsonl."}, open(s.p(MARCAJ), "w"))
