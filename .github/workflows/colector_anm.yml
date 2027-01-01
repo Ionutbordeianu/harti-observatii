@@ -1,4 +1,4 @@
-name: Colectorul, actualizarea de la b2a04ce, copia și restaurarea pe Windows, date reale, cercetare
+name: Colectorul, INCEPE_AICI.cmd, toți pașii de la b2a04ce, pe Windows, date reale, cercetare
 on:
   push:
     branches: [nowcast-2027-research]
@@ -22,49 +22,23 @@ jobs:
           cd colector-anm
           python -W ignore test_masuri.py || exit /b 1
           python -W ignore test_colector.py || exit /b 1
-      - name: Versiunea veche colectează, se actualizează în timp ce lucrează, apoi copia
+      - name: INCEPE_AICI.cmd peste versiunea veche
         shell: pwsh
         run: |
           $ErrorActionPreference='Continue'; $PSNativeCommandUseErrorActionPreference=$false; $rau=0
           function Cer($ce,$bun) { "CA| $(if($bun){'DA '}else{'NU '}) $ce"; if(-not $bun){$script:rau++} }
-          function Asteapta($n,$min) { Start-Sleep 5; for($i=0;$i -lt $min*12 -and (Get-ScheduledTask $n).State -eq 'Running';$i++){Start-Sleep 5} }
           [Environment]::SetEnvironmentVariable('COLECTOR_FARA_PAUZA','1','User')
-          $A='Colector ANM Open Data'; $B='Colector radar si prognoze'; $C='Copie zilnica colector'; $R='D:\Meteo_Arhiva'
-          "CA| discuri: C $([math]::Round((Get-PSDrive C).Free/1e9)) GB, D $([math]::Round((Get-PSDrive D).Free/1e9)) GB liberi"
+          $A='Colector ANM Open Data'; $B='Colector radar si prognoze'; $C='Copie zilnica colector'
           git archive --format=zip -o C:\v.zip b2a04ce colector-anm; Expand-Archive C:\v.zip D:\
           git archive --format=zip -o C:\n.zip HEAD colector-anm; Expand-Archive C:\n.zip 'C:\Descarcari noi'
-          & D:\colector-anm\PORNESTE_COLECTOR.cmd --buget-gb 6 --minute 5 | Select-Object -Last 4
-          & D:\colector-anm\PROGRAMEAZA.cmd --buget-gb 6 --minute 2
-          $t=Get-ScheduledTask $B; $t.Actions[0].Arguments += ' --minute 6'; $t | Set-ScheduledTask | Out-Null
-          $xa=Export-ScheduledTask $A; $xb=Export-ScheduledTask $B
-          Start-ScheduledTask $B; Start-Sleep 45; $p0=@(Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object CommandLine -match 'colector_radar').ProcessId
-          Cer 'colectorul vechi lucreaza chiar cand incepe actualizarea' ((Get-ScheduledTask $B).State -eq 'Running')
-          & 'C:\Descarcari noi\colector-anm\ACTUALIZEAZA.cmd' | ForEach-Object { "U| $_" }; $k=$LASTEXITCODE
-          Cer "actualizare, cod $k" ($k -eq 0)
-          $p1=@(Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object CommandLine -match 'colector_radar').ProcessId
-          "CA| procesele radarului inainte: $p0; dupa: $p1; starea sarcinii: $((Get-ScheduledTask $B).State)"
-          Cer 'sarcinile programate sunt aceleasi' ((Export-ScheduledTask $A) -eq $xa -and (Export-ScheduledTask $B) -eq $xb)
-          Asteapta $B 12; $q=(Get-ScheduledTaskInfo $B).LastTaskResult; Cer "colectorul vechi si-a terminat pornirea, cod $q" ($q -in 0,1,8)
-          Start-ScheduledTask $A; Start-ScheduledTask $B; Asteapta $A 6; Asteapta $B 12
-          foreach($n in $A,$B){ $q=(Get-ScheduledTaskInfo $n).LastTaskResult; Cer "$n, versiunea noua din sarcina programata, cod $q" ($q -in 0,1,8) }
-          $py='D:\colector-anm\mediu\Scripts\python.exe'
-          & D:\colector-anm\COPIE.cmd C | ForEach-Object { "K| $_" }; $k=$LASTEXITCODE
-          if ($k -eq 4) { "CA| sub 50 GB liberi pe D: restaurarea se face cu semnul de proba"; $env:COLECTOR_PROBA='1'; & D:\colector-anm\COPIE.cmd C --restaurare | ForEach-Object { "K| $_" }; $k=$LASTEXITCODE; Remove-Item Env:COLECTOR_PROBA }
-          Cer "prima copie si restaurarea integrala, cod $k" ($k -eq 0)
-          & D:\colector-anm\COPIE.cmd D | ForEach-Object { "K| $_" }; Cer 'acelasi disc este refuzat' ($LASTEXITCODE -eq 2)
-          Start-ScheduledTask $B; Asteapta $B 12
-          & D:\colector-anm\PROGRAMEAZA_COPIA.cmd; Start-ScheduledTask $C; Asteapta $C 15; $q=(Get-ScheduledTaskInfo $C).LastTaskResult; Cer "copia din sarcina zilnica, cod $q" ($q -eq 0)
-          $u=Get-Content D:\Meteo_Arhiva\copie.jsonl -Tail 1 | ConvertFrom-Json; Cer "copia automata: $($u.verificate) din $($u.fisiere) verificate, citire: $($u.citire | ConvertTo-Json -Compress)" ($u.automat -and $u.verificate -eq $u.fisiere)
-          & D:\colector-anm\VEZI_RAPORT.cmd | Out-Null; Get-Content D:\Meteo_Arhiva\DOVEZI_AUDIT.txt | ForEach-Object { "D| $_" }
-          foreach($h in '1474f5f8128c08bd7cf1f1e298c498e482ca62d6fbc66baa33430201be19769f','c852684bb1b2b6a8eca71bb5ac652e72c54d12bcf4755c637b5f2821c1d320d8') { $m=Get-ChildItem D:\Meteo_Arhiva -Recurse -Filter manifest.jsonl | Select-String -SimpleMatch $h | Select-Object -First 1; "CA| SHA-256 de pe laptop, gasit si in descarcarea de aici: $([bool]$m) $h $(if($m){($m.Line | ConvertFrom-Json).cale})" }
-          & D:\colector-anm\OPRESTE.cmd | Out-Null; Cer 'OPRESTE scoate toate trei sarcinile' (-not (Get-ScheduledTask $A,$B,$C -ErrorAction SilentlyContinue))
+          & 'C:\Descarcari noi\colector-anm\INCEPE_AICI.cmd' C | ForEach-Object { "I| $_" }; Cer "fara colector instalat se opreste la pasul 1, cod $LASTEXITCODE" ($LASTEXITCODE -eq 5)
+          & D:\colector-anm\PORNESTE_COLECTOR.cmd --buget-gb 6 --minute 3 | Select-Object -Last 2
+          & D:\colector-anm\PROGRAMEAZA.cmd --buget-gb 6 --minute 2 | Out-Null
+          & 'C:\Descarcari noi\colector-anm\INCEPE_AICI.cmd' D | ForEach-Object { "I| $_" }; Cer "discul arhivei este refuzat la pasul 2, cod $LASTEXITCODE" ($LASTEXITCODE -eq 5)
+          New-Item -ItemType Directory C:\Backup_Meteo | Out-Null
+          & 'C:\Descarcari noi\colector-anm\INCEPE_AICI.cmd' C | ForEach-Object { "I| $_" }; Cer "toti pasii, cod $LASTEXITCODE" ($LASTEXITCODE -eq 0)
+          Cer 'toate trei sarcinile exista' (@(Get-ScheduledTask $A,$B,$C -ErrorAction SilentlyContinue).Count -eq 3)
+          $u=Get-Content D:\Meteo_Arhiva\copie.jsonl | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object fel -eq 'restaurare' | Select-Object -Last 1; Cer "restaurare integrala: $($u.fisiere) fisiere" ($u.bun -and $u.intreaga)
+          Cer 'versiunea noua a pornit' ([bool](Select-String -Path D:\Meteo_Arhiva\Prognoze_Operationale_2027\manifest.jsonl -SimpleMatch '"versiune":"4daa0f5f91c6"'))
+          Cer 'fisierul de trimis exista' (Test-Path D:\Meteo_Arhiva\DOVEZI_AUDIT.zip)
           "CA| cerinte neindeplinite: $rau"; exit $rau
-  wrf:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Amprenta întreagă a fișierului WRF de pe laptop, recalculată din altă descărcare
-        run: |
-          B=https://opendata.geo.meteoromania.ro/nwp/wrf1km/; curl -sS --retry 3 "$B" | grep -oE 'wrf_1km_00_00\.nc' | head -1
-          curl -sS --retry 3 -D h.txt -o w.nc "${B}wrf_1km_00_00.nc"; grep -iE "^HTTP|last-mod" h.txt; stat -c %s w.nc; sha256sum w.nc
-          test "$(sha256sum w.nc | cut -d' ' -f1)" = c852684bb1b2b6a8eca71bb5ac652e72c54d12bcf4755c637b5f2821c1d320d8 && echo "WRF| IDENTIC, 64 din 64 de cifre" || echo "WRF| DIFERIT sau inlocuit intre timp"

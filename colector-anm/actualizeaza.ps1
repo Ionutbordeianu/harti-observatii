@@ -12,6 +12,7 @@ try {
   $dos = @($dos | Sort-Object -Unique)
   if ($dos.Count -ne 1 -or -not (Test-Path $dos[0])) { Write-Host "Nu gasesc un singur dosar al colectorului in sarcinile programate (gasite: $($dos -join ', ')). Nu s-a schimbat nimic. Trimite o poza."; exit 2 }
   $d = $dos[0]; Write-Host "Colectorul este instalat in: $d"
+  if ($env:COLECTOR_DOSAR_TXT) { [IO.File]::WriteAllText($env:COLECTOR_DOSAR_TXT, $d + "`r`n", [Text.Encoding]::Default) }
   foreach ($f in $fis) { if (-not (Test-Path (Join-Path $aici $f))) { Write-Host "Lipseste $f din dosarul nou. Dezarhiveaza din nou. Nu s-a schimbat nimic."; exit 9 } }
   if ((Resolve-Path $aici).Path -ne (Resolve-Path $d).Path) {
     $py = Join-Path $d 'mediu\Scripts\python.exe'; $stare = Join-Path $env:TEMP 'colector_inainte.json'; $cuPy = Test-Path $py
