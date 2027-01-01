@@ -1,6 +1,6 @@
 """Masuratorile cerute de proprietar la 31.12.2026: memoria de varf a fiecarei porniri, pragurile 70 / 85 / 95 % din limita, volumul pe zi si pe sursa, intreruperile si completitudinea fata de ce trebuia sa existe.
    python masuri.py [--radacina D:\\Meteo_Arhiva]   scrie DOVEZI_AUDIT.txt si DOVEZI_AUDIT.zip (rapoartele, jurnalele si manifestele). Nu sterge si nu modifica nicio data meteorologica."""
-import argparse, collections, ctypes, datetime as dt, json, os, shutil, sys, time, zipfile
+import argparse, collections, ctypes, datetime as dt, hashlib, json, os, shutil, subprocess, sys, time, zipfile
 import colector_anm as c
 from colector_anm import UTC, acum, iso
 PRAGURI = (70, 85, 95); LIBER_AVERTIZARE = 60e9; T0 = time.monotonic()
@@ -27,7 +27,33 @@ def pornit_la():
     except Exception: return None
 
 
-def inceput(ar, program): ar.noteaza(fel="inceput", program=program, sistem_pornit=pornit_la())
+PROGRAME = ("colector_anm.py", "colector_radar.py", "masuri.py", "copie.py", "programeaza.py", "verifica_actualizarea.py", "surse.json")
+
+
+def amprenta(d=None):
+    """versiunea = SHA-256 peste fisierele programului, cu sfarsitul de rand uniformizat; aceeasi pe Windows si in git. Ce scrie aici este ce se afla pe disc, nu o eticheta"""
+    h = hashlib.sha256()
+    for n in PROGRAME:
+        try: b = open(os.path.join(d or c.AICI, n), "rb").read().replace(b"\r\n", b"\n")
+        except OSError: continue
+        h.update(("%s %d\n" % (n, len(b))).encode() + b)
+    return h.hexdigest()[:12]
+
+
+def nume_versiune(a):
+    try: return "%s = %s" % (a, json.load(open(os.path.join(c.AICI, "versiuni.json"), encoding="utf-8")).get(a, "NECUNOSCUTA: programul a fost modificat"))
+    except (OSError, ValueError): return "%s (lipseste versiuni.json)" % a
+
+
+def sarcini():
+    """sarcinile programate, asa cum le vede Windows acum"""
+    if os.name != "nt": return []
+    q = "$ErrorActionPreference='SilentlyContinue'; foreach($n in 'Colector ANM Open Data','Colector radar si prognoze','Copie zilnica colector'){$t=Get-ScheduledTask -TaskName $n; if($t){$i=$t|Get-ScheduledTaskInfo; '  '+$n+': '+$t.State+'; ultima pornire '+$i.LastRunTime.ToString('dd.MM HH:mm:ss')+', rezultat '+$i.LastTaskResult+'; urmatoarea '+$(if($i.NextRunTime){$i.NextRunTime.ToString('dd.MM HH:mm:ss')}else{'-'})+' (ora locala); '+$t.Actions[0].Arguments}else{'  '+$n+': NU EXISTA'}}"
+    try: return [x.rstrip() for x in subprocess.run(["powershell", "-NoProfile", "-Command", q], capture_output=True, text=True, errors="replace", timeout=60, creationflags=0x08000000).stdout.splitlines() if x.strip()]
+    except Exception as e: return ["  nu s-au putut citi: " + type(e).__name__]
+
+
+def inceput(ar, program): ar.noteaza(fel="inceput", program=program, versiune=amprenta(), sistem_pornit=pornit_la())
 def sfarsit(ar, program, cod): ar.noteaza(fel="masura", program=program, cod=cod, ram_varf_mb=ram_mb(), durata_s=round(time.monotonic() - T0))
 
 
@@ -115,15 +141,43 @@ def emiteri_asteptate(M, t):
     return ["  de la %s UTC: asteptate %d, pastrate %d, pierdute %d" % (cheie(A[0]).strftime("%d.%m %H:%M"), len(K), len(K) - len(lip), len(lip))] + ["    %s: %d din %d%s" % (z, sum(x[:8] == z for x in K) - sum(x[:8] == z for x in lip), sum(x[:8] == z for x in K), "; lipsesc " + ", ".join(x[8:] for x in lip if x[:8] == z) if any(x[:8] == z for x in lip) else "") for z in Z[-8:]]
 
 
+CAT = ("arhivate", "omise intentionat", "cerute, nepastrate", "numai imagine la furnizor", "iesite de pe server", "inca de luat")
+
+
+def scanarile(m):
+    """fiecare dintre cele 12 scanari ale unei ore intra intr-o singura categorie"""
+    im, ne, lip = set(m.get("fara_volum_la_sursa", ())), set(m["scanari_nemasurate"]), {x.rstrip("!") for x in m["lipsa"]}; K = collections.Counter()
+    for q in ("%02d" % (5 * k) for k in range(12)): K[CAT[3] if q in im else CAT[0] if q in ne and m["mod"] != "nimic" and q + "dBZ" not in lip else (CAT[4] if m["stare"] == "incomplet definitiv" else CAT[5]) if q in ne else CAT[1] if m["mod"] == "nimic" else CAT[2] if q + "dBZ" in lip else CAT[0]] += 1
+    return K
+
+
 def radar_asteptat(M, t):
-    O = {(m["radar"], m["ora"]): m for m in M if m["fel"] == "stare"}; V = {(m["radar"], m["ora"]) for m in M if m["fel"] == "ora"} - set(O); L = ["  scanari = 12 pe ora si radar. selectate = orele alese prin triaj; fisiere = cele cerute pentru orele selectate", "  zi        radar  ore: incheiate, examinate | scanari: asteptate, masurate, imagine la sursa, nemasurate | ore selectate | fisiere: cerute, pastrate, lipsa"]
+    O = {(m["radar"], m["ora"]): m for m in M if m["fel"] == "stare"}; V = {(m["radar"], m["ora"]) for m in M if m["fel"] == "ora"} - set(O); S = collections.Counter()
+    L = ["  scanari = 12 pe ora si radar. asteptate = suma celorlalte sase. masurate = volum descarcat si citit = arhivate + omise + cerute, nepastrate", "  omise intentionat = masurate, dar triajul nu a cerut pastrarea lor. iesite de pe server = furnizorul nu le mai avea cand au fost cautate", "  zi        radar | asteptate | masurate | arhivate | omise intentionat | cerute, nepastrate | numai imagine la furnizor | iesite de pe server | inca de luat | fisiere: cerute, pastrate"]
     for z in sorted({h[:8] for _, h in O})[-8:]:
         for r in ("BAR", "MED", "BUC", "BOB"):
-            x = [m for (q, h), m in O.items() if q == r and h[:8] == z]
-            if not x: L.append("  %s  %s    NICIO ORA EXAMINATA" % (z, r)); continue
-            n = min(24, max(0, int((t - cheie(z + "0000")).total_seconds() / 3600 - 1 / 6))); im = sum(len(m.get("fara_volum_la_sursa", ())) for m in x); ne = sum(len(m["scanari_nemasurate"]) for m in x) + 12 * max(n - len(x), 0); a = sum(m["asteptate"] for m in x); l = sum(len(m["lipsa"]) for m in x)
-            L.append("  %s  %s    %d, %d | %d, %d, %d, %d | %d | %d, %d, %d" % (z, r, n, len(x), 12 * n, 12 * n - im - ne, im, ne, sum(m["mod"] != "nimic" for m in x), a, a - l, l))
+            x = {h: m for (q, h), m in O.items() if q == r and h[:8] == z}; prima = min((h for q, h in O if q == r), default=None); n = min(24, max(0, int((t - cheie(z + "0000")).total_seconds() / 3600 - 1 / 6))); K = collections.Counter()
+            for h in {"%s%02d" % (z, k) for k in range(n)} | set(x): K.update(scanarile(x[h]) if h in x else {CAT[4] if prima and h < prima else CAT[5]: 12})
+            a = sum(m["asteptate"] for m in x.values()); l = sum(len(m["lipsa"]) for m in x.values()); K["asteptate"] = sum(K.values()); K["masurate"] = sum(K[k] for k in CAT[:3]); K["f"] = a; K["p"] = a - l; S.update(K)
+            L.append("  %s  %s   | %s | %d, %d" % (z, r, " | ".join(str(K[k]) for k in ("asteptate", "masurate") + CAT), a, a - l))
+    if S: L.append("  TOTAL            | %s | %d, %d" % (" | ".join(str(S[k]) for k in ("asteptate", "masurate") + CAT), S["f"], S["p"]))
     if V: L.append("  ore examinate NUMAI de versiunea veche (doua scanari pe ora) si neverificate de cea noua: %d. Pentru ele nu se poate spune ca nu lipseste nimic" % len(V))
+    return L
+
+
+def jsonl(f):
+    try: return [json.loads(x) for x in open(f, encoding="utf-8") if x.strip()]
+    except (OSError, ValueError): return []
+
+
+def actualizari(rad, X):
+    """fiecare actualizare: arhiva recitita dupa ea si cat timp a trecut intre ultima pornire dinainte si prima de dupa"""
+    L = []
+    for m in jsonl(os.path.join(rad, "actualizari.jsonl"))[-3:]:
+        L.append("  ACTUALIZARE %s: %s -> %s; arhiva recitita: %d fisiere, %.2f GB, probleme %d" % (m["la"], m["din"], m["in"], m["fisiere"], m["octeti"] / 1e9, len(m["probleme"])))
+        for n, p, fel in (("ANM", "anm", ("pornire", "inceput", "masura")), ("PROGNOZE", "radar", ("emitere", "inceput", "masura"))):
+            a = [x["la"] for x in X[n] if x["fel"] in fel and x["la"] <= m["inainte_la"]]; b = [x["la"] for x in X[n] if x["fel"] == "inceput" and x["la"] > m["inainte_la"] and x.get("versiune") == m["in"]]
+            L.append("    %s: ultimul semn al colectarii dinainte %s; prima pornire a versiunii noi %s%s" % (p, a[-1] if a else "-", b[0] if b else "INCA NU", "; %d min intre ele" % round((la(b[0]) - la(a[-1])).total_seconds() / 60) if a and b else ""))
     return L
 
 
@@ -131,6 +185,10 @@ def dovezi(rad, t=None):
     t = t or acum(); X = {n: citeste(os.path.join(rad, d)) for n, d in DOSARE}; S = json.load(open(os.path.join(c.AICI, "surse.json"), encoding="utf-8")); L = ["DOVEZI PENTRU AUDIT, scrise la %s" % iso(t), "Dosar: " + rad]
     try: L.append("Liber pe disc: %.1f GB; rezerva obligatorie 50 GB" % (shutil.disk_usage(rad).free / 1e9))
     except OSError: pass
+    L += ["", "0. PROGRAMUL", "  instalat in %s: %s" % (c.AICI, nume_versiune(amprenta()))]
+    for n, p in (("ANM", "anm"), ("PROGNOZE", "radar")):
+        P = [m for m in X[n] if m["fel"] == "inceput" and m["program"] == p]; K = collections.Counter(m.get("versiune", "dinainte de insemnarea versiunii") for m in P); L.append("  %s, versiunile care au pornit cu adevarat: %s; ultima pornire %s cu %s" % (p, ", ".join("%s de %d ori" % x for x in K.items()), P[-1]["la"], P[-1].get("versiune", "?")) if P else "  %s: versiunea noua nu a pornit inca" % p)
+    L += sarcini() + actualizari(rad, X)
     L += ["", "1. VOLUMUL PRIMIT PE ZI (UTC), pe sursa: fisiere / GB"]
     for n, f in (("ANM", lambda m: m["model"]), ("PROGNOZE", lambda m: "prognoza 0-8 h"), ("RADAR", lambda m: "radar " + m["url"][:3])):
         Z, T = pe_zi(X[n], f)
@@ -146,8 +204,9 @@ def dovezi(rad, t=None):
         e = sum(m.get("erori", 0) for m in X[n] if m["fel"] == "pornire"); e and L.append("    erori de retea, reluate: %d" % e)
     L += ["", "3. COMPLETITUDINEA FATA DE CE TREBUIA SA EXISTE", " Modele ANM"] + modele_asteptate(X["ANM"], S, t) + [" Prognoza operationala, la fiecare :00 si :30"] + emiteri_asteptate(X["PROGNOZE"], t) + [" Radar"] + radar_asteptat(X["RADAR"], t)
     L += ["", "4. PRAGURI ANUNTATE: " + ("; ".join("%s %d %% la %s" % (n, m["prag"], m["la"]) for n in X for m in X[n] if m["fel"] == "prag") or "niciunul"), "5. A DOUA COPIE"]
-    try: C = [json.loads(x) for x in open(os.path.join(rad, "copie.jsonl"), encoding="utf-8") if x.strip()]
-    except OSError: C = []
+    C = jsonl(os.path.join(rad, "copie.jsonl")); K = [m for m in C if m["fel"] == "copie"]; R = [m for m in C if m["fel"] == "restaurare"]
+    if K and "verificate" in K[-1]: k = K[-1]; L.append("  ultima copie %s: %d din %d fisiere au SHA-256 recitit de pe discul copiei; cea mai veche recitire: %s; probleme %d; liber pe discul copiei %.1f GB; pornita: %s" % (k["la"], k["verificate"], k["fisiere"], k["cea_mai_veche"], len(k["probleme"]), k["liber"] / 1e9, "automat" if k["automat"] else "de mana"))
+    if R: r = R[-1]; L.append("  ultima restaurare %s: %s, %d fisiere, SHA-256 gresite %d, decodate %d: %s" % (r["la"], "INTREAGA" if r["intreaga"] else "ESANTION", r["fisiere"], len(r["sha_gresite"]), r["decodate"], "BUNA" if r["bun"] else "GRESITA"))
     L += ["  %s: %s" % (m["la"], m["text"]) for m in C[-6:]] or ["  NU EXISTA. T2-7 ramane deschis."]
     return "\n".join(L) + "\n"
 
@@ -159,7 +218,7 @@ def main(a=None):
         for _, d in DOSARE:
             for g in [os.path.join(a.radacina, d, "manifest.jsonl")] + ([os.path.join(a.radacina, d, "rapoarte", x) for x in sorted(os.listdir(os.path.join(a.radacina, d, "rapoarte")))[-12:]] if os.path.isdir(os.path.join(a.radacina, d, "rapoarte")) else []):
                 if os.path.isfile(g): Z.writestr(os.path.relpath(g, a.radacina).replace("\\", "/"), open(g, "rb").read())
-        g = os.path.join(a.radacina, "copie.jsonl"); os.path.isfile(g) and Z.write(g, "copie.jsonl")
+        [Z.write(os.path.join(a.radacina, g), g) for g in ("copie.jsonl", "actualizari.jsonl") if os.path.isfile(os.path.join(a.radacina, g))]
     os.replace(z + ".tmp", z); print("Trimite fisierul:", z, "(%.1f MB)" % (os.path.getsize(z) / 1e6)); return 0
 
 
