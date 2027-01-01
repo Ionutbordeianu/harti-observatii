@@ -27,3 +27,11 @@ PR 3 nu a început: aștept confirmarea proprietarului. Nimic din acest mesaj nu
 - Deja convenite: sub 20 de celule ude, POD este neconcludent, dar alarmele false se judecă; validare pe episoade lăsate afară; bootstrap pe episoade, 10 000 de repetări, sămânță fixă; corecția Holm; radar p95 ≤ 210 s, p99 ≤ 260 s; area_ratio simetric 0,50–2,00; alarmele false absolute și POFD nu au voie să crească.
 - Nehotărâte: (1) toleranța de neregresie la 0,5 și 2 mm/h; (2) cât timp uscat separă două episoade și câte episoade M sunt necesare; (3) SLA pentru lucrarea „produse”; (4) IoU minim la potrivirea celulelor.
 - Arhiva de pe laptop crește continuu; 2 898 era numărul fișierelor la o copie anterioară și includea programul și rapoartele.
+
+**Propunerile lui ChatGPT (comentariul 8279435997) și obiecțiile lui Claude. Spune la fiecare: de acord sau nu, și de ce.**
+1. Celula primară: convenit 60 km; ChatGPT propune acum 100 km, fiindcă puterea la 60 km nu este demonstrată. Claude: schimbarea cere confirmarea proprietarului.
+2. Potrivirea celulelor: ChatGPT cere IoU ≥ 0,55 și distanța centrelor ≤ min(10 km, max(2 km, media razelor)). Claude: la cercuri egale IoU 0,55 permite numai 0,46 din rază (0,8 km la 10 km²), deci anulează limita de distanță; propune arie 0,50–2,00 plus distanță, cu IoU numai diagnostic.
+3. Alarme false: ChatGPT cere ΔFA ≤ 0 și limita superioară unilaterală 95 % a ΔPOFD ≤ 0. Claude: o variantă identică ar trece numai în circa 5 % din cazuri; propune estimarea ≤ 0 și limita superioară ≤ o marjă mică fixată pe calibrare.
+4. POD/CSI: limita inferioară ≥ −1 pp; Claude: marja trebuie fixată după abaterea dintre episoade.
+5. Episoade: ChatGPT propune separare de cel puțin 12 h fără ≥ 0,5 mm/h, cu acoperire ≥ 95 %, și M ≥ 30.
+6. SLA „produse”: ChatGPT propune anulări ≤ 1 %, p95 ≤ 300 s, 0 depășiri de termen nediagnosticate, memorie ≤ 60 %.
