@@ -5,7 +5,7 @@
 import argparse, collections, ctypes, datetime as dt, hashlib, json, mmap, os, random, re, shutil, sys, time, unicodedata, uuid
 import colector_anm as c, colector_radar as r, masuri
 from colector_anm import Nevalid, Oprire, acum, iso
-BL = 1 << 22; RECITIRE = 20e9; INTREG = 10e9
+BL = 1 << 22; RECITIRE = 20e9
 
 
 def disc_fizic(cale):
@@ -28,7 +28,7 @@ def sha(f):
     return h.hexdigest()
 
 
-FARA_CACHE = collections.Counter()
+FARA_CACHE = collections.Counter(); NEEX = []
 
 
 def sha_disc(f):
@@ -72,6 +72,7 @@ def citeste_manifest(b):
     M = []; rau = []; F = {}; C = {}
     for i, x in enumerate(b.split(b"\n"), 1):
         if x.strip():
+            if c.linie_taiata(x) and not x.strip(b"\0 \r\t").endswith(b"}"): continue      # intrerupta de o pana de curent; fisierul ei, daca exista, apare la "neexplicate"
             try: M.append(json.loads(x)); M[-1]["fel"]
             except (ValueError, KeyError, TypeError): rau.append("linia %d din manifest nu se citeste" % i)
     M = [m for m in M if isinstance(m, dict) and "fel" in m]; df = {m.get("cale") for m in M if m["fel"] == "defect"}
@@ -87,11 +88,41 @@ def citeste_manifest(b):
     return F, rau
 
 
-def octeti(f):
-    b = open(f, "rb").read(); return b[:b.rfind(b"\n") + 1]
+def octeti(f): return octeti_si_rest(f)[0]
+
+
+def octeti_si_rest(f, somn=time.sleep):
+    """(octetii pana la ultima linie intreaga, a ramas o linie neterminata?). Colectorul poate scrie chiar acum: o linie neterminata se reciteste de trei ori"""
+    for k in range(4):
+        b = open(f, "rb").read(); n = b.rfind(b"\n") + 1
+        if n == len(b): return b, False
+        if k < 3: somn(1)
+    return b[:n], True
 
 
 def manifest(d): b = octeti(os.path.join(d, "manifest.jsonl")); return b, citeste_manifest(b)[0]
+
+
+def legatura(p):
+    """adevarat daca p este o legatura (symlink, junction sau alt punct de reparse): ar putea trimite in alta parte"""
+    s = os.lstat(p); return os.path.islink(p) or bool(getattr(s, "st_file_attributes", 0) & 0x400)
+
+
+SERVICIU = re.compile(r"(manifest\.jsonl|COLECTOR_ANM\.json|colector\.lacat|verificare\.json(\.tmp)?)|(temp|rapoarte)/.*")
+ALE_COPIEI = re.compile(r".*\.(stricat|vechi|alt_istoric)_\d+")
+
+
+def inventar(q):
+    """(fisierele de pe disc, legaturile). Nu se uita in manifest"""
+    F, L = set(), []
+    for r_, D, N in os.walk(q):
+        for x in list(D):
+            if legatura(os.path.join(r_, x)): D.remove(x); L.append(os.path.relpath(os.path.join(r_, x), q).replace("\\", "/"))
+        for n in N:
+            p = os.path.join(r_, n); k = os.path.relpath(p, q).replace("\\", "/")
+            try: (L.append if legatura(p) else F.add)(k)
+            except FileNotFoundError: pass
+    return F, L
 
 
 # dosarele vechi ale proprietarului, fara manifest: amprentele se calculeaza la sursa, la fiecare copie
@@ -165,8 +196,11 @@ def copiaza(rad, dest, P=print, recitire=RECITIRE):
     t = iso(acum()); st = collections.Counter(); rau = []; f = os.path.join(dest, "verificari_copie.json"); A = {}
     try: V = json.load(open(f))
     except (OSError, ValueError): V = {}
+    I = {d: inventar(os.path.join(rad, d)) for _, d in masuri.DOSARE if os.path.isdir(os.path.join(rad, d))}      # inaintea manifestelor: un fisier se scrie intai pe disc, apoi in manifest
     for n, d in masuri.DOSARE:
-        if os.path.isfile(os.path.join(rad, d, "manifest.jsonl")): b = octeti(os.path.join(rad, d, "manifest.jsonl")); F, r = citeste_manifest(b); A[d] = b, F; rau += [d + ": " + x for x in r]
+        m = os.path.join(rad, d, "manifest.jsonl")
+        if not os.path.isfile(m): rau.append(d + ": lipseste manifestul, obligatoriu"); continue
+        b, rest = octeti_si_rest(m); F, r = citeste_manifest(b); A[d] = b, F; rau += [d + ": " + x for x in r] + ([d + ": manifestul se termina cu o linie taiata"] if rest else [])
     if not A: raise Oprire(2, "Nu gasesc arhiva in " + rad)
     for x in ALTELE:
         d = "Altele/" + x
@@ -200,20 +234,35 @@ def copiaza(rad, dest, P=print, recitire=RECITIRE):
         muta(g + ".part", g); st["manifeste"] += 1
         with open(f + ".part", "w") as z: json.dump(V, z)
         muta(f + ".part", f)
-    for d in A: st["fisiere in afara manifestului, necopiate"] += 0 if d.startswith("Altele/") else sum(os.path.relpath(os.path.join(r_, n), sursa(rad, d)).replace("\\", "/") not in A[d][1] for r_, _, N in os.walk(sursa(rad, d)) for n in N)
+    for d, (F, L) in I.items():
+        rau += ["%s/%s este o legatura spre alt loc; nu se urmeaza" % (d, k) for k in L]
+        if d not in A: continue
+        cale = lambda: {json.loads(x).get("cale") for x in octeti(os.path.join(rad, d, "manifest.jsonl")).split(b"\n") if x.strip() and not (c.linie_taiata(x) and not x.strip().endswith(b"}"))}
+        x = {k for k in F - cale() if not SERVICIU.fullmatch(k)}
+        if x: time.sleep(0 if os.environ.get("COLECTOR_PROBA") else 3); x -= cale()
+        st["neexplicate, necopiate"] += len(x); NEEX.extend(d + "/" + k for k in sorted(x))
+        y = {k for k in inventar(os.path.join(dest, d))[0] - set(A[d][1]) if k != "manifest.jsonl" and not ALE_COPIEI.fullmatch(k)}; st["in copie, dar nu in manifest"] += len(y)
+    for d in A: st["fisiere de serviciu si alte fisiere fara manifest, necopiate"] += 0 if d.startswith("Altele/") else sum(os.path.relpath(os.path.join(r_, n), sursa(rad, d)).replace("\\", "/") not in A[d][1] for r_, _, N in os.walk(sursa(rad, d)) for n in N)
     return st, rau, A, V
 
 
-def restaureaza(dest, unde, tot=True, sam=27):
-    """citeste NUMAI copia. (numarul de fisiere, octeti, greseli SHA, decodate, greseli la decodare)"""
+def restaureaza(dest, unde, tot=True, sam=27, orig=None, erori_orig=None):
+    """citeste NUMAI copia; daca se da orig, reciteste separat si originalul, pentru comparatia in trei. (numarul de fisiere, octeti, greseli SHA, decodate, greseli la decodare)"""
     er, dr, n, oc, dec = [], [], 0, 0, 0; R = random.Random(sam)
     for nume, d in masuri.DOSARE + tuple(("ALTELE", "Altele/" + x) for x in ALTELE):
-        if not os.path.isfile(os.path.join(dest, d, fis_man(d))): continue
+        if not os.path.isfile(os.path.join(dest, d, fis_man(d))):
+            if nume != "ALTELE": er.append(d + ": manifestul lipseste din copie")
+            continue
         b = octeti(os.path.join(dest, d, fis_man(d))); F, r_ = citeste_manifest(b); er += [d + ": " + x for x in r_]; K = sorted(F) if tot else sorted(R.sample(sorted(F), min(200, len(F)))); os.makedirs(os.path.join(unde, d)); open(os.path.join(unde, d, fis_man(d)), "wb").write(b); E = set(R.sample(K, min(40, len(K))))
         for k in K:
             h, o, m = F[k]; q = os.path.join(unde, d, k); s = os.path.join(dest, d, k); n += 1; oc += o
             try: bun = os.path.isfile(s) and pune(s, q, h)
             except OSError: bun = False
+            if orig and tot:
+                z = os.path.join(sursa(orig, d), k)
+                try: ok = sha_disc(z) == h
+                except OSError: ok = False
+                if not ok: erori_orig.append(d + "/" + k)
             if not bun: er.append(d + "/" + k); continue
             if k in E and nume != "ALTELE":
                 try:
@@ -241,6 +290,8 @@ def main(a=None):
                 return 3
         x = a.litera.strip().strip('"'); x = x + ":\\" if re.fullmatch(r"[A-Za-z]", x) else x + "\\" if re.fullmatch(r"[A-Za-z]:", x) else x
         if x[:2].upper() == "E:" and not proba: raise Oprire(2, "Partitia E: nu se foloseste.")
+        NEEX.clear(); FARA_CACHE.clear()
+        if os.path.isdir(a.radacina) and legatura(a.radacina): raise Oprire(2, "Dosarul arhivei este o legatura spre alt loc. Nu s-a copiat nimic.")
         if not os.path.isdir(x): raise Oprire(2, "Nu gasesc discul %s. Conecteaza-l si incearca din nou." % x)
         s, d = disc_fizic(a.radacina), disc_fizic(x)
         if not proba and (s is None or d is None): raise Oprire(2, "Nu pot dovedi ca %s este alt disc fizic. Nu s-a copiat nimic." % x)
@@ -254,16 +305,22 @@ def main(a=None):
                 for g in (jur, os.path.join(dest, "copie.jsonl")):
                     with open(g, "a", encoding="utf-8") as f: f.write(y); f.flush(); os.fsync(f.fileno())
                 print(text)
-            st, rau, A, V = copiaza(a.radacina, dest, recitire=5e9 if a.automat else RECITIRE); W = [V[k] for k in (d + "/" + k for d, (_, F) in A.items() for k in F) if k in V]; lb = shutil.disk_usage(x).free; N = sum(len(F) for _, F in A.values()); O = sum(o for _, F in A.values() for _, o, _ in F.values())
+            st, rau, A, V = copiaza(a.radacina, dest, recitire=RECITIRE); W = [V[k] for k in (d + "/" + k for d, (_, F) in A.items() for k in F) if k in V]; lb = shutil.disk_usage(x).free; N = sum(len(F) for _, F in A.values()); O = sum(o for _, F in A.values() for _, o, _ in F.values())
             scrie("COPIE pe %s, discul fizic %s (arhiva: discul %s): %d fisiere, %.2f GB in manifest; %s; probleme %d" % (x, d and d[1], s and s[1], N, O / 1e9, ", ".join("%s %s" % (k, v if k != "octeti" else "%.2f GB" % (v / 1e9)) for k, v in st.items() if k != "octeti") or "nimic nou", len(rau)), fel="copie", fisiere=N, octeti=O, verificate=len(W), citire=dict(FARA_CACHE), manifeste={d: hashlib.sha256(b).hexdigest() for d, (b, _) in A.items()}, cea_mai_veche=min(W, default=None), liber=lb, automat=a.automat, stare=dict(st), probleme=rau[:50]); [print("  PROBLEMA:", y) for y in rau[:20]]
+            azi = st["copii recitite, bune"] + st["copiate si recitite"]; motive = [x for x, da in (("%d probleme" % len(rau), rau), ("%d fisiere nerecitite acum" % (N - azi), azi != N), ("%d fisiere pe disc fara inregistrare in manifest" % len(NEEX), NEEX), ("%d fisiere in plus in copie" % st["in copie, dar nu in manifest"], st["in copie, dar nu in manifest"]), ("%d citiri prin memoria sistemului, nu direct de pe disc" % FARA_CACHE["prin memoria sistemului"], FARA_CACHE["prin memoria sistemului"])) if da]
+            rez = "PASS_VERIFY_FULL" if not motive else "VERIFICARE PARTIALA" if not rau else "ESEC"; scrie("VERIFICAREA COPIEI: %s, %d din %d%s" % (rez, azi, N, "" if not motive else ": " + "; ".join(motive)), fel="verificare", rezultat=rez, fisiere=N, verificate_acum=azi, motive=motive, neexplicate=NEEX[:50]); [print("  FARA INREGISTRARE:", y) for y in NEEX[:10]]
             al = (["Copia arhivei are %d probleme. Porneste VEZI_RAPORT.cmd si trimite raportul." % len(rau)] if rau else []) + (["Pe discul copiei mai sunt %.1f GB. Pregateste un disc mai mare." % (lb / 1e9)] if lb < 8e9 else []); avertizeaza(a.radacina, al)
-            try: are = any(json.loads(y).get("fel") == "restaurare" and json.loads(y).get("bun") for y in open(jur, encoding="utf-8"))
+            try: are = any(json.loads(y).get("rezultat") == "PASS_RESTORE_FULL" for y in open(jur, encoding="utf-8"))
             except (OSError, ValueError): are = False
-            if a.fara_restaurare or are and not a.restaurare: return 5 if rau else 0
-            tot = O <= INTREG; liber = shutil.disk_usage(a.radacina).free
-            if not proba and liber - min(O, INTREG) < 50e9: raise Oprire(4, "Pentru proba de restaurare nu raman 50 GB liberi pe disc. Copia este facuta.")
-            u = os.path.join(os.path.dirname(os.path.abspath(a.radacina)), "Restaurare_proba_" + re.sub(r"\D", "", iso(acum()))); os.makedirs(u); print("Restaurez din copie in", u); n, oc, er, dec, dr = restaureaza(dest, u, tot); bun = not er and not dr and n > 0
-            scrie("RESTAURARE %s din copie in %s: %d fisiere, %.2f GB; SHA-256 bune %d, gresite %d; decodate %d, gresite %d. REZULTAT: %s" % ("INTREAGA" if tot else "de proba, esantion", u, n, oc / 1e9, n - len(er), len(er), dec + len(dr), len(dr), "BUN" if bun else "GRESIT"), fel="restaurare", bun=bun, intreaga=tot, fisiere=n, octeti=oc, sha_gresite=er[:50], decodate=dec, decodare_gresita=dr[:50]); return 0 if bun and not rau else 5
+            k0 = 5 if rau else 6 if motive else 0            # 6: copia este buna, dar dovada nu este completa
+            if a.fara_restaurare or are and not a.restaurare: return k0
+            liber = shutil.disk_usage(a.radacina).free; tot = bool(proba) or liber - O >= 50e9
+            if not tot and liber - 1e9 < 50e9: raise Oprire(4, "Pentru proba de restaurare nu raman 50 GB liberi pe disc. Copia este facuta.")
+            u = os.path.join(os.path.dirname(os.path.abspath(a.radacina)), "Restaurare_proba_" + re.sub(r"\D", "", iso(acum())))
+            while os.path.exists(u): u += "b"
+            os.makedirs(u); print("Restaurez din copie in", u); eo = []; n, oc, er, dec, dr = restaureaza(dest, u, tot, orig=a.radacina, erori_orig=eo); bun = not er and not dr and n > 0
+            rez = "ESEC" if not bun or eo else "PASS_RESTORE_FULL" if tot and n == N and not motive and not FARA_CACHE["prin memoria sistemului"] else "RESTAURARE INTREAGA, DOVADA INCOMPLETA" if tot and n == N else "PASS_RESTORE_SAMPLE"
+            scrie("RESTAURARE %s din copie in %s: %d din %d fisiere, %.2f GB; SHA-256 bune %d, gresite %d; originale recitite cu probleme %d; decodate %d, gresite %d. REZULTAT: %s" % ("INTREAGA" if tot else "de proba, ESANTION (nu este loc pentru toata)", u, n, N, oc / 1e9, n - len(er), len(er), len(eo), dec + len(dr), len(dr), rez), fel="restaurare", rezultat=rez, bun=bun and not eo, intreaga=tot, fisiere=n, din=N, octeti=oc, sha_gresite=er[:50], originale_gresite=eo[:50], decodate=dec, decodare_gresita=dr[:50]); return 5 if rez == "ESEC" or rau else 0 if rez == "PASS_RESTORE_FULL" else 6
     except Oprire as e:
         print(e)
         if a.automat and os.path.isdir(a.radacina): avertizeaza(a.radacina, ["Copia zilnica nu s-a facut. " + str(e)])

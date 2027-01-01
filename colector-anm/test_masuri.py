@@ -45,10 +45,13 @@ class T(unittest.TestCase):
         for r in L: 
             if " BAR " in r or "TOTAL" in r: q = [int(k) for k in r.split("|")[1:9]]; s.assertEqual(q[0], sum(q[2:])); s.assertEqual(q[1], sum(q[2:5]))
     def copie(s, *a):
+        for _, d in u.DOSARE:
+            x = s.ar(d)
+            if not os.path.isfile(x.man): x.noteaza(fel="proba")
         with redirect_stdout(io.StringIO()) as f: k = copie.main([s.x, "--radacina", s.r, *a])
         return k, f.getvalue()
     def test_copie_si_restaurare(s):
-        s.arhiva(); k, t = s.copie(); s.assertEqual(k, 0, t); s.assertIn("REZULTAT: BUN", t); s.assertIn("SHA-256 bune 6, gresite 0", t); d = [x for x in os.listdir(s.t) if x.startswith("Restaurare_proba_")]; s.assertEqual(len(d), 1); s.assertEqual(open(os.path.join(s.t, d[0], "ANM_OpenData_2027/alaro4/2026123100/f3"), "rb").read(), b"\3" * 1000)
+        s.arhiva(); k, t = s.copie(); s.assertEqual(k, 0, t); s.assertIn("REZULTAT: PASS_RESTORE_FULL", t); s.assertIn("SHA-256 bune 6, gresite 0", t); d = [x for x in os.listdir(s.t) if x.startswith("Restaurare_proba_")]; s.assertEqual(len(d), 1); s.assertEqual(open(os.path.join(s.t, d[0], "ANM_OpenData_2027/alaro4/2026123100/f3"), "rb").read(), b"\3" * 1000)
         a = s.ar(); s.fis(a, "alaro4/2027010100/g", b"nou", url="g", model="alaro4", rulare=None); k, t = s.copie(); s.assertEqual(k, 0); s.assertIn("copiate si recitite 1", t); s.assertNotIn("RESTAURARE", t); s.assertIn("RESTAURARE", u.dovezi(s.r))
     def test_copia_stricata_se_vede_si_se_reface(s):
         s.arhiva(); s.copie(); q = os.path.join(s.x, "Meteo_Arhiva_COPIE/ANM_OpenData_2027/alaro4/2026123100/f2"); open(q, "wb").write(b"x" * 1000); k, t = s.copie(); s.assertIn("copii stricate, pastrate sub alt nume 1", t); s.assertEqual(open(q, "rb").read(), b"\2" * 1000); s.assertTrue(any(".stricat_" in x for x in os.listdir(os.path.dirname(q))))
@@ -73,7 +76,7 @@ class T(unittest.TestCase):
         s.assertEqual(copie.citeste_manifest(s.linie("a") * 2)[1], [], "aceeasi inregistrare de doua ori nu este conflict")
     def test_marimi_nume_si_un_bit(s):
         a = s.ar(); z = bytes(9_000_001); s.fis(a, "d \u0219\u021b/gol", b"", url="1", model="x"); s.fis(a, "d \u0219\u021b/mare fisier", z, url="2", model="x"); k, t = s.copie(); s.assertEqual(k, 0, t); s.assertIn("SHA-256 bune 2", t); q = os.path.join(s.x, "Meteo_Arhiva_COPIE/ANM_OpenData_2027/d \u0219\u021b/mare fisier"); y = bytearray(z); y[8_999_999] ^= 1; open(q, "wb").write(y); s.assertIn("pastrate sub alt nume 1", s.copie()[1])
-        m = u.jsonl(os.path.join(s.r, "copie.jsonl"))[-1]; s.assertEqual((m["fisiere"], m["verificate"]), (2, 2)); s.assertEqual(len(m["manifeste"]["ANM_OpenData_2027"]), 64); s.assertIn("2 din 2 fisiere au SHA-256", u.dovezi(s.r)); s.assertEqual([x for r, _, N in os.walk(s.x) for x in N if x.endswith(".part")], [])
+        m = s.rez("copie"); s.assertEqual((m["fisiere"], m["verificate"]), (2, 2)); s.assertEqual(len(m["manifeste"]["ANM_OpenData_2027"]), 64); s.assertIn("2 din 2 fisiere au SHA-256", u.dovezi(s.r)); s.assertEqual([x for r, _, N in os.walk(s.x) for x in N if x.endswith(".part")], [])
     def test_eroare_la_un_fisier_nu_opreste_restul(s):
         s.arhiva(); v = copie.pune
         def f(a, b, h):
@@ -110,6 +113,38 @@ class T(unittest.TestCase):
             return m(a, b)
         with mock.patch.object(z, "muta", pica): s.assertRaises(OSError, z.schimba, d, os.path.join(d, "v2"))
         s.assertEqual(open(os.path.join(d, "masuri.py")).read(), "vechi", "la eroare revine programul vechi")
+
+    def rez(s, fel): return [m for m in u.jsonl(os.path.join(s.r, "copie.jsonl")) if m["fel"] == fel][-1]
+    def test_pass_full(s):
+        s.arhiva(); k, t = s.copie(); s.assertEqual(k, 0, t); s.assertEqual((s.rez("verificare")["rezultat"], s.rez("restaurare")["rezultat"]), ("PASS_VERIFY_FULL", "PASS_RESTORE_FULL")); s.assertEqual(s.rez("restaurare")["fisiere"], s.rez("copie")["fisiere"]); s.assertIn("T2-7: PASS_VERIFY_FULL; restaurare: PASS_RESTORE_FULL", u.dovezi(s.r))
+    def test_manifest_lipsa_sau_taiat(s):
+        a, _ = s.arhiva(); k, t = s.copie0(s.x, "--fara-restaurare"); s.assertEqual(k, 5); s.assertIn("Radar_Polarimetric_2027: lipseste manifestul", t)
+        with mock.patch.object(copie.time, "sleep"):
+            open(a.man, "ab").write(b'{"la":"2027-01-01T00:00:00Z","fel":"arh'); k, t = s.copie0(s.x, "--fara-restaurare"); s.assertIn("se termina cu o linie taiata", t)
+        n = []; s.assertEqual(copie.octeti_si_rest(a.man, lambda x: (n.append(x), open(a.man, "ab").write(b'ivat"}\n')) if not n else None)[1], False, "un append in curs nu este o eroare")
+    def test_neexplicat(s):
+        a, _ = s.arhiva(); open(a.p("alaro4", "strain"), "wb").write(b"x"); open(a.p("rapoarte.txt"), "w").write("x"); k, t = s.copie(); s.assertEqual(k, 6); s.assertIn("FARA INREGISTRARE: ANM_OpenData_2027/alaro4/strain", t); s.assertEqual(s.rez("verificare")["rezultat"], "VERIFICARE PARTIALA"); s.assertNotEqual(s.rez("restaurare")["rezultat"], "PASS_RESTORE_FULL"); s.assertEqual(len(s.rez("verificare")["neexplicate"]), 2)
+    def test_partial_si_cache(s):
+        s.arhiva(); s.copie()
+        with mock.patch.object(copie, "RECITIRE", 2000): k, t = s.copie(); s.assertEqual(k, 6); s.assertIn("nerecitite acum", t)
+        def prin_cache(f): copie.FARA_CACHE["prin memoria sistemului"] += 1; return copie.sha(f)
+        with mock.patch.object(copie, "sha_disc", prin_cache): k, t = s.copie("--restaurare"); s.assertEqual(k, 6); s.assertIn("prin memoria sistemului", t); s.assertEqual(s.rez("restaurare")["rezultat"], "RESTAURARE INTREAGA, DOVADA INCOMPLETA")
+    def test_esantion_numai_fara_loc_si_niciodata_full(s):
+        a, _ = s.arhiva(); s.fis(a, "mare", b"1" * 1000, url="m", model="x"); s.copie("--fara-restaurare"); v = copie.citeste_manifest
+        def mare(b): F, q = v(b); return {k: (h, o if k != "mare" else 12 * 10**9, m) for k, (h, o, m) in F.items()}, q      # o arhiva de peste 10 GB, fara sa o scriem
+        for liber, asteptat in ((55e9, "PASS_RESTORE_SAMPLE"), (2e11, "RESTAURARE INTREAGA, DOVADA INCOMPLETA")):
+            with mock.patch.object(copie, "disc_fizic", lambda x: (7, 0) if x == s.r else (7, 1)), mock.patch.object(shutil, "disk_usage", lambda x: shutil._ntuple_diskusage(3e11, 1, liber)), mock.patch.dict(os.environ), mock.patch.object(copie, "citeste_manifest", mare), mock.patch.object(copie.os.path, "getsize", lambda p, g=os.path.getsize: 12 * 10**9 if p.endswith("mare") else g(p)), mock.patch.object(copie, "sha_disc", copie.sha), mock.patch.object(copie, "RECITIRE", 1e12):
+                del os.environ["COLECTOR_PROBA"]; k, t = s.copie0(s.x, "--restaurare"); m = s.rez("restaurare"); s.assertEqual(m["rezultat"] if liber < 1e11 else m["intreaga"], asteptat if liber < 1e11 else True, t); s.assertEqual(k, 6 if liber < 1e11 else 0, t)
+    def test_original_stricat_dupa_copiere(s):
+        a, _ = s.arhiva(); s.copie("--fara-restaurare"); open(a.p("alaro4/2026123100/f0"), "wb").write(b"z" * 1000); k, t = s.copie("--restaurare"); s.assertEqual(k, 5); s.assertEqual(s.rez("restaurare")["originale_gresite"], ["ANM_OpenData_2027/alaro4/2026123100/f0"]); s.assertIn("gresite 0; originale recitite cu probleme 1", t)
+    @unittest.skipIf(os.name == "nt", "legatura se probeaza separat pe Windows, cu mklink /J")
+    def test_legaturi(s):
+        a, _ = s.arhiva(); d = os.path.join(s.t, "altundeva"); os.makedirs(d); os.symlink(d, a.p("alaro4", "lg")); k, t = s.copie(); s.assertEqual(k, 5); s.assertIn("alaro4/lg este o legatura", t); z = os.path.join(s.t, "rad2"); os.symlink(s.r, z); k, t = [(copie.main([s.x, "--radacina", z])), ""]; s.assertEqual(k, 2)
+    def test_pana_de_curent(s):
+        for rest in (b'{"la":"2027-01-01T0', b"\0" * 300, b'{"la":"2027","fel":"x","cale":"a'):
+            a = s.ar("p%d" % len(rest)); a.noteaza(fel="x"); open(a.man, "ab").write(rest)
+            for k in range(3): a = s.ar("p%d" % len(rest)); a.noteaza(fel="dupa"); s.assertEqual((len(a.M), a.taiate), (k + 2, 1), rest)
+        open(a.man, "ab").write(b'{"la":"2027"}}\n'); s.assertRaises(c.Oprire, s.ar, "p%d" % len(rest))
 
 
 if __name__ == "__main__": unittest.main()
