@@ -1,0 +1,108 @@
+{
+ "versiune": "3-propunere",
+ "aprobat": "regulile din PR 47, comentariul 8279840335; proprietarul, 01.01.2027",
+ "celule": {
+  "primara": [
+   "galati_60",
+   120,
+   5.0
+  ],
+  "confirmare": [
+   [
+    "galati_60",
+    180,
+    5.0
+   ],
+   [
+    "galati_100",
+    120,
+    5.0
+   ],
+   [
+    "galati_100",
+    180,
+    5.0
+   ]
+  ],
+  "neregresie_praguri": [
+   0.5,
+   2.0
+  ],
+  "experimental": [
+   10.0
+  ]
+ },
+ "castig_pod_pp": 10.0,
+ "acoperire": {
+  "toti": 0.95,
+  "ploaie": 0.95,
+  "halou": 0.95,
+  "halou_km": 20.0,
+  "pixeli_umezi_pe_episod": 20
+ },
+ "episoade": {
+  "prag": 0.5,
+  "ore_uscate": 12.0,
+  "acoperire": 0.95,
+  "minim": 30
+ },
+ "statistica": {
+  "repetari": 10000,
+  "samanta": 2027,
+  "alfa": 0.05,
+  "putere": 0.8,
+  "efect_putere_pp": 10.0,
+  "simulari_putere": 400
+ },
+ "alarme": {
+  "marja_pp": 0.25,
+  "marja_parte_din_referinta": 0.05,
+  "pofd_referinta_calibrare": null
+ },
+ "pod_csi_pierdere_pp": 1.0,
+ "abatere_episod_calibrare_pp": null,
+ "obiecte": {
+  "arie_min": 0.5,
+  "iou_min": 0.2,
+  "distanta_km": [
+   2.0,
+   10.0
+  ],
+  "arie_minima_km2": 4.0
+ },
+ "fss_km": [
+  5,
+  10,
+  20,
+  40,
+  80
+ ],
+ "sla_produse": {
+  "anulari": 0.01,
+  "depasiri_nediagnosticate": 0,
+  "p95_s": null,
+  "memorie": null
+ },
+ "stare": "propunere",
+ "unitati": {
+  "prag": "mm/h, rata la timpul valid, nu cumul pe o oră"
+ },
+ "adevar": {
+  "sursa": null,
+  "calibrare_sha256": null,
+  "calibrare_perioada": null
+ },
+ "efect_alternativ": {
+  "castig_pod_pp": null,
+  "neregresie_pp": 0.0,
+  "reducere_fa": null
+ },
+ "lot": {
+  "pas_emitere_min": null,
+  "episoade_planificate": null
+ },
+ "calibrare_referinta": {
+  "sha256": null,
+  "perioada": null
+ }
+}
