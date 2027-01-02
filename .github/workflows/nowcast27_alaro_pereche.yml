@@ -1,0 +1,22 @@
+name: NOWCAST 2027, perechea ALARO-4 original și publicat (doar citește)
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_alaro_pereche.yml]
+permissions: {contents: read}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
+jobs:
+  pereche:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy eccodes eccodeslib
+      - run: git clone -q --depth 1 -b gh-pages https://github.com/Ionutbordeianu/harti-meteo gh && python -u nowcast27/pereche_alaro.py gh pereche
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: nowcast27_alaro_pereche, path: pereche, retention-days: 90, compression-level: 0}
+# octetii nativi

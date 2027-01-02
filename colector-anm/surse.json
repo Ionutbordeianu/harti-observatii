@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "radacina": "https://opendata.geo.meteoromania.ro/nwp/",
+  "nota": "Gasite pe server la 29.12.2026. La toate in afara de ALARO-4, numele fisierului nu contine data rularii: fisierul este inlocuit la rularea urmatoare, deci rularea se citeste din continut. ordine: 1 = primul. pana_la: ultimul termen adus, in ore (cele mai mari se numara, nu se aduc).",
+  "modele": {
+    "alaro4":      {"fisier": "alaro4_grib_(?P<rulare>\\d{10})_(?P<ore>\\d{2,3})", "ordine": 1, "pana_la": 48, "zile_inapoi": 3},
+    "icon2.8km":   {"fisier": "(?P<ciclu>\\d{2})/icon_(?P<zi>\\d{2})(?P<ora>\\d{2})_\\d{2}", "ordine": 2, "pana_la": 30},
+    "cosmo2.8km":  {"fisier": "(?P<ciclu>\\d{2})/cosmo_2\\.8km_(?P<zi>\\d{2})(?P<ora>\\d{2})_\\d{2}", "ordine": 2, "pana_la": 30},
+    "wrf3km":      {"fisier": "wrf_3km_(?P<zi>\\d{2})_(?P<ora>\\d{2})\\.nc", "ordine": 3, "pana_la": 36},
+    "wrf1km":      {"fisier": "wrf_1km_(?P<zi>\\d{2})_(?P<ora>\\d{2})\\.nc", "ordine": 3, "pana_la": 36},
+    "cosmo7km":    {"fisier": "(?P<ciclu>\\d{2})/cosmo_7km_(?P<zi>\\d{2})(?P<ora>\\d{2})_\\d{2}", "ordine": 4, "pana_la": 30},
+    "wrf7km":      {"fisier": "wrf_7km_(?P<zi>\\d{2})_(?P<ora>\\d{2})\\.nc", "ordine": 5, "pana_la": 36}
+  },
+  "necunoscute": {"mb_pe_zi_si_model": 400, "gb_in_total": 8}
+}

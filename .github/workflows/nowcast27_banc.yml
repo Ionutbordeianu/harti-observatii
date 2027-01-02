@@ -1,0 +1,63 @@
+name: 'NOWCAST 2027, bancul 0–3 h, runda 4, qvalid și patru domenii (calibrare, doar citește)'
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_banc.yml]
+permissions: {contents: read, actions: read}
+env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '2'}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
+jobs:
+  banc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy: {fail-fast: false, max-parallel: 2, matrix: {z: ['2026-07-22', '2026-07-01', '2026-07-03', '2026-07-12', '2026-08-25', '2026-07-09', '2026-07-19', '2026-07-27', '2026-08-04', '2026-08-06', '2026-08-20', '2026-08-22', '2026-08-27']}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs pysteps==1.19.1 scikit-image
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_${{ matrix.z }} -D d; sha256sum d/r_B_*.npz
+          cp _proba/nowcast27/{candidat,banc_0_3,evaluator,regim,initiere}.py T/; mkdir ies; I=$PWD/ies; D=$PWD/d; cd T && BANC_FARA=linda,steps_med OMP_NUM_THREADS=2 python -u -W ignore banc_0_3.py ruleaza $D/r_B_${{ matrix.z }}.npz $I
+        env: {GH_TOKEN: "${{ github.token }}"}
+      - uses: actions/upload-artifact@v4
+        with: {name: "banc_${{ matrix.z }}", path: ies, retention-days: 90}
+  aduna:
+    timeout-minutes: 45
+    needs: banc
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {pattern: banc_*, path: d}
+      - run: pip install -q numpy scipy && cd nowcast27 && BANC_FARA=linda,steps_med OMP_NUM_THREADS=2 python -u banc_0_3.py aduna ../d

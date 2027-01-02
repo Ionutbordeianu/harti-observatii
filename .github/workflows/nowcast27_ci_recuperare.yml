@@ -1,0 +1,16 @@
+name: 'NOWCAST 2027, CI-Guard Next, recuperarea datelor EUMETSAT din vara 2026 (doar citește)'
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_ci_recuperare.yml]
+permissions: {contents: read}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
+jobs:
+  recuperare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: pip install -q numpy h5py && python -u -W ignore nowcast27/ci_recuperare.py
+        env: {EUMETSAT_KEY: "${{ secrets.EUMETSAT_KEY }}", EUMETSAT_SECRET: "${{ secrets.EUMETSAT_SECRET }}"}

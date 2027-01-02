@@ -1,0 +1,19 @@
+name: NOWCAST 2027, volumele de la 23.55 (doar citește)
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_triaj.yml]
+permissions: {contents: read}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
+jobs:
+  triaj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy h5py && python -u nowcast27/triaj_cost.py
+      - uses: actions/upload-artifact@v4
+        with: {name: nowcast27_triaj, path: triaj.json, retention-days: 90}

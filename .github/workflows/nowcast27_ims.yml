@@ -1,0 +1,15 @@
+name: 'IMS, pagina publică a produselor de model, proba 3 (doar citește)'
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_ims.yml]
+permissions: {contents: read, actions: read}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
+jobs:
+  proba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python3 -u nowcast27/ims_proba.py

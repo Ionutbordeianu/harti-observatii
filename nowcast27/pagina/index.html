@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nowcasting comparat</title>
+<meta name="claude:search" content="Comparație experimentală, pe hartă, între prognoza de precipitații la 0–3 ore a portalului și un candidat nou, pe aceleași emiteri. Se aleg situația, termenul și pragul; hărțile arată intensitatea sau pixelii loviți, ratați și alarmele false. Conține și caracteristicile meteorologice, inițierea convectivă și portalul real la 0–8 ore.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=Source+Sans+3:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12151a);--ink:light-dark(#14181f,#eef1f4);--mut:light-dark(#56606d,#a7b0bb);--sea:light-dark(#14304d,#0b1f35);--pan:light-dark(#eef2f0,#1b2129);--lin:light-dark(#cfd6d3,#333c47);--hit:#1f9a7a;--mis:#3f63d6;--fal:#ea5a1b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;line-height:1.1;margin:0;text-wrap:balance}h1{font-size:clamp(30px,5vw,46px)}h2{font-size:clamp(24px,3.4vw,34px)}h3{font-size:18px}
+p{margin:.6em 0;max-width:70ch}.band{padding:clamp(24px,4vw,52px) max(4vw,16px)}.in{max-width:1240px;margin:auto}
+.scroll{overflow-x:auto}.mut{color:var(--mut)}button{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{background:var(--sea);color:#fff;padding-bottom:0}.top p{color:#d5e0ea}.nota{display:inline-block;background:#ffd23f;color:#1c1600;font-weight:600;padding:3px 10px;border-radius:3px;margin-bottom:14px}
+.ctl{display:flex;flex-wrap:wrap;gap:12px 26px;padding:18px 0}.ctl fieldset{border:0;padding:0;margin:0}.ctl legend{font-size:14px;color:#b9c9d8;padding:0 0 4px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}.seg button{min-height:44px;padding:0 14px;border:1px solid #5b7894;background:transparent;border-radius:4px;cursor:pointer}.seg button[aria-pressed=true]{background:#fff;color:#14304d;font-weight:600;border-color:#fff}
+.seg button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+.maps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.maps figure{margin:0}.maps canvas{width:100%;display:block;background:#0a1724;border-radius:4px 4px 0 0}.maps figcaption{background:#0e2438;padding:10px 12px 12px;border-radius:0 0 4px 4px;font-size:15px;color:#d5e0ea}.maps b{color:#fff;font-size:17px}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;padding:14px 0 22px;font-size:14px;color:#d5e0ea}.key i{display:inline-block;width:16px;height:12px;margin-right:5px;vertical-align:-1px}
+@media(max-width:1000px){.maps{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.maps figcaption{font-size:13.5px;padding:8px}}#nas{font-size:15px;color:#d5e0ea;padding-bottom:18px;margin:0}
+</style>
+<header class="band top"><div class="in"><span class="nota">Experiment. Candidatul înghețat exact; nu este în pagina publică și nu este admis.</span>
+<h1 id="titlu"></h1><p id="sub"></p>
+<div class="ctl"><fieldset><legend>Situația</legend><div class="seg" id="s-caz"></div></fieldset><fieldset><legend>Termenul</legend><div class="seg" id="s-ter"></div></fieldset><fieldset><legend>Ce se vede</legend><div class="seg" id="s-mod"></div></fieldset><fieldset><legend>Pragul</legend><div class="seg" id="s-pr"></div></fieldset><fieldset><legend>Zona</legend><div class="seg" id="s-zona"></div></fieldset></div>
+<p id="motiv" aria-live="polite"></p>
+<div class="maps"><figure><canvas id="ma" role="img"></canvas><figcaption id="ca"></figcaption></figure><figure><canvas id="m0" role="img"></canvas><figcaption id="c0"></figcaption></figure><figure><canvas id="m1" role="img"></canvas><figcaption id="c1"></figcaption></figure><figure><canvas id="m2" role="img"></canvas><figcaption id="c2"></figcaption></figure></div>
+<div class="key" id="key" style="padding-bottom:4px"></div><div class="key" id="key0" style="padding-top:2px"></div><p id="nas"></p></div></header>
+<style>
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,56px)}@media(max-width:760px){.duo{grid-template-columns:minmax(0,1fr)}}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:9px 10px;border-bottom:1px solid var(--lin);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{font-weight:600;color:var(--mut);font-size:14px;vertical-align:bottom}
+.rau{color:light-dark(#b83b06,#ff9a66);font-weight:600}.bun{color:light-dark(#0e6b53,#5fd6b4);font-weight:600}ul{padding-left:1.2em;max-width:72ch}li{margin:.4em 0}
+.key[hidden]{display:none}#car,#str,#evo{max-width:820px}#car td:first-child,#str td:first-child,#evo td:first-child{white-space:normal}.nas{max-width:760px;table-layout:fixed;margin-bottom:18px}.nas{min-width:680px}.nas th{white-space:normal}.nas th:first-child{width:28%;color:var(--ink)}@media(max-width:600px){th,td{padding:8px 5px}table{font-size:14px}th{font-size:13px}#car th,#str th,#evo th,#car td,#str td,#evo td{white-space:normal;padding:8px 4px}#car td:first-child,#str td:first-child,#evo td:first-child{width:38%}}
+.lin .seg button{border-color:var(--lin)}.lin .seg button[aria-pressed=true]{background:var(--sea);color:#fff;border-color:var(--sea)}
+</style>
+<section class="band"><div class="in" id="verdict"></div></section>
+<section class="band lin" style="background:var(--pan)"><div class="in"><h2>Lovituri, ratări și alarme false, pe pixeli de 2 km</h2><p>Toate cele 13 zile de calibrare din iulie–august 2026, nu numai cazurile din hartă. „Operațional” este metoda paginii 0–3 h, refăcută pe datele de atunci.</p><div class="ctl" style="padding:6px 0 14px"><div class="seg" id="s-dom"></div><div class="seg" id="s-ct"></div></div><div class="scroll"><table id="car"></table></div><p class="mut" id="carnota"></p></div></section>
+<section class="band"><div class="in"><h2>Structura ploii la 1 km și viața celulelor</h2><div id="str-t"></div><div class="lin"><div class="ctl" style="padding:6px 0 14px"><div class="seg" id="s-sd"></div><div class="seg" id="s-st"></div></div></div><div class="scroll"><table id="str"></table></div><div id="evo-t"></div><div class="scroll"><table id="evo"></table></div></div></section>
+<section class="band" style="background:var(--pan)"><div class="in"><h2 id="init-t"></h2><div id="init"></div></div></section>
+<section class="band" style="background:var(--sea);color:#fff"><div class="in"><h2>Portalul real, iarna, 0–8 ore</h2><div id="iarna"></div></div></section>
+<section class="band"><div class="in"><h2>Ce nu dovedește această pagină</h2><ul id="limite"></ul><p class="mut" id="sursa" style="overflow-wrap:anywhere"></p></div></section>
+<!--DATE--><script src="app.js"></script></body></html>

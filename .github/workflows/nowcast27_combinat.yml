@@ -1,0 +1,84 @@
+name: 'NOWCAST 2027, runda 5, sistemul combinat pe ambele loturi, candidatul înghețat neschimbat (doar citește)'
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_combinat.yml]
+permissions: {contents: read, actions: read}
+env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '2'}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
+jobs:
+  banc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy: {fail-fast: false, max-parallel: 2, matrix: {z: ['2026-07-22', '2026-07-01', '2026-07-03', '2026-07-12', '2026-08-25', '2026-07-09', '2026-07-19', '2026-07-27', '2026-08-04', '2026-08-06', '2026-08-20', '2026-08-22', '2026-08-27', '2026-05-03', '2026-05-07', '2026-05-09', '2026-05-12', '2026-05-16', '2026-05-21', '2026-05-23', '2026-05-27', '2026-06-01', '2026-06-06', '2026-06-08', '2026-06-11', '2026-06-15', '2026-06-26', '2026-06-28', '2026-06-30']}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs pysteps==1.19.1 scikit-image
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          z=${{ matrix.z }}; case $z in 2026-05*|2026-06*) gh run download 52744647722 -R $GITHUB_REPOSITORY -n mi_$z -D d;; *) gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_$z -D d;; esac; sha256sum d/r_B_*.npz
+          cp _proba/nowcast27/{candidat,banc_0_3,evaluator,regim,initiere}.py T/; mkdir ies; I=$PWD/ies; D=$PWD/d; cd T && BANC_FARA=linda,steps_med,pers,anvil,hibrid OMP_NUM_THREADS=2 python -u -W ignore banc_0_3.py ruleaza $D/r_B_${{ matrix.z }}.npz $I
+        env: {GH_TOKEN: "${{ github.token }}"}
+      - uses: actions/upload-artifact@v4
+        with: {name: "comb_${{ matrix.z }}", path: ies, retention-days: 90}
+  aduna_iulie_august:
+    timeout-minutes: 45
+    needs: banc
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "comb_2026-0[78]*", path: d}
+      - run: pip install -q numpy scipy && cd nowcast27 && BANC_FARA=linda,steps_med,pers,anvil,hibrid python -u banc_0_3.py aduna ../d
+  aduna_mai_iunie:
+    timeout-minutes: 45
+    needs: banc
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "comb_2026-0[56]*", path: d}
+      - run: pip install -q numpy scipy && cd nowcast27 && BANC_LOCAL=2026-05-12,2026-05-21,2026-05-23,2026-05-27,2026-06-01,2026-06-06,2026-06-08,2026-06-11,2026-06-30 BANC_FARA=linda,steps_med,pers,anvil,hibrid python -u banc_0_3.py aduna ../d
+  tcwv_grila:
+    needs: aduna_iulie_august
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: env -u GH_TOKEN pip install -q numpy scipy h5py pillow && gh run download 52745503836 -R $GITHUB_REPOSITORY -n tcwv_decupaj -D d && cp nowcast27/tcwv_grila.py nowcast27/test_tcwv_grila.py . && python -W ignore test_tcwv_grila.py && python -u -W ignore tcwv_grila.py d
+        env: {GH_TOKEN: "${{ github.token }}"}

@@ -1,0 +1,24 @@
+name: NOWCAST 2027, ALARO-4 A/B/C din perechea păstrată (doar citește)
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_fidelitate_alaro.yml]
+permissions: {contents: read, actions: read}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
+jobs:
+  abc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy: {max-parallel: 2, fail-fast: false, matrix: {rulare: ['2026122500', '2026122700', '2026122800', '2026122900']}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy scipy h5py zstandard pillow tifffile imagecodecs eccodes eccodeslib
+      - run: |
+          git clone -q https://github.com/Ionutbordeianu/harti-meteo.git /tmp/hm && git -C /tmp/hm checkout -q 0b734141829761b52a9123d909b97fa927f7f440
+          gh run download 52535409739 -R $GITHUB_REPOSITORY -n nowcast27_alaro_pereche -D /tmp/per; ls /tmp/per
+          PYTHONPATH=. python -u -W ignore nowcast27/fidelitate_alaro.py /tmp/hm /tmp/per ${{ matrix.rulare }}
+        env: {GH_TOKEN: "${{ github.token }}"}
+# 3 meteograme

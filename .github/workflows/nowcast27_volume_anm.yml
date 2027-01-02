@@ -1,0 +1,20 @@
+name: NOWCAST 2027, episoadele și volumele ANM pe vara 2026 (doar citește)
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_volume_anm.yml]
+permissions: {contents: read}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
+jobs:
+  volume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -q numpy h5py && mkdir ies && python -u nowcast27/volume_marimi.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: nowcast27_volume_anm, path: ies, retention-days: 90, if-no-files-found: ignore}

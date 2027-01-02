@@ -1,0 +1,139 @@
+name: NOWCAST 2027, ablația polarimetriei pe volume ANM (doar citește)
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_ablatie_radar.yml]
+permissions: {contents: read, actions: read}
+env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
+jobs:
+  alege:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs: {blocuri: "${{ steps.a.outputs.blocuri }}"}
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - id: a
+        run: cd T && python -u ablatie_radar.py alege ../ies/alege
+      - uses: actions/upload-artifact@v4
+        with: {name: ablatie_alege, path: ies, retention-days: 90}
+  bloc:
+    needs: alege
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: {max-parallel: 2, fail-fast: false, matrix: {b: "${{ fromJSON(needs.alege.outputs.blocuri) }}"}}
+    env: {OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '1'}
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          I=$PWD/ies/${{ matrix.b }}; mkdir -p $I; cd T && python -u ablatie_radar.py bloc ${{ matrix.b }} $I; cd ..
+          for v in A B C; do cp -r T T_$v; (cd T_$v && python -u -W ignore ablatie_radar.py ruleaza $v ${{ matrix.b }} $I) & done; wait; ls -la $I; test $(ls $I/v_*.npz | wc -l) = 3
+      - uses: actions/upload-artifact@v4
+        with: {name: "ablatie_nativ_${{ matrix.b }}", path: "ies/${{ matrix.b }}/nativ", retention-days: 90, compression-level: 0}
+      - run: rm -rf ies/${{ matrix.b }}/nativ
+      - uses: actions/upload-artifact@v4
+        with: {name: "ablatie_${{ matrix.b }}", path: ies, retention-days: 90, compression-level: 0}
+  judeca:
+    needs: bloc
+    if: always() && needs.bloc.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git; cp _proba/nowcast27/ablatie_*.py _proba/nowcast27/dovada.py T/; ls T/qpe | wc -l
+      - run: |
+          mkdir d; for a in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[].name' | grep -v nativ); do gh run download $GITHUB_RUN_ID -R $GITHUB_REPOSITORY -n $a -D d; done; find d -type f
+          cd T && python -u -W ignore ablatie_radar.py judeca ../d
+        env: {GH_TOKEN: "${{ github.token }}"}

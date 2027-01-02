@@ -1,0 +1,638 @@
+[
+ {
+  "test": "1440x900 cu rețea: fără derulare orizontală a paginii",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: toate cele 6 hărți au conținut [['ma', 672, 87], ['m0', 672, 86], ['m1', 672, 79], ['m2', 672, 78], ['w0', 1314, 103], ['w1', 1314, 99]]",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butoanele au cel puțin 44 px și încap pe ecran []",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butoanele și hărțile au nume pentru cititoarele de ecran",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: cazul 0, zona 0: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butonul zonei 0 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: cazul 0, zona 1: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butonul zonei 1 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: cazul 0, zona 2: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butonul zonei 2 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: cazul 1, zona 0: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butonul zonei 0 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: cazul 1, zona 1: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butonul zonei 1 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: cazul 1, zona 2: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butonul zonei 2 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: cazul 2, zona 0: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butonul zonei 0 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: cazul 2, zona 1: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butonul zonei 1 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: cazul 2, zona 2: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butonul zonei 2 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: cazul 3, zona 0: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butonul zonei 0 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: cazul 3, zona 1: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butonul zonei 1 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: cazul 3, zona 2: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butonul zonei 2 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: cazul 4, zona 0: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butonul zonei 0 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: cazul 4, zona 1: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butonul zonei 1 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: cazul 4, zona 2: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: butonul zonei 2 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: pragul schimbă hărțile lovit–ratat",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: intensitatea schimbă hărțile",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: scorul din hartă este cel de la 60 km",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: s-dom, 3 opțiuni, 3 rezultate diferite",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: s-ct, 4 opțiuni, 4 rezultate diferite",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: s-sd, 3 opțiuni, 3 rezultate diferite",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: s-st, 4 opțiuni, 4 rezultate diferite",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: s-wt, 7 opțiuni, 7 rezultate diferite",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: inițierea are cele trei domenii",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: 3 domenii × 3 clase × 6 termene",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: tabelele late se derulează în caseta lor",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: coloana candidatului se vede fără derulare în tabelele de comparație",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: niciun NaN sau undefined",
+  "bun": true
+ },
+ {
+  "test": "1440x900 cu rețea: 81 schimbări, fără erori JavaScript []",
+  "bun": true
+ },
+ {
+  "test": "1440x900 fără rețea: fără derulare orizontală a paginii",
+  "bun": true
+ },
+ {
+  "test": "1440x900 fără rețea: toate cele 6 hărți au conținut [['ma', 672, 87], ['m0', 672, 86], ['m1', 672, 79], ['m2', 672, 78], ['w0', 1314, 103], ['w1', 1314, 99]]",
+  "bun": true
+ },
+ {
+  "test": "1440x900 fără rețea: butoanele au cel puțin 44 px și încap pe ecran []",
+  "bun": true
+ },
+ {
+  "test": "1440x900 fără rețea: butoanele și hărțile au nume pentru cititoarele de ecran",
+  "bun": true
+ },
+ {
+  "test": "1440x900 fără rețea: fără erori JavaScript []",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: fără derulare orizontală a paginii",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: toate cele 6 hărți au conținut [['ma', 672, 87], ['m0', 672, 86], ['m1', 672, 79], ['m2', 672, 78], ['w0', 1314, 103], ['w1', 1314, 99]]",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butoanele au cel puțin 44 px și încap pe ecran []",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butoanele și hărțile au nume pentru cititoarele de ecran",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: cazul 0, zona 0: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butonul zonei 0 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: cazul 0, zona 1: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butonul zonei 1 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: cazul 0, zona 2: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butonul zonei 2 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: cazul 1, zona 0: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butonul zonei 0 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: cazul 1, zona 1: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butonul zonei 1 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: cazul 1, zona 2: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butonul zonei 2 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: cazul 2, zona 0: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butonul zonei 0 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: cazul 2, zona 1: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butonul zonei 1 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: cazul 2, zona 2: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butonul zonei 2 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: cazul 3, zona 0: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butonul zonei 0 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: cazul 3, zona 1: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butonul zonei 1 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: cazul 3, zona 2: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butonul zonei 2 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: cazul 4, zona 0: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butonul zonei 0 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: cazul 4, zona 1: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butonul zonei 1 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: cazul 4, zona 2: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: butonul zonei 2 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: pragul schimbă hărțile lovit–ratat",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: intensitatea schimbă hărțile",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: scorul din hartă este cel de la 60 km",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: s-dom, 3 opțiuni, 3 rezultate diferite",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: s-ct, 4 opțiuni, 4 rezultate diferite",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: s-sd, 3 opțiuni, 3 rezultate diferite",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: s-st, 4 opțiuni, 4 rezultate diferite",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: s-wt, 7 opțiuni, 7 rezultate diferite",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: inițierea are cele trei domenii",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: 3 domenii × 3 clase × 6 termene",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: tabelele late se derulează în caseta lor",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: coloana candidatului se vede fără derulare în tabelele de comparație",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: niciun NaN sau undefined",
+  "bun": true
+ },
+ {
+  "test": "390x844 cu rețea: 81 schimbări, fără erori JavaScript []",
+  "bun": true
+ },
+ {
+  "test": "390x844 fără rețea: fără derulare orizontală a paginii",
+  "bun": true
+ },
+ {
+  "test": "390x844 fără rețea: toate cele 6 hărți au conținut [['ma', 672, 87], ['m0', 672, 86], ['m1', 672, 79], ['m2', 672, 78], ['w0', 1314, 103], ['w1', 1314, 99]]",
+  "bun": true
+ },
+ {
+  "test": "390x844 fără rețea: butoanele au cel puțin 44 px și încap pe ecran []",
+  "bun": true
+ },
+ {
+  "test": "390x844 fără rețea: butoanele și hărțile au nume pentru cititoarele de ecran",
+  "bun": true
+ },
+ {
+  "test": "390x844 fără rețea: fără erori JavaScript []",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: fără derulare orizontală a paginii",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: toate cele 6 hărți au conținut [['ma', 672, 87], ['m0', 672, 86], ['m1', 672, 79], ['m2', 672, 78], ['w0', 1314, 103], ['w1', 1314, 99]]",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butoanele au cel puțin 44 px și încap pe ecran []",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butoanele și hărțile au nume pentru cititoarele de ecran",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: cazul 0, zona 0: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butonul zonei 0 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: cazul 0, zona 1: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butonul zonei 1 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: cazul 0, zona 2: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butonul zonei 2 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: cazul 1, zona 0: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butonul zonei 0 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: cazul 1, zona 1: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butonul zonei 1 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: cazul 1, zona 2: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butonul zonei 2 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: cazul 2, zona 0: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butonul zonei 0 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: cazul 2, zona 1: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butonul zonei 1 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: cazul 2, zona 2: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butonul zonei 2 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: cazul 3, zona 0: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butonul zonei 0 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: cazul 3, zona 1: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butonul zonei 1 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: cazul 3, zona 2: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butonul zonei 2 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: cazul 4, zona 0: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butonul zonei 0 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: cazul 4, zona 1: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butonul zonei 1 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: cazul 4, zona 2: hărțile se schimbă cu termenul, radarul la emitere nu",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: butonul zonei 2 rămâne apăsat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: pragul schimbă hărțile lovit–ratat",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: intensitatea schimbă hărțile",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: scorul din hartă este cel de la 60 km",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: s-dom, 3 opțiuni, 3 rezultate diferite",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: s-ct, 4 opțiuni, 4 rezultate diferite",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: s-sd, 3 opțiuni, 3 rezultate diferite",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: s-st, 4 opțiuni, 4 rezultate diferite",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: s-wt, 7 opțiuni, 7 rezultate diferite",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: inițierea are cele trei domenii",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: 3 domenii × 3 clase × 6 termene",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: tabelele late se derulează în caseta lor",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: coloana candidatului se vede fără derulare în tabelele de comparație",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: niciun NaN sau undefined",
+  "bun": true
+ },
+ {
+  "test": "360x800 cu rețea: 81 schimbări, fără erori JavaScript []",
+  "bun": true
+ },
+ {
+  "test": "360x800 fără rețea: fără derulare orizontală a paginii",
+  "bun": true
+ },
+ {
+  "test": "360x800 fără rețea: toate cele 6 hărți au conținut [['ma', 672, 87], ['m0', 672, 86], ['m1', 672, 79], ['m2', 672, 78], ['w0', 1314, 103], ['w1', 1314, 99]]",
+  "bun": true
+ },
+ {
+  "test": "360x800 fără rețea: butoanele au cel puțin 44 px și încap pe ecran []",
+  "bun": true
+ },
+ {
+  "test": "360x800 fără rețea: butoanele și hărțile au nume pentru cititoarele de ecran",
+  "bun": true
+ },
+ {
+  "test": "360x800 fără rețea: fără erori JavaScript []",
+  "bun": true
+ }
+]

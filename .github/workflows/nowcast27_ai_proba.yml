@@ -1,0 +1,23 @@
+name: 'NOWCAST 2027, modele preantrenate, DGMR, mediul Météo-France, a treia probă pe radar românesc (doar citește)'
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_ai_proba.yml]
+permissions: {contents: read, actions: read}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
+jobs:
+  dgmr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: {max-parallel: 2, fail-fast: false, matrix: {d: ['1536x1280', '256x256']}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.10'}
+      - run: gh run download 52626452141 -R $GITHUB_REPOSITORY -n vara_2026-07-22 -D d; env -u GH_TOKEN pip install -q tensorflow-cpu==2.16.1 numpy==1.26.4
+        env: {GH_TOKEN: "${{ github.token }}"}
+      - run: |
+          df -h / /mnt; sudo fallocate -l 36G /mnt/sw2 || sudo fallocate -l 30G /sw2; f=/mnt/sw2; [ -s $f ] || f=/sw2; sudo chmod 600 $f; sudo mkswap $f > /dev/null; sudo swapon $f; free -g
+          python -u -W ignore nowcast27/ai/proba.py dgmr d/r_B_2026-07-22.npz ${{ matrix.d }}
+        env: {GH_TOKEN: '', TF_ENABLE_ONEDNN_OPTS: '0', TF_CPP_MIN_LOG_LEVEL: '2'}

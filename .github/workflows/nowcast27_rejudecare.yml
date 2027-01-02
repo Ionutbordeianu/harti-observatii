@@ -1,0 +1,59 @@
+name: 'NOWCAST 2027, rejudecarea ablației cu validatorul nou, fără repornire, lotul înghețat, prima parte, cu planul real al fiecărui job, B47-6c, a treia (doar citește)'
+on:
+  push:
+    branches: [nowcast-2027-research]
+    paths: [.github/workflows/nowcast27_rejudecare.yml]
+permissions: {contents: read, actions: read}
+env: {SHA_MAIN: 178aeffc251271810e88645fa405a91f1d8b8d0a, LOT: '52775312102', SFARSIT: '202612302030'}
+concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
+jobs:
+  judeca:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: _proba, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: _main, ref: "${{ env.SHA_MAIN }}", persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - run: pip install --quiet numpy scipy h5py zstandard pillow tifffile imagecodecs eccodes
+      - name: Starea producției, numai citită
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            radar_cache
+            qpe
+            radar
+            radar_ore2
+            data
+            rezultate_precipitatii
+            arhiva_orara.json
+            github_publicat.txt
+            _ultima_obs.txt
+            _ultima_drum.txt
+            _obs_cerere.txt
+            _stare_ok.txt
+            drumuri_date
+            drumuri
+            inundatii
+            _ultima_inund.txt
+          key: stare-${{ github.run_id }}
+          restore-keys: stare-
+      - run: |
+          mkdir _stare; for x in $(ls -A | grep -vE '^(_proba|_main|_stare|\.git)$'); do mv "$x" _stare/; done; rm -rf .git
+          cp -r _stare T; cp -r _main/. T/; rm -rf T/.git
+      - run: |
+          for i in $(seq -w 0 25); do for n in inghetata_$i ablatie_nwp_$i; do gh run download $LOT -R $GITHUB_REPOSITORY -n $n -D d/$n 2>/dev/null && echo "adus $n"; done; done
+          python - <<'E'
+          import json, os, re, subprocess as s
+          R = "repos/" + os.environ["GITHUB_REPOSITORY"]; P = {}
+          def g(u):
+              r = s.run(["gh", "api", "--allow-escape-sequences", u], capture_output=True); print("AN| gh", u[-40:], r.returncode, len(r.stdout), r.stderr.decode("utf-8", "replace")[:300]); return r.stdout.decode("utf-8", "replace")
+          for x in json.loads(g("%s/actions/runs/%s/jobs?per_page=100" % (R, os.environ["LOT"])))["jobs"]:
+              m = re.search(r"Z AN\| emiteri (\S+)", g("%s/actions/jobs/%s/logs" % (R, x["id"]))) if x["status"] == "completed" else None
+              if m: P["inghetata_" + x["name"][1:]] = P["ablatie_nwp_" + x["name"][1:]] = m[1]
+          P = {k: v for k, v in P.items() if k.startswith("inghetata" if os.path.isdir("d/inghetata_00") else "ablatie")}; json.dump(P, open("plan_lot.json", "w")); print("AN| planul din jurnale:", P)
+          E
+          export PLAN_LOT=$PWD/plan_lot.json; D=$PWD/d; cp _proba/nowcast27/{ablatie_nwp,ablatie_radar,inghetat,dovada}.py T/; cd T; mkdir -p radar_cache; FARA_REFACERE=1 INCALZIRE_MIN=60 DIAGNOSTIC=1 python -u -W ignore ablatie_nwp.py judeca $D $SFARSIT
+        env: {GH_TOKEN: "${{ github.token }}"}
