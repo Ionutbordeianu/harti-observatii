@@ -1,9 +1,8 @@
 """Poarta de admitere pentru 0–3 h, pe regulile din poarta.json. Funcții pure; nu citește arhive, nu scrie, nu publică. Nu se aplică retroactiv loturilor vechi.
    Trei răspunsuri: ADMIS, RESPINS (măsurat și neîndeplinit), NECONCLUDENT (dovadă insuficientă sau configurație neînghețată). ADMIS este o recomandare; hotărăște proprietarul."""
-import collections, hashlib, json, math, os, statistics
+import collections, hashlib, json, math, os, re, statistics
 import numpy as np
 from scipy.ndimage import binary_dilation, center_of_mass, label, uniform_filter
-from scipy.stats import binom
 ADMIS, RESPINS, NECONCLUDENT = "ADMIS", "RESPINS", "NECONCLUDENT"; AICI = os.path.dirname(os.path.abspath(__file__)); OPT = np.ones((3, 3), int)
 
 
@@ -11,12 +10,25 @@ class Scurgere(ValueError): """date care nu existau încă la ora emiterii"""
 class Ambiguu(ValueError): """cumul care nu se poate scădea sigur"""
 
 
-CAMPURI = {"versiune", "stare", "aprobat", "unitati", "adevar", "celule", "castig_pod_pp", "acoperire", "episoade", "statistica", "efect_alternativ", "alarme", "pod_csi_pierdere_pp", "abatere_episod_calibrare_pp", "obiecte", "fss_km", "sla_produse"}
+CAMPURI = {"versiune", "stare", "aprobat", "unitati", "adevar", "celule", "castig_pod_pp", "acoperire", "episoade", "statistica", "efect_alternativ", "alarme", "pod_csi_pierdere_pp", "abatere_episod_calibrare_pp", "obiecte", "fss_km", "sla_produse", "lot", "calibrare_referinta"}
+# regulile aprobate de proprietar (PR 47, 8279840335). O configurație cu alte valori nu poate sta la baza unui verdict, oricât de corectă i-ar fi amprenta
+APROBATE = {"celule": {"primara": ["galati_60", 120, 5.0], "confirmare": [["galati_60", 180, 5.0], ["galati_100", 120, 5.0], ["galati_100", 180, 5.0]], "neregresie_praguri": [0.5, 2.0], "experimental": [10.0]}, "castig_pod_pp": 10.0, "acoperire": {"toti": 0.95, "ploaie": 0.95, "halou": 0.95, "halou_km": 20.0, "pixeli_umezi_pe_episod": 20},
+            "episoade": {"prag": 0.5, "ore_uscate": 12.0, "acoperire": 0.95, "minim": 30}, "statistica": {"repetari": 10000, "samanta": 2027, "alfa": 0.05, "putere": 0.8, "efect_putere_pp": 10.0, "simulari_putere": 400}, "pod_csi_pierdere_pp": 1.0, "obiecte": {"arie_min": 0.5, "iou_min": 0.2, "distanta_km": [2.0, 10.0], "arie_minima_km2": 4.0}, "fss_km": [5, 10, 20, 40, 80]}
+MARJE = {"marja_pp": 0.25, "marja_parte_din_referinta": 0.05}
+
+
+def json_strict(b):
+    """JSON fără NaN sau Infinity și fără chei repetate"""
+    def d(L):
+        if len({k for k, _ in L}) != len(L): raise ValueError("cheie repetată în JSON")
+        return dict(L)
+    def c(x): raise ValueError("valoare nefinită în JSON: " + x)
+    return json.loads(b, object_pairs_hook=d, parse_constant=c)
 
 
 class Config(dict):
     """configurația și amprenta octeților din care a fost citită. Orice modificare făcută după citire se vede: `intacta` recitește octeții"""
-    def __init__(s, b): super().__init__(json.loads(b)); s.octeti = bytes(b); s.sha256 = hashlib.sha256(b).hexdigest()
+    def __init__(s, b): super().__init__(json_strict(b)); s.octeti = bytes(b); s.sha256 = hashlib.sha256(b).hexdigest()
     def intacta(s): return dict(s) == json.loads(s.octeti) and hashlib.sha256(s.octeti).hexdigest() == s.sha256
 
 
@@ -94,17 +106,23 @@ def sal(F, O, M, prag, px, C):
 
 
 # ---------------- episoadele și statistica
-def episoade(ore, umed, acop, C, sinoptic_distinct=()):
-    """[numărul episodului sau −1 la ceas uscat]. ore: grilă orară completă, în creștere, cu pas de o oră. Se desparte numai dacă între două ore umede sunt cel puțin 12 ore MĂSURATE uscate, toate cu acoperire bună, ȘI prima oră umedă de după este în lista
-       documentată `sinoptic_distinct`. Lipsa datelor sau a documentării unește. O grilă cu goluri este eroare, nu pauză"""
-    e = C["episoade"]; n = len(ore)
+def _lipsa(x): return x is None or isinstance(x, (float, np.floating)) and math.isnan(x)
+def episoade(ore, umed, acop, C, sinoptic_distinct=None):
+    """[numărul episodului sau −1 la ceas uscat ori nemăsurat]. ore: grilă orară completă, întregi, pas de o oră; umed: True, False sau None; acop: 0…1 sau None. Se desparte numai dacă între două ore umede sunt cel puțin 12 ore MĂSURATE uscate, toate cu acoperire bună, ora umedă nouă este ea însăși bine acoperită ȘI are o dovadă în
+       `sinoptic_distinct` {ora: SHA-256 al documentului}. O oră umedă slab acoperită continuă episodul, dar nu deschide unul. Lipsa datelor sau a dovezii unește. O grilă cu goluri sau un tip greșit este eroare, nu pauză"""
+    e = C["episoade"]; n = len(ore); doc = sinoptic_distinct if isinstance(sinoptic_distinct, dict) else {}
     if not n == len(umed) == len(acop): raise ValueError("lungimi diferite")
+    if any(isinstance(x, bool) or not isinstance(x, (int, np.integer)) for x in ore): raise ValueError("orele trebuie să fie numere întregi")
     if any(b - a != 1 for a, b in zip(ore, ore[1:])): raise ValueError("grila orară nu este completă și crescătoare")
+    for u, a in zip(umed, acop):
+        if not (_lipsa(u) or isinstance(u, (bool, np.bool_))): raise ValueError("umed trebuie să fie True, False sau None, nu %r" % (u,))
+        if not _lipsa(a) and (isinstance(a, (bool, np.bool_)) or not isinstance(a, (int, float, np.integer, np.floating)) or not 0 <= a <= 1): raise ValueError("acoperire în afara 0…1: %r" % (a,))
     R = []; k = -1; uscat = 0; curat = True
     for t, u, a in zip(ore, umed, acop):
-        if u is None or a is None or not 0 <= a <= 1: curat = False; R.append(-1); continue      # oră nemăsurată: nici uscată, nici umedă
-        if not u: bun = a >= e["acoperire"]; curat &= bun; uscat += bun; R.append(-1); continue
-        if k < 0 or (uscat >= e["ore_uscate"] and curat and t in sinoptic_distinct): k += 1
+        if _lipsa(u) or _lipsa(a): curat = False; R.append(-1); continue      # oră nemăsurată: nici uscată, nici umedă
+        bun = a >= e["acoperire"]
+        if not u: curat &= bun; uscat += bun; R.append(-1); continue
+        if bun and (k < 0 or (uscat >= e["ore_uscate"] and curat and re.fullmatch("[0-9a-f]{64}", str(doc.get(t, ""))))): k += 1
         R.append(k); uscat = 0; curat = True
     return R
 
@@ -138,16 +156,22 @@ def putere(abatere, n, C):
     s = C["statistica"]; N = statistics.NormalDist(); return N.cdf(s["efect_putere_pp"] * math.sqrt(n) / abatere - N.inv_cdf(1 - s["alfa"]))
 
 
-def putere_poarta(A, M, C, efect_pod_pp, reducere_fa=0., sam=None, legate=False):
-    """Puterea porții întregi, prin simulare: din tabelele de calibrare ale referinței A = {strat: [episod, 4]} se extrag M episoade, se construiește o variantă cu efectul dat și se aplică exact `reguli`. Cuprinde câștigul punctual, neregresia, alarmele și Holm împreună.
-       legate=False: abaterile variantei sunt independente între straturi; legate=True: aceleași peste tot. Realitatea este între ele; pentru verdict se ia valoarea mai mică"""
-    r = np.random.default_rng(C["statistica"]["samanta"] if sam is None else sam); K = list(A); n = len(A[K[0]]); da = 0; C2 = Config(C.octeti); C2.update(C); C2["statistica"] = {**C["statistica"], "repetari": min(500, C["statistica"]["repetari"])}; S0 = C["statistica"]["simulari_putere"]
-    for _ in range(S0):
-        i = r.integers(0, n, M); S = {}; z = r.random((2, M))
-        for k in K:
-            X = np.asarray(A[k])[i].astype(np.int64); um = X[:, 0] + X[:, 1]; e = efect_pod_pp if k[2] >= 5 else C["efect_alternativ"]["neregresie_pp"]; q = z if legate else r.random((2, M)); h = binom.ppf(q[0], um, np.clip(X[:, 0] / np.maximum(um, 1) + e / 100, 0, 1)); us = X[:, 2] + X[:, 3]; f = binom.ppf(q[1], us, np.clip(X[:, 2] / np.maximum(us, 1) * (1 - reducere_fa), 0, 1)); S[k] = X, np.c_[h, um - h, f, us - f]
-        rau, lips, _, _ = reguli(S, C2); da += not rau and not lips
-    return da / S0
+def abateri(A, B, C):
+    """pe episoade: (diferența POD a fiecăruia față de media lor, pp; aceeași diferență la POFD; episoadele cu destui pixeli umezi)"""
+    A, B = np.asarray(A, float), np.asarray(B, float); u = A[:, 0] + A[:, 1] >= C["acoperire"]["pixeli_umezi_pe_episod"]; x, y = (np.nan_to_num(masuri(B)[k] - masuri(A)[k]) for k in ("POD", "POFD")); m = x[u].mean() if u.any() else 0.; return np.where(u, x - m, 0), y - y.mean(), u
+def abatere_pod(A, B, C): x, _, u = abateri(A, B, C); return float(x[u].std(ddof=1)) if u.sum() > 1 else math.nan
+
+
+def putere_poarta(K, M, C, castig_pp, neregresie_pp, reducere_fa, sam=None, factor=1., marja=.95):
+    """Puterea porții întregi, prin simulare pe EPISOADE: {putere, jos (limita de jos pentru eroarea Monte Carlo), simulari}. K = {strat: (referință, comparator)}, tabele [episod, 4] din calibrare, aceleași episoade la toate straturile.
+       Se extrag M episoade întregi, cu toate straturile lor deodată: legăturile dintre praguri, termene și domenii sunt cele măsurate, nu presupuse. Varianta construită = referința + efectul dat + abaterea măsurată a acelui episod (comparator − referință, fără medie). Apoi se aplică exact `reguli`.
+       Nu se extrag pixeli independenți: abaterea pe episod cuprinde deja și eroarea de eșantionare. Fără rotunjire la pixeli întregi: ea ar muta efectul. `factor` înmulțește abaterile, pentru sensibilitate"""
+    s = C["statistica"]; r = np.random.default_rng(s["samanta"] if sam is None else sam); n = len(next(iter(K.values()))[0]); C2 = Config(C.octeti); C2.update(C); C2["statistica"] = {**s, "repetari": min(500, s["repetari"])}; S0 = s["simulari_putere"]; da = 0; G = {}
+    for k, (A, B) in K.items():
+        A = np.asarray(A, float); x, y, _ = abateri(A, B, C); um, us = A[:, 0] + A[:, 1], A[:, 2] + A[:, 3]; e = castig_pp if k[2] >= 5 else neregresie_pp
+        h = np.clip(A[:, 0] + um * (e + factor * x) / 100, 0, um); f = np.clip(A[:, 2] * (1 - reducere_fa) + us * factor * y / 100, 0, us); G[k] = A, np.c_[h, um - h, f, us - f]
+    for _ in range(S0): i = r.integers(0, n, M); rau, lips, _, _ = reguli({k: (a[i], b[i]) for k, (a, b) in G.items()}, C2); da += not rau and not lips
+    q = da / S0; z = statistics.NormalDist().inv_cdf(marja); return {"putere": q, "jos": max(0., (q + z * z / 2 / S0 - z * math.sqrt(q * (1 - q) / S0 + z * z / 4 / S0 ** 2)) / (1 + z * z / S0)), "simulari": S0}
 
 
 def fara_un_episod(A, B, masura="POD"):
@@ -159,7 +183,7 @@ def straturi(C): c = C["celule"]; b = [tuple(c["primara"])] + [tuple(x) for x in
 
 
 def reguli(S, C):
-    """numai socoteala pragurilor pe S = {strat: (A, B)}: (motive de respingere, lipsuri, diferențe, Holm). Nu este un verdict: verdictul îl dă numai `judeca`, după verificarea dosarului"""
+    """numai socoteala pragurilor pe S = {strat: (A, B)}: (motive de respingere, lipsuri, diferențe, Holm). Nu este un verdict: verdictul îl dă numai dosar.judeca, după verificarea fișierelor"""
     (prim, *conf), cer = straturi(C); rau, lips = [], []; ner = [k for k in cer if k not in [prim] + conf]; D = {k: diferente(*S[k], C) for k in cer if k in S}; ref = C["alarme"]["pofd_referinta_calibrare"] or {}
     for k, d in D.items():
         if d["FA"][0] > 0 or d["POFD"][0] > 1e-12: rau.append("%s: mai multe alarme false (%+d pixeli, %+.3f pp)" % (k, d["FA"][0], d["POFD"][0]))
@@ -177,37 +201,6 @@ def reguli(S, C):
         if not d[0] >= C["castig_pod_pp"]: rau.append("celula primară: POD %+.2f pp, cerut +%g" % (d[0], C["castig_pod_pp"]))
         elif d[3] > C["statistica"]["alfa"]: lips.append("celula primară: câștigul nu este semnificativ (p = %.3f)" % d[3])
     H = holm({k: D[k]["POD"][3] for k in conf if k in D}, C["statistica"]["alfa"]); [lips.append("%s: neconfirmat după Holm" % (k,)) for k, v in H.items() if not v]; return rau, lips, D, H
-
-
-DOSAR = ("config_sha256", "straturi", "episoade", "emiteri_asteptate", "emiteri_evaluate", "acoperire", "disponibilitate", "adevar_sha256", "lot", "inceput_lot", "inghetat_la", "putere")
-
-
-def judeca(dosar, C):
-    """Singura cale spre un verdict. Dosarul trebuie să cuprindă TOT: amprenta configurației înghețate, tabelele, identitatea episoadelor pe fiecare strat și variantă, inventarul emiterilor, acoperirea pe fiecare strat, cum s-a stabilit disponibilitatea, adevărul calibrat,
-       lotul prospectiv și puterea porții întregi. Orice lipsă înseamnă NECONCLUDENT; alarmele în plus resping oricând"""
-    lips = ["lipsește din dosar: " + k for k in DOSAR if dosar.get(k) is None]; S = dosar.get("straturi") or {}; _, cer = straturi(C)
-    if not isinstance(C, Config) or not C.intacta(): lips.append("configurația folosită nu este cea citită din fișier")
-    elif dosar.get("config_sha256") != C.sha256: lips.append("configurația nu este cea înghețată pentru lot")
-    if C.get("stare") != "inghetat": lips.append("configurația este în starea „%s”, nu „inghetat”" % C.get("stare"))
-    if x := nehotarate(C): lips.append("câmpuri nehotărâte: " + ", ".join(x))
-    if not C["adevar"]["calibrare_sha256"] or dosar.get("adevar_sha256") != C["adevar"]["calibrare_sha256"]: lips.append("adevărul radar nu este cel calibrat independent")
-    if x := [k for k in cer if k not in S]: lips.append("lipsesc straturi: %s" % x)
-    E = dosar.get("episoade") or {}
-    for k in S:
-        a, b = E.get(k) or (None, None)
-        if a is None or list(a) != list(b) or len(set(a)) != len(a) or len(a) != len(S[k][0]) or len(a) != len(S[k][1]): lips.append("%s: episoadele celor două variante nu sunt identificate și identice" % (k,))
-        v = (dosar.get("acoperire") or {}).get(k)
-        if not v or v.get("eticheta") != "propriu": lips.append("%s: acoperire %s; scorul nu se poate atribui candidatului" % (k, (v or {}).get("eticheta", "necunoscută")))
-        elif any(v.get(q) is not None and v[q] < C["acoperire"][q] for q in ("toti", "ploaie", "halou")) or v.get("toti") is None or v.get("ploaie") is None: lips.append("%s: acoperirea raportată nu susține eticheta" % (k,))
-    if len({tuple((E.get(k) or ((), ()))[0]) for k in cer if k in S}) > 1: lips.append("straturile nu au aceleași episoade")
-    a, e = dosar.get("emiteri_asteptate"), dosar.get("emiteri_evaluate")
-    if a is not None and e is not None and (not a or not set(e) <= set(a) or len(set(e)) < C["acoperire"]["toti"] * len(set(a))): lips.append("emiteri evaluate %d din %d așteptate" % (len(set(e) & set(a)), len(set(a))))
-    if dosar.get("disponibilitate") != "NRT_OBSERVAT": lips.append("disponibilitatea datelor este „%s”, nu observată la primire" % dosar.get("disponibilitate"))
-    if dosar.get("lot") != "prospectiv" or not (dosar.get("inceput_lot") and dosar.get("inghetat_la") and dosar["inghetat_la"] < dosar["inceput_lot"]): lips.append("lotul nu este prospectiv: configurația trebuie înghețată înaintea lui")
-    if not (dosar.get("putere") or 0) >= C["statistica"]["putere"]: lips.append("puterea porții întregi: %s, cerut %.2f" % (dosar.get("putere"), C["statistica"]["putere"]))
-    try: rau, l2, D, H = reguli(S, C) if S else ([], [], {}, {})
-    except ValueError as x: rau, l2, D, H = [], ["tabele nevalide: %s" % x], {}, {}
-    lips += l2; return (RESPINS if rau else NECONCLUDENT if lips else ADMIS), rau + lips, {"diferente": D, "holm": H, "config_sha256": getattr(C, "sha256", None)}
 
 
 # ---------------- datele: ce exista la emitere, cumulele, OPERA

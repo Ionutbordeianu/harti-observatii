@@ -1,7 +1,7 @@
 name: Poarta de admitere, teste pe date construite (numai citire)
 on:
   pull_request:
-    paths: [nowcast27/poarta.py, nowcast27/poarta.json, nowcast27/test_poarta.py, nowcast27/evaluator.py, .github/workflows/test_poarta.yml]
+    paths: [nowcast27/poarta.py, nowcast27/poarta.json, nowcast27/dosar.py, nowcast27/test_poarta.py, nowcast27/evaluator.py, .github/workflows/test_poarta.yml]
 permissions: {contents: read}
 concurrency: {group: cercetare, queue: max, cancel-in-progress: false}
 jobs:

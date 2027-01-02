@@ -1,5 +1,5 @@
 {
- "versiune": "2-propunere",
+ "versiune": "3-propunere",
  "aprobat": "regulile din PR 47, comentariul 8279840335; proprietarul, 01.01.2027",
  "celule": {
   "primara": [
@@ -94,6 +94,15 @@
  },
  "efect_alternativ": {
   "castig_pod_pp": null,
-  "neregresie_pp": 0.0
+  "neregresie_pp": 0.0,
+  "reducere_fa": null
+ },
+ "lot": {
+  "pas_emitere_min": null,
+  "episoade_planificate": null
+ },
+ "calibrare_referinta": {
+  "sha256": null,
+  "perioada": null
  }
 }
